@@ -102,6 +102,11 @@ def write_script(game: Game) -> Path:
         # too, so the window is X11 however the script is started (the desktop's own entry,
         # the launcher's Run, goes through launch.py, not this script).
         'export SDL_VIDEODRIVER=x11\n'
+        # Under gamescope the FROG WSI layer's own wayland connection is corrupted by the
+        # session's preload hooks (SIGSEGV in libddfastpath / wl_display_read_events on every
+        # Steam launch). ENABLE_GAMESCOPE_WSI is gamescope's marker that the layer is active
+        # for this client: skip it and let Mesa's own xlib WSI (DRI3 over Xwayland) present.
+        '[ "$ENABLE_GAMESCOPE_WSI" = 1 ] && export DISABLE_GAMESCOPE_WSI=1\n'
         f'DM_ROOT="$dir" exec "$exe" "$dir/{MODS}"\n',   # the host's argv[1] is the folder with the rewritten modules
         encoding='utf-8',
     )
