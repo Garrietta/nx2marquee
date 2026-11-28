@@ -97,6 +97,11 @@ def write_script(game: Game) -> Path:
         '[ -x "$exe" ] || { echo "this game has no executable" >&2; exit 1; }\n'
         f'[ -d "$dir/{MODS}" ] || {{ echo "this game has no {MODS} folder" >&2; exit 1; }}\n'
         'cd "$dir" || exit 1\n'
+        # This script is the Steam entry: Steam runs the game under gamescope, whose session
+        # forces X11 for games (droiddeck-session exports SDL_VIDEODRIVER=x11). Say it here
+        # too, so the window is X11 however the script is started (the desktop's own entry,
+        # the launcher's Run, goes through launch.py, not this script).
+        'export SDL_VIDEODRIVER=x11\n'
         f'DM_ROOT="$dir" exec "$exe" "$dir/{MODS}"\n',   # the host's argv[1] is the folder with the rewritten modules
         encoding='utf-8',
     )
