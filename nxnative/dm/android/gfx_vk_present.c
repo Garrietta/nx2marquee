@@ -463,7 +463,18 @@ static int swap_make(void) {
     uint32_t nf = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, g_surf, &nf, NULL); VkSurfaceFormatKHR sf[32]; if (nf > 32) nf = 32; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, g_surf, &nf, sf);
     g_sfmt = sf[0].format; for (uint32_t i = 0; i < nf; i++) if (sf[i].format == VK_FORMAT_R8G8B8A8_UNORM) g_sfmt = sf[i].format;
     for (uint32_t i = 0; i < nf; i++) if (sf[i].format == g_want) g_sfmt = g_want;   // the window texture's sRGB-ness (g_want), so the blit copies its bytes as they are
-    if (g_sfmt != g_want) VKRED_ONCE(95, "the surface offers no format %d for the window texture: its picture is %s", g_want, g_want == VK_FORMAT_R8G8B8A8_SRGB ? "darker" : "lighter");
+    if (g_sfmt != g_want) {   // no exact match: take the same gamma in the other channel order before the other gamma
+        // (Mesa's xlib WSI — the gamescope FROG bypass — offers no R8G8B8A8_UNORM, only B8G8R8A8_*;
+        // falling to its SRGB for a UNORM window texture encoded the blit and washed the picture out).
+        // Channel order is the blit's business (it swizzles); the sRGB-ness is what shifts the gamma.
+        VkFormat alt = g_want == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_B8G8R8A8_UNORM
+                     : g_want == VK_FORMAT_R8G8B8A8_SRGB  ? VK_FORMAT_B8G8R8A8_SRGB
+                     : g_want == VK_FORMAT_B8G8R8A8_UNORM ? VK_FORMAT_R8G8B8A8_UNORM
+                     : g_want == VK_FORMAT_B8G8R8A8_SRGB  ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_UNDEFINED;
+        for (uint32_t i = 0; i < nf; i++) if (sf[i].format == alt) g_sfmt = alt;
+        if (g_sfmt != alt)   // neither the exact format nor its same-gamma sibling: the other gamma, and the picture shifts
+            VKRED_ONCE(95, "the surface offers no format %d for the window texture: its picture is %s", g_want, g_want == VK_FORMAT_R8G8B8A8_SRGB ? "darker" : "lighter");
+    }
 #ifdef DM_LINUX
     { static VkFormat ui_fmt;   // the menu UI's backend pipeline carries the swapchain's format: a change re-forms it on the next menu frame
       if (ui_fmt && ui_fmt != g_sfmt && dmui_vk_invalidate) dmui_vk_invalidate();
