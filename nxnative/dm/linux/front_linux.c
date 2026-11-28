@@ -146,30 +146,53 @@ static uint32_t g_pad_mask;
 static uint64_t g_pad_ignore[MAX_PADS];   // buttons held when the menu closed, suppressed until released (the close key must not reach the game)
 static int g_pad_gate[MAX_PADS], g_prev_menu_open;   // g_pad_gate[i]: capture pad i's held buttons on its next publish
 
-static void pad_publish(int i) {
+// ---- the pad backend: SDL (the default) or evdev (DM_PAD_BACKEND=evdev) ----------------
+// pad_raw_state is the one source the game and the menu are fed from: both backends fill
+// it the same way (DM_BTN bits, sticks in SDL's scale, y up-negative), so the publish, the
+// release gate and the menu's combo/nav never know which backend ran. evdev exists because
+// SDL's gamepad events stop arriving in the DroidDeck session right after init (pad_evdev.c).
+extern int pad_evdev_init(void);
+extern int pad_evdev_present(int slot);
+extern uint32_t pad_evdev_mask(void);
+extern void pad_evdev_poll(void);
+extern void pad_evdev_rescan(void);
+extern int pad_evdev_state(int slot, uint64_t *b, int32_t ax[4]);
+static int g_pad_backend;   // 0 = SDL, 1 = evdev
+
+static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
+    if (g_pad_backend) return pad_evdev_state(i, b, ax);
     SDL_Gamepad *p = g_pad[i];
-    if (!p) { dm_pad_set_player(g_pad_player[i], 0, 0, 0, 0, 0); dm_pad_players(g_pad_mask); return; }
-    uint64_t b = 0;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             b |= DM_BTN_A;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              b |= DM_BTN_B;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST))              b |= DM_BTN_X;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_NORTH))             b |= DM_BTN_Y;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))     b |= DM_BTN_L;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))    b |= DM_BTN_R;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_START))             b |= DM_BTN_PLUS;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_BACK))              b |= DM_BTN_MINUS;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_LEFT))         b |= DM_BTN_LEFT;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))        b |= DM_BTN_RIGHT;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP))           b |= DM_BTN_UP;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_DOWN))         b |= DM_BTN_DOWN;
+    if (!p) return 0;
+    uint64_t out = 0;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= DM_BTN_A;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= DM_BTN_B;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST))              out |= DM_BTN_X;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_NORTH))             out |= DM_BTN_Y;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))     out |= DM_BTN_L;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))    out |= DM_BTN_R;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_START))             out |= DM_BTN_PLUS;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_BACK))              out |= DM_BTN_MINUS;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_LEFT))         out |= DM_BTN_LEFT;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))        out |= DM_BTN_RIGHT;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP))           out |= DM_BTN_UP;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_DOWN))         out |= DM_BTN_DOWN;
     // SDL3 reports an axis as an integer -32768..32767 already (the host's range is DM_STICK_MAX = 32767: no scaling, only the one
     // endpoint beyond it clamped) and a trigger as 0..32767. A thumbstick's up is negative there; the host reads a positive y as up
-    int32_t ax[4];
     static const SDL_GamepadAxis A[4] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY};
     for (int k = 0; k < 4; k++) { int32_t v = SDL_GetGamepadAxis(p, A[k]); ax[k] = v < -DM_STICK_MAX ? -DM_STICK_MAX : v; }
     int32_t zl = SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), zr = SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-    if (zl > DM_STICK_MAX / 20) b |= DM_BTN_ZL;   // pressed past 5 % of its travel
-    if (zr > DM_STICK_MAX / 20) b |= DM_BTN_ZR;
+    if (zl > DM_STICK_MAX / 20) out |= DM_BTN_ZL;   // pressed past 5 % of its travel
+    if (zr > DM_STICK_MAX / 20) out |= DM_BTN_ZR;
+    *b = out;
+    return 1;
+}
+
+static uint32_t pad_mask(void) { return g_pad_backend ? pad_evdev_mask() : g_pad_mask; }
+
+static void pad_publish(int i) {
+    uint64_t b = 0;
+    int32_t ax[4] = {0, 0, 0, 0};
+    if (!pad_raw_state(i, &b, ax)) { dm_pad_set_player(g_pad_player[i], 0, 0, 0, 0, 0); dm_pad_players(pad_mask()); return; }
     // Release gate: when the menu closes, the buttons still held (the confirm/back that closed it) must not
     // reach the game until they are released — else Resume on A acts, or Back cancels, the moment play resumes.
     if (g_pad_gate[i]) { g_pad_ignore[i] = b; g_pad_gate[i] = 0; }   // the menu just closed: capture what is held
@@ -177,13 +200,14 @@ static void pad_publish(int i) {
     b &= ~g_pad_ignore[i];                                           // suppress the still-held ones
     if (dmui_open()) { b = 0; ax[0] = ax[1] = ax[2] = ax[3] = 0; }   // the menu holds the game: nothing passes through
     dm_pad_set_player(g_pad_player[i], b, ax[0], -ax[1], ax[2], -ax[3]);
-    dm_pad_players(g_pad_mask);
+    dm_pad_players(pad_mask());
 }
 static void pad_publish_pub(void) {
     int open = dmui_open();
     if (g_prev_menu_open && !open) for (int i = 0; i < MAX_PADS; i++) g_pad_gate[i] = 1;   // just closed: gate the held buttons
     g_prev_menu_open = open;
-    for (int i = 0; i < MAX_PADS; i++) if (g_pad[i]) pad_publish(i);
+    for (int i = 0; i < MAX_PADS; i++)
+        if (g_pad_backend ? pad_evdev_present(i) : g_pad[i]) pad_publish(i);
 }
 
 // DM_PAD_CMD=<file>: the game's pad input as kernel-style lines appended to a file — "key <code> <v>" with the uinput button codes
@@ -369,29 +393,15 @@ static int combo_slot(uint32_t id) {
 #define COMBO_BITS (DM_BTN_RS | DM_BTN_ZL)
 
 static void menu_pad_tick(void) {
-    for (int i = 0; i < MAX_PADS; i++) if (g_pad[i]) {
-        SDL_Gamepad *p = g_pad[i];
+    for (int i = 0; i < MAX_PADS; i++) {
         uint64_t m = 0;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH)) m |= DM_BTN_A;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST)) m |= DM_BTN_B;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP)) m |= DM_BTN_UP;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) m |= DM_BTN_DOWN;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) m |= DM_BTN_LEFT;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) m |= DM_BTN_RIGHT;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) m |= DM_BTN_L;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) m |= DM_BTN_R;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_START)) m |= DM_BTN_PLUS;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_BACK)) m |= DM_BTN_MINUS;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK)) m |= DM_BTN_LS;
-        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) m |= DM_BTN_RS;
-        if (SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > DM_STICK_MAX / 20) m |= DM_BTN_ZL;
-        if (SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > DM_STICK_MAX / 20) m |= DM_BTN_ZR;
-        int32_t lx = SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFTX), ly = SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFTY);
-        if (ly < -DM_STICK_MAX / 2) m |= 1ull << 20;   // up (SDL's y is up-negative)
-        if (ly > DM_STICK_MAX / 2) m |= 1ull << 21;
-        if (lx < -DM_STICK_MAX / 2) m |= 1ull << 22;
-        if (lx > DM_STICK_MAX / 2) m |= 1ull << 23;
-        int c = combo_slot(SDL_GetGamepadID(p));
+        int32_t ax[4] = {0, 0, 0, 0};
+        if (!pad_raw_state(i, &m, ax)) continue;   // the one state source (SDL or evdev, pad_raw_state)
+        if (ax[1] < -DM_STICK_MAX / 2) m |= 1ull << 20;   // up (y is up-negative)
+        if (ax[1] > DM_STICK_MAX / 2) m |= 1ull << 21;
+        if (ax[0] < -DM_STICK_MAX / 2) m |= 1ull << 22;
+        if (ax[0] > DM_STICK_MAX / 2) m |= 1ull << 23;
+        int c = combo_slot(g_pad_backend ? (uint32_t)(i + 1) : SDL_GetGamepadID(g_pad[i]));
         if ((m & COMBO_BITS) == COMBO_BITS && (g_combo[c].prev & COMBO_BITS) != COMBO_BITS) {
             g_combo[c].prev = m; if (g_guest_on) dmui_toggle(); continue;   // the pair's edge: once per press
         }
@@ -474,6 +484,9 @@ void front_run(void (*guest)(void)) {
     uint64_t sc_since = t0;
 
     pthread_t th;
+    // the persisted operation mode (the menu's Handheld/Docked): dm_opmode reads DM_OPMODE once, at the
+    // host's first query, so it must be set before the guest thread starts. Unset (-1) leaves the profile's.
+    { int d = dm_menu_setting_get("docked", -1); if (d >= 0) setenv("DM_OPMODE", d ? "1" : "0", 1); }
     if (!tc && pthread_create(&th, NULL, guest_trampoline, &guest)) {
         fprintf(stderr, "[front] guest thread failed — headless fallback\n");
         guest();
@@ -483,6 +496,16 @@ void front_run(void (*guest)(void)) {
     g_guest_on = !tc;   // the menu can hold a running game only (the test card runs without one)
     if (tc) fprintf(stderr, "[front] test card: a frame every %d ms, no guest%s\n", tc_ms,
                     script ? "; the window scripted: minimized at 6 s, brought back by the compositor, waited for" : "");
+
+    // The pad backend: SDL's gamepad (the default) or the evdev one (DM_PAD_BACKEND=evdev —
+    // the answer to SDL's gamepad events dying right after init in the DroidDeck session).
+    {   const char *pb = getenv("DM_PAD_BACKEND");
+        if (pb && !strcmp(pb, "evdev")) {
+            int n = pad_evdev_init();
+            g_pad_backend = 1;
+            fprintf(stderr, "[front] pad backend: evdev (%d pad%s found)\n", n, n == 1 ? "" : "s");
+        }
+    }
 
     for (;;) {
         SDL_Event ev;
@@ -546,6 +569,7 @@ void front_run(void (*guest)(void)) {
         if (g_quit) break;
         px_publish();   // what the swapchain is sized to, or nothing while the window is not seen
         dm_observe_tick();
+        if (g_pad_backend) { pad_evdev_poll(); pad_evdev_rescan(); }   // fresh state before the menu and the game read it
         padcmd_tick();   // the pad relay (SDL gamepad context) is unused in this environment: its state never varies here
         menu_pad_tick();   // the gamepads, polled: R3+L2 opens the shared menu, its keys go to it while it is open
         pad_publish_pub();   // and the game hears them every frame: SDL's Wayland gamepad events stop arriving after init in this environment, so the events alone leave the pad dead
