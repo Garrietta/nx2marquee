@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the AppImage's payload (dist/nx2android: toolchain/, dotnet/, cs-tools/) from public sources.
+"""Stage the AppImage's payload (dist/nx2arm: toolchain/, dotnet/, cs-tools/) from public sources.
 
 The three pieces are the phone payload's own binaries (build_appimage_frozen.py --payload takes them
 as they are). A fresh checkout or a CI runner has no pre-staged payload, so this script assembles it
@@ -11,7 +11,7 @@ from the same pinned, hash-checked downloads the android-apk chain uses:
 
 Idempotent: a piece that is already staged (or whose cache is filled) is not fetched or built again.
 
-    python3 packaging/arm-linux/stage_payload.py [--out dist/nx2android]
+    python3 packaging/arm-linux/stage_payload.py [--out dist/nx2arm]
 """
 import argparse
 import importlib.util
@@ -119,7 +119,7 @@ def stage_cs_tools(out: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--out', type=Path, default=ROOT / 'dist' / 'nx2android')
+    ap.add_argument('--out', type=Path, default=ROOT / 'dist' / 'nx2arm')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     stage_toolchain(a.out)

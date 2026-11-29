@@ -1,8 +1,8 @@
 # The ARM64 Linux AppImage entry (packaging/arm-linux). With no arguments it is the
 # launcher; otherwise it is the Python the pipeline runs its parts with, since a
 # package has no python.exe:
-#   nx2android -m porter.phone_cli ...   the port process the launcher starts
-#   nx2android <script.py> ...           engine tools run as `python <script.py>`
+#   nx2arm -m porter.phone_cli ...   the port process the launcher starts
+#   nx2arm <script.py> ...           engine tools run as `python <script.py>`
 #
 # Frozen semantics differ from the desktop bundle (packaging/nx2android.py): the
 # launcher (not the desktop GUI) is the default, and the bundled toolchain is put on

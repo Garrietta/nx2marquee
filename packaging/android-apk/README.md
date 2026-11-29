@@ -5,7 +5,7 @@ the device itself. The app is a shell — the environment (the Linux rootfs, the
 unpacked on the first start, and the porter runs inside it; the screen is Android's own.
 
 ```
-┌─ the app (com.nx.android) ─────────────────────────────────────┐
+┌─ the app (com.nx.arm) ─────────────────────────────────────────┐
 │  Setup: prod.keys                        Port: game file       │
 │  [准备环境]                                 [开始移植]            │
 │  the log: the porter's own output                             │

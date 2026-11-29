@@ -221,7 +221,7 @@ to a sub-agent.
   porter's tool tree in $NX2A_REPO.
 - **`../ports/` means next to the nx2android folder, not inside it.** $NX2A_HOME is
   files/nx2a, so a pack is at `$(dirname "$NX2A_HOME")/ports/<pack name>/` -
-  `/data/user/0/com.nx.android/files/ports/...`. It is NOT $NX2A_HOME/ports. (On
+  `/data/user/0/com.nx.arm/files/ports/...`. It is NOT $NX2A_HOME/ports. (On
   2026-11-25 both the main session and the case worker lost several calls to
   $NX2A_HOME/ports before they found the packs.) The pack's own folder name is in
   $NX2A_HOME/library.json (the "pack" field), so read it there instead of guessing

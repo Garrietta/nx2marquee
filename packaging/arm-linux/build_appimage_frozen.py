@@ -7,7 +7,7 @@ repository tree run by the system's python3. It must run **on ARM64 Linux** -- t
 no cross build; the PyInstaller bootloader and the wheels are this machine's.
 
     python packaging/arm-linux/build_appimage_frozen.py --with-profiles \
-        --payload dist/nx2android --python .venv/bin/python
+        --payload dist/nx2arm --python .venv/bin/python
 
 The package carries, beside the frozen program:
 
@@ -56,7 +56,7 @@ APPRUN = """#!/bin/sh
 # The package's own entry: the frozen program beside this script is both the launcher and
 # the Python the pipeline runs its parts with (a package has no system python to spare).
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/nx2android" "$@"
+exec "$HERE/nx2arm" "$@"
 """
 
 
@@ -87,8 +87,8 @@ def freeze(python: Path, work: Path) -> Path:
     subprocess.run([str(python), '-m', 'PyInstaller', '--noconfirm', '--clean',
                     '--distpath', str(dist), '--workpath', str(build),
                     str(HERE / 'nx2arm.spec')], check=True)
-    frozen = dist / 'nx2android'
-    if not (frozen / 'nx2android').is_file():
+    frozen = dist / 'nx2arm'
+    if not (frozen / 'nx2arm').is_file():
         sys.exit(f'pyinstaller produced no executable in {frozen}')
     return frozen
 
@@ -201,7 +201,7 @@ def verify(out: Path, runtime: Path, with_profiles: bool) -> None:
         toolchain = sorted(p.name for p in (root / 'toolchain').iterdir()) if (root / 'toolchain').is_dir() else []
         print(f'   mounted at {mount}')
         print(f'   profiles: {profiles}   toolchain: {",".join(toolchain) or "(none)"}')
-        for piece in ('nx2android', '_internal', 'nxnative', 'phone_tools'):
+        for piece in ('nx2arm', '_internal', 'nxnative', 'phone_tools'):
             if not (root / piece).exists():
                 sys.exit(f'   {piece} is missing from the package')
         if with_profiles and profiles == 0:
@@ -270,7 +270,7 @@ def main() -> int:
     runtime = fetch.runtime()
 
     version = describe()
-    name = f'nx2android-{version}-linux-arm64' + ('-with-profiles' if a.with_profiles else '')
+    name = f'nx2arm-{version}-linux-arm64' + ('-with-profiles' if a.with_profiles else '')
     if a.label:
         name += f'-{a.label}'
     out = a.out.resolve() / f'{name}.AppImage'

@@ -18,7 +18,7 @@
 
 | 🎮 **游戏数量** | 📱 **安卓 + ARM Linux** | 🤖 **内置 Agent** | 📚 **移植案例与文档** |
 |:---:|:---:|:---:|:---:|
-| **<!-- count:ported -->92 / 202<!-- /count --> 个档案**<br>所有游戏都可以尝试移植 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
+| **[<!-- count:ported -->92 / 202<!-- /count --> 个档案](docs/PORT_CHECKLIST.md)**<br>所有游戏都可以尝试移植 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
 
 </div>
 
@@ -124,7 +124,7 @@ sudo pacman -S --needed --noconfirm \
 ### ARM Linux
 
 1. **下载启动器**：从 [Releases](https://github.com/zFitness/nx2Arm/releases/latest) 拿 ARM64 的 AppImage，加上执行权限直接启动；`./nx2Arm-arm64.AppImage --check` 可以在不开窗口的情况下检查这台机器。
-2. **导入档案包**：设置页导入 release 的 `nx2a-profiles-r<版本>-<commit>.zip`，和手机 App 的导入方式一样。
+2. **导入档案包**：设置页导入 release 的 `nx2arm-profiles-r<版本>-<commit>.zip`，和手机 App 的导入方式一样。
 3. **构建与运行**：Build 页选游戏文件开始构建，Library 页点 **Run** 运行数据包。包自带宿主二进制、模块与 `env.txt`，运行不需要 AppImage 本身。
 
 这条线目前是手工分发的测试交付，**不走发布 tag**；APK 仍是本 fork 唯一的发布物。

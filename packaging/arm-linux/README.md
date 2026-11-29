@@ -18,7 +18,7 @@ build; that description is outdated and the rest of this file reflects the curre
 | `nx2Arm-arm64-toolchain-full.AppImage` | Everything: toolchain + profiles. |
 
 Profiles are a separate download either way: the thin package needs the release's
-profile package (`nx2a-profiles-r<version>-<commit>.zip`) imported once from the
+profile package (`nx2arm-profiles-r<version>-<commit>.zip`) imported once from the
 launcher's Settings page — the same way the phone app takes them.
 
 ## Supported baseline (read before promising "it just runs")
@@ -143,7 +143,7 @@ a repository tree run by the system's python3, so the player's machine needs no 
 no PySide6.
 
     python packaging/arm-linux/build_appimage_frozen.py --with-profiles \
-        --payload dist/nx2android --python .venv/bin/python
+        --payload dist/nx2arm --python .venv/bin/python
 
 - It runs **on ARM64 Linux** — the PyInstaller bootloader and the wheels are aarch64's; there
   is no cross build. On the DroidDeck tablet this is the Droidspaces container; the artifact
@@ -151,10 +151,10 @@ no PySide6.
   and its pitfalls are the `nx2android-appimage` skill's.
 - **CI**: `.github/workflows/arm-linux-appimage.yml` builds the package on GitHub's ARM64
   runner on every tag and attaches it (and its manifest) to the release, allowed to fail
-  without blocking the APK. The payload (`dist/nx2android`) is assembled from public,
+  without blocking the APK. The payload (`dist/nx2arm`) is assembled from public,
   hash-checked downloads by `packaging/arm-linux/stage_payload.py`; the build refuses a
   `--python` that is not the pinned 3.14.
-- The AppDir is flat: the executable `nx2android`, `_internal/` (PyInstaller's), then
+- The AppDir is flat: the executable `nx2arm`, `_internal/` (PyInstaller's), then
   `nxnative/`, `porter/`, `phone_tools/` from the checkout and `toolchain/`, `dotnet/`,
   `cs-tools/` from `--payload` (these three are the phone payload's binaries and are not
   built here).

@@ -4,7 +4,7 @@
 #
 #   devtools/setup_dev_env.sh
 #
-# Idempotent. The toolchain (dist/nx2android/toolchain: clang + glslc + the glibc
+# Idempotent. The toolchain (dist/nx2arm/toolchain: clang + glslc + the glibc
 # prefix) is assembled from the android-apk payload cache -- the same pieces the
 # AppImage build stages from. When the cache itself is incomplete the script does not
 # reimplement the fetch: it prints the existing scripts that fill the cache and stops.
@@ -17,7 +17,7 @@ if [[ ! -x .venv/bin/python ]]; then
 fi
 
 # 2. The toolchain.
-TC=dist/nx2android/toolchain
+TC=dist/nx2arm/toolchain
 if [[ -f "$TC/clang/bin/clang" && -f "$TC/bin/glslc" && -f "$TC/glibc/usr/include/stdio.h" ]]; then
   echo "setup_dev_env: the toolchain is already at $TC"
   echo "  debug-run the launcher: devtools/run_launcher_debug.sh"

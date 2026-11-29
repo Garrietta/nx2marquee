@@ -52,7 +52,7 @@ jobs:
       - name: the AppImage
         run: |
           .venv/bin/python packaging/arm-linux/build_appimage_frozen.py \
-            --with-profiles --payload dist/nx2android --python .venv/bin/python
+            --with-profiles --payload dist/nx2arm --python .venv/bin/python
       - name: the smoke check
         # The package runs without FUSE once extracted; --check starts the frozen program, its
         # bundled Python and the engine, and prints what the machine has (no window).
@@ -62,7 +62,7 @@ jobs:
           ./squashfs-root/AppRun --check
       - uses: actions/upload-artifact@v7
         with:
-          name: nx2android-appimage
+          name: nx2arm-appimage
           path: |
             dist/*.AppImage
             dist/*.manifest.json

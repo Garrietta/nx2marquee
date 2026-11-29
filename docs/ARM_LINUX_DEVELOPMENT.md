@@ -14,7 +14,7 @@ devtools/run_launcher_debug.sh --check   # no window: the effective data dir, po
 ```
 
 The debug script is the one entry. It pins `NX2A_TOOLCHAIN` to the payload staging at
-`dist/nx2android/toolchain` (an explicit setting wins; a missing toolchain is a hard
+`dist/nx2arm/toolchain` (an explicit setting wins; a missing toolchain is a hard
 stop, not a silent fallback to the system compiler — `setup_dev_env.sh` assembles it
 from the android-apk payload cache) and starts the checkout's `.venv` python. What the
 machine needs beyond that (the container has it):

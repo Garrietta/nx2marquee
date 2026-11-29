@@ -64,8 +64,8 @@ reported "the runtime rebuild did not report this pack". A new entry module need
 
 ## Debugging recipes that found the bugs above
 
-- **Which library is the process really running**: `run-as com.nx.android grep -m1 libdm /proc/<pid>/maps` — the path plus the inode; compare against the file's mtime on disk. A same-path stale mapping is invisible anywhere else.
+- **Which library is the process really running**: `run-as com.nx.arm grep -m1 libdm /proc/<pid>/maps` — the path plus the inode; compare against the file's mtime on disk. A same-path stale mapping is invisible anywhere else.
 - **Two artifacts the same?** md5 them. Byte-identical rebuilds mean the compiler never saw your change (a cache, a reused stage, or a stale staged copy) — go find the cache, not the code.
 - **Does the shipped binary contain the fix?** The runtime is stripped, but JNI entries stay in the dynamic symbol table: `llvm-nm -D` gives the address, `llvm-objdump -d --start-address/--stop-address` disassembles the function — a missing `bl` to the expected PLT entry is proof (mind that objdump separates fields with tabs, and that identical string literals merge across objects, so counting strings is not evidence).
-- **Test a source change without rebuilding the APK**: `adb push` the changed file to `/sdcard`, then `adb shell "cat /sdcard/<file> | run-as com.nx.android sh -c 'cat > files/tool/<path>'"` — the next rebuild from the manage menu compiles it. Note the tool tree is re-extracted from the APK's payload on every app update, so the durable fix still needs an APK.
+- **Test a source change without rebuilding the APK**: `adb push` the changed file to `/sdcard`, then `adb shell "cat /sdcard/<file> | run-as com.nx.arm sh -c 'cat > files/tool/<path>'"` — the next rebuild from the manage menu compiles it. Note the tool tree is re-extracted from the APK's payload on every app update, so the durable fix still needs an APK.
 - **The game log only starts at the boot's stderr redirect**: anything logged before `dm_front_boot`'s `freopen` (the JNI adapter's own lines) goes to logcat, not `log.txt`.

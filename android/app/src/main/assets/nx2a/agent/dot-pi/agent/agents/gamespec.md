@@ -29,7 +29,7 @@ for the player.
 ## Where things are
 - your case file: `$NX2A_HOME/gamespec/<title ID>/` (spec.md, events.jsonl, files/, fix.md)
 - the data pack (the game's own folder, with its logs): `$(dirname "$NX2A_HOME")/ports/<pack name>/`
-  - that is `/data/user/0/com.nx.android/files/ports/...`, **not** `$NX2A_HOME/ports`
+  - that is `/data/user/0/com.nx.arm/files/ports/...`, **not** `$NX2A_HOME/ports`
   - `log.txt` is the last run, `log.prev.txt` the one before it
   - the task names the pack's folder; if it does not, read it from `$NX2A_HOME/library.json`
 - the engine tree: `$NX2A_REPO/nxnative` (the host's Android side is `$NX2A_REPO/nxnative/dm/android`)

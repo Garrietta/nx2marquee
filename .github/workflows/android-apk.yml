@@ -8,9 +8,9 @@
 # The build is the release variant: the APK a player installs, signed with the project's own key (the secret
 # NX2A_KEYSTORE_B64), so it installs over an earlier one instead of beside it.
 #
-# The APK is the run's artifact (nx2android-android-apk), and a published release gets it as an asset named
-# after the version (nx2android-v0.3.0-alpha02.apk). The release carries a second asset: the package of the
-# game profiles (nx2a-profiles-r<version>-<commit>.zip), which the app does not carry - the player imports it
+# The APK is the run's artifact (nx2arm-android-apk), and a published release gets it as an asset named
+# after the version (nx2arm-v0.3.0-alpha02.apk). The release carries a second asset: the package of the
+# game profiles (nx2arm-profiles-r<version>-<commit>.zip), which the app does not carry - the player imports it
 # into their own folder (the app's environment check has the button).
 #
 # Only a tag builds: a push of the branch builds nothing. The tag is pushed right before the release is made,
@@ -66,8 +66,8 @@ jobs:
           # with, or a phone that installed one can never install this one over it. Without the secret the
           # build falls back to the runner's throwaway debug key - fine for a look, useless for a player.
           if [ -n "$NX2A_KEYSTORE_B64" ]; then
-            echo "$NX2A_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nx2android.keystore"
-            echo "NX2A_KEYSTORE=$RUNNER_TEMP/nx2android.keystore" >> "$GITHUB_ENV"
+            echo "$NX2A_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nx2arm.keystore"
+            echo "NX2A_KEYSTORE=$RUNNER_TEMP/nx2arm.keystore" >> "$GITHUB_ENV"
           else
             echo "::warning::the secret NX2A_KEYSTORE_B64 is missing: the APK carries the runner's debug key and cannot be installed over an earlier one"
           fi
@@ -99,7 +99,7 @@ jobs:
         run: ls -la packaging/android-apk/.cache/profiles/
       - uses: actions/upload-artifact@v7
         with:
-          name: nx2a-game-profiles
+          name: nx2arm-game-profiles
           path: packaging/android-apk/.cache/profiles/*.zip
           retention-days: 14
       - name: the APK's name
@@ -112,13 +112,13 @@ jobs:
           else
             ver="v$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)"
           fi
-          echo "name=nx2android-${ver}.apk" >> "$GITHUB_OUTPUT"
-          echo "name: nx2android-${ver}.apk"
+          echo "name=nx2arm-${ver}.apk" >> "$GITHUB_OUTPUT"
+          echo "name: nx2arm-${ver}.apk"
       - name: the APK
         run: ls -la android/app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: nx2android-android-apk
+          name: nx2arm-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
       - if: startsWith(github.ref, 'refs/tags/')

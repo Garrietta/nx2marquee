@@ -8,7 +8,7 @@
 # rather than left to whoever starts it:
 #
 #   - The porter's Linux host build needs a toolchain. NX2A_TOOLCHAIN is pinned to the
-#     AppImage payload staging at dist/nx2android/toolchain (an explicit setting wins).
+#     AppImage payload staging at dist/nx2arm/toolchain (an explicit setting wins).
 #     Without it build.py falls back to the system compiler, and gcc 15 rejects three
 #     host sources the package's clang accepts -- a failure that surfaces deep inside a
 #     build looking like a source bug. A missing toolchain here is a hard stop, not a
@@ -20,7 +20,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 
-export NX2A_TOOLCHAIN="${NX2A_TOOLCHAIN:-$PWD/dist/nx2android/toolchain}"
+export NX2A_TOOLCHAIN="${NX2A_TOOLCHAIN:-$PWD/dist/nx2arm/toolchain}"
 if [[ ! -f "$NX2A_TOOLCHAIN/clang/bin/clang" ]]; then
   echo "run_launcher_debug: no toolchain at $NX2A_TOOLCHAIN (clang/bin/clang is missing)" >&2
   echo "  assemble it from the payload cache: devtools/setup_dev_env.sh" >&2

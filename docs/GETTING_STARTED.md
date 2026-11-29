@@ -37,7 +37,7 @@ python3 -m porter doctor
   and recordings land there too, and the folder is deleted when the work is done (check each dump file's link
   count first: one link means it is the only copy).
 - **The test device** is named in `devtools/device.json` (not committed):
-  `{"serial": "<adb serial>", "package": "com.nx.android"}`. `NX2A_DEVICE` / `NX2A_PACKAGE` override it; wireless
+  `{"serial": "<adb serial>", "package": "com.nx.arm"}`. `NX2A_DEVICE` / `NX2A_PACKAGE` override it; wireless
   adb works. The devtools scripts read it, so no script needs the serial on its command line.
 - Printing non-ASCII output: `PYTHONUTF8=1` (the porter sets it for its own tools).
 

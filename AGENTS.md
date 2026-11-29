@@ -83,7 +83,7 @@ If the Mac must drive the container, resolve the adb serial first and use `droid
 cd ~/work/nx2androidX
 # Full package; omit --with-profiles for the thin distributable
 .venv/bin/python packaging/arm-linux/build_appimage_frozen.py \
-  --with-profiles --payload dist/nx2android --python .venv/bin/python
+  --with-profiles --payload dist/nx2arm --python .venv/bin/python
 ```
 
 - The old `build_appimage.py` and the frozen `build_appimage_frozen.py` chains are bounded by `packaging/arm-linux/README.md` and the Skill; do not claim universal self-containment yourself.

@@ -54,8 +54,8 @@ exe = EXE(
     # open() and no encoding argument.
     [('u', None, 'OPTION'), ('X utf8', None, 'OPTION')],
     exclude_binaries=True,
-    name='nx2android',
+    name='nx2arm',
     console=True,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name='nx2android', upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name='nx2arm', upx=False)

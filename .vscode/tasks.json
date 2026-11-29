@@ -8,7 +8,7 @@
       "args": [
         "packaging/arm-linux/build_appimage_frozen.py",
         "--with-profiles",
-        "--payload", "dist/nx2android",
+        "--payload", "dist/nx2arm",
         "--python", ".venv/bin/python"
       ],
       "group": { "kind": "build", "isDefault": true },
@@ -21,7 +21,7 @@
       "command": ".venv/bin/python",
       "args": [
         "packaging/arm-linux/build_appimage_frozen.py",
-        "--payload", "dist/nx2android",
+        "--payload", "dist/nx2arm",
         "--python", ".venv/bin/python"
       ],
       "group": "build",

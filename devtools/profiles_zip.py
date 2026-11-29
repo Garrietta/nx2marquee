@@ -70,12 +70,12 @@ def write_manifest(manifest: dict, path: Path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--out', default='', help='the package to write (default: <out dir>/nx2a-profiles-r<revision>-<commit>.zip)')
+    ap.add_argument('--out', default='', help='the package to write (default: <out dir>/nx2arm-profiles-r<revision>-<commit>.zip)')
     ap.add_argument('--games', default=str(REPO / 'nxnative/dm/games'), help='the profiles folder')
     ap.add_argument('--out-dir', default=str(REPO / 'dist'), help='where the package goes when --out is not given')
     a = ap.parse_args()
     games = Path(a.games)
-    out = Path(a.out) if a.out else Path(a.out_dir) / f'nx2a-profiles-r{PROFILES_REVISION}-{PROFILES_COMMIT[:8]}.zip'
+    out = Path(a.out) if a.out else Path(a.out_dir) / f'nx2arm-profiles-r{PROFILES_REVISION}-{PROFILES_COMMIT[:8]}.zip'
     manifest, _ = cut(games, out)
     write_manifest(manifest, out.with_suffix('.json'))
     print(f'{out}\n{manifest["count"]} game profile(s), r{manifest["revision"]} ({manifest["commit"][:8]}), {manifest["size"] / 2**20:.1f} MB, sha256 {manifest["sha256"][:16]}')
