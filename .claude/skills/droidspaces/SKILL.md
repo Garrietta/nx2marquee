@@ -1,8 +1,9 @@
 # DroidSpaces：DroidDeck 平板上的 root Linux 容器（构建/运行的干净环境）
 
-> **2026-11-28**：proot 模式开启后，**会话树线已可用**（见 `nx2a-tablet-gui` SKILL）——
-> 启动器 GUI 的主部署线转为会话树；容器线保留作对比/后备（`droidspaces run` 曾出现
-> 全命令 ENOENT，容器 init 活着、原因未查——用前先 `droidspaces run -- /bin/echo ok` 验活）。
+> **2026-11-29 分工**：Mac 开发 Android；ARM Linux 直接在本容器里编辑、构建和验证。
+> DroidDeck 会话树负责用户侧 GUI/Steam 验证，与容器不是同一个环境。
+> `droidspaces run` 曾出现全命令 ENOENT：已确认是 rootfs 的 `/lib -> usr/lib` 链接消失，
+> 修复见末节；谁删了链接仍未知。异常时先用 `droidspaces run -- /bin/echo ok` 验活。
 
 DroidSpaces = 第三方 root Linux 容器运行时（OSS：github.com/ravindu644/Droidspaces-OSS），
 装在 `/data/local/Droidspaces`。容器 `ubuntu26` = Ubuntu 26.04（glibc 2.43、python 3.14、
@@ -16,11 +17,105 @@ nx2androidX 的 Linux 构建线（payload 构建、host 编译、移植、运行
 /data/local/Droidspaces/bin/droidspaces run -- <命令>     # 在运行中的容器里执行
 /data/local/Droidspaces/bin/droidspaces enter [user]      # 交互进入
 /data/local/Droidspaces/bin/droidspaces show|info|pid     # 状态
-data/local/Droidspaces/bin/droidspaces start|stop         # 生命周期
+/data/local/Droidspaces/bin/droidspaces start|stop          # 生命周期
 ```
 
 容器：`Containers/ubuntu26/rootfs.img`（ext4 镜像挂到 /，写入持久）；配置
 `container.config`（enable_android_storage=1 → FUSE 存储可见）。
+
+## 直接在容器里开发（ARM Linux 主线）
+
+容器内工作副本是 **`/home/zfitness/work/nx2androidX`**，不是 devtools 同步线使用的
+`/opt/nx2a-data/dev/src`。Mac 继续做 Android；Linux 源码直接在容器里修改、测试和提交。
+不要用“同分支”推断“同工作区”：用 `git status`、`git log` 和 ahead/behind 实查。
+
+### 用户、root 与首次 checkout
+
+`droidspaces run` 默认是 root；开发命令明确使用普通用户：
+
+```sh
+/data/local/Droidspaces/bin/droidspaces --name=ubuntu26 \
+  --user=zfitness run -- bash -lc 'id; printf "HOME=%s\n" "$HOME"'
+# 已验证：uid=1000(zfitness)，HOME=/home/zfitness
+```
+
+root 写入 `/home/zfitness` 后要把文件 `chown zfitness:zfitness` 归还。git 已存在
+（实测 2.53.0）；公开仓库可用 HTTPS 直接 clone/fetch，不需要令牌：
+
+```sh
+cd /home/zfitness/work
+git clone --single-branch -b feature/add-linux-launcher \
+  https://github.com/zFitness/nx2androidX.git
+cd nx2androidX
+git config user.name zfitness
+git config user.email zfitcode@163.com
+```
+
+### 容器内提交，Mac 只发布（无凭据时的已验证回传）
+
+容器当时没有 `gh`，HTTPS push 也没有凭据；`GIT_TERMINAL_PROMPT=0` 实测只得到
+`could not read Username`。不要把 token、SSH 私钥或 opencode 的 API 密码写进仓库/日志。
+无凭据时用 bundle 回传，**先 fetch，再 merge FETCH_HEAD**：
+
+```sh
+# 容器：base 改成 Mac 已有、且bundle范围需要的提交
+cd /home/zfitness/work/nx2androidX
+git bundle create /tmp/nx2a-tablet.bundle <base>..<branch>
+cp -f /tmp/nx2a-tablet.bundle /storage/emulated/0/Download/
+
+# Mac：bundle 用绝对路径；merge 不能直接吃 bundle 文件
+git bundle verify /absolute/path/nx2a-tablet.bundle
+git fetch /absolute/path/nx2a-tablet.bundle <branch>
+git merge --ff-only FETCH_HEAD
+git push origin <branch>
+```
+
+成功判据是 `git rev-list --left-right --count @{u}...HEAD` 和远端实查；不要用
+`git push ... | tail; echo $?`——那拿到的是 `tail` 的 0，不是 push 的结果。
+
+### SSH：只作可选入口，不默认开放 LAN
+
+- 已验证过 openssh-server + 普通用户密码登录；root 登录保持关闭。密码修改会覆盖旧哈希，
+  不在文档保存密码，也不把弱密码开放到局域网。
+- 实测链路是 `adb forward tcp:9022 tcp:9022` 后 `ssh -p 9022 zfitness@127.0.0.1`；
+  Android root 还需到容器地址的 DNAT/MASQUERADE。桌面/容器重启后手工 NAT 会消失，
+  `adb forward` 仍在不代表整条链路还在。
+- `container.config` 的 `port_forwards=9022:22/tcp` 可让 Droidspaces 重建映射，但也会开放
+  LAN 入口；用户最后选择 **adb-only** 并移除了该项，不能把它当当前持久配置。
+- adb 序列号会随 USB/无线改变，每次先 `adb devices`，不要写死。
+
+### opencode 与受限 sudo
+
+已存在的安装可用下面方式自检；**不要宣称安装脚本已验证**，首次 curl 安装曾超时，
+后来由用户自行装好：
+
+```sh
+/home/zfitness/.opencode/bin/opencode --version
+/home/zfitness/.opencode/bin/opencode api get /api/session
+```
+
+服务地址和端口看当次状态，不写死；`~/.local/state/opencode/service.json` 含本地 API
+密码，禁止打印/入库。不要把 permission 全 allow 的高风险配置当默认建议。
+
+如确需无人值守安装构建依赖，sudoers 只允许明确命令，曾是
+`zfitness ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/dpkg`；
+写后必须 `chmod 440`、`visudo -cf`，再用 `sudo -n apt-get --version` 验证。
+这不是全量 NOPASSWD，新增权限仍要问用户。
+
+### 代理与自动化环境
+
+Ninja 开启时，容器 NAT 不自动走 Android VPN；实测可用的是 HTTP 代理
+`http://172.28.0.1:17890`，它还依赖 Android 侧的动态转发。Ninja 重启后地址/端口和规则
+都可能失效，不把它写成永久事实。Ninja 关闭后应回直连；若 git 仍指向失效代理：
+
+```sh
+git config --show-origin --get-all http.proxy
+git config --unset-all http.proxy 2>/dev/null
+git config --global --unset-all http.proxy 2>/dev/null
+```
+
+`.bashrc` 的 proxy 环境只覆盖交互 bash；`droidspaces run`、SSH/non-interactive 与 sudo
+不保证继承。自动化必须显式检查当前 env，不能依赖 `.bashrc`。
 
 ## 文件进出（FUSE 桥）
 
@@ -78,3 +173,22 @@ build.py 增量构建 → 整包原子装入 `<包>/host/dmhost` → 经 `<包>/
 构建环境 = 扁平 payload 的 clang/glslc + 容器自己的库；**运行环境 = 容器自己的
 loader/libc/SDL3/Vulkan/Wayland，不要带 /opt/nx2a/rootfs 的 LD_LIBRARY_PATH**
 （会让 libc 从 pylibs 加载，混搭系统库，§16 的教训在容器里同样成立）。
+
+## 全命令 ENOENT：先查 rootfs 的 `/lib`
+
+若容器活着但 `sleep/ls` 开始 not found，随后连 `/sbin/init` 都 ENOENT，检查
+`/lib -> usr/lib` 是否消失；systemd/bash/sshd 的 PT_INTERP 都指向
+`/lib/ld-linux-aarch64.so.1`。只有确认链接缺失时才做下面的修复，且必须**先停容器**：
+
+```sh
+mkdir -p /data/local/tmp/rfs
+mount -t ext4 -o rw,loop \
+  /data/local/Droidspaces/Containers/ubuntu26/rootfs.img /data/local/tmp/rfs
+ln -sfn usr/lib /data/local/tmp/rfs/lib
+sync
+umount /data/local/tmp/rfs
+/data/local/Droidspaces/bin/droidspaces --name=ubuntu26 start
+```
+
+2026-11-28 实测修复后 `run`、sshd 与 KDE 均恢复。删除链接的人/脚本仍未确定；
+若 `/lib` 存在，这条修复不适用，不要挂载后改别的东西。
