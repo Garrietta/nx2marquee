@@ -300,3 +300,9 @@ app seccomp 问题：构建/移植/运行在容器里原生全速（全 7 阶段
 （python/glibc/Vulkan），payload 只带宿主缺的（clang 工具链 + 编译期 sysroot +
 dotnet + cs-tools）；给容器塞第二套 glibc 生态 = loader/libc 错配 + PT_INTERP
 改写 + fxd 守卫三层新死因（全部实证过）。
+
+教训（2026-11-29）：**nx2a 数据目录不要放 /opt**。容器里 launcher.json 曾把 library
+指到 /opt/nx2a-data，而 earlier 构建跑在 adb root 树（§14），整棵树归 root；会话内
+zfitness 启动器再构建时 extract 阶段 `rmtree tools/nx_extract` 直接 PermissionError
+（crash.log 里不是 host 阶段失败，别被表象带偏）。nx2a 的 library/work 留在会话用户
+的 XDG 目录（~/.local/share/nx2a），launcher.json 不要再指 /opt。

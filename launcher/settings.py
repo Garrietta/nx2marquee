@@ -29,11 +29,8 @@ STATE_DIR = Path(os.environ.get('XDG_STATE_HOME') or (Path.home() / '.local' / '
 LANGUAGES = ('zh', 'en')
 
 DEFAULTS = {
-    'library': str(DEFAULT_LIBRARY),   # where the ported games live, one folder each
-    'work': str(DEFAULT_WORK),         # porter's unpacked resources; a pack's env.txt points here (DM_ROMFS)
     'language': 'zh',
     'ui_scale': 1.0,        # the player's own multiplier on top of the automatic one
-    'porter_dir': '',       # where the porter package is; empty = the checkout next to this launcher
     'firmware_name': '',    # the imported firmware zip's name ('' = none); the files live in DATA_DIR/firmware
     'run_modes': {},        # title ID → the Run mode the player picked for that game ('desktop' / 'droiddeck')
 }
@@ -78,15 +75,12 @@ def save(settings: dict) -> None:
     tmp.replace(SETTINGS_FILE)
 
 
-def library_dir(settings: dict) -> Path:
-    """The data directory, with the default when the setting is empty."""
-    raw = str(settings.get('library') or '').strip()
-    return Path(raw).expanduser() if raw else DEFAULT_LIBRARY
-
-
-def library_set(settings: dict) -> bool:
-    """Whether the player has named the data directory themselves."""
-    return bool(str(settings.get('library') or '').strip())
+def library_dir() -> Path:
+    """The data directory: fixed at the XDG default. NX2A_LIBRARY overrides it for
+    tests and development; there is no player-facing setting (a library outside the
+    player's own home is how the root-owned /opt tree happened)."""
+    override = os.environ.get('NX2A_LIBRARY', '').strip()
+    return Path(override).expanduser() if override else DEFAULT_LIBRARY
 
 
 def run_mode_of(settings: dict, title_id: str) -> str:

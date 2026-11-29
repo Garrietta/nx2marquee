@@ -98,10 +98,8 @@ def main(argv: list[str] | None = None) -> int:
 def check() -> int:
     """What this machine has: the data folder, the porter, Steam."""
     from launcher import runner, settings, steam
-    current = settings.load()
-    print(f'data dir: {settings.library_dir(current)}'
-          + ('' if settings.library_set(current) else ' (not set yet)'))
-    root = runner.porter_root(str(current.get('porter_dir') or ''))
+    print(f'data dir: {settings.library_dir()}')
+    root = runner.porter_root()
     print(f'porter:   {root if root else "(not found)"}')
     steam_root = steam.steam_root()
     print(f'steam:    {steam_root if steam_root else "(not installed)"}')

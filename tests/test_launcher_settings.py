@@ -1,5 +1,6 @@
 """The settings: what they are, and that a broken file does not stop the launcher."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -18,17 +19,19 @@ class Settings(unittest.TestCase):
         self.original = settings.SETTINGS_FILE
         settings.SETTINGS_FILE = Path(self.folder.name) / 'launcher.json'
         self.addCleanup(lambda: setattr(settings, 'SETTINGS_FILE', self.original))
+        # The library override is a test/development seam: keep the player's own out.
+        original_override = os.environ.pop('NX2A_LIBRARY', None)
+        self.addCleanup(lambda: (None if original_override is None
+                                 else os.environ.__setitem__('NX2A_LIBRARY', original_override)))
 
     def test_without_a_file_the_defaults_are_used(self):
         current = settings.load()
-        self.assertEqual(current['library'], str(settings.DEFAULT_LIBRARY))
         self.assertEqual(current['language'], 'zh')
         self.assertEqual(current['ui_scale'], 1.0)
 
     def test_what_was_saved_is_read_back(self):
-        settings.save({'library': '/tmp/games', 'language': 'en', 'ui_scale': 1.25})
+        settings.save({'language': 'en', 'ui_scale': 1.25})
         current = settings.load()
-        self.assertEqual(current['library'], '/tmp/games')
         self.assertEqual(current['language'], 'en')
         self.assertEqual(current['ui_scale'], 1.25)
 
@@ -50,12 +53,27 @@ class Settings(unittest.TestCase):
         settings.SETTINGS_FILE.write_text(json.dumps({'ui_scale': 'big'}), encoding='utf-8')
         self.assertEqual(settings.load()['ui_scale'], 1.0)
 
-    def test_an_empty_library_path_is_the_default_one(self):
-        self.assertEqual(settings.library_dir({'library': ''}), settings.DEFAULT_LIBRARY)
+    def test_the_library_is_fixed_at_the_xdg_default(self):
+        self.assertEqual(settings.library_dir(), settings.DEFAULT_LIBRARY)
 
-    def test_the_data_directory_is_only_set_when_the_player_named_it(self):
-        self.assertFalse(settings.library_set({'library': ''}))
-        self.assertTrue(settings.library_set({'library': '/tmp/games'}))
+    def test_the_library_override_is_the_test_and_development_seam(self):
+        os.environ['NX2A_LIBRARY'] = str(Path(self.folder.name) / 'library')
+        self.assertEqual(settings.library_dir(), Path(self.folder.name) / 'library')
+
+    def test_stale_library_keys_are_ignored_and_dropped(self):
+        """An old launcher.json may still carry 'library'/'porter_dir' (the data root was
+        a setting once): they are ignored on load and gone after the next save."""
+        settings.SETTINGS_FILE.write_text(json.dumps({
+            'library': '/opt/nx2a-data/library', 'porter_dir': '/opt/nx2a/porter',
+            'language': 'en'}), encoding='utf-8')
+        current = settings.load()
+        self.assertNotIn('library', current)
+        self.assertNotIn('porter_dir', current)
+        self.assertEqual(current['language'], 'en')   # the valid keys still land
+        settings.save(current)
+        on_disk = json.loads(settings.SETTINGS_FILE.read_text(encoding='utf-8'))
+        self.assertNotIn('library', on_disk)
+        self.assertNotIn('porter_dir', on_disk)
 
     def test_a_game_defaults_to_the_direct_run_mode(self):
         self.assertEqual(settings.run_mode_of({}, '0100000000010000'), 'desktop')

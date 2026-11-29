@@ -27,11 +27,14 @@ tabs — **Library** and **Build** — exactly like the Android app's home.
 
 ```
 ~/.config/nx2a/
-    launcher.json                     # settings (library path, language, ui scale)
+    launcher.json                     # settings (language, ui scale, per-game run modes)
     launcher.lock                     # the single-instance flock
+    sources.json                      # each game's last port (title ID → source + options)
+    porter/config.json                # the porter's own config (keys, firmware, …)
 
 ~/.local/share/nx2a/
-    library/<title ID>/               # the pack is the truth
+    library/<title ID>/               # the pack is the truth; the library is fixed at the
+                                      # XDG data directory — no setting moves it
         nx2a-data.json                # what the game is (name, version, title ID)
         icon.png                      # the library card's icon
         host/dmhost                   # the host binary THE PACK CARRIES (one-click run)
@@ -43,10 +46,12 @@ tabs — **Library** and **Build** — exactly like the Android app's home.
     work/                             # the porter's running resources (NOT a cache):
         <title>_build/extract/<v>/RomFS/   # what a pack's DM_ROMFS usually points at
         romfs_zstd/<v>/                    # the zstd-packed copy, when the profile asks
-    cache/
-        builds/<run id>/              # build staging: a failed or cancelled build leaves
-                                      # nothing in the library, only here until dismissed
-        thumbs/                       # generated card thumbnails
+    engine/nxnative/                  # the engine tree's writable copy (AppImage runs;
+                                      # a checkout uses its own tree)
+    firmware/                         # the imported firmware zip, unpacked flat
+
+~/.local/state/nx2a/
+    logs/games/<title>-<name>-<stamp>.log   # one per run, kept (run records, not data)
 ```
 
 Rules the whole code holds to:
@@ -81,6 +86,10 @@ Rules the whole code holds to:
   (`languages.txt`) and the library's manage menu writes the pick into the pack's `env.txt`
   (`DM_LANG`, `launcher/packenv.py`), effective from the next run. A game with no profile
   gets the experimental port ticked for the player, with the reason on the card.
+- **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
+  porter runs on the Build page's machinery off-screen while the card shows a walking-dots
+  busy state and Run waits; a toast (auto-closing, never modal) carries the end. Only the
+  profile-drift question stays a dialog — it needs an answer.
 
 ## The two entries and the run modes (decided 2026-11-29)
 

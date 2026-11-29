@@ -115,7 +115,7 @@ class LibraryPage(QWidget):
         """Read the library again and show what is in it."""
         clear_layout(self.grid)
         self.cards = []
-        games = library.scan(settings.library_dir(self.app.settings))
+        games = library.scan(settings.library_dir())
         empty = not games
         # The page title yields to the welcome: the badge, the word and the
         # one action are the page when there is nothing to list.
@@ -446,7 +446,7 @@ class LibraryPage(QWidget):
             return
         words = self.app.words
         menu = QMenu(self)
-        if runner.porter_root(str(self.app.settings.get('porter_dir') or '')) is not None:
+        if runner.porter_root() is not None:
             busy = self.build_page_busy() is not None
             runtime_act = menu.addAction(words['manage_rebuild_runtime'])
             runtime_act.setEnabled(not busy)
@@ -581,7 +581,7 @@ class LibraryPage(QWidget):
     def run_game(self, game: library.Game) -> None:
         words = self.app.words
         if not game.romfs_ready:
-            missing = game.romfs_path or self.app.settings.get('work')
+            missing = game.romfs_path or settings.DEFAULT_WORK
             dialogs.message(self, words['app_title'],
                             words['resources_missing_msg'].format(path=missing), 'warning')
             return

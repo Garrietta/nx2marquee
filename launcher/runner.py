@@ -25,10 +25,10 @@ REPO = PACKAGE_ROOT   # the folder holding porter/ (the checkout, or the frozen 
 DONE = 'done'
 
 
-def porter_root(setting: str = '') -> Path | None:
-    """Where the porter package is: the setting, the environment, or the checkout next to
+def porter_root() -> Path | None:
+    """Where the porter package is: the environment's override, or the checkout next to
     this launcher.  None when there is none, which the caller turns into a message."""
-    for raw in (setting, os.environ.get('NX2A_PORTER_DIR', ''), str(REPO)):
+    for raw in (os.environ.get('NX2A_PORTER_DIR', ''), str(REPO)):
         if not raw:
             continue
         candidate = Path(raw).expanduser()

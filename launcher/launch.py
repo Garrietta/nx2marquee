@@ -213,7 +213,7 @@ def environment(game: Game) -> dict:
 
 def start(game: Game, mode: str = MODE_DESKTOP) -> subprocess.Popen:
     """Start the game with one of the two entries.  One per pack: a second run of a live
-    game raises AlreadyRunning.  stdout+stderr go to a log file under the data directory
+    game raises AlreadyRunning.  stdout+stderr go to a log file under the state directory
     (one per run, kept — a launch that failed says so in there).
 
     The entry's script is (re)written every time: it is cheap, it self-heals a pack whose

@@ -74,11 +74,13 @@ class Porter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             (Path(root) / 'porter').mkdir()
             (Path(root) / 'porter' / 'phone_cli.py').write_text('', encoding='utf-8')
-            self.assertEqual(runner.porter_root(root), Path(root))
+            with mock.patch.dict(os.environ, {'NX2A_PORTER_DIR': root}):
+                self.assertEqual(runner.porter_root(), Path(root))
 
     def test_a_folder_without_a_porter_falls_back_to_the_checkout(self):
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(runner.porter_root(root), REPO)
+            with mock.patch.dict(os.environ, {'NX2A_PORTER_DIR': root}):
+                self.assertEqual(runner.porter_root(), REPO)
 
 
 class OneDocument(unittest.TestCase):

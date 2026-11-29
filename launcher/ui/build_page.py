@@ -347,7 +347,7 @@ class BuildPage(QWidget):
             self.font.setText(chosen)
 
     def porter_root(self) -> Path | None:
-        return runner.porter_root(str(self.app.settings.get('porter_dir') or ''))
+        return runner.porter_root()
 
     # ---- looking at a game ------------------------------------------------------------
 
@@ -500,9 +500,6 @@ class BuildPage(QWidget):
         if not folder:
             dialogs.message(self, words['app_title'], words['build_need_file'])
             return False
-        if not settings.library_set(self.app.settings):
-            dialogs.message(self, words['app_title'], words['build_need_data_dir'])
-            return False
         # The keys are the porter's own setting (shared with the desktop tool and the
         # CLI); without them the port would fail deep inside the pipeline.
         if not porter_config.load().get('keys'):
@@ -518,7 +515,7 @@ class BuildPage(QWidget):
         # host, the icon and the gamepad's theme.  The porter writes it straight into the
         # library (NX2A_PACK_DIR): an atomic rename that replaces an older pack of the
         # same game, so a failed or cancelled build leaves nothing half-made behind.
-        library_dir = settings.library_dir(self.app.settings)
+        library_dir = settings.library_dir()
         args = ['port', folder, '--progress', 'json', '--app']
         name = self.name.text().strip()
         if name:
@@ -609,7 +606,7 @@ class BuildPage(QWidget):
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.open_button.setEnabled(False)
-        self.porter = runner.Porter(root, settings.library_dir(self.app.settings))
+        self.porter = runner.Porter(root, settings.library_dir())
         self.porter.start(args)
         self.poll_timer.start()
 

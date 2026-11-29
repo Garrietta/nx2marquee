@@ -1,8 +1,8 @@
-"""The settings page: where the data directory and prod.keys are, how the interface looks.
+"""The settings page: where prod.keys is, how the interface looks.
 
-The page is laid out in panels (the data folder, the build's keys and profile package,
-the interface's language and scale); the fields, their pickers and the saving are the
-existing ones, unchanged.
+The page is laid out in panels (the build's keys and profile package, the interface's
+language and scale); the fields, their pickers and the saving are the existing ones,
+unchanged. The data directory is not here: it is fixed at the XDG default.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from porter import config as porter_config
 
 
 class SettingsPage(QWidget):
-    """The settings: the data folder, prod.keys, the language, the size, the profiles."""
+    """The settings: prod.keys, the firmware, the profiles, the language, the size."""
 
     def __init__(self, app):
         super().__init__()
@@ -49,20 +49,6 @@ class SettingsPage(QWidget):
             grid.setHorizontalSpacing(10)
             grid.setVerticalSpacing(6)
             return grid
-
-        # The data folder.
-        data = QGroupBox(words['set_data_dir'])
-        column.addWidget(data)
-        grid = grid_of(data)
-        self.library = QLineEdit(str(self.app.settings.get('library') or ''))
-        grid.addWidget(self.library, 0, 0)
-        browse = FlatButton(words['browse'], 'quiet')
-        browse.clicked.connect(self.pick_library)
-        grid.addWidget(browse, 0, 1)
-        hint = QLabel(words['set_data_dir_hint'])
-        hint.setProperty('dim', True)
-        hint.setWordWrap(True)
-        grid.addWidget(hint, 1, 0, 1, 2)
 
         # Building: prod.keys.  It lives in the porter's own config (shared with the
         # desktop tool and the CLI), and the port cannot start without it.
@@ -141,11 +127,6 @@ class SettingsPage(QWidget):
 
     # ---- what the player picks --------------------------------------------------------
 
-    def pick_library(self) -> None:
-        chosen = dialogs.choose_file(self, self.words['set_data_dir'], self.words, folder=True)
-        if chosen:
-            self.library.setText(chosen)
-
     def pick_keys(self) -> None:
         chosen = dialogs.choose_file(self, self.words['set_keys'], self.words,
                                      [('All files', '*')])
@@ -197,7 +178,7 @@ class SettingsPage(QWidget):
 
     def import_profiles(self, path: str) -> None:
         words = self.words
-        root = runner.porter_root(str(self.app.settings.get('porter_dir') or ''))
+        root = runner.porter_root()
         if not root:
             dialogs.message(self, words['app_title'], words['build_no_porter'].format(path=path),
                             'error')
@@ -225,7 +206,6 @@ class SettingsPage(QWidget):
         itself (a quiet flash, not a dialog); failures still speak up."""
         words = self.words
         current = dict(self.app.settings)
-        current['library'] = self.library.text().strip()
         current['language'] = 'zh' if self.language.currentIndex() == 0 else 'en'
         try:
             current['ui_scale'] = float(self.ui_scale.value())

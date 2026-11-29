@@ -70,6 +70,12 @@ class Window(unittest.TestCase):
         keys = Path(self.nx2a_home.name) / 'prod.keys'
         keys.write_text('', encoding='utf-8')
         porter_config.set_value('keys', str(keys))   # the default state passes the keys gate
+        # The library is fixed at the XDG default; tests point it at a private one
+        # through the development seam (NX2A_LIBRARY), never the player's real library.
+        original_library = os.environ.get('NX2A_LIBRARY')
+        os.environ['NX2A_LIBRARY'] = str(Path(self.folder.name) / 'library')
+        self.addCleanup(lambda: (os.environ.pop('NX2A_LIBRARY', None) if original_library is None
+                                 else os.environ.__setitem__('NX2A_LIBRARY', original_library)))
         self.app = LauncherApp()
         self.app.show()
         self.addCleanup(self.app.close)
@@ -90,7 +96,6 @@ class Window(unittest.TestCase):
         while a game is picked; picking the same card again puts it away."""
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, '0100000000010000', 'Mario')
-        self.app.settings['library'] = str(library_dir)
         self.app.library_page.refresh()
         page = self.app.library_page
         page.pick(page.cards[0])
@@ -104,13 +109,57 @@ class Window(unittest.TestCase):
         page.pick(page.cards[0])   # the same card again: the panel goes away
         self.assertFalse(page.panel.isVisible())
 
+    def test_a_runtime_rebuild_loads_in_place(self):
+        """The manage menu's runtime rebuild never leaves the library: the card says it is
+        busy (the loading dots walk), Run waits, and the toast carries the end."""
+        library_dir = Path(self.folder.name) / 'library'
+        make_pack(library_dir, '0100000000010000', 'Mario')
+        page = self.app.library_page
+        page.refresh()
+        game = page.cards[0]._game
+        started = []
+
+        class FakePorter:
+            running = False
+
+            def __init__(self, root, pack_dir=None):
+                pass
+
+            def start(self, args):
+                started.append(list(args))
+
+            def cancel(self):
+                pass
+
+        original = runner.Porter
+        runner.Porter = FakePorter
+        self.addCleanup(setattr, runner, 'Porter', original)
+        page.rebuild_runtime(game)
+        self.assertEqual(started[0][:2], ['rebuild-runtime', str(game.path)])
+        self.assertEqual(self.app.stack.currentIndex(), 0)   # no jump to the build page
+        self.assertEqual(page.rebuilding_id, '0100000000010000')
+        self.assertTrue(page.rebuild_timer.isActive())
+        card = page.cards[0]
+        self.assertIn(page.words['manage_rebuild_running'], card._dot.text())
+        page.pick(card)
+        self.assertFalse(page.panel.run_button.isEnabled())   # the host is being swapped
+        page._tick_rebuild()   # the dots walk without a grid rebuild
+        self.assertIs(page.cards[0], card)
+        # the end: the build page's finish calls the callback; the toast carries the words
+        toasts = []
+        self.app.toast.show_message = lambda text, tone='ok': toasts.append((text, tone))
+        page._runtime_rebuilt(True, page.words['rebuild_done'])
+        self.assertEqual(page.rebuilding_id, '')
+        self.assertFalse(page.rebuild_timer.isActive())
+        self.assertEqual(toasts, [(page.words['rebuild_done'], 'ok')])
+        self.assertNotIn(page.words['manage_rebuild_running'], page.cards[0]._dot.text())
+
     def test_the_grid_packs_from_the_first_column(self):
         """A tight left-aligned grid: the cards sit next to each other (the gap,
         not a spread-out column), and the empty library says so."""
         library_dir = Path(self.folder.name) / 'library'
         for title_id in ('0100000000010000', '0100000000010001'):
             make_pack(library_dir, title_id, f'Game {title_id[-1]}')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.reflow(1400)   # a wide window: four columns, the two games sit side by side
@@ -128,7 +177,6 @@ class Window(unittest.TestCase):
         much longer than the card it marked)."""
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, '0100000000010000', 'Game')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.reflow(1400)
@@ -181,7 +229,6 @@ class Window(unittest.TestCase):
         (pack / 'languages.txt').write_text('ja\tJapanese\nzh-Hans\tChinese (Simplified)\n',
                                             encoding='utf-8')
         (pack / 'env.txt').write_text('DM_ROMFS=/x\nDM_LANG=system\n', encoding='utf-8')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -204,7 +251,7 @@ class Window(unittest.TestCase):
             for index in range(count):
                 make_pack(library_dir, f'01000000000100{count:02d}{index:02d}',
                           f'Game {index}')
-            self.app.settings['library'] = str(library_dir)
+            os.environ['NX2A_LIBRARY'] = str(library_dir)
             page.refresh()
             page.reflow(1400)
             if count == 0:
@@ -323,12 +370,11 @@ class Window(unittest.TestCase):
     def test_the_library_page_shows_the_games(self):
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, '0100000000010000', 'Mario')
-        self.app.settings['library'] = str(library_dir)
         self.app.library_page.refresh()
         self.assertIn('Mario', labels_of(self.app.library_page))
 
     def test_an_empty_library_says_so(self):
-        self.app.settings['library'] = str(Path(self.folder.name) / 'empty')
+        os.environ['NX2A_LIBRARY'] = str(Path(self.folder.name) / 'empty')
         self.app.library_page.refresh()
         self.assertIn(self.app.words['library_empty'], labels_of(self.app.library_page))
 
@@ -346,7 +392,6 @@ class Window(unittest.TestCase):
         library_dir = Path(self.folder.name) / 'library'
         for title_id in ('0100000000010000', '0100000000010001', '0100000000010002'):
             make_pack(library_dir, title_id, f'Game {title_id[-1]}')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         self.assertEqual(page.grid.count(), 3)
@@ -361,7 +406,6 @@ class Window(unittest.TestCase):
         library_dir = Path(self.folder.name) / 'library'
         pack = make_pack(library_dir, '0100000000010000', 'Mario')
         (pack / 'icon.png').write_bytes(b'not an image at all')
-        self.app.settings['library'] = str(library_dir)
         self.app.library_page.refresh()
         card = card_of(self.app.library_page)
         cover = card.layout().itemAt(0).widget()
@@ -373,7 +417,6 @@ class Window(unittest.TestCase):
         """The three actions live on the panel of the chosen card."""
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, '0100000000010000', 'Mario')
-        self.app.settings['library'] = str(library_dir)
         self.app.library_page.refresh()
         page = self.app.library_page
         page.pick(page.cards[0])
@@ -387,7 +430,6 @@ class Window(unittest.TestCase):
     def _picked_game(self, title_id='0100000000010000', name='Mario'):
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, title_id, name)
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -422,7 +464,6 @@ class Window(unittest.TestCase):
         library_dir = Path(self.folder.name) / 'library'
         make_pack(library_dir, '0100000000010000', 'Mario')
         make_pack(library_dir, '0100000000010001', 'Zelda')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -509,7 +550,6 @@ class Window(unittest.TestCase):
         library_dir = Path(self.folder.name) / 'library'
         pack = make_pack(library_dir, '0100000000010000', 'Mario')
         (pack / 'env.txt').write_text('DM_ROMFS=/nonexistent/romfs\n', encoding='utf-8')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -535,7 +575,6 @@ class Window(unittest.TestCase):
         by, the files stay."""
         library_dir = Path(self.folder.name) / 'library'
         pack = make_pack(library_dir, '0100000000010000', 'Mario')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -549,7 +588,6 @@ class Window(unittest.TestCase):
         self.assertTrue(confirmed)
         self.assertFalse(pack.exists())                    # gone from its place
         self.assertTrue(pack.with_name('.ignored-' + pack.name).is_dir())   # not deleted
-        self.app.settings['library'] = str(library_dir)
         page.refresh()
         names = [getattr(c, '_game').title_id for c in page.cards]
         self.assertNotIn('0100000000010000', names)        # the library says so
@@ -558,7 +596,6 @@ class Window(unittest.TestCase):
         """'Delete the game data' removes the folder itself, after the question."""
         library_dir = Path(self.folder.name) / 'library'
         pack = make_pack(library_dir, '0100000000010000', 'Mario')
-        self.app.settings['library'] = str(library_dir)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -571,25 +608,11 @@ class Window(unittest.TestCase):
         self.assertFalse(pack.exists())
         self.assertFalse(pack.parent.joinpath(pack.name + '.ignored').exists())
 
-    def test_the_build_page_wants_a_data_directory(self):
-        shown = []
-        original = dialogs.message
-        dialogs.message = lambda *args, **kwargs: shown.append(args)
-        try:
-            self.app.settings['library'] = ''
-            self.app.build_page.folder.setText(str(Path(self.folder.name) / 'game.nsp'))
-            self.app.build_page.start_build()
-        finally:
-            dialogs.message = original
-        self.assertTrue(shown)
-        self.assertIn(self.app.words['build_need_data_dir'], shown[-1][2])
-
     def test_the_build_page_wants_a_game_file(self):
         shown = []
         original = dialogs.message
         dialogs.message = lambda *args, **kwargs: shown.append(args)
         try:
-            self.app.settings['library'] = str(Path(self.folder.name) / 'library')
             self.app.build_page.start_build()
         finally:
             dialogs.message = original
@@ -612,7 +635,6 @@ class Window(unittest.TestCase):
         porter_config.set_value('keys', '')
         self.addCleanup(porter_config.set_value, 'keys', configured)
         try:
-            self.app.settings['library'] = str(Path(self.folder.name) / 'library')
             self.app.build_page.folder.setText(str(Path(self.folder.name) / 'game.nsp'))
             self.app.build_page.start_build()
         finally:
@@ -853,7 +875,6 @@ class Window(unittest.TestCase):
         """The library's re-port: the remembered file and the options of the last port go
         back on the form, and start_build builds exactly that."""
         page = self.app.build_page
-        self.app.settings['library'] = str(Path(self.folder.name) / 'library')
         started = []
 
         class FakePorter:
@@ -893,7 +914,6 @@ class Window(unittest.TestCase):
         original = settings.SOURCES_FILE
         settings.SOURCES_FILE = Path(self.folder.name) / 'sources.json'
         self.addCleanup(lambda: setattr(settings, 'SOURCES_FILE', original))
-        self.app.settings['library'] = str(Path(self.folder.name) / 'library')
         page = self.app.build_page
         page.built_from = '/games/mario.nsp'
         page.built_options = {'name': 'Mario', 'headroom': None,
@@ -911,7 +931,8 @@ class Window(unittest.TestCase):
 
     def test_a_runtime_rebuild_and_its_drift_retry(self):
         """The library's runtime rebuild: the same porter machinery on the build page, and a
-        drifted profile comes back as a question, not a dead end."""
+        drifted profile comes back as a question, not a dead end. The library's callback
+        fires once, when the retry has ended."""
         page = self.app.build_page
         started = []
 
@@ -932,7 +953,9 @@ class Window(unittest.TestCase):
         dialogs.confirm = lambda *a, **k: True
         self.addCleanup(setattr, runner, 'Porter', original_porter)
         self.addCleanup(setattr, dialogs, 'confirm', original_confirm)
-        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data')))
+        ended = []
+        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
+                                                   on_done=lambda ok, msg: ended.append((ok, msg))))
         self.assertEqual(started[0][:3], ['rebuild-runtime', '/lib/Game-data', '--progress'])
         self.assertNotIn('--allow-profile-drift', started[0])
         page.handle({'ev': 'profile-drift', 'msg': 'the game profile changed'})
@@ -940,6 +963,38 @@ class Window(unittest.TestCase):
         page.finish(1)   # the porter answered an error: the drift question goes out
         self.assertEqual(len(started), 2)
         self.assertIn('--allow-profile-drift', started[1])   # the retry uses the profile the game has now
+        self.assertEqual(ended, [])   # the retry carries the callback; the end is not reported yet
+        page.result = {'data': '/lib/Game-data'}
+        page.finish(0)   # the retry ends well
+        self.assertEqual(ended, [(True, page.words['rebuild_done'])])
+        self.assertIsNone(page.rebuild_done)   # fired once, gone
+
+    def test_a_runtime_rebuild_reports_a_plain_failure_once(self):
+        """No drift: a failed runtime rebuild reports the failure words to the library's
+        callback, once."""
+        page = self.app.build_page
+
+        class FakePorter:
+            running = False
+
+            def __init__(self, root, pack_dir=None):
+                pass
+
+            def start(self, args):
+                pass
+
+            def cancel(self):
+                pass
+
+        original = runner.Porter
+        runner.Porter = FakePorter
+        self.addCleanup(setattr, runner, 'Porter', original)
+        ended = []
+        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
+                                                   on_done=lambda ok, msg: ended.append((ok, msg))))
+        page.finish(1)
+        self.assertEqual(ended, [(False, page.words['rebuild_failed_note'])])
+        self.assertIsNone(page.rebuild_done)
 
 
 class SmallScreen(unittest.TestCase):

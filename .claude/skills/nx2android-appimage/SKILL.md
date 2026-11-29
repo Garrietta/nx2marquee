@@ -50,7 +50,8 @@ adb -s <serial> shell '/data/local/Droidspaces/bin/droidspaces --name=ubuntu26 -
 ```
 
 - the checkout at `~/work/nx2androidX`, on the branch whose code should ship;
-- a venv with PyInstaller (`~/work/nx2androidX/.venv`, python 3.14.4, PyInstaller 6.22.3);
+- a venv with PyInstaller (`~/work/nx2androidX/.venv`, python 3.14.4, PyInstaller 6.22.3;
+  `bash devtools/setup_venv.sh` creates it);
 - `mksquashfs` (`~/local/bin`, squashfs-tools: zstd support is required);
 - the runtime cached at `packaging/arm-linux/.cache/runtime-aarch64` (936456 bytes,
   type2-runtime 20251108 — the script downloads it if it is missing);
@@ -155,11 +156,6 @@ the player's route — with `NX2A_TOOLCHAIN=<mount>/toolchain`: 204 sources, 0 f
 
 ## 6. Known state of the tablet (2026-11-29)
 
-- `~/.config/nx2a/launcher.json` still holds `library: /opt/nx2a-data/library` and
-  `porter_dir: /opt/nx2a/porter` from earlier manual testing. Both do not exist, so the
-  launcher opens an empty library even though the thick package carries 201 profiles.
-  Clear those two keys (or point them at real folders) before judging a build by what the
-  window shows.
 - Old mounts pile up in `/tmp/.mount_nx2and*` (each holds ~1.5G while its process lives).
   `pgrep -af appimage` and unmount what nothing is using.
 - The desktop may be hijacked into the DroidDeck import chain (nested gamescope, double
