@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QDialog, QFileDialog, QFrame, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
@@ -34,13 +34,21 @@ class _Row(QPushButton):
     cream check on the right for the current one. A destructive row speaks danger;
     a disabled row keeps its words but cannot be picked."""
 
-    def __init__(self, text: str, *, checkable: bool = False, destructive: bool = False, parent=None):
+    def __init__(self, text: str, *, checkable: bool = False, checked: bool = False,
+                 destructive: bool = False, suffix: str = '', parent=None):
         super().__init__(text, parent)
-        self.setCheckable(checkable)
+        self.setCheckable(checkable or checked)
+        self.setChecked(checked)
         self._destructive = destructive
+        self._suffix = suffix
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumHeight(38)
+
+    def set_suffix(self, suffix: str) -> None:
+        """The muted mark on the row's right (the select's ▾/▴)."""
+        self._suffix = suffix
+        self.update()
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -69,11 +77,68 @@ class _Row(QPushButton):
         if self.isCheckable() and self.isChecked():
             painter.setPen(QPen(QColor(theme.ACCENT), 2))
             painter.drawText(rect.adjusted(0, 0, -14, 0), Qt.AlignVCenter | Qt.AlignRight, '✓')
+        elif self._suffix:
+            painter.setPen(FlatButton._colour(theme.MUTED))
+            painter.drawText(rect.adjusted(0, 0, -14, 0), Qt.AlignVCenter | Qt.AlignRight, self._suffix)
         if self.hasFocus():
             ring = QRectF(self.rect()).adjusted(1, 1, -1, -1)
             painter.setPen(QPen(QColor(theme.FOCUS_LINE), 2))
             painter.setBrush(Qt.NoBrush)
             painter.drawRoundedRect(ring, theme.R_CARD, theme.R_CARD)
+
+
+class SelectWidget(QFrame):
+    """A dropdown select that opens no popup (gamescope's xdg_popup kills the process):
+    the face shows the current value and a ▾; clicking it expands the options inline,
+    inside the same window, and a pick collapses the list again."""
+
+    changed = Signal(str)
+
+    def __init__(self, options: list[tuple[str, str]], current: str, parent=None):
+        super().__init__(parent)
+        self._options = list(options)   # [(key, label)]
+        self._current = current
+        self._open = False
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(2)
+        self._face = _Row(self._label(current), suffix='▾')
+        self._face.clicked.connect(self.toggle)
+        col.addWidget(self._face)
+        self._list = QFrame(self)
+        rows = QVBoxLayout(self._list)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(2)
+        self._rows: list[_Row] = []
+        for key, label in self._options:
+            row = _Row(label, checkable=True, checked=(key == current))
+            row.clicked.connect(lambda _checked=False, k=key: self._pick(k))
+            rows.addWidget(row)
+            self._rows.append(row)
+        self._list.hide()
+        col.addWidget(self._list)
+
+    def _label(self, key: str) -> str:
+        for k, label in self._options:
+            if k == key:
+                return label
+        return key
+
+    def value(self) -> str:
+        return self._current
+
+    def toggle(self) -> None:
+        self._open = not self._open
+        self._list.setVisible(self._open)
+        self._face.set_suffix('▴' if self._open else '▾')
+
+    def _pick(self, key: str) -> None:
+        self._current = key
+        self._face.setText(self._label(key))
+        for row, (k, _label) in zip(self._rows, self._options):
+            row.setChecked(k == key)
+        self.toggle()   # the pick collapses the list
+        self.changed.emit(key)
 
 
 class ChoiceDialog(QDialog):
@@ -139,6 +204,10 @@ class ChoiceDialog(QDialog):
         label = QLabel(text, self._card)
         label.setProperty('dim', True)
         self._col.addWidget(label)
+
+    def add_widget(self, widget: QWidget) -> None:
+        """An arbitrary row on the sheet (the language select's own row)."""
+        self._col.addWidget(widget)
 
     def rows(self) -> list[_Row]:
         """The option rows, in the order they were added (the tests read them)."""

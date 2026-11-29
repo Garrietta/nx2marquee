@@ -466,15 +466,20 @@ class LibraryPage(QWidget):
         # The game's language: the pack lists what the game supports (languages.txt), the
         # pick is written into the pack's env.txt (DM_LANG) and holds from the next run —
         # the host reads the row itself at its start. The Android app's game detail page
-        # keeps the same choice in the same place. The old submenu is a group of checked
-        # rows on the sheet now.
+        # keeps the same choice in the same place. The pick lives on a select (no popup:
+        # gamescope kills those), its options expanding inline on the sheet.
         langs = packenv.languages(game.path)
         if langs:
-            dialog.add_section(words['manage_language'])
             current = packenv.current_language(game.path) or packenv.SYSTEM
-            for code, name in [(packenv.SYSTEM, words['manage_language_system'])] + langs:
-                actions[dialog.add_option(name, checkable=True, checked=code == current)] = \
-                    lambda _checked=False, c=code: self._pick_language(game, c)
+            row = QWidget()
+            lay = QHBoxLayout(row)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(QLabel(words['manage_language']))
+            select = dialogs.SelectWidget([(packenv.SYSTEM, words['manage_language_system'])] + langs,
+                                          current)
+            select.changed.connect(lambda code, g=game: self._pick_language(g, code))
+            lay.addWidget(select, 1)
+            dialog.add_widget(row)
         dialog.add_separator()
         actions[dialog.add_option(words['manage_remove'])] = lambda: self._remove_from_library(game)
         actions[dialog.add_option(words['manage_delete'], destructive=True)] = lambda: self._delete_game(game)

@@ -8,8 +8,8 @@ from theme.py: this file only puts the pieces in their places.
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QApplication, QDialog, QMainWindow, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
+                               QMainWindow, QStackedWidget, QVBoxLayout, QWidget)
 
 from launcher import runner, scale, settings
 from launcher.ui import text, theme
@@ -17,7 +17,7 @@ from launcher.ui.build_page import BuildPage
 from launcher.ui.library_page import LibraryPage
 from launcher.ui.settings_page import SettingsPage
 from launcher.ui.titlebar import TitleBar, WindowGrips
-from launcher.ui.widgets import Toast
+from launcher.ui.widgets import IconButton, Toast
 
 
 class _IdleBridge(QObject):
@@ -133,16 +133,32 @@ class LauncherApp(QMainWindow):
 
     def open_settings(self) -> None:
         """The settings in their own dialog: the page is the existing one, embedded.
-        The gear stays lit (checked) while the dialog is up.  The page is handed
-        its freedom *before* the dialog goes away (a parented widget dies with
-        its parent — once that took the page with it, and the dialog could
-        never be opened again)."""
+        The gear stays lit (checked) while the dialog is up.  The dialog is frameless
+        with our own title row and our own drawn close control (no system chrome:
+        gamescope draws none, and the cross is the window bar's own IconButton).
+        The page is handed its freedom *before* the dialog goes away (a parented
+        widget dies with its parent — once that took the page with it, and the
+        dialog could never be opened again)."""
         self.titlebar.settings_button.setChecked(True)
-        dialog = QDialog(self)
+        dialog = QDialog(self, Qt.Dialog | Qt.FramelessWindowHint)
         dialog.setWindowTitle(self.words['tab_settings'])
+        dialog.setModal(True)
         row = QVBoxLayout(dialog)
         row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self.settings_page)
+        row.setSpacing(0)
+        bar = QFrame(dialog)
+        bar_lay = QHBoxLayout(bar)
+        bar_lay.setContentsMargins(14, 8, 8, 8)
+        title = QLabel(self.words['tab_settings'])
+        title.setObjectName('rowTitle')
+        bar_lay.addWidget(title)
+        bar_lay.addStretch(1)
+        close = IconButton('close', bar)
+        close.setToolTip(self.words['win_close'])
+        close.clicked.connect(dialog.reject)
+        bar_lay.addWidget(close)
+        row.addWidget(bar)
+        row.addWidget(self.settings_page, 1)
         # A size that follows the screen (the page scrolls inside it).
         screen = self.screen() or QApplication.primaryScreen()
         if screen is not None:

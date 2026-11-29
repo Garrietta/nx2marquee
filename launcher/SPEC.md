@@ -92,6 +92,12 @@ Rules the whole code holds to:
   low-memory mode and the experimental port each get a row of their own (four checks on
   one row crowd it); every option is remembered with the port and goes back on the form
   for a re-port.
+- **The library's menus are choice sheets, never QMenus**: a QMenu is an xdg_popup on
+  Wayland and gamescope's xdg_popup support kills the process, so the run-mode switch and
+  the manage menu are a modal ChoiceDialog (a dim mask over the window, a centered glass
+  card, the choices as rows). The manage sheet's language pick is a select whose options
+  expand inline (no popup either), applied at once; the settings dialog is frameless with
+  our own title row and the window bar's drawn close control.
 - **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
   porter runs on the Build page's machinery off-screen while the card shows a walking-dots
   busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
