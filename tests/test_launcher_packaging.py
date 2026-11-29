@@ -319,8 +319,13 @@ class TheToolchainBundle(unittest.TestCase):
     DEBS = REPO / 'packaging/arm-linux/.cache/debs'
 
     def setUp(self):
-        if not self.ASSETS.is_dir():
-            self.skipTest('no android-apk payload cache on this machine')
+        # The whole android-apk payload cache is the fixture; a partial one (the AppImage
+        # workflow's stage_payload.py leaves only the Linux payload's pieces) is no fixture.
+        need = ('toolchain/clang/bin/clang', 'toolchain/bin/glslc', 'dotnet.pkg',
+                'tool/pylibs/lz4/__init__.py', 'tool/tools/nx_extract/nx_extract',
+                'tool/tools/dmsh_xlate/dmsh_xlate.dll')
+        if not all((self.ASSETS / n).is_file() for n in need):
+            self.skipTest('no complete android-apk payload cache on this machine')
 
     def test_staging_is_complete(self):
         with tempfile.TemporaryDirectory() as root:
