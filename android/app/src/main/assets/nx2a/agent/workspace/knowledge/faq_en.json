@@ -87,7 +87,7 @@
       },
       {
         "q": "Can I remove the assistant's handle on the game screen?",
-        "a": "Yes. Settings → Assistant → \"In-game entry\", turn it off, and the next game starts without the handle on the right edge. The assistant is still around: the ball at the bottom right of the library and builds pages, and the full chat page."
+        "a": "Yes. Settings → Assistant → \"In-game entry\", turn it off, and the next game starts without the handle on the left edge. The assistant is still around: the ball at the bottom right of the library and builds pages, and the full chat page."
       },
       {
         "q": "How do I connect and set up a gamepad?",

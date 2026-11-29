@@ -60,7 +60,7 @@ fun AgentSettingsSection(viewModel: AgentSettingsViewModel) {
         },
     )
 
-    // the in-game entry: the handle on the game screen's right edge. The game owns that screen,
+    // the in-game entry: the handle on the game screen's left edge. The game owns that screen,
     // so the player can take the handle away — the assistant stays in the app's own pages.
     SwitchRow(
         title = stringResource(R.string.agent_badge_title),
