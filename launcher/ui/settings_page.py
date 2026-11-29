@@ -221,7 +221,10 @@ class SettingsPage(QWidget):
         """Save the settings: the values go in, the page says so on the button
         itself (a quiet flash, not a dialog); failures still speak up."""
         words = self.words
-        current = dict(self.app.settings)
+        # Start from the file's current truth, not the session's copy: the firmware
+        # import writes its name at import time, and a save built from app.settings
+        # (loaded at startup) would write the stale name back over it.
+        current = settings.load()
         current['language'] = self._language
         try:
             current['ui_scale'] = float(self.ui_scale.value())

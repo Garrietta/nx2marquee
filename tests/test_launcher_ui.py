@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -20,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy   # noqa: E402
 from PySide6.QtCore import QEvent, QPointF, Qt   # noqa: E402
 from PySide6.QtGui import QMouseEvent   # noqa: E402
 
-from launcher import packenv, runner, scale, settings      # noqa: E402
+from launcher import firmware, packenv, runner, scale, settings      # noqa: E402
 from launcher.ui import dialogs, theme, widgets   # noqa: E402
 from launcher.ui.app import LauncherApp           # noqa: E402
 from porter import config as porter_config        # noqa: E402
@@ -686,6 +687,24 @@ class Window(unittest.TestCase):
         self.assertEqual(porter_config.load()['keys'], keys)
         self.assertFalse(shown)   # a quiet flash on the button, no dialog
         self.assertEqual(page.save_button.text(), self.app.words['set_saved'])
+
+    def test_a_save_keeps_the_firmware_imported_after_startup(self):
+        """The firmware import writes its name to the settings file at import time,
+        behind the session's back: a save afterwards must not write the startup
+        copy back over it (the firmware row went back to "not imported")."""
+        # The firmware's unpacked folder lives under the data dir: keep it private.
+        original_data = settings.DATA_DIR
+        settings.DATA_DIR = Path(self.folder.name) / 'data'
+        self.addCleanup(lambda: setattr(settings, 'DATA_DIR', original_data))
+        zip_path = Path(self.folder.name) / 'fw.zip'
+        with zipfile.ZipFile(zip_path, 'w') as archive:
+            archive.writestr('registered/aa.nca', b'one')
+        firmware.import_zip(zip_path)   # the app started before this: its copy is stale
+        self.assertEqual(settings.load().get('firmware_name'), 'fw.zip')
+        page = self.app.settings_page
+        page.save()
+        self.assertEqual(settings.load().get('firmware_name'), 'fw.zip')
+        self.assertEqual(porter_config.load()['firmware'], str(firmware.folder()))
 
     def test_a_folder_is_refused_before_the_porter_is_asked(self):
         """A folder in the entry fails at once, with the words that say what
