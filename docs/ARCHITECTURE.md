@@ -384,9 +384,8 @@ alone.
   has to exist on that machine — the work folder is a running resource, not a disposable
   cache. Two entries share that one start: `run.sh` (the ordinary entry — no video driver
   pinned, SDL follows the desktop) and `run-gamescope.sh` (the gamescope-session entry —
-  X11 pinned, the FROG WSI fallback). The launcher's Run picks between them per game (the
-  direct / DroidDeck run mode, `launcher/launch.py`), a Steam shortcut uses the gamescope
-  entry, and the system app menu uses the ordinary one.
+  X11 pinned, the FROG WSI fallback). The launcher's Run and the system app menu use the
+  ordinary one, and a Steam shortcut uses the gamescope entry (`launcher/launch.py`).
 - **The app menu and Steam**: the desktop entry (written by the player's button, so the
   system's application menu shows the game) points at the pack's `run.sh`; Steam's own
   shortcuts file (the binary key-values format, read and written here without a

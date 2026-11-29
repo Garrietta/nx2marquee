@@ -27,7 +27,7 @@ tabs — **Library** and **Build** — exactly like the Android app's home.
 
 ```
 ~/.config/nx2a/
-    launcher.json                     # settings (language, ui scale, per-game run modes)
+    launcher.json                     # settings (language, ui scale)
     launcher.lock                     # the single-instance flock
     sources.json                      # each game's last port (title ID → source + options)
     porter/config.json                # the porter's own config (keys, firmware, …)
@@ -93,13 +93,16 @@ Rules the whole code holds to:
   one row crowd it); every option is remembered with the port and goes back on the form
   for a re-port.
 - **The library's menus are choice sheets, never QMenus**: a QMenu is an xdg_popup on
-  Wayland and gamescope's xdg_popup support kills the process, so the run-mode switch and
-  the manage menu are a modal ChoiceDialog (a dim mask over the window, a centered glass
+  Wayland and gamescope's xdg_popup support kills the process, so the manage menu is a
+  modal ChoiceDialog (a dim mask over the window, a centered glass
   card, the choices as rows). The manage sheet's language row shows the current language
   and opens a language sheet of its own (a nested ChoiceDialog — no popup, no inline
   list), the pick written at once; the settings dialog is frameless with our own title
   row and the window bar's drawn close control, and its interface-language picker is the
   same kind of sheet (no QComboBox either — its dropdown is an xdg_popup too).
+- **The window's own chrome is minimize and close only**: it opens maximized (DroidDeck's
+  compositor scales a screen-sized window, text with it) and its size is not the user's
+  to change — no maximize control, no resize grips, no double-click maximize.
 - **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
   porter runs on the Build page's machinery off-screen while the card shows a walking-dots
   busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
@@ -110,7 +113,7 @@ Rules the whole code holds to:
   starts by itself. A pack with no remembered source, or one whose source file is gone,
   stays in the library with a toast that says why.
 
-## The two entries and the run modes (decided 2026-11-29)
+## The two entries (decided 2026-11-29; the run-mode switch removed 2026-11-29)
 
 A game is started through one of two small scripts the launcher writes into the pack's
 folder. Both end in the same line — `DM_ROOT="$dir" exec "$exe" "$dir/mods"` — so the data
@@ -119,8 +122,8 @@ cannot drift apart.
 
 | Entry | Script | Used by | Environment |
 |---|---|---|---|
-| **ordinary** | `run.sh` | the launcher's Run (direct mode), the system app menu | No video driver pinned — SDL picks Wayland or X11 after the desktop; `DM_PAD_BACKEND` defaults to `sdl` (an explicit caller value, e.g. the evdev diagnostics, wins); `WAYLAND_DISPLAY` and the gamescope WSI switches are left alone. |
-| **gamescope** | `run-gamescope.sh` | a Steam shortcut, the launcher's Run (DroidDeck mode) | `SDL_VIDEODRIVER=x11`, `XDG_SESSION_TYPE=x11`, `DM_PAD_BACKEND=sdl` forced, `WAYLAND_DISPLAY` cleared — the shape a gamescope session (Steam Big Picture, DroidDeck's run mode) gives games. Then it execs `run.sh`. |
+| **ordinary** | `run.sh` | the launcher's Run, the system app menu | No video driver pinned — SDL picks Wayland or X11 after the desktop; the gamepad comes through SDL; `WAYLAND_DISPLAY` and the gamescope WSI switches are left alone. |
+| **gamescope** | `run-gamescope.sh` | a Steam shortcut | `SDL_VIDEODRIVER=x11`, `XDG_SESSION_TYPE=x11`, `WAYLAND_DISPLAY` cleared — the shape a gamescope session (Steam Big Picture, DroidDeck's run mode) gives games. Then it execs `run.sh`. |
 
 The **FROG WSI fallback lives only in the gamescope entry**: when gamescope's own
 `ENABLE_GAMESCOPE_WSI` marker says the FROG layer is active for this client, the entry
@@ -128,21 +131,11 @@ sets `DISABLE_GAMESCOPE_WSI=1` (the display-timing path crashes FROG — the inv
 is in `my-docs/armlinux/10-frog-wsi-恢复.md`). The entry never sets `ENABLE_GAMESCOPE_WSI`
 itself; the session's own state decides. The ordinary entry never touches these switches.
 
-**Run modes.** The launcher's Run has two modes, remembered **per game** (in
-`launcher.json`'s `run_modes`, so one game needing a session does not push every game onto
-it):
-
-- **直接运行 / Direct** (the default): the ordinary entry, on the desktop the launcher is on.
-- **DroidDeck 运行 / DroidDeck Run**: the gamescope entry. It is offered only when the
-  launcher itself runs inside a gamescope session (`GAMESCOPE_WAYLAND_DISPLAY` is set) —
-  the game then joins that session, no Steam needed. Starting a fresh DroidDeck run-mode
-  session from the desktop is the Android side's business (the session-switch request
-  bridge), not something the launcher can do from the guest, so outside a gamescope
-  session the mode sits disabled in the menu with the reason — never a button that fails.
-
-The mode is a visible menu button beside Run (never a hidden long-press, never a dialog on
-every start); while the game is up the switch hides (Stop has no mode). Run, the Steam
-shortcut and the app menu each land on one of the two entries — there is no third behavior.
+The launcher's Run always uses the ordinary entry — there is no run-mode switch (the
+per-game direct / DroidDeck choice was removed when DroidDeck's own AppImage install flow
+gave the games their gamepad: a game that should join a session is started from there or
+from its Steam shortcut, not from the launcher). Run, the Steam shortcut and the app menu
+each land on one of the two entries — there is no third behavior.
 
 ## The four steps (each anchored on: MvDK runs with one click)
 

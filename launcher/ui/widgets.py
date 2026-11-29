@@ -250,12 +250,6 @@ class ActionPanel(QFrame):
         self.run_button.setMinimumWidth(96)
         self.run_button.setMaximumWidth(220)
         row.addWidget(self.run_button, 0)   # its own size; the row never stretches it
-        # The run mode: a visible menu button beside Run (never a hidden long-press), so
-        # the player sees which way Run will go and can switch it. The page fills its text
-        # and menu; it is hidden while the game is up (Stop has no mode).
-        self.mode_button = FlatButton('', 'outline')
-        self.mode_button.setMinimumWidth(0)
-        row.addWidget(self.mode_button, 0)
         self.steam_button = FlatButton('', 'outline')
         row.addWidget(self.steam_button, 0)
         self.desktop_button = FlatButton('', 'outline')
@@ -269,14 +263,11 @@ class ActionPanel(QFrame):
         self._words = words
 
     def show_game(self, game_name: str, run_text: str, steam_text: str,
-                  desktop_text: str, state_html: str, mode_text: str = '',
-                  mode_visible: bool = True) -> None:
+                  desktop_text: str, state_html: str) -> None:
         """The panel for one game: its name, its state line, its actions."""
         self.title.setText(game_name)
         self.state.setText(state_html)
         self.run_button.setText(run_text)
-        self.mode_button.setText(mode_text)
-        self.mode_button.setVisible(mode_visible and bool(mode_text))
         self.steam_button.setText(steam_text)
         self.desktop_button.setText(desktop_text)
         self.manage_button.setText(self._words.get('manage', 'Manage ⋯'))

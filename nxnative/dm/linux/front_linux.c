@@ -146,21 +146,11 @@ static uint32_t g_pad_mask;
 static uint64_t g_pad_ignore[MAX_PADS];   // buttons held when the menu closed, suppressed until released (the close key must not reach the game)
 static int g_pad_gate[MAX_PADS], g_prev_menu_open;   // g_pad_gate[i]: capture pad i's held buttons on its next publish
 
-// ---- the pad backend: SDL (the default) or evdev (DM_PAD_BACKEND=evdev) ----------------
-// pad_raw_state is the one source the game and the menu are fed from: both backends fill
-// it the same way (DM_BTN bits, sticks in SDL's scale, y up-negative), so the publish, the
-// release gate and the menu's combo/nav never know which backend ran. evdev exists because
-// SDL's gamepad events stop arriving in the DroidDeck session right after init (pad_evdev.c).
-extern int pad_evdev_init(void);
-extern int pad_evdev_present(int slot);
-extern uint32_t pad_evdev_mask(void);
-extern void pad_evdev_poll(void);
-extern void pad_evdev_rescan(void);
-extern int pad_evdev_state(int slot, uint64_t *b, int32_t ax[4]);
-static int g_pad_backend;   // 0 = SDL, 1 = evdev
-
+// ---- the pad state: SDL's gamepad, the one source the game and the menu are fed from ----
+// pad_raw_state fills it the same way for every caller (DM_BTN bits, sticks in SDL's
+// scale, y up-negative), so the publish, the release gate and the menu's combo/nav all
+// read the one source.
 static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
-    if (g_pad_backend) return pad_evdev_state(i, b, ax);
     SDL_Gamepad *p = g_pad[i];
     if (!p) return 0;
     uint64_t out = 0;
@@ -194,7 +184,7 @@ static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
     return 1;
 }
 
-static uint32_t pad_mask(void) { return g_pad_backend ? pad_evdev_mask() : g_pad_mask; }
+static uint32_t pad_mask(void) { return g_pad_mask; }
 
 static void pad_publish(int i) {
     uint64_t b = 0;
@@ -214,7 +204,7 @@ static void pad_publish_pub(void) {
     if (g_prev_menu_open && !open) for (int i = 0; i < MAX_PADS; i++) g_pad_gate[i] = 1;   // just closed: gate the held buttons
     g_prev_menu_open = open;
     for (int i = 0; i < MAX_PADS; i++)
-        if (g_pad_backend ? pad_evdev_present(i) : g_pad[i]) pad_publish(i);
+        if (g_pad[i]) pad_publish(i);
 }
 
 // DM_PAD_CMD=<file>: the game's pad input as kernel-style lines appended to a file — "key <code> <v>" with the uinput button codes
@@ -427,12 +417,12 @@ static void menu_pad_tick(void) {
     for (int i = 0; i < MAX_PADS; i++) {
         uint64_t m = 0;
         int32_t ax[4] = {0, 0, 0, 0};
-        if (!pad_raw_state(i, &m, ax)) continue;   // the one state source (SDL or evdev, pad_raw_state)
+        if (!pad_raw_state(i, &m, ax)) continue;   // the one state source (pad_raw_state)
         if (ax[1] < -DM_STICK_MAX / 2) m |= 1ull << 20;   // up (y is up-negative)
         if (ax[1] > DM_STICK_MAX / 2) m |= 1ull << 21;
         if (ax[0] < -DM_STICK_MAX / 2) m |= 1ull << 22;
         if (ax[0] > DM_STICK_MAX / 2) m |= 1ull << 23;
-        int c = combo_slot(g_pad_backend ? (uint32_t)(i + 1) : SDL_GetGamepadID(g_pad[i]));
+        int c = combo_slot(SDL_GetGamepadID(g_pad[i]));
         if ((m & COMBO_BITS) == COMBO_BITS && (g_combo[c].prev & COMBO_BITS) != COMBO_BITS) {
             g_combo[c].prev = m; if (g_guest_on) dmui_toggle(); continue;   // the pair's edge: once per press
         }
@@ -596,16 +586,6 @@ void front_run(void (*guest)(void)) {
     if (tc) fprintf(stderr, "[front] test card: a frame every %d ms, no guest%s\n", tc_ms,
                     script ? "; the window scripted: minimized at 6 s, brought back by the compositor, waited for" : "");
 
-    // The pad backend: SDL's gamepad (the default) or the evdev one (DM_PAD_BACKEND=evdev —
-    // the answer to SDL's gamepad events dying right after init in the DroidDeck session).
-    {   const char *pb = getenv("DM_PAD_BACKEND");
-        if (pb && !strcmp(pb, "evdev")) {
-            int n = pad_evdev_init();
-            g_pad_backend = 1;
-            fprintf(stderr, "[front] pad backend: evdev (%d pad%s found)\n", n, n == 1 ? "" : "s");
-        }
-    }
-
     for (;;) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -669,7 +649,6 @@ void front_run(void (*guest)(void)) {
         if (g_quit) break;
         px_publish();   // what the swapchain is sized to, or nothing while the window is not seen
         dm_observe_tick();
-        if (g_pad_backend) { pad_evdev_poll(); pad_evdev_rescan(); }   // fresh state before the menu and the game read it
         padcmd_tick();   // the pad relay (SDL gamepad context) is unused in this environment: its state never varies here
         menu_pad_tick();   // the gamepads, polled: R3+L2 opens the shared menu, its keys go to it while it is open
         pad_publish_pub();   // and the game hears them every frame: SDL's Wayland gamepad events stop arriving after init in this environment, so the events alone leave the pad dead

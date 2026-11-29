@@ -75,41 +75,6 @@ class Settings(unittest.TestCase):
         self.assertNotIn('library', on_disk)
         self.assertNotIn('porter_dir', on_disk)
 
-    def test_a_game_defaults_to_the_direct_run_mode(self):
-        self.assertEqual(settings.run_mode_of({}, '0100000000010000'), 'desktop')
-        self.assertEqual(settings.run_mode_of({'run_modes': {}}, '0100000000010000'), 'desktop')
-
-    def test_the_run_mode_is_remembered_per_game(self):
-        current = settings.load()
-        settings.set_run_mode(current, '0100000000010000', 'droiddeck')
-        # the pick is on disk at once (a launcher restart keeps it), and only for that game
-        reloaded = settings.load()
-        self.assertEqual(settings.run_mode_of(reloaded, '0100000000010000'), 'droiddeck')
-        self.assertEqual(settings.run_mode_of(reloaded, '0100000000010001'), 'desktop')
-
-    def test_picking_the_default_mode_stores_nothing(self):
-        current = settings.load()
-        settings.set_run_mode(current, '0100000000010000', 'droiddeck')
-        settings.set_run_mode(current, '0100000000010000', 'desktop')
-        self.assertEqual(settings.load().get('run_modes'), {})   # the default is an absent row
-
-    def test_a_broken_run_mode_row_falls_back_to_direct(self):
-        settings.SETTINGS_FILE.write_text(
-            json.dumps({'run_modes': {'0100000000010000': 'steam', '0100000000010001': 'droiddeck'}}),
-            encoding='utf-8')
-        current = settings.load()
-        self.assertEqual(settings.run_mode_of(current, '0100000000010000'), 'desktop')   # not a mode
-        self.assertEqual(settings.run_mode_of(current, '0100000000010001'), 'droiddeck')
-
-    def test_a_broken_run_modes_value_falls_back(self):
-        settings.SETTINGS_FILE.write_text(json.dumps({'run_modes': 'droiddeck'}), encoding='utf-8')
-        self.assertEqual(settings.load()['run_modes'], {})
-
-    def test_an_unknown_mode_is_not_remembered(self):
-        current = settings.load()
-        settings.set_run_mode(current, '0100000000010000', 'steam')
-        self.assertEqual(settings.run_mode_of(current, '0100000000010000'), 'desktop')
-
 
 class SecondInstance(unittest.TestCase):
     """One launcher at a time: a second click must not open a second window (inside the

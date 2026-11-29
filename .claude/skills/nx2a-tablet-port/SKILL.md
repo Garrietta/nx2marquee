@@ -87,10 +87,8 @@ $ADB -s "$T" shell "sh /data/local/tmp/guest.sh sh -c \
 - 手柄: SDL3 路径在会话树已实证（pad_relay 历史）。**DroidDeck 会话里 SDL 的 Wayland
   手柄事件在 init 后即停**——front 已改为每帧轮询发布（4d5f4e70）;手柄能被枚举
   （日志 `[front] gamepad N: ...`）但按键无反应就是这个病,别再查枚举。
-  **加固选项（26a07fcd）**:`DM_PAD_BACKEND=evdev`（可写进 pack 的 env.txt）切到
-  evdev 后端——直接读 /dev/input/event*（fakeinput 预载对任何 guest 进程的 open 都喂
-  ring）,绕开 SDL 手柄层;日志标志 `[front] pad backend: evdev (N pads found)`。
-  覆盖层的手柄随覆盖层开关生灭,后端 2s 重扫自动跟上。
+  曾经的 `DM_PAD_BACKEND=evdev` 加固后端已随 pad_evdev.c 一并删除:DroidDeck 自带的
+  AppImage 安装流程本身就能给到手柄,evdev 绕路不再需要,SDL 是唯一后端。
 - 声音: Linux 默认曾是静音 sink（DM_AUDIO_DEFAULT 用了 TARGET_OS_IPHONE）,4d5f4e70 起
   Linux 默认真实输出（SDL3 → 会话的 pipewire,/run/droiddeck/pipewire-0）。应急开关:
   pack 的 env.txt 加 `DM_AUDIO=1`（env 赢过默认值）。日志里 `silent sink` = 走了静音。

@@ -32,20 +32,12 @@ DEFAULTS = {
     'language': 'zh',
     'ui_scale': 1.0,        # the player's own multiplier on top of the automatic one
     'firmware_name': '',    # the imported firmware zip's name ('' = none); the files live in DATA_DIR/firmware
-    'run_modes': {},        # title ID → the Run mode the player picked for that game ('desktop' / 'droiddeck')
 }
-
-RUN_MODES = ('desktop', 'droiddeck')   # launch.MODE_DESKTOP / MODE_DROIDDECK; kept here so settings needs no import
-DEFAULT_RUN_MODE = 'desktop'
 
 
 def load() -> dict:
     """The settings, with the defaults filled in for whatever is missing or broken."""
     settings = dict(DEFAULTS)
-    # A fresh mapping every load, on every path (the missing-file early return too):
-    # DEFAULTS' own dict must never be handed out, or a run-mode pick would mutate the
-    # defaults and leak into every later load().
-    settings['run_modes'] = dict(DEFAULTS['run_modes'])
     try:
         data = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -61,8 +53,6 @@ def load() -> dict:
         settings['ui_scale'] = DEFAULTS['ui_scale']
     if not settings['ui_scale'] > 0:
         settings['ui_scale'] = DEFAULTS['ui_scale']
-    if not isinstance(settings['run_modes'], dict):   # a broken row in the file
-        settings['run_modes'] = {}
     return settings
 
 
@@ -81,35 +71,6 @@ def library_dir() -> Path:
     player's own home is how the root-owned /opt tree happened)."""
     override = os.environ.get('NX2A_LIBRARY', '').strip()
     return Path(override).expanduser() if override else DEFAULT_LIBRARY
-
-
-def run_mode_of(settings: dict, title_id: str) -> str:
-    """The Run mode the player picked for this game ('desktop' when never picked, or when
-    the remembered value is not a mode any more)."""
-    modes = settings.get('run_modes')
-    if isinstance(modes, dict):
-        mode = modes.get(str(title_id or '').strip().upper())
-        if mode in RUN_MODES:
-            return mode
-    return DEFAULT_RUN_MODE
-
-
-def set_run_mode(settings: dict, title_id: str, mode: str) -> None:
-    """Remember the Run mode for one game and write the settings at once (a pick made on
-    the library page must survive the launcher). The default mode is not stored: an absent
-    row already means it, so the file stays small."""
-    tid = str(title_id or '').strip().upper()
-    if not tid or mode not in RUN_MODES:
-        return
-    modes = settings.get('run_modes')
-    if not isinstance(modes, dict):
-        modes = {}
-        settings['run_modes'] = modes
-    if mode == DEFAULT_RUN_MODE:
-        modes.pop(tid, None)
-    else:
-        modes[tid] = mode
-    save(settings)
 
 
 # The option fields a re-port replays from the form (launcher/ui/build_page.py writes them,

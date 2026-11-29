@@ -84,7 +84,6 @@ class LibraryPage(QWidget):
         # content's own margins, only while a game is picked.
         self.panel = ActionPanel(self.words, self)
         self.panel.run_button.clicked.connect(self._panel_run)
-        self.panel.mode_button.clicked.connect(self._show_run_mode_dialog)
         self.panel.steam_button.clicked.connect(self._panel_steam)
         self.panel.desktop_button.clicked.connect(self._panel_desktop)
         self.panel.manage_button.clicked.connect(self._show_manage_dialog)
@@ -344,63 +343,10 @@ class LibraryPage(QWidget):
                              self.words['remove_desktop']
                              if steam.desktop_entry_path(game.title_id).is_file()
                              else self.words['add_desktop'],
-                             state_html,
-                             mode_text=self.run_mode_text(game),
-                             mode_visible=not running)   # Stop has no mode: the switch hides while the game is up
+                             state_html)
         # While the runtime is being rebuilt the host binary is swapped under the pack:
         # Run waits for the toast that says it ended.
         self.panel.run_button.setEnabled(game.title_id != self.rebuilding_id)
-
-    # ---- the run mode (direct / DroidDeck), remembered per game -------------------------
-
-    def run_mode(self, game: library.Game) -> str:
-        """The mode Run will use for this game: the remembered one, or the direct mode when
-        the remembered DroidDeck mode is not available here (the launcher is not inside a
-        gamescope session any more) — a remembered choice never makes Run fail."""
-        mode = settings.run_mode_of(self.app.settings, game.title_id)
-        if mode == launch.MODE_DROIDDECK and not launch.gamescope_session():
-            return launch.MODE_DESKTOP
-        return mode
-
-    def run_mode_text(self, game: library.Game) -> str:
-        """The mode button's text: the mode Run will use, with the menu's arrow."""
-        mode = self.run_mode(game)
-        word = (self.words['run_mode_droiddeck'] if mode == launch.MODE_DROIDDECK
-                else self.words['run_mode_direct'])
-        return f'{word} ▾'
-
-    def _run_mode_dialog(self, game: library.Game):
-        """The mode switch's sheet: the two ways to start the game, the current one
-        checked. The DroidDeck mode is only offered inside a gamescope session — outside
-        one it sits disabled with the reason, never a button that would fail. (A choice
-        sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
-        words = self.app.words
-        current = self.run_mode(game)
-        dialog = dialogs.ChoiceDialog(self, game.name)
-        modes = {}
-        modes[dialog.add_option(words['run_mode_direct'],
-                                checkable=True, checked=current == launch.MODE_DESKTOP)] = launch.MODE_DESKTOP
-        if launch.gamescope_session():
-            modes[dialog.add_option(words['run_mode_droiddeck'],
-                                    checkable=True, checked=current == launch.MODE_DROIDDECK)] = launch.MODE_DROIDDECK
-        else:
-            dialog.add_option(words['run_mode_droiddeck_unavailable'], enabled=False)
-        return dialog, modes
-
-    def _show_run_mode_dialog(self) -> None:
-        """The mode switch beside Run: a visible sheet, not a hidden long-press."""
-        game = self.selected_game()
-        if game is None:
-            return
-        dialog, modes = self._run_mode_dialog(game)
-        picked = dialog.exec()
-        if picked in modes:
-            self._pick_run_mode(game, modes[picked])
-
-    def _pick_run_mode(self, game: library.Game, mode: str) -> None:
-        """The player's pick, remembered for this game (and only this game) at once."""
-        settings.set_run_mode(self.app.settings, game.title_id, mode)
-        self.update_panel()
 
     def mousePressEvent(self, event) -> None:
         card = self.card_at(event.position().toPoint()) if event.button() == Qt.LeftButton else None
@@ -651,7 +597,7 @@ class LibraryPage(QWidget):
                             words['resources_missing_msg'].format(path=missing), 'warning')
             return
         try:
-            process = launch.start(game, mode=self.run_mode(game))
+            process = launch.start(game)
         except launch.AlreadyRunning as error:
             dialogs.message(self, words['app_title'], words['already_running'].format(name=game.name))
             return
