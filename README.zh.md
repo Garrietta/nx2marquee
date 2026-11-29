@@ -26,21 +26,29 @@
 
 ### 安卓手机
 
-| App 界面 | 游戏运行 |
+| 游戏库 | 构建页面 |
 |:---:|:---:|
-| <img src="docs/images/app-screens.png" width="100%" alt="安卓 App：构建页、助手、游戏内菜单与设置页"> | <img src="docs/images/zelda-echoes-of-wisdom-rp6.png" width="100%" alt="在安卓设备上运行的《塞尔达传说：智慧的再现》，60 FPS"> |
+| <img src="docs/images/android-4.jpg" width="100%" alt="游戏库"> | <img src="docs/images/android-3.jpg" width="100%" alt="构建页面"> |
+| 内置Agent | 游戏页面 |
+| <img src="docs/images/android-2.jpg" width="100%" alt="内置Agent"> | <img src="docs/images/android-1.jpg" width="100%" alt="游戏页面"> |
 
 ### DroidDeck（ARM64 平板）
 
-<img src="docs/images/platforms/droiddeck.svg" width="100%" alt="DroidDeck 占位示意图：左为启动器库页，右为设备上运行的游戏">
+| 添加应用 | 桌面构建游戏 |
+|:---:|:---:|
+| <img src="docs/images/droiddeck-1.jpg" width="100%" alt="添加应用"> | <img src="docs/images/droiddeck-2.jpg" width="100%" alt="桌面构建游戏"> |
+| 添加到Steam库 | 运行游戏 |
+| <img src="docs/images/droiddeck-4.jpg" width="100%" alt="添加到Steam库"> | <img src="docs/images/droiddeck-3.jpg" width="100%" alt="运行游戏"> |
 
-*左：启动器库页；右：设备上原生运行的游戏。示意图为占位图，待替换成真机截图。*
+*DroidDeck 真机截图。*
 
 ### Droidspaces（Ubuntu 26.04 容器）
 
-<img src="docs/images/platforms/droidspaces.svg" width="100%" alt="Droidspaces 占位示意图：左为 Ubuntu 26.04 桌面会话与启动器，右为容器中运行的游戏">
+| 桌面启动器构建游戏 | 运行游戏（L3+R2换出菜单） |
+|:---:|:---:|
+| <img src="docs/images/droidspaces-1.png" width="100%" alt="桌面启动器构建游戏"> | <img src="docs/images/droidspaces-2.png" width="100%" alt="运行游戏（L3+R2换出菜单）"> |
 
-*左：Ubuntu 26.04 桌面会话里的启动器与构建命令；右：容器里原生运行的游戏。示意图为占位图，待替换成真机截图。*
+*Droidspaces 容器真机截图。*
 
 ### Armada OS（SteamOS 风格的 ARM64 掌机系统）
 
@@ -81,6 +89,20 @@ nx2Arm 把你自己的 Switch 游戏搬到 ARM 设备上运行：游戏自己的
 - **其它 GPU（天玑 Mali/Immortalis、PowerVR）**：没有实测。它们读不了 BC 纹理，运行时改用 CPU 解码 —— 更慢，也更占内存。跑通了告诉我们是什么设备。
 
 ### ARM Linux
+
+**ubuntu/debian:** 首先执行下面的命令：
+
+```sh
+sudo apt-get install -y -qq \
+  libsdl3-dev libavcodec-dev libswscale-dev libavutil-dev pkg-config
+```
+
+**arch:** 首先执行下面的命令：
+
+```sh
+sudo pacman -S --needed --noconfirm \
+  sdl3 ffmpeg pkgconf
+```
 
 - **一台完整的 ARM64 Linux 机器**（例如 DroidDeck 平板上的 Droidspaces 容器），不是 APK 里那套 rootfs。
 - 系统要有 **glibc、python3、桌面会话（X11/Wayland）** 和 **Vulkan 驱动**（游戏要，启动器不要）。界面依赖以 [launcher/README.md](launcher/README.md)、[packaging/arm-linux/README.md](packaging/arm-linux/README.md) 为准：薄包只带代码，厚包（`--with-toolchain`）带 Qt 轮子、clang 工具链与 .NET runtime。
@@ -135,76 +157,9 @@ PC 端工具由上游 nx2android 发布；本仓库的发布页只放设备端�
 - **中文或韩文显示成 `???`**（电脑端）：把含这些字符的 TrueType 字体设为 **System font**（`--shared-font`，单个 `.ttf`，不是 `.ttc`）；`devtools/make_shared_font.py` 可以把你手上的字体合成一个。
 - **游戏要读主机系统数据**：电脑端把系统文件（`.nca`）拷到文件夹，用 `--firmware <文件夹>` 指定；不给的话宿主用空的替身（安卓自带字体、生成的图标）。
 
-## 玩游戏
-
-**从游戏库启动。** 安卓上游戏是 App 里的一个页面：那里写着是哪个游戏、文件在哪、用什么语言和哪个 Vulkan 驱动来跑，主按钮就是开始游戏；退出游戏回到库，最近任务里只有一条。ARM Linux 上从 Library 页点 **Run**，数据包自带运行环境，一步就进游戏。
-
-**游戏语言**按游戏自己选，选择写进数据包的 `env.txt`，一直有效。设备自带驱动排在 Vulkan 驱动列表第一个，换驱动也在游戏详情里选。
-
-### 游戏内菜单
-
-☰ 按钮（或返回键）打开宿主绘制在游戏画面上的菜单，四个页签：
-
-- **Gamepad**：虚拟手柄是否绘制、不透明度、布局编辑器（拖动、双指缩放、网格吸附）、摇杆触摸区、震动、音频输出，以及手柄面键按位置（Switch）还是按标签（Xbox）传给游戏。
-- **Game**：帧率计数器、SGSR 1.0 放大与锐度、掌机 / 底座模式、存档管理。
-- **Counter**：计数器要显示哪些行（帧率、SoC、电量、驱动）和帧时间曲线。
-- **Style**：计数器放哪、什么颜色、什么描边、多大。
-
-这一版里没有帧生成，也没有多人手柄映射和手柄中心（一个手柄一个玩家）。
-
-### Vulkan 驱动
-
-驱动是玩家的，不是数据包的：设置页的 **Vulkan 驱动** 分区可以下载（Mesa Turnip 构建，从它们自己的地址）、从文件导入、删除。Adreno 8xx 那个 Turnip 构建内置在 App 里，启动时自动展开到私有目录并标记为内置，不归玩家删。电脑端则在 Port 页设 **Vulkan driver folder**（`--vulkan-driver-dir`），数据包把驱动带上，由玩家选。
-
-### 存档
-
-**设备上**：游戏库页 → 游戏 → 详情页 → **存档**。**导出存档**让系统文件管理器选地方，把存档打成 zip；**导入存档…** 从任意来源收包。导入会替换当前存档，所以 App 先问一遍并自动备份（目录名以 `-before-import` 结尾）；包名里带着别的游戏 ID 的包会被拒绝，解开后的大小有上限。卸载 App 会连存档一起删掉，先拷出来。
-
-**电脑上**（桌面工具的 **Saves** 页签）：用 adb 在设备和电脑之间搬运存档，导出的文件与主机存档工具的格式一致，主机的存档也能同样导入。
-
-### 导出游戏为 APK
-
-1. 游戏详情菜单 → **Export this game as an APK**。确认框说明数据文件夹和 APK 放在你选的目录（默认 `/storage/emulated/0/NX2A-Games/`）、数据多大、那个文件夹就是导出游戏的家（别移动、别删除）、APK 要你自己装，以及 App 会把数据也拷进导出游戏自己的目录。
-2. 导出会复制数据、把宿主做成独立的 NativeActivity，再打包 APK；大游戏复制要几分钟。
-3. 用系统文件管理器点 `.apk` 安装。装完的游戏能启动、不要权限，也不再需要本 App。
-
-拷贝数据走 App 自己的 ADB 通道（和它关掉安卓子进程限制用的是同一条），需要打开无线调试并配对一次；拷不成就留在你选的目录里，App 会告诉你手动拷进哪个目录。每个导出的游戏都用 App 自己的密钥签名，同一个游戏再导出可以覆盖安装；但**重装本 App 会换掉密钥**，得先把旧的导出游戏卸掉。
-
 ## 游戏
 
 移植器知道 **<!-- count:ported -->90 / 201<!-- /count -->** 款游戏（<!-- count:playable -->69<!-- /count --> 可玩 · <!-- count:experimental -->13<!-- /count --> 实验 · <!-- count:wip -->5<!-- /count --> 进行中 · <!-- count:boots -->3<!-- /count --> 能启动）。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)，上游能在安卓上跑的清单见 [nx2android 的 Games](https://github.com/shirai91/nx2android#games)。
-
-## 内置 AI 助手
-
-App 自带一个助手，跑在设备自己的 Linux 环境里 —— 就是移植工具跑的那个环境。它自己去读游戏日志、构建输出和游戏库的状态，用 App 当前的语言回答；随 App 一起装好，你只需要给它一个模型（设置页填厂商、模型和 key，key 留在你自己的设备上）。问它游戏为什么闪退、移植为什么构建不出来、游戏库里都有什么，它自己去看，不用你截图。
-
-### 多 Agent
-
-助手是一个主会话，下面挂着子代理。出问题的游戏交给「案例工」—— 它负责那一局的案例档案：症状、原因、打算怎么修、改了哪些文件。探索型的子代理只读不写；代码改动要等玩家确认方案之后才动手。它加载的技能随 App 一起发：
-
-![助手是怎么搭起来的：App 通过 JSONL 与环境里长驻的 pi 进程对话，环境经由 App 内置代理连到玩家自己的模型 API，知识库被加载进 agent](docs/images/agent-architecture.png)
-
-| 技能 | 干什么 |
-|---|---|
-| `port-failures` | 上游的 PR 读了一遍，整理成一份诊断 |
-| `inspect-game` | 读游戏自己的文件，看它是什么 |
-| `card-unpack` | 移植包里带的游戏卡 |
-| `environment-check` | 设备上的环境准备好了没有 |
-| `cheats`、`cheat-crash` | 游戏吃不吃金手指，以及吃了会不会崩 |
-
-### 带出来的知识
-
-`port-failures` 最值得一说：**400 多个上游 PR**，整理成一份离线诊断 —— 构建卡在哪一步、着色器分割为什么只找到这么点、崩溃、黑屏、花屏、卡住。每个案例都带着「是什么证据认出了它」和「该由哪一层来修」（引擎里的通用规则，还是某个游戏自己的档案）。设备的网络常常根本连不上 GitHub，所以知识放在设备上。bring up 一个游戏从读崩溃日志到写出修复，本来是一个人、一款游戏、一个晚上；现在这些案例写下来了、能搜了，每台装了 App 的设备上都有。
-
-### 助手修好的游戏
-
-| 游戏 | 修了什么 | 证据 | 状态 |
-|---|---|---|---|
-| 忍者小龟（Teenage Mutant Ninja Turtles: Shredder's Revenge，`0100BB8017F24000`） | 游戏开局就调 Epic 的在线 SDK，而宿主一律拒绝 SDK 模块，它解了个空指针就崩了；现在档案点头，SDK 就照常加载 | [案例分支](https://github.com/zFitness/nx2Arm/tree/case/0100BB8017F24000-tmnt) | 能玩；已毕业进正式适配列表 |
-| 空之轨迹 2 代（Trails in the Sky 2nd Chapter，韩版，`0100E8B028B54000`） | 纹理构建器没有回答「这块存储是谁的」，色调映射读到一片零，`fmod(colour, 0)` 出来 NaN，整个场景全黑 | [案例分支](https://github.com/zFitness/nx2Arm/tree/case/0100E8B028B54000-sky2nd) | 画面不再全黑；已毕业进正式适配列表 |
-| 荒野大镖客（Red Dead Redemption，`01007820196A6000`） | 着色器藏在 Rockstar 加密的 RPF6 归档里，分割工具读不了（0 个）；电影又另开一个音频渲染器，宿主不驱动它，片头之后画面一直黑 | [案例分支](https://github.com/zFitness/nx2Arm/tree/case/01007820196A6000-rdr) | 着色器分割过了，3,628 个；标题画面回来了 |
-
-其中两个已经「毕业」：档案与修复都进了主线，因此算进本页顶部的数字里（表里留着这一行，是为了说明是谁修好的）。荒野大镖客还在案例分支上。你的游戏也一样？游戏详情页 → 助手 → **贡献上游**，把案例档案打成 zip，挂到[案例档案 issue](https://github.com/zFitness/nx2Arm/issues/new?template=case_file.yml)上。
 
 ## 限制
 
@@ -227,6 +182,13 @@ APK 的构建是 `bash packaging/android-apk/build_apk.sh`（加 `release` 出�
 - **某个游戏还跑不起来？** 提一个 **Port request** issue；有些游戏根本没法移植，issue 会写明是哪些，下一个人不用再白忙一晚。
 - **想移植一个游戏？** [docs/PORTING_GUIDE.md](docs/PORTING_GUIDE.md) —— 完整流程，在设备上或电脑上都能做，而且全程其实用不上电脑。
 - **想改代码、文档或做翻译？** [CONTRIBUTING.md](CONTRIBUTING.md) —— 规则、仓库结构、测试和提交信息规范。
+
+还没做完的代办，欢迎社区贡献：
+
+- [ ] **Linux 硬件解码**
+- [ ] **金手指和模组**
+- [ ] **更多游戏支持**
+- [ ] **构建成功率**
 
 没有合适模板的问题也欢迎：开一个 issue，打上 `question` 标签即可。
 
