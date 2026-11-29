@@ -536,27 +536,53 @@ class Window(unittest.TestCase):
             self.assertEqual(page.run_mode(page.selected_game()), launch.MODE_DESKTOP)
             self.assertEqual(page.panel.mode_button.text(),
                              f"{self.app.words['run_mode_direct']} ▾")
-            # the menu: gamescope present but disabled, with the reason
-            menu = page._run_mode_menu(page.selected_game())
-            actions = menu.actions()
-            self.assertEqual(len(actions), 2)
-            self.assertTrue(actions[0].isEnabled())          # direct
-            self.assertFalse(actions[1].isEnabled())         # gamescope: not offered
+            # the sheet: gamescope present but disabled, with the reason
+            dialog, _modes = page._run_mode_dialog(page.selected_game())
+            rows = dialog.rows()
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(rows[0].isEnabled())          # direct
+            self.assertFalse(rows[1].isEnabled())         # gamescope: not offered
             self.assertIn(self.app.words['run_mode_droiddeck_unavailable'],
-                          actions[1].text())
+                          rows[1].text())
 
     def test_the_mode_menu_offers_both_modes_inside_a_session(self):
         """Inside a gamescope session both modes are offered, the current one checked."""
         from launcher import launch
         page = self._picked_game()
         with mock.patch.object(launch, 'gamescope_session', return_value=True):
-            menu = page._run_mode_menu(page.selected_game())
-            actions = menu.actions()
-            self.assertEqual([a.text() for a in actions],
+            dialog, _modes = page._run_mode_dialog(page.selected_game())
+            rows = dialog.rows()
+            self.assertEqual([r.text() for r in rows],
                              [self.app.words['run_mode_direct'], self.app.words['run_mode_droiddeck']])
-            self.assertTrue(all(a.isEnabled() for a in actions))
-            self.assertTrue(actions[0].isChecked())    # direct is the current mode
-            self.assertFalse(actions[1].isChecked())
+            self.assertTrue(all(r.isEnabled() for r in rows))
+            self.assertTrue(rows[0].isChecked())    # direct is the current mode
+            self.assertFalse(rows[1].isChecked())
+
+    def test_the_manage_sheet_lists_the_actions_and_the_language_group(self):
+        """The manage sheet (a choice sheet, not a QMenu — gamescope kills those): the
+        porter's two actions, the folder, the language group with the current pick
+        checked, the removal, and the deletion as the destructive last row."""
+        from launcher import packenv
+        page = self._picked_game()
+        game = page.selected_game()
+        (game.path / 'languages.txt').write_text('en\tEnglish\nja\t日本語\n', encoding='utf-8')
+        packenv.set_language(game.path, 'ja')
+        dialog, actions = page._manage_dialog(game)
+        rows = dialog.rows()
+        texts = [r.text() for r in rows]
+        self.assertIn(self.app.words['manage_rebuild_runtime'], texts)
+        self.assertIn(self.app.words['manage_report'], texts)
+        self.assertIn(self.app.words['manage_open_folder'], texts)
+        # the language group: system + the pack's two, the current one checked
+        lang_rows = [r for r in rows if r.isCheckable()]
+        self.assertEqual([r.text() for r in lang_rows],
+                         [self.app.words['manage_language_system'], 'English', '日本語'])
+        self.assertEqual([r.isChecked() for r in lang_rows], [False, False, True])
+        # removal and deletion close the sheet; deletion is the destructive one
+        self.assertIn(self.app.words['manage_remove'], texts)
+        self.assertEqual(rows[-1].text(), self.app.words['manage_delete'])
+        self.assertTrue(rows[-1]._destructive)
+        self.assertEqual(len(actions), len(rows))   # every row does something
 
     def test_run_uses_the_picked_mode(self):
         """Run goes through the mode the button shows: direct → run.sh, gamescope →

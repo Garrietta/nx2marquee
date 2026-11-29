@@ -84,10 +84,10 @@ class LibraryPage(QWidget):
         # content's own margins, only while a game is picked.
         self.panel = ActionPanel(self.words, self)
         self.panel.run_button.clicked.connect(self._panel_run)
-        self.panel.mode_button.clicked.connect(self._show_run_mode_menu)
+        self.panel.mode_button.clicked.connect(self._show_run_mode_dialog)
         self.panel.steam_button.clicked.connect(self._panel_steam)
         self.panel.desktop_button.clicked.connect(self._panel_desktop)
-        self.panel.manage_button.clicked.connect(self._show_manage_menu)
+        self.panel.manage_button.clicked.connect(self._show_manage_dialog)
 
         self.refresh()
 
@@ -369,36 +369,33 @@ class LibraryPage(QWidget):
                 else self.words['run_mode_direct'])
         return f'{word} ▾'
 
-    def _run_mode_menu(self, game: library.Game):
-        """The mode switch's menu: the two ways to start the game, the current one
+    def _run_mode_dialog(self, game: library.Game):
+        """The mode switch's sheet: the two ways to start the game, the current one
         checked. The DroidDeck mode is only offered inside a gamescope session — outside
-        one it sits disabled with the reason, never a button that would fail."""
-        from PySide6.QtWidgets import QMenu
+        one it sits disabled with the reason, never a button that would fail. (A choice
+        sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
         words = self.app.words
         current = self.run_mode(game)
-        menu = QMenu(self)
-        direct_act = menu.addAction(words['run_mode_direct'])
-        direct_act.setCheckable(True)
-        direct_act.setChecked(current == launch.MODE_DESKTOP)
-        direct_act.triggered.connect(lambda: self._pick_run_mode(game, launch.MODE_DESKTOP))
+        dialog = dialogs.ChoiceDialog(self, game.name)
+        modes = {}
+        modes[dialog.add_option(words['run_mode_direct'],
+                                checkable=True, checked=current == launch.MODE_DESKTOP)] = launch.MODE_DESKTOP
         if launch.gamescope_session():
-            droiddeck_act = menu.addAction(words['run_mode_droiddeck'])
-            droiddeck_act.setCheckable(True)
-            droiddeck_act.setChecked(current == launch.MODE_DROIDDECK)
-            droiddeck_act.triggered.connect(lambda: self._pick_run_mode(game, launch.MODE_DROIDDECK))
+            modes[dialog.add_option(words['run_mode_droiddeck'],
+                                    checkable=True, checked=current == launch.MODE_DROIDDECK)] = launch.MODE_DROIDDECK
         else:
-            droiddeck_act = menu.addAction(words['run_mode_droiddeck_unavailable'])
-            droiddeck_act.setEnabled(False)
-        return menu
+            dialog.add_option(words['run_mode_droiddeck_unavailable'], enabled=False)
+        return dialog, modes
 
-    def _show_run_mode_menu(self) -> None:
-        """The mode switch beside Run: a visible menu, not a hidden long-press."""
+    def _show_run_mode_dialog(self) -> None:
+        """The mode switch beside Run: a visible sheet, not a hidden long-press."""
         game = self.selected_game()
         if game is None:
             return
-        menu = self._run_mode_menu(game)
-        menu.exec(self.panel.mode_button.mapToGlobal(
-            self.panel.mode_button.rect().bottomLeft()))
+        dialog, modes = self._run_mode_dialog(game)
+        picked = dialog.exec()
+        if picked in modes:
+            self._pick_run_mode(game, modes[picked])
 
     def _pick_run_mode(self, game: library.Game, mode: str) -> None:
         """The player's pick, remembered for this game (and only this game) at once."""
@@ -449,52 +446,49 @@ class LibraryPage(QWidget):
 
     # ---- the manage menu (the desktop launcher's own shape) ----------------------------
 
-    def _show_manage_menu(self) -> None:
-        """The chosen game's manage menu: the runtime and the game again (the two ways an old
-        pack follows a new engine), the folder, the removal from the library (rename away,
-        nothing deleted), the pack's deletion for good."""
-        from PySide6.QtWidgets import QMenu
-        game = self.selected_game()
-        if game is None:
-            return
+    def _manage_dialog(self, game: library.Game):
+        """The chosen game's manage sheet: the runtime and the game again (the two ways an
+        old pack follows a new engine), the folder, the language, the removal from the
+        library (rename away, nothing deleted), the pack's deletion for good. (A choice
+        sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
         words = self.app.words
-        menu = QMenu(self)
+        dialog = dialogs.ChoiceDialog(self, game.name)
+        actions = {}
         if runner.porter_root() is not None:
             busy = self.build_page_busy() is not None
-            runtime_act = menu.addAction(words['manage_rebuild_runtime'])
-            runtime_act.setEnabled(not busy)
-            runtime_act.triggered.connect(lambda: self.rebuild_runtime(game))
-            again_act = menu.addAction(words['manage_report'])
-            again_act.setEnabled(not busy)
-            again_act.triggered.connect(lambda: self.rebuild_game(game))
-            menu.addSeparator()
-        open_act = menu.addAction(words['manage_open_folder'])
-        open_act.triggered.connect(lambda: QDesktopServices.openUrl(
-            QUrl.fromLocalFile(str(game.path))))
+            actions[dialog.add_option(words['manage_rebuild_runtime'], enabled=not busy)] = \
+                lambda: self.rebuild_runtime(game)
+            actions[dialog.add_option(words['manage_report'], enabled=not busy)] = \
+                lambda: self.rebuild_game(game)
+            dialog.add_separator()
+        actions[dialog.add_option(words['manage_open_folder'])] = \
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(game.path)))
         # The game's language: the pack lists what the game supports (languages.txt), the
         # pick is written into the pack's env.txt (DM_LANG) and holds from the next run —
         # the host reads the row itself at its start. The Android app's game detail page
-        # keeps the same choice in the same place.
+        # keeps the same choice in the same place. The old submenu is a group of checked
+        # rows on the sheet now.
         langs = packenv.languages(game.path)
         if langs:
-            from PySide6.QtGui import QActionGroup
+            dialog.add_section(words['manage_language'])
             current = packenv.current_language(game.path) or packenv.SYSTEM
-            sub = menu.addMenu(words['manage_language'])
-            group = QActionGroup(sub)
-            group.setExclusive(True)
             for code, name in [(packenv.SYSTEM, words['manage_language_system'])] + langs:
-                act = sub.addAction(name)
-                act.setCheckable(True)
-                act.setChecked(code == current)
-                group.addAction(act)
-                act.triggered.connect(lambda _checked=False, c=code: self._pick_language(game, c))
-        menu.addSeparator()
-        remove_act = menu.addAction(words['manage_remove'])
-        remove_act.triggered.connect(lambda: self._remove_from_library(game))
-        delete_act = menu.addAction(words['manage_delete'])
-        delete_act.triggered.connect(lambda: self._delete_game(game))
-        menu.exec(self.panel.manage_button.mapToGlobal(
-            self.panel.manage_button.rect().bottomLeft()))
+                actions[dialog.add_option(name, checkable=True, checked=code == current)] = \
+                    lambda _checked=False, c=code: self._pick_language(game, c)
+        dialog.add_separator()
+        actions[dialog.add_option(words['manage_remove'])] = lambda: self._remove_from_library(game)
+        actions[dialog.add_option(words['manage_delete'], destructive=True)] = lambda: self._delete_game(game)
+        return dialog, actions
+
+    def _show_manage_dialog(self) -> None:
+        """The chosen game's manage sheet (the desktop launcher's own shape)."""
+        game = self.selected_game()
+        if game is None:
+            return
+        dialog, actions = self._manage_dialog(game)
+        picked = dialog.exec()
+        if picked in actions:
+            actions[picked]()
 
     def _pick_language(self, game: library.Game, code: str) -> None:
         """The manage menu's language pick: written into the pack's env.txt, it holds from
