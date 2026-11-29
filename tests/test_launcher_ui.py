@@ -944,7 +944,7 @@ class Window(unittest.TestCase):
         page.prefill_for_port('/games/mario.nsp', {
             'source': '/games/mario.nsp', 'name': 'Mario', 'language': 'zh-Hans',
             'headroom': 8, 'font': '/tmp/f.ttf', 'fps60': True, 'touch': True,
-            'no_menu': True, 'mt_replay': True, 'debug': True, 'experimental': True})
+            'no_menu': True, 'mt_replay': True, 'low_mem': True, 'debug': True, 'experimental': True})
         self.assertEqual(page.folder.text(), '/games/mario.nsp')
         self.assertTrue(page.start_build())
         args = started[0]
@@ -956,7 +956,7 @@ class Window(unittest.TestCase):
         self.assertNotIn('--language', args)
         self.assertEqual(args[args.index('--alias-headroom') + 1], '8')
         self.assertEqual(args[args.index('--shared-font') + 1], '/tmp/f.ttf')
-        for flag in ('--fps60', '--touch', '--no-menu-button', '--mt-replay', '--debug', '--experimental'):
+        for flag in ('--fps60', '--touch', '--no-menu-button', '--mt-replay', '--low-mem', '--debug', '--experimental'):
             self.assertIn(flag, args)
 
     def test_a_finished_port_is_remembered_for_the_re_port(self):
@@ -967,7 +967,7 @@ class Window(unittest.TestCase):
         page.built_from = '/games/mario.nsp'
         page.built_options = {'name': 'Mario', 'headroom': None,
                               'font': '', 'fps60': False, 'touch': True, 'no_menu': False,
-                              'mt_replay': False, 'debug': False, 'experimental': False}
+                              'mt_replay': False, 'low_mem': False, 'debug': False, 'experimental': False}
         page.result = {'data': str(Path(self.folder.name) / 'library/Game-data'),
                        'title_id': '0100000000010000'}
         page.finish(0)   # the porter said done

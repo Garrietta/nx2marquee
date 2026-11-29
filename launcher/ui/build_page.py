@@ -157,18 +157,23 @@ class BuildPage(QWidget):
         # own order: touch, 60 fps, experimental) — not hidden behind the advanced toggle.
         self.experimental = QCheckBox(words['opt_experimental'])
         self.experimental.toggled.connect(lambda _on: self.update_port_button())
+        # The low-memory mode is the Android build page's own switch too (--low-mem: the
+        # shader translation runs with at most two workers). It and the experimental port
+        # each get a row of their own: four checks on one row crowd it.
+        self.low_mem = QCheckBox(words['opt_low_mem'])
         checks = QHBoxLayout()
         checks.setSpacing(18)
         checks.addWidget(self.fps60)
         checks.addWidget(self.touch)
-        checks.addWidget(self.experimental)
         checks.addStretch(1)
         grid.addLayout(checks, 3, 0, 1, 2)
+        grid.addWidget(self.experimental, 4, 0, 1, 2)
+        grid.addWidget(self.low_mem, 5, 0, 1, 2)
         # The firmware is the machine's own (the settings page keeps it): the build page
         # only says where it stands and points there.
         self.firmware_line = QLabel()
         self.firmware_line.setProperty('dim', True)
-        grid.addWidget(self.firmware_line, 4, 0, 1, 2)
+        grid.addWidget(self.firmware_line, 6, 0, 1, 2)
         options.card.layout().addLayout(grid)
 
         # The advanced options: behind one quiet toggle.
@@ -535,6 +540,8 @@ class BuildPage(QWidget):
             args.append('--no-menu-button')
         if self.mt_replay.isChecked():
             args.append('--mt-replay')
+        if self.low_mem.isChecked():
+            args.append('--low-mem')
         if self.debug.isChecked():
             args.append('--debug')
         if self.experimental.isChecked() and not (self.info or {}).get('supported'):
@@ -547,6 +554,7 @@ class BuildPage(QWidget):
             'font': self.font.text().strip(),
             'fps60': self.fps60.isChecked(), 'touch': self.touch.isChecked(),
             'no_menu': self.no_menu.isChecked(), 'mt_replay': self.mt_replay.isChecked(),
+            'low_mem': self.low_mem.isChecked(),
             'debug': self.debug.isChecked(), 'experimental': self.experimental.isChecked(),
         }
         self._run_porter(root, args)
@@ -585,7 +593,7 @@ class BuildPage(QWidget):
         self.headroom.setText('' if headroom is None else str(headroom))
         self.font.setText(str(options.get('font') or ''))
         for box, key in ((self.fps60, 'fps60'), (self.touch, 'touch'), (self.no_menu, 'no_menu'),
-                         (self.mt_replay, 'mt_replay'), (self.debug, 'debug'),
+                         (self.mt_replay, 'mt_replay'), (self.low_mem, 'low_mem'), (self.debug, 'debug'),
                          (self.experimental, 'experimental')):
             box.setChecked(bool(options.get(key)))
 

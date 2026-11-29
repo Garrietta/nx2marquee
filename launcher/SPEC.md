@@ -86,6 +86,12 @@ Rules the whole code holds to:
   (`languages.txt`) and the library's manage menu writes the pick into the pack's `env.txt`
   (`DM_LANG`, `launcher/packenv.py`), effective from the next run. A game with no profile
   gets the experimental port ticked for the player, with the reason on the card.
+- **The build options mirror the Android build page's own**: 60 fps, touch, the
+  experimental port and the low-memory mode (`--low-mem`: the shader translation runs with
+  at most two workers — slower, but a machine low on memory is not killed mid-build). The
+  low-memory mode and the experimental port each get a row of their own (four checks on
+  one row crowd it); every option is remembered with the port and goes back on the form
+  for a re-port.
 - **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
   porter runs on the Build page's machinery off-screen while the card shows a walking-dots
   busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
