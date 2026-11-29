@@ -1,9 +1,9 @@
 """Running inside an AppImage.
 
 The package is mounted read-only, and the pipeline writes beside its sources (the host
-build, the .NET tools), so the engine tree is copied to the player's own folder once and
-the pipeline is pointed at that copy.  The game profiles are not copied: they are read
-only, so the copy links to them where the package has them.
+build, the .NET tools), so the engine tree is copied to the player's own folder once per
+package and the pipeline is pointed at that copy.  The game profiles are not copied: they
+are read only, so the copy links to them where the package has them.
 """
 from __future__ import annotations
 
@@ -39,6 +39,23 @@ def _source(repo: Path) -> Path:
     return repo / 'nxnative'
 
 
+def _stamp(repo: Path) -> str:
+    """The engine copy's freshness key: the package's own identity -- its VERSION and the
+    AppImage file's size and mtime, the same key porter/paths.py's engine_copy uses.
+
+    The source directory's stat is NOT the key: a directory's mtime moves only when its
+    direct children do, so it stayed frozen across builds (an edit inside dm/menu is not
+    nxnative/'s direct child) and the copy was never refreshed -- every AppImage-built
+    host since 2026-11-28 carried that day's engine.  When the key cannot be computed the
+    copy is refreshed anyway: a stale engine is worse than a recopy."""
+    try:
+        version = (repo / 'VERSION').read_text(encoding='utf-8').strip()
+        image = Path(os.environ.get('APPIMAGE', '')).stat()
+        return f'{version}\n{image.st_size}\n{image.st_mtime_ns}\n'
+    except OSError:
+        return f'no-stamp-{os.getpid()}'   # matches no stored KEY: refresh
+
+
 def prepare(repo: Path, user_dir: Path) -> str | None:
     """Make the engine tree writable and point the pipeline at it.
 
@@ -51,7 +68,7 @@ def prepare(repo: Path, user_dir: Path) -> str | None:
         return None
     target = user_dir / 'engine' / 'nxnative'
     key = target.parent / 'KEY'
-    stamp = f'{source.stat().st_size}\n{source.stat().st_mtime_ns}\n'
+    stamp = _stamp(repo)
     if not (key.is_file() and key.read_text(encoding='utf-8') == stamp):
         partial = target.parent.with_name(f'engine.{os.getpid()}.partial')
         shutil.rmtree(partial, ignore_errors=True)

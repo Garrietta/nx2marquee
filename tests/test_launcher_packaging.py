@@ -107,6 +107,9 @@ class InsideThePackage(unittest.TestCase):
         (self.repo / 'nxnative/dm/games/0100000000010000/game.tsv').write_text('x', encoding='utf-8')
         (self.repo / 'nxnative/dm/tools').mkdir(parents=True)
         (self.repo / 'nxnative/dm/tools/patch_nso.py').write_text('x', encoding='utf-8')
+        (self.repo / 'VERSION').write_text('v0-test\n', encoding='utf-8')
+        self.image = Path(self.folder.name) / 'nx2android.AppImage'
+        self.image.write_bytes(b'pkg-v1')
         self.data = Path(self.folder.name) / 'data'
         self.original = os.environ.get(appimage.ENV_ENGINE)
         os.environ.pop(appimage.ENV_ENGINE, None)
@@ -124,7 +127,7 @@ class InsideThePackage(unittest.TestCase):
         self.assertFalse((self.data / 'engine').exists())
 
     def test_inside_a_package_the_tree_is_copied_and_pointed_at(self):
-        os.environ['APPIMAGE'] = '/tmp/.mount_xyz'
+        os.environ['APPIMAGE'] = str(self.image)
         try:
             path = appimage.prepare(self.repo, self.data)
         finally:
@@ -134,7 +137,7 @@ class InsideThePackage(unittest.TestCase):
         self.assertEqual(os.environ[appimage.ENV_ENGINE], path)
 
     def test_the_profiles_are_linked_not_copied(self):
-        os.environ['APPIMAGE'] = '/tmp/.mount_xyz'
+        os.environ['APPIMAGE'] = str(self.image)
         try:
             path = Path(appimage.prepare(self.repo, self.data))
         finally:
@@ -144,7 +147,7 @@ class InsideThePackage(unittest.TestCase):
         self.assertEqual((profiles / '0100000000010000/game.tsv').read_text(encoding='utf-8'), 'x')
 
     def test_a_second_run_does_not_copy_again(self):
-        os.environ['APPIMAGE'] = '/tmp/.mount_xyz'
+        os.environ['APPIMAGE'] = str(self.image)
         try:
             first = appimage.prepare(self.repo, self.data)
             marker = Path(first) / 'dm/tools/marker.txt'
@@ -154,6 +157,23 @@ class InsideThePackage(unittest.TestCase):
             os.environ.pop('APPIMAGE', None)
         self.assertEqual(first, second)
         self.assertTrue(marker.is_file(), 'the copy was made again')
+
+    def test_a_new_package_refreshes_the_copy(self):
+        """The copy's key is the package's identity, not the source directory's stat: a
+        directory's mtime moves only when its direct children do, so a key on it stayed
+        frozen across builds and a stale engine was never refreshed."""
+        os.environ['APPIMAGE'] = str(self.image)
+        try:
+            first = appimage.prepare(self.repo, self.data)
+            marker = Path(first) / 'dm/tools/marker.txt'
+            marker.write_text('x', encoding='utf-8')
+            # a new build of the package; the source directory's stat does not change
+            self.image.write_bytes(b'pkg-v2-longer')
+            second = appimage.prepare(self.repo, self.data)
+        finally:
+            os.environ.pop('APPIMAGE', None)
+        self.assertEqual(first, second)
+        self.assertFalse(marker.exists(), 'a new package must refresh the engine copy')
 
 
 class TheImport(unittest.TestCase):
