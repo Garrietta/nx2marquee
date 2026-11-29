@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img alt="nx2android" src="docs/images/logo-badge.svg" height="140">
+  <img alt="nx2Arm" src="docs/images/logo-badge.svg" height="140">
 </h1>
 
 > **English**. 中文文档：[README.zh.md](README.zh.md)
@@ -45,7 +45,7 @@ The library got simpler too: it used to take a folder to be the library, and the
 |---|---|
 | **Porting on the phone** | Pick a file on the Builds tab and the port starts; it runs in the background and the game is playable when it is done — no computer in the loop |
 | **A glibc rootfs** | The app carries a glibc rootfs of its own, and the porting tools are Linux binaries that execute on the device itself: no proot, no root, no compatibility layer in between |
-| **Renamed nx2androidX** | The phone app carries the new name; the releases live in `zFitness/nx2androidX` |
+| **Renamed nx2Arm** | The project carries the new name; the phone app's releases live in `zFitness/nx2androidX` (the `nx2Arm` repo name in README.zh.md's badges is the in-progress rename — the release links still point at the nx2androidX repo until that lands) |
 | **Onboarding fixed** | It can be finished now, the progress is not lost, and the keys picked in step three are the ones the port uses |
 | **The game is a page of the app** | Ending the game falls back to the library instead of the home screen, and the recents hold one entry |
 | **The app's own language** | Chinese and English, switchable at any time (the game's own language is picked in the game detail page, one game at a time) |
@@ -87,6 +87,22 @@ What is not in the menu any more: the frame generation (the whole feature is gon
 The drivers are the player's, not the pack's: the **Vulkan driver** section of the Settings tab can download them (Mesa's Turnip builds, from their own addresses), import one from a file, and remove one. One Turnip build — the Adreno 8xx one — ships inside the app: it unpacks itself into the app's own folder when the app starts (no network, no click) and is marked as the built-in one, so it is not the player's to remove.
 
 The driver a game runs with is picked in the game detail page's run options (**Vulkan driver**), the device's own driver first. The choice is kept in the data pack's `env.txt`, so it lasts, and it takes effect the next time the game starts.
+
+---
+
+## The ARM Linux line (early, test delivery)
+
+Beside the phone app there is a second front of this same repository: a desktop launcher
+for ARM64 Linux machines (a Qt app shipped as an AppImage) whose **Library** runs the
+ported games natively — the same host, built as a Linux ELF — and whose **Build** tab
+runs the same port pipeline on the machine itself. This line is real but young: the
+runtime has been proven on a Droidspaces container with two games (Mario vs. Donkey Kong,
+13 Sentinels: Aegis Rim, both 60 fps); the rest of the catalogue, the shared in-game menu's
+finishing work and the packaging migration are in progress. Its entry points are
+[launcher/README.md](launcher/README.md), [launcher/SPEC.md](launcher/SPEC.md) and
+[packaging/arm-linux/README.md](packaging/arm-linux/README.md); it does not ride this
+repository's releases (the APK remains the release), its AppImage being handed out for
+testing meanwhile.
 
 ---
 

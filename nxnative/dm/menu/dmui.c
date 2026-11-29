@@ -58,6 +58,7 @@ enum { CT_CHECK,      // a whole-key on/off setting
        CT_BIT,        // one bit of fps_rows (a counter row's switch)
        CT_SLIDER25,   // sharpness: 0..100 by 25
        CT_ENUM,       // a value stepped with left/right (position, colour, outline, size)
+       CT_OPMODE,     // handheld / docked: a live host toggle (dm_menu_opmode), persisted as `docked`
        CT_RESUME, CT_QUIT };   // actions
 typedef struct {
     int tab, type;
@@ -74,6 +75,7 @@ static const mi_t g_items[] = {
     {TAB_GAME,    CT_CHECK,    "显示帧率",     "Show FPS",            "fps",         0,              NULL,    NULL},
     {TAB_GAME,    CT_CHECK,    "超分辨率",     "Super resolution",    "sr",          0,              NULL,    NULL},
     {TAB_GAME,    CT_SLIDER25, "锐度",         "Sharpness",           "sharpness",   0,              NULL,    NULL},
+    {TAB_GAME,    CT_OPMODE,   "运行模式",     "Operation mode",      NULL,          0,              NULL,    NULL},
     {TAB_COUNTER, CT_BIT,      "FPS",          "FPS",                 "fps_rows",    FPSO_FPS,       NULL,    NULL},
     {TAB_COUNTER, CT_BIT,      "驱动信息",     "Driver",              "fps_rows",    FPSO_DRV,       NULL,    NULL},
     {TAB_COUNTER, CT_BIT,      "帧时间图",     "Frame-time graph",    "fps_rows",    FPSO_GRAPH,     NULL,    NULL},
@@ -227,7 +229,9 @@ void dmui_frame(void *cmd, float w, float h) {
     float pw = w < h * 1.2f ? w * 0.86f : 560.0f, ph = 300.0f;
     if (pw > w * 0.94f) pw = w * 0.94f;
     ImGuiWindowFlags pf = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                          (ImGuiWindowFlags)4096 | ImGuiWindowFlags_NoBackground;
+                          ImGuiWindowFlags_NoBackground;   // no 4096 here: it was meant as the old NoNavInputs (1<<12), but in
+                          // ImGui 1.89+ that value is NoFocusOnAppearing — the menu never took focus, so gamepad/keyboard nav
+                          // had no focused window to move in (d-pad dead, touch only). Nav stays enabled; R1/L1 tabs are ours.
     igSetNextWindowPos((ImVec2){(w - pw) / 2, (h - ph) / 2}, ImGuiCond_Always, (ImVec2){0, 0});
     igSetNextWindowSize((ImVec2){pw, ph}, ImGuiCond_Always);
     igBegin("##menu", NULL, pf);
@@ -291,6 +295,15 @@ void dmui_frame(void *cmd, float w, float h) {
                 if (igIsKeyPressed_Bool(ImGuiKey_RightArrow, true) || igIsKeyPressed_Bool(ImGuiKey_GamepadDpadRight, true))
                     dm_menu_setting_set(it->key, (v + 1) % it->arg);
             }
+            break;
+        }
+        case CT_OPMODE: {   // handheld (0) / docked (1): a live host toggle, persisted as `docked`
+            int m = dm_menu_opmode();
+            char buf[96]; snprintf(buf, sizeof buf, "%s: %s##opmode", L(i), g_zh ? (m ? "底座" : "掌机") : (m ? "Docked" : "Handheld"));
+            if (igButton(buf, (ImVec2){pw - 48.0f, 0.0f})) dm_menu_set_opmode(m ? 0 : 1);
+            if (igIsItemFocused() && (igIsKeyPressed_Bool(ImGuiKey_LeftArrow, true) || igIsKeyPressed_Bool(ImGuiKey_GamepadDpadLeft, true) ||
+                                      igIsKeyPressed_Bool(ImGuiKey_RightArrow, true) || igIsKeyPressed_Bool(ImGuiKey_GamepadDpadRight, true)))
+                dm_menu_set_opmode(m ? 0 : 1);
             break;
         }
         case CT_RESUME:

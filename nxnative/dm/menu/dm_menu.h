@@ -19,6 +19,13 @@ void dm_menu_hold(int on);
 // the same path the window's close button takes. Never blocks on the caller's own thread.
 void dm_menu_quit(void);
 
+// The operation mode (hle_oe.c): 0 handheld, 1 docked. The menu shows and toggles it; a toggle
+// changes it live (dm_set_opmode, which notifies the game if it asked for the notification) and
+// persists it as the `docked` setting, which the front end applies as DM_OPMODE before the guest
+// starts (dm_opmode reads DM_OPMODE once, at the host's first query).
+int  dm_menu_opmode(void);
+void dm_menu_set_opmode(int m);
+
 // The player's settings: one int per key. The file lives in dm_menu_set_dir()'s folder (default:
 // DM_ROOT), written through on every set; any unknown line (including over-4KB ones) is preserved
 // via getline, and a failed read/write/close/rename leaves the original file untouched.

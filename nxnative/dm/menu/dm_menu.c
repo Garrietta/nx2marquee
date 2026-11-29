@@ -21,3 +21,11 @@ void dm_menu_hold(int on) {
 void dm_menu_quit(void) {
     dm_host_shutdown("the pause menu's Quit");
 }
+
+int dm_opmode(void); void dm_set_opmode(int m);   // hle_oe.c: 0 handheld, 1 docked
+
+int dm_menu_opmode(void) { return dm_opmode(); }
+void dm_menu_set_opmode(int m) {
+    dm_set_opmode(m ? 1 : 0);
+    dm_menu_setting_set("docked", dm_opmode() ? 1 : 0);   // persist the mode the game now runs in
+}

@@ -3,7 +3,8 @@
 // (the device's key codes ascending): 0 BTN_SOUTH 1 BTN_EAST 2 BTN_WEST 3 BTN_NORTH 4 BTN_TL 5 BTN_TR 6 BTN_TL2 7 BTN_TR2
 // 8 BTN_SELECT 9 BTN_START 10 BTN_MODE 11/12 thumbs; axis indexes: 0 X 1 Y 2 RX 3 RY 4 LTRIGGER 5 RTRIGGER.
 // State file (tmp+rename, 10 Hz): buttons=<hex> lx=<n> ly=<n> rx=<n> ry=<n>; bits: 1 A 2 B 4 X 8 Y 16 L 32 R 64 PLUS 128 MINUS
-// 4096 ZL (LTRIGGER>10%) 8192 ZR; the sticks are SDL's raw values (up negative — the front flips Y). Build: gcc -O2 -lSDL3.
+// 256 L3 512 R3 (the thumbs, so the pause menu's R3+L2 works through the relay) 4096 ZL (LTRIGGER>10%) 8192 ZR; the sticks
+// are SDL's raw values (up negative — the front flips Y). Build: gcc -O2 -lSDL3.
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,7 @@ int main(int argc, char **argv) {
             else if (ev.type == SDL_EVENT_JOYSTICK_REMOVED) { for (int i = 0; i < njs; i++) if (SDL_GetJoystickID(js[i]) == ev.jdevice.which) { SDL_CloseJoystick(js[i]); js[i] = js[--njs]; } }
             else if (ev.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN || ev.type == SDL_EVENT_JOYSTICK_BUTTON_UP) {
                 int on = ev.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN, b = ev.jbutton.button;
-                unsigned bit = b == 0 ? 1u : b == 1 ? 2u : b == 2 ? 4u : b == 3 ? 8u : b == 4 ? 16u : b == 5 ? 32u : b == 8 ? 64u : b == 9 ? 128u : 0u;
+                unsigned bit = b == 0 ? 1u : b == 1 ? 2u : b == 2 ? 4u : b == 3 ? 8u : b == 4 ? 16u : b == 5 ? 32u : b == 8 ? 64u : b == 9 ? 128u : b == 11 ? 256u : b == 12 ? 512u : 0u;
                 buttons = on ? (buttons | bit) : (buttons & ~bit);
             } else if (ev.type == SDL_EVENT_JOYSTICK_AXIS_MOTION) {
                 if (ev.jaxis.axis == 0) lx = ev.jaxis.value;

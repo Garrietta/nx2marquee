@@ -117,6 +117,8 @@ static int pe_try_node(const char *path, int node, int slot) {
         close(fd);
         return 0;
     }
+    int has_hat = (abs[ABS_HAT0X / (8 * sizeof(unsigned long))] >> (ABS_HAT0X % (8 * sizeof(unsigned long)))) & 1;
+    int has_dpad_keys = (keys[BTN_DPAD_UP / (8 * sizeof(unsigned long))] >> (BTN_DPAD_UP % (8 * sizeof(unsigned long)))) & 1;
     pe_pad *p = &g_pe[slot];
     memset(p, 0, sizeof *p);
     p->fd = fd;
@@ -130,7 +132,8 @@ static int pe_try_node(const char *path, int node, int slot) {
             p->amax[a] = info.maximum;
         }
     }
-    fprintf(stderr, "[front] evdev pad %d: %s (%s)\n", slot, p->name, path);
+    fprintf(stderr, "[front] evdev pad %d: %s (%s; hat %s, dpad-keys %s)\n", slot, p->name, path,
+            has_hat ? "yes" : "no", has_dpad_keys ? "yes" : "no");
     return 1;
 }
 
@@ -199,7 +202,7 @@ void pad_evdev_poll(void) {
                     uint64_t was = p->buttons;
                     if (value) p->buttons |= bit; else p->buttons &= ~bit;
                     if ((was ^ p->buttons) & bit)
-                        fprintf(stderr, "[front] evdev pad %d %s\n", i, value ? "down" : "up");
+                        fprintf(stderr, "[front] evdev pad %d key 0x%x %s\n", i, code, value ? "down" : "up");
                 } else if (type == EV_ABS) {
                     switch (code) {
                     case ABS_X:  p->ax[0] = pe_scale(p, 0, value, 0); break;
@@ -209,11 +212,13 @@ void pad_evdev_poll(void) {
                     case ABS_Z:  p->trig[0] = pe_scale(p, 2, value, 1); break;
                     case ABS_RZ: p->trig[1] = pe_scale(p, 5, value, 1); break;
                     case ABS_HAT0X:
+                        fprintf(stderr, "[front] evdev pad %d hat x %d\n", i, value);
                         p->buttons &= ~(uint64_t)(DM_BTN_LEFT | DM_BTN_RIGHT);
                         if (value < 0) p->buttons |= DM_BTN_LEFT;
                         if (value > 0) p->buttons |= DM_BTN_RIGHT;
                         break;
                     case ABS_HAT0Y:
+                        fprintf(stderr, "[front] evdev pad %d hat y %d\n", i, value);
                         p->buttons &= ~(uint64_t)(DM_BTN_UP | DM_BTN_DOWN);
                         if (value < 0) p->buttons |= DM_BTN_UP;
                         if (value > 0) p->buttons |= DM_BTN_DOWN;

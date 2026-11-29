@@ -410,8 +410,8 @@ static void menu_pad_tick(void) {
         if (!dmui_open()) continue;
         for (; presses; presses &= presses - 1) {
             uint64_t bit = presses & -presses;
-            if (bit & DM_STICK_BITS) { int k = bit >> 20; dmui_input_pad(k == 1 ? DMUI_KEY_UP : k == 2 ? DMUI_KEY_DOWN : k == 4 ? DMUI_KEY_LEFT : DMUI_KEY_RIGHT, 1); }
-            else { int k = dmui_key_of(bit); if (k >= 0) dmui_input_pad(k, 1); }
+            if (bit & DM_STICK_BITS) { int k = bit >> 20; int dk = k == 1 ? DMUI_KEY_UP : k == 2 ? DMUI_KEY_DOWN : k == 4 ? DMUI_KEY_LEFT : DMUI_KEY_RIGHT; dmui_input_pad(dk, 1); fprintf(stderr, "[front] menu nav %d (stick)\n", dk); }
+            else { int k = dmui_key_of(bit); if (k >= 0) { dmui_input_pad(k, 1); if (k >= DMUI_KEY_UP && k <= DMUI_KEY_RIGHT) fprintf(stderr, "[front] menu nav %d (dpad)\n", k); } }
         }
         for (; releases; releases &= releases - 1) {
             uint64_t bit = releases & -releases;

@@ -51,22 +51,43 @@ bin_ = Path(a.ndk) / 'toolchains/llvm/prebuilt' / host / 'bin'
 CC = str(bin_ / ('clang.exe' if os.name == 'nt' else 'clang'))
 if DM_LINUX:
     # The Linux build runs on the machine that hosts the game (the launcher's line): the
-    # system's clang -- or the fat package's own (NX2A_TOOLCHAIN: the phone payload's
-    # clang plus a glibc prefix -- headers, crt, builtins -- from one Debian suite),
-    # targeting its own aarch64 Linux. No NDK anywhere.
+    # fat package's own compiler first (NX2A_TOOLCHAIN: the phone payload's clang plus a
+    # glibc prefix -- headers, crt, builtins -- from one distro suite), and the machine's
+    # clang or gcc only in a checkout that has no package, targeting its own aarch64
+    # Linux. No NDK anywhere.
+    #
+    # The package's clang is preferred even over a system compiler: it is the compiler this
+    # line is built and tested with, and it is the one a machine without a clang needs. A
+    # checkout with no package falls back to the machine's own clang, then gcc.
     tc = os.environ.get('NX2A_TOOLCHAIN', '')
-    _cc = _sh.which('clang') or _sh.which('gcc')
-    if not _cc and tc and (Path(tc) / 'clang/bin/clang').is_file():
-        _cc = str(Path(tc) / 'clang/bin/clang')
+    _pkg_clang = Path(tc) / 'clang/bin/clang' if tc else None
+    if _pkg_clang and _pkg_clang.is_file():
+        _cc = str(_pkg_clang)
+    else:
+        _cc = _sh.which('clang') or _sh.which('gcc')
     if not _cc:
         sys.exit('linux build: no clang or gcc on PATH (a --with-toolchain package brings one)')
     CC, bin_ = _cc, Path(_cc).parent
+    _pkg_cc = _pkg_clang is not None and Path(CC) == _pkg_clang
     CC_EXTRA = []
     _glibc = Path(tc) / 'glibc' if tc else None
-    if _glibc and (_glibc / 'usr/include/stdio.h').is_file():
-        CC_EXTRA = [f'--sysroot={_glibc}']
+    if _pkg_cc and _glibc:
+        # The package's clang keeps its builtin headers (stddef.h and friends) inside the
+        # glibc prefix rather than beside the binary, so without the resource dir it fails
+        # on the first include. -resource-dir is clang's own flag, so it only ever goes to
+        # clang: gcc rejects it outright.
         _res = sorted(_glibc.glob('usr/lib/llvm-*/lib/clang/*'))
         if _res: CC_EXTRA.append(f'-resource-dir={_res[-1]}')
+    if _glibc and (_glibc / 'usr/include/stdio.h').is_file():
+        # The prefix is one distro suite's libc, not necessarily this machine's, and the host
+        # it links runs here: a dmhost bound to a newer glibc asks this machine for symbol
+        # versions it may not have. So link against the machine's own headers and crt when it
+        # has them -- the compiler itself says where its crt is -- and keep the prefix for a
+        # machine that has nothing to link against.
+        _crt = subprocess.run([CC, '-print-file-name=crtbegin.o'],
+                              capture_output=True, text=True).stdout.strip()
+        if not (Path('/usr/include/stdio.h').is_file() and _crt and Path(_crt).is_file()):
+            CC_EXTRA.append(f'--sysroot={_glibc}')
     if tc:
         os.environ['LD_LIBRARY_PATH'] = str(Path(tc) / 'lib') + os.pathsep + os.environ.get('LD_LIBRARY_PATH', '')
 elif NX2A_ARM_HOST:
@@ -118,7 +139,13 @@ for sh in GL_SRC:
     hdr.write_text(f'// generated from dm/android/shaders/{sh.name} by build.py (glslc)\nstatic const uint32_t {sh.stem}_{sh.suffix[1:]}_spv[] = {{{body}}};\n')
 
 def srcs(*globs): return [p for g in globs for p in sorted(DM.glob(g))]
-HOST = [p for p in srcs('host/*.c') if p.name not in ('hle_movie_avc.c',)]   # VideoToolbox: dm/android/movie_avc.c instead
+# VideoToolbox: dm/android/movie_avc.c instead (Apple only). The libc passthrough table is Apple
+# libc's too: on ELF its Mach-O section name ("__DATA,swhle") never matches the "swhle" lookup
+# darwin_compat.c makes, so its entries are dead weight -- and taking the address of sqrtf, acosf,
+# atan2f, asinf and log10f binds them to whichever glibc version the build machine has, which a
+# dmhost carried to another machine cannot satisfy.
+HOST_SKIP = ('hle_movie_avc.c',) + (('hle_table.c',) if DM_LINUX else ())
+HOST = [p for p in srcs('host/*.c') if p.name not in HOST_SKIP]
 GFX = srcs('gfx/*.c', 'gfx/nvn/*.c', 'gfx/tex/*.c')
 ASM = srcs('host/entry.S', 'gfx/nvn/nvn_entry.S', 'gfx/nvn/nvn_thunks.S')
 VPX = srcs('third_party/libvpx/**/*.c')
