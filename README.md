@@ -110,18 +110,6 @@ The save actions in the library panel became a backup-and-share affair: an expor
 
 An import is not taken on trust: a package carrying another game's title ID is refused, a path pointing out of the folder is refused, and the unpacked size is capped.
 
-### The in-game menu
-
-The ☰ button (or the Back key) opens the game's own menu, drawn by the host over the picture: four tabs — **Gamepad**, **Game**, **Counter** and **Style**.
-
-The gamepad tab holds the virtual gamepad: whether it is drawn, its opacity, the layout editor (drag a control, pinch to resize, snap to grid), the sticks' touch area, the rumble, the audio output, and a row that says whether a physical controller's face buttons go to the game by their position (the Switch's) or by their label (an Xbox controller's).
-
-The game tab holds the frame rate counter, the upscaling (SGSR 1.0) and its sharpness, the handheld or docked mode, and the save manager (export and import).
-
-The counter tab picks the counter's rows — frame rate, SoC, battery, driver — and the frame time graph; the style tab where the counter sits, its colour, its outline and its size.
-
-What is not in the menu any more: the frame generation (the whole feature is gone), the multi-player mapping (one controller, one player), and the gamepad center (the old panel with the per-controller bindings and the calibration).
-
 ### Vulkan drivers on the phone
 
 The drivers are the player's, not the pack's: the **Vulkan driver** section of the Settings tab can download them (Mesa's Turnip builds, from their own addresses), import one from a file, and remove one. One Turnip build — the Adreno 8xx one — ships inside the app: it unpacks itself into the app's own folder when the app starts (no network, no click) and is marked as the built-in one, so it is not the player's to remove.
@@ -172,117 +160,43 @@ never blocks **Start a build** — the pipeline stays the authority and says why
 
 ---
 
-## The assistant is in the app
-
-The app carries an assistant. It runs on the phone itself, inside the same Linux environment the porting tools run in: it reads the game's log, the build's output and the library's state by itself, and it answers in the language the app is set to. It comes with the app — the only thing it needs from you is a model (the Settings tab takes a provider, a model and a key, and the key stays on the phone).
-
-Ask it why a game crashed, why a port would not build, or what is in the library. It goes and looks; it does not ask you for a screenshot.
-
-### More than one agent
-
-The assistant is a main session with sub-agents under it. A game that misbehaves is handed to a case worker, which owns that game's case file: the symptom, the cause, the proposed fix, and the files the fix touched. The workers that explore only read; a code change waits until the player confirms the plan. The skills it loads are written down, and they ship with the app:
-
-![How the assistant is put together: the app talks to a long-lived pi process over JSONL inside the app's own Linux environment, the environment reaches the player's own model API through an in-app proxy, and the knowledge base is loaded into the agent](docs/images/agent-architecture.png)
-
-| Skill | What it is for |
-|---|---|
-| `port-failures` | the upstream's pull requests, read and sorted into a diagnosis |
-| `inspect-game` | what a game's own files say about it |
-| `card-unpack` | the game cards the ports carry |
-| `environment-check` | whether the phone's environment is ready |
-| `cheats`, `cheat-crash` | the cheats a game takes, and the ones that crash it |
-
-### The knowledge it carries
-
-`port-failures` is the one worth knowing about: **over 400 upstream pull requests**, sorted into a diagnosis — the build that stops at a stage, the shader split that finds too few shaders, the crash, the black screen, the garbled picture, the freeze. Each case carries the evidence that named it and the layer that owns the fix (a rule in the engine, or one game's profile). It is offline: the phone's network often cannot reach GitHub at all, so the knowledge is on the device.
-
-That knowledge was never rare — it was scattered across hundreds of pull requests, and it stayed there. Bringing a game up meant reading the crash, finding the layer and writing the fix: an evening of reverse engineering, per game, per person. The cases are written down now, searchable, and on every phone that installs the app.
-
-### Games the assistant fixed
-
-| Game | What it fixed | Evidence | State |
-|---|---|---|---|
-| Teenage Mutant Ninja Turtles: Shredder's Revenge (`0100BB8017F24000`) | the game calls Epic's online SDK at start-up, and the host refused every SDK module — it died with a null online object; the SDK is now loaded when the profile asks for it | [the case branch](https://github.com/zFitness/nx2androidX/tree/case/0100BB8017F24000-tmnt) | playable; graduated into the official list |
-| Trails in the Sky 2nd Chapter (`0100E8B028B54000`) | the texture builder did not answer which storage it was given, so the tone map read zeros, `fmod(colour, 0)` was NaN, and the whole scene was black | [the case branch](https://github.com/zFitness/nx2androidX/tree/case/0100E8B028B54000-sky2nd) | the scene is not black any more; graduated into the official list |
-| Red Dead Redemption (`01007820196A6000`) | the game keeps its shaders in Rockstar's encrypted RPF6 archives, which the shader split could not read (0 shaders); and the game's movies open a second audio renderer, which the host did not drive, so the screen stayed black after the intro | [the case branch](https://github.com/zFitness/nx2androidX/tree/case/01007820196A6000-rdr) | the shader split passes with 3,628 shaders and the title screen comes back |
-
-Two of them have graduated: their profile and the fix are in the main line now, so they count in the numbers at the top of this page (their row stays here, to say who found the fix). Red Dead Redemption is still on a case branch — the profile and the fix have not landed yet.
-
-Your game too? The game detail page → the assistant → **Contribute upstream** packs that game's case file into a zip. Attach it to a [case file issue](https://github.com/zFitness/nx2androidX/issues/new?template=case_file.yml) and the fix can be read, applied and landed.
-
-### The documents it points at
-
-The assistant reads this repository's own documents, and so can you:
-
-| Document | What it holds |
-|---|---|
-| [docs/PORTING_GUIDE.md](docs/PORTING_GUIDE.md) | the whole flow, on the phone or on a computer, in six steps |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how it is put together: the host, the shader chain, the profiles |
-| [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md) | every profile the porter knows, with the state of each and the credit of whoever brought it up |
-| [the investigation manual](nxnative/docs/agents/README.md) | the upstream engine's manual: extract, survey, bring up, graphics, debugging |
-| [docs/NIER_AUTOMATA_ANDROID_PORT.md](docs/NIER_AUTOMATA_ANDROID_PORT.md) | one port written down, start to finish |
-| [docs/PICROSS_S_PLUS.md](docs/PICROSS_S_PLUS.md) | another one |
-
----
-
 ## Requirements
+
+### Android
 
 - **Android 8.0 (API 26) or newer**.
 - **1.5 GB of free space to start**: the APK is about 272 MB, the environment unpacked on the first launch about 700 MB, on top of your own game files and the data packs.
 - **A GPU that reads BC-compressed textures**: the app is developed and tested on Qualcomm **Adreno** (Snapdragon) — the tested device is a Lenovo Legion Y700 (Snapdragon 8 Elite, Adreno 830). Xclipse (Exynos 2200 and later) should read BC textures too, but no Xclipse device has been tested.
 - **Other GPUs (Mali/Immortalis on Dimensity, PowerVR)**: untested. They do not read BC textures, so the runtime decodes them on the CPU — slower, and more memory. The desktop tool's install step still refuses them by name; the phone route does not. Your own experiment: if a game runs, tell us the device.
-- **Your own game files and `prod.keys`**, dumped from your own Switch: the tool never downloads either.
+
+### ARM Linux
+
+**ubuntu/debian:** run this first:
+
+```sh
+sudo apt-get install -y -qq \
+  libsdl3-dev libavcodec-dev libswscale-dev libavutil-dev pkg-config
+```
+
+**arch:** run this first:
+
+```sh
+sudo pacman -S --needed --noconfirm \
+  sdl3 ffmpeg pkgconf
+```
+
+- **A full ARM64 Linux machine** (for example a Droidspaces container on a DroidDeck tablet) — not the rootfs the APK carries.
+- The system provides **glibc, python3, a desktop session (X11/Wayland)** and a **Vulkan driver** (the game needs it; the launcher does not). The UI dependencies are the ones in [launcher/README.md](launcher/README.md) and [packaging/arm-linux/README.md](packaging/arm-linux/README.md): a thin package carries only the code, a thick one (`--with-toolchain`) carries the Qt wheels, the clang toolchain and the .NET runtime.
+- On a machine without FUSE, run it extracted: `APPIMAGE_EXTRACT_AND_RUN=1 ./nx2Arm-arm64.AppImage`.
+- The player flow needs neither ADB nor root; ADB is a development/testing channel only. Profiles come from the release's profiles package import, or from a thick package that carries them.
+
+### In common
+
+- **Your own game files and `prod.keys`**, dumped from your own Switch: the tool never downloads either, and this project provides no method or link to obtain keys.
 
 ## Games
 
-<!-- games table: made by docs/gen_tables.py from the readme_* rows of each android.tsv; edit those, not this table -->
-| | |
-|:---:|:---:|
-| 13 Sentinels: Aegis Rim<br><sub>`v0.1.3` · update 1.10 · 60 fps</sub> | 13 Sentinels: Aegis Rim (Asia)<br><sub>`v0.4.0` · base game 1.00 · 60 fps · the Asian release (Japanese, Korean, Chinese) · tested on the Xiaomi 23117RK66C (Android 16)</sub> |
-| Advance Wars 1+2: Re-Boot Camp<br><sub>`v0.1.3` · base game 1.0.0 · 60 fps (30 in battle on Switch)</sub> | Animal Crossing: New Horizons<br><sub>`v0.4.0` · update 3.0.3 · 30 fps (as on Switch) · local play over Wi-Fi with Switches that run ldn_mitm (Atmosphère 1.11.2 needs ldn_mitm 1.21.2)</sub> |
-| Apollo Justice: Ace Attorney Trilogy<br><sub>`v0.4.0` · </sub> | Blasphemous 2<br><sub>`v0.1.3` · update 1.0.8 · 60 fps</sub> |
-| Captain Toad: Treasure Tracker<br><sub>`v0.1.3` · update 1.4.2 · 60 fps</sub> | Cardfight!! Vanguard Dear Days 2<br><sub>`v0.4.0` · update 1.7.2 · 30 fps, 60 with the 60 fps box · tested on the AYN Odin 2 with a Turnip driver</sub> |
-| Castlevania: Belmont's Curse<br><sub>`v0.2.0` · update 1.1.0 · 60 fps</sub> | Celeste<br><sub>`v0.1.3` · update 1.4.1.1 · 60 fps</sub> |
-| Dark Souls: Remastered<br><sub>`v0.4.0` · update 1.0.3 · 30 fps</sub> | Digimon Story: Time Stranger<br><sub>`v0.5.0` · </sub> |
-| Disco Elysium - The Final Cut<br><sub>`v0.4.0` · base game 1.0.7 · 30 fps (as on Switch) · tested on the Sony XQ-DQ72 and the OnePlus 15</sub> | Divinity: Original Sin 2 - Definitive Edition<br><sub>`v0.5.0` · </sub> |
-| Donkey Kong Country Returns HD<br><sub>`v0.1.3` · update 1.1.0 · 60 fps</sub> | DRAGON QUEST VII Reimagined<br><sub>`v0.5.0` · </sub> |
-| DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition<br><sub>`v0.5.0` · </sub> | Final Fantasy Resonance<br><sub>`v0.4.0` · update 1.0.1 · 60 fps · Asian release: tested on the Legion Y700 TB321FU (Adreno 750) with a Turnip Vulkan driver</sub> |
-| Fire Emblem Engage<br><sub>`v0.4.0` · update 2.0.0 · 60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver; Qualcomm's own driver mis-draws Engage Attacks (#122)</sub> | Fire Emblem: Three Houses<br><sub>`v0.5.0` · </sub> |
-| FM24 Touch<br><sub>`v0.4.0` · update 1.0.1 · 60 fps · OpenGL ES · touch or controller</sub> | Football Manager 26 Touch<br><sub>`v0.4.0` · update 1.0.2 · 30 fps (as on Switch) · played by touch · port with a Turnip Vulkan driver (the crowd glitches on Qualcomm's driver)</sub> |
-| Graveyard Keeper 2<br><sub>`v0.1.2` · update 1.0.4 · 60 fps (30 on Switch)</sub> | Hades II<br><sub>`v0.1.2` · update 1.0 · 60 fps</sub> |
-| Hollow Knight: Silksong<br><sub>`v0.1.3` · update 1.0.30000 · 60 fps</sub> | Kirby and the Forgotten Land<br><sub>`v0.4.0` · update 1.1.0 · 30 fps (as on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> |
-| Kirby's Return to Dream Land Deluxe<br><sub>`v0.4.0` · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · needs your console's firmware for its fonts (`--firmware`)</sub> | Layton's Mystery Journey: Katrielle and the Millionaires' Conspiracy DX+<br><sub>`v0.4.0` · </sub> |
-| Lonely Mountains: Downhill<br><sub>`v0.4.0` · base game 1.0.5 · 60 fps on Retroid Pocket 6 with PurpleVK · **work in progress**: brief transition glitch and occasional black/white flashes</sub> | Luigi's Mansion 3<br><sub>`v0.5.0` · </sub> |
-| Mario vs. Donkey Kong<br><sub>`v0.1.3` · update 1.0.1 · 60 fps</sub> | Mega Man Battle Network Legacy Collection Vol. 1<br><sub>`v0.4.0` · update 1.0.2 · 60 fps, held · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver (Qualcomm's driver crashes or runs at 30) · Battle Network 1, 2 and 3 played: saves, battles, maps, gallery · the launcher's menus draw fully from the second port with the device connected after a first run (it builds some shaders at run time)</sub> |
-| Mega Man Battle Network Legacy Collection Vol. 2<br><sub>`v0.4.0` · update 1.0.3 · 60 fps, held · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · Battle Network 4, 5 and 6 played: saving, loading, battles, gallery · the launcher's menus draw fully from the second port with the device connected after a first run (it builds some shaders at run time)</sub> | Metroid Dread<br><sub>`v0.3.0` · update 2.1.0 · 60 fps</sub> |
-| NEO: The World Ends with You<br><sub>`v0.1.2` · update 1.03</sub> | NOBUNAGA'S AMBITION: Shinsei<br><sub>`v0.5.0` · </sub> |
-| OCTOPATH TRAVELER 0<br><sub>`v0.4.0` · update 1.0.5 · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> | OCTOPATH TRAVELER 0 (Chinese release)<br><sub>`v0.4.0` · update 1.0.5 · 60 fps · the Chinese and Korean release · tested on the Xiaomi 23117RK66C (Android 16) · port with Game language: Chinese (Simplified) (`--language zh-Hans`)</sub> |
-| OCTOPATH TRAVELER II<br><sub>`v0.4.1` · update 1.1.1 · 30 fps (the game's own cap) · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver</sub> | Paper Mario: The Origami King<br><sub>`v0.2.0` · update 1.0.1 · 60 fps (30 on Switch)</sub> |
-| Paper Mario: The Thousand-Year Door<br><sub>`v0.2.0` · update 1.0.1 · 60 fps (30 on Switch) · **work in progress**: playable, but lighting flickers (walls go black for single frames after a fall)</sub> | Picross S+<br><sub>`v0.4.0` · update 1.0.1 · Retroid Pocket 6 / PurpleVK · menu and puzzle verified; **Mali rendering issues**</sub> |
-| Pokémon Brilliant Diamond<br><sub>`v0.4.0` · update 1.3.0 · 60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> | Pokémon Legends: Arceus<br><sub>`v0.4.0` · update 1.1.1 · 30 fps (as on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> |
-| Pokémon Legends: Z-A<br><sub>`v0.3.0` · update 2.0.2 · 30 fps (as on Switch) · **tested to Lumiose station**: the city and battles not checked yet</sub> | Pokémon Mystery Dungeon Rescue Team DX<br><sub>`v0.4.0` · update 1.0.2 · 30 fps (as on Switch), 60 with the 60 fps option · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver</sub> |
-| Pokémon Scarlet<br><sub>`v0.4.0` · update 4.0.0 · 50–60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · **work in progress**: tested in the opening and the South Province fields</sub> | Pokémon Shield<br><sub>`v0.4.0` · update 1.3.2 · 30 fps (as on Switch; 60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · **tested to Postwick** and in wild battles</sub> |
-| Pokémon Sword<br><sub>`v0.4.0` · update 1.3.2 · 30 fps (as on Switch; 60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · **tested to the Wild Area**, wild battles included; handheld mode draws blurred (docked is the default)</sub> | Pokémon Violet<br><sub>`v0.4.0` · </sub> |
-| Rhythm Heaven Groove<br><sub>`v0.4.0` · base game 1.0.0 · 60 fps · tested on the Xiaomi 15 (Adreno 830)</sub> | ROMANCE OF THE THREE KINGDOMS XIV<br><sub>`v0.4.0` · </sub> |
-| Rune Factory 3 Special<br><sub>`v0.5.0` · </sub> | Rune Factory 5<br><sub>`v0.4.0` · </sub> |
-| Rune Factory: Guardians of Azuma<br><sub>`v0.5.0` · </sub> | South Park: The Stick of Truth<br><sub>`v0.4.0` · base game 1.0.0 · 30 fps · a Vulkan 1.3 driver is needed (Turnip packed on the Adreno 640)</sub> |
-| STAR OCEAN First Departure R<br><sub>`v0.4.0` · </sub> | Super Mario 3D World + Bowser's Fury<br><sub>`v0.4.0` · update 1.2.2 · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> |
-| Super Mario Bros. Wonder<br><sub>`v0.1.3` · update 1.2.1 · 60 fps, dips to 40</sub> | Super Mario Odyssey<br><sub>`v0.2.0` · update 1.4.1 · 60 fps · shake the device to throw Cappy</sub> |
-| Super Robot Wars 30<br><sub>`v0.5.0` · </sub> | Tales of Berseria Remastered<br><sub>`v0.5.0` · </sub> |
-| Tales of Eternia Remastered<br><sub>`v0.1.2` · update 2.0.0 · 60 fps</sub> | Teenage Mutant Ninja Turtles: Shredder's Revenge<br><sub>`v0.4.1` · </sub> |
-| The Binding of Isaac: Afterbirth+<br><sub>`v0.5.0` · </sub> | The Great Ace Attorney Chronicles<br><sub>`v0.4.0` · </sub> |
-| The Legend of Zelda: Breath of the Wild<br><sub>`v0.4.0` · update 1.9.0 · 60 fps in the open world and shrines; about 30 in the busiest villages, which hold 60 while the phone is cool (30 on Switch) · the profile turns on `DM_GPU_TURBO=1` (the GPU at its highest clock: the phone runs hot, 67-76 °C; `DM_GPU_TURBO=0` in env.txt turns it off) · tested on the Galaxy S25 Ultra (Adreno 830) with Turnip (Stable Turnip v2, Mesa 26.2.3) · **work in progress**: tested on the Great Plateau, in shrines, villages and teleports</sub> | The Legend of Zelda: Echoes of Wisdom<br><sub>`v0.4.0` · version 1.1.0 · playable on Retroid Pocket 6 with PurpleVK · **work in progress**: minor transparency artifacts around rifts</sub> |
-| The Legend of Zelda: Link's Awakening<br><sub>`v0.4.0` · update 1.1.0 · 60 fps (drops to 30 on slow frames by default; uncomment the two NOPs in `patches.py` to hold 60 on fast chips — may cause judder and slow-motion on older devices) · tested on the Lenovo TB323FU (Snapdragon 8 Elite Gen 5, Adreno 840) · needs your console's firmware for its fonts (`--firmware`): without them the game crashes at startup because the fallback font lacks `U+25A1` · a new area can hitch while it loads</sub> | The Legend of Zelda: Tears of the Kingdom<br><sub>`v0.3.0` · update 1.4.3 · 30 fps, 60 in caves and shrines · smoothest with a Turnip Vulkan driver · **work in progress**: 60 fps in the open world</sub> |
-| The World Ends with You -Final Remix-<br><sub>`v0.4.0` · base game 1.0.0 · 60 fps · played by touch</sub> | Tomodachi Life: Living the Dream<br><sub>`v0.4.0` · update 1.0.4 · 60 fps</sub> |
-| Toy Story 3 Complete Edition<br><sub>`v0.5.0` · </sub> | Trails in the Sky the 2nd (Korean release)<br><sub>`v0.4.1` · update 1.0.3a · 60 fps in the opening scene · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver</sub> |
-| Ultra Kaiju Monster Rancher<br><sub>`v0.4.0` · update 1.0.1 · 30 fps (60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · handheld 3D resolution by default, docked in the app menu · tested through the tutorials and battles</sub> | UNDER NIGHT IN-BIRTH Exe:Late[cl-r]<br><sub>`v0.2.0` · update 1.0.3 · 60 fps</sub> |
-| UNDER NIGHT IN-BIRTH II Sys:Celes<br><sub>`v0.2.0` · update 1.42 · 60 fps</sub> | Unicorn Overlord<br><sub>`v0.1.3` · update 1.05 · 60 fps · **boots**: saving and a full battle not tested yet</sub> |
-| Unpacking<br><sub>`v0.1.2` · update 2.01 · 60 fps · played by touch</sub> | Untitled Goose Game<br><sub>`v0.4.0` · update 1.1.2 · 60 fps</sub> |
-| Viractal: Will You Trust Your Party?<br><sub>`v0.1.0` · update 1.4.5</sub> | Xenoblade Chronicles 3<br><sub>`v0.1.0` · update 2.2.0 · 30 fps · **work in progress**: some effects and models don't draw yet</sub> |
-| Xenoblade Chronicles: Definitive Edition<br><sub>`v0.4.0` · update 2.0.0 · 30 fps · tested on the AYN Odin 2 with a Turnip driver · **tested to Colony 9**, the pause menu and saving: later maps not checked yet · the scene drops to 896x504 in heavy fights · rarely crashes at boot (restart)</sub> | ŌKAMI HD<br><sub>`v0.5.0` · </sub> |
-<!-- end of the games table -->
-
-Every game the porter knows — the ones ported, the ones still in progress, and the ones with a profile only — is in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md), with the state of each, the device it was tested on and the credit of whoever brought it up. The games that play on Android are listed upstream as well, with the nx2android version each was tested on: [Games](https://github.com/shirai91/nx2android#games).
+The porter carries **<!-- count:ported -->92 / 202<!-- /count -->** profiles, and every game can be tried. No per-game listing here: the state, version, tested device and credit of each game are in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md); the games that play on Android are also listed upstream: [nx2android's Games](https://github.com/shirai91/nx2android#games).
 
 ## For players: port a game without programming
 
@@ -305,18 +219,6 @@ The PC tool is released upstream, by nx2android; this repository's releases hold
 4. The port leaves the game's data pack (`<Game>-data/`) in the game folder. The phone app keeps its own data packs in its own private folder and does not read that one — to play on the phone, port the game on the phone (route one).
 
    A computer is not needed at all: the app ports the game itself, see route one.
-
-### The game as an APK of its own
-
-A port can leave the phone as a game you install yourself, without this app.
-
-1. **Library tab** → the game → the detail page's menu → **Export this game as an APK**. A box says what will happen and where: the data folder and the APK land in the folder you pick (by default `/storage/emulated/0/NX2A-Games/`), how big the data is, that the data folder is the exported game's home (do not move it, do not delete it), that you install the APK yourself (the first install asks you to allow apps from unknown sources), and that the app also copies the data into the exported game's own directory so that it starts right away and asks for no permission.
-2. The export copies the data, builds the game (the host for a NativeActivity of its own) and packs the APK. The progress is on the screen; the copy of a big game takes minutes.
-3. **Install the APK** with the system's file manager (tap the `.apk` in the folder you picked). The exported game is then a game of its own: it starts, it asks for no permission, and it does not need this app any more.
-
-The app copies the data into the exported game's own directory over its own ADB channel (the same one the app uses to switch off Android's child-process limit), because the platform lets no app write into another app's directory — the shell may. That step needs Wireless debugging on and the app paired once (the box asks for the pairing code when the move did not happen). When it cannot run, the data stays in the folder you picked and the app says which directory to copy it into by hand.
-
-Every exported game is signed with the app's own key (in the app's private folder), so a later export of the same game installs over an earlier one. Reinstalling the app itself changes that key, and the system then refuses to install over the old one — uninstall that first.
 
 ### Common switches
 
@@ -354,6 +256,13 @@ Contributions are welcome, and the first one does not have to be code.
 - **A game does not run yet?** Open a **Port request** issue. Some games cannot be ported at all; the issue says which ones, so the next person does not lose an evening over it.
 - **A game to port?** [docs/PORTING_GUIDE.md](docs/PORTING_GUIDE.md) — the whole flow, on the phone or on a computer, and no computer is needed at all.
 - **Code, docs or translations?** [CONTRIBUTING.md](CONTRIBUTING.md) — the rules, the repository map, the tests and the commit messages.
+
+Still on the todo list — community contributions welcome:
+
+- [ ] **Hardware decoding on Linux**
+- [ ] **Cheats and mods**
+- [ ] **More games**
+- [ ] **Build success rate**
 
 A question that fits no template is welcome too: the **Question** form is the way in. A game that runs goes through the **Game report** form, a game that does not through the **Port request** form.
 
