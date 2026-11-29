@@ -104,6 +104,32 @@ finishing work and the packaging migration are in progress. Its entry points are
 repository's releases (the APK remains the release), its AppImage being handed out for
 testing meanwhile.
 
+### Building a game on the ARM64 launcher
+
+The **Build** tab runs the port pipeline on the machine itself. The AppImage carries what a
+player should not have to install — clang, glslc, the .NET runtime, the C# tools and the
+pipeline's Python modules — and the tab's first card lists only what the machine must still
+provide, with the command that installs it (**Copy the install command**).
+
+| Piece | What it is for | Debian / Ubuntu | Fedora | Arch |
+|---|---|---|---|---|
+| SDL3 development headers | the Linux host compiles against `SDL3/SDL.h` | `libsdl3-dev` | `SDL3-devel` | `sdl3` |
+| SDL3 runtime | the game window and input (`libSDL3.so.0`) | `libsdl3-0` (pulled by `libsdl3-dev`) | `SDL3` | `sdl3` |
+| Vulkan loader and driver | the game picture | `libvulkan1` + the GPU's driver (`mesa-vulkan-drivers`, or the vendor's) | `vulkan-loader` + `mesa-vulkan-drivers` | `vulkan-icd-loader` + `vulkan-radeon` / `vulkan-intel` / the vendor's |
+| FFmpeg development libraries (optional) | cutscene movies; without them the game runs and its movies do not | `libavcodec-dev libavutil-dev libswscale-dev pkg-config` | `ffmpeg-devel` | `ffmpeg` |
+
+```sh
+# Debian / Ubuntu: everything the Build tab can ask a package run for
+sudo apt-get install -y libsdl3-dev libvulkan1 mesa-vulkan-drivers \
+    libavcodec-dev libavutil-dev libswscale-dev pkg-config
+```
+
+A thin package (an AppImage shape without the toolchain) is the exception: its card also
+asks for a compiler (`clang` or `gcc`) and `glslc`, because there the machine is the
+toolchain. A missing required piece stops the build at its host stage; a missing optional
+one only drops a feature (FFmpeg: no cutscene movies). The card re-checks on demand and
+never blocks **Start a build** — the pipeline stays the authority and says why in the log.
+
 ---
 
 ## The assistant is in the app

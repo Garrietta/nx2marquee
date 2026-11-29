@@ -92,6 +92,14 @@ Rules the whole code holds to:
   low-memory mode and the experimental port each get a row of their own (four checks on
   one row crowd it); every option is remembered with the port and goes back on the form
   for a re-port.
+- **The Build page's first card is the machine's side of a build**:
+  `launcher/hostdeps.py` lists only what the package does not carry — SDL3's development
+  headers and runtime, Vulkan's loader and render node, optionally FFmpeg's (cutscene
+  movies); a checkout without `NX2A_TOOLCHAIN` also asks for a compiler and `glslc`,
+  because there the machine is the toolchain. Each missing row says where it stands and
+  one button copies the install command; a missing optional row degrades a feature and
+  never disables Start — the pipeline is the authority and says why in the log. The
+  installation table is the root README's “Building a game on the ARM64 launcher”.
 - **The library's menus are choice sheets, never QMenus**: a QMenu is an xdg_popup on
   Wayland and gamescope's xdg_popup support kills the process, so the manage menu is a
   modal ChoiceDialog (a dim mask over the window, a centered glass

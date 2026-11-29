@@ -70,6 +70,11 @@ staging folder and moves it into the library only when it finished (an atomic re
 replaces an older pack of the same game); a failed or cancelled build leaves the previous
 pack, its referenced resources, the saves and the settings untouched.
 
+The tab's first card is the machine's own side of a build: it lists only what the package
+does not carry (SDL3's headers and runtime, Vulkan, optionally FFmpeg) with the command
+that installs it. The installation table is in the root README's
+[Building a game on the ARM64 launcher](../README.md#building-a-game-on-the-arm64-launcher).
+
 ## The Settings dialog
 
 The data directory, the interface language and the interface scale. Its own entry on

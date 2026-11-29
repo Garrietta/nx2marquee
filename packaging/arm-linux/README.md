@@ -174,7 +174,11 @@ python3 chain); they are not the shape of the frozen package.
 ## Supported baseline of the frozen package
 
 glibc (the machine's own, the package carries none), an X11 or Wayland session, and a
-Vulkan driver for the games. Nothing else: no python, no Qt — both are inside.
+Vulkan driver for the games. Nothing else: no python, no Qt — both are inside. Building a
+game also needs what the package deliberately does not carry — SDL3's development headers
+(`libsdl3-dev`; the host compiles against `SDL3/SDL.h`) and, for cutscene movies, FFmpeg's
+development libraries — and the launcher's Build tab checks for exactly those
+(see the root README, “Building a game on the ARM64 launcher”).
 
 ## Running it
 

@@ -16,12 +16,12 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, QTimer
 from PySide6.QtGui import QColor, QDesktopServices, QFontDatabase
-from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QScrollArea,
                                QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
-from launcher import runner, scale, settings
+from launcher import hostdeps, runner, scale, settings
 from launcher.ui import clear_layout, dialogs, theme
 from launcher.ui.cards import CardGroup, CenteredColumn, page_note_font, page_title_font
 from launcher.ui.widgets import FlatButton
@@ -92,6 +92,15 @@ class BuildPage(QWidget):
         self.subline.setWordWrap(True)
         column.addWidget(self.headline)
         column.addWidget(self.subline)
+
+        # Card 0: the host requirements — only what the package does not carry (the
+        # compiler, glslc, .NET and the pipeline modules are its own).  It sits first
+        # because a missing piece stops every build below it.
+        self.deps_card = CardGroup(title=words['deps_title'], footer=words['deps_apt'])
+        column.addWidget(self.deps_card)
+        self.deps_rows: list = []
+        self.deps_command = ''
+        self.refresh_deps()
 
         # Card 1: the game file.  The hint says the rule (updates and DLC come
         # along) once, on the card's own footer; the field's placeholder stays
@@ -333,6 +342,86 @@ class BuildPage(QWidget):
         self.step.setText(text)
         self.step.setProperty('status', STEP_TONES.get(tone, 'dim'))
         theme.repolish(self.step)
+
+    def refresh_deps(self) -> None:
+        """The host requirements, re-read from the machine.
+
+        `launcher/hostdeps.py` decides what is missing; this only says it in the
+        player's language and offers the one command that installs it.  A required
+        row is red, an optional one (FFmpeg's movies, the free space) is dim: the
+        build button is never disabled from here — the pipeline is the authority
+        and says why in the log."""
+        words = self.words
+        clear_layout(self.deps_card.body_layout)
+        rows = hostdeps.rows()
+        self.deps_rows = rows
+        missing = [row for row in rows if not row.ok]
+        self.deps_card.set_footer(words['deps_apt'] if missing else '')
+        required = [row for row in missing if row.required]
+        optional = [row for row in missing if not row.required]
+        if required:
+            head, tone = words['deps_missing'].format(n=len(required)), 'bad'
+        elif optional:
+            head, tone = words['deps_optional_missing'].format(
+                names=', '.join(words.get(f'deps_{row.key}', row.key) for row in optional)), 'dim'
+        else:
+            head, tone = words['deps_ok'], 'ready'
+        self.deps_head = QLabel(head)
+        self.deps_head.setObjectName('rowTitle')
+        self.deps_head.setWordWrap(True)
+        self.deps_head.setProperty('status', tone)
+        theme.repolish(self.deps_head)
+        self.deps_card.body_layout.addWidget(self.deps_head)
+        for row in missing:
+            label = words.get(f'deps_{row.key}', row.key)
+            note = words.get(f'deps_{row.key}_note', '')
+            where = row.where or words['deps_not_found']
+            tag = words['deps_required'] if row.required else words['deps_optional']
+            colour = theme.TAGS.get('bad' if row.required else 'dim', theme.MUTED)
+            text = (f'<span style="color:{colour}">[{html.escape(tag)}]</span> '
+                    f'<b>{html.escape(label)}</b> — {html.escape(where)}')
+            notes = [part for part in (note, row.note) if part]
+            if notes:
+                text += f'<br><span style="color:{theme.MUTED}">{html.escape(" · ".join(notes))}</span>'
+            line = QLabel(text)
+            line.setWordWrap(True)
+            line.setTextFormat(Qt.RichText)
+            self.deps_card.body_layout.addWidget(line)
+        if not missing:
+            hint = QLabel(words['deps_hint'])
+            hint.setWordWrap(True)
+            hint.setProperty('dim', True)
+            theme.repolish(hint)
+            self.deps_card.body_layout.addWidget(hint)
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self.deps_command = hostdeps.install_command(rows)
+        self.deps_copy = FlatButton(words['deps_copy'], 'quiet')
+        self.deps_copy.setEnabled(bool(self.deps_command))
+        self.deps_copy.setHidden(not self.deps_command)   # nothing to install: no button
+        self.deps_copy.clicked.connect(self.copy_deps)
+        bar.addWidget(self.deps_copy)
+        recheck = FlatButton(words['deps_recheck'], 'quiet')
+        recheck.clicked.connect(self.refresh_deps)
+        bar.addWidget(recheck)
+        bar.addStretch(1)
+        self.deps_card.body_layout.addLayout(bar)
+
+    def copy_deps(self) -> None:
+        """The install command to the clipboard, with the words saying it happened."""
+        if not self.deps_command:
+            return
+        QApplication.clipboard().setText(self.deps_command)
+        button = self.deps_copy
+        button.setText(self.words['deps_copied'])
+
+        def restore() -> None:
+            try:
+                button.setText(self.words['deps_copy'])
+            except RuntimeError:      # the card was re-read meanwhile: this button is gone
+                pass
+
+        QTimer.singleShot(2000, restore)
 
     # ---- what a player picks ----------------------------------------------------------
 
