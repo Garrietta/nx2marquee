@@ -108,6 +108,59 @@ static dmui_vk_info g_vk_want; static int g_vk_want_new;
 void dmui_vk_ensure(const dmui_vk_info *info) { g_vk_want = *info; g_vk_want_new = 1; }   // copy by value: the caller may pass a stack-allocated info
 void dmui_vk_invalidate(void) { if (g_vk_ready) { dmui_implvk_shutdown(); g_vk_ready = 0; } }
 
+// The menu's look: MHGURecomp's "blue" theme (github.com/morerokk/MHGURecomp, MIT) — a dark navy with a cyan
+// accent. Its forge_style() spacing/rounding plus the settings menu's default Theme palette, in cimgui.
+static void menu_style(ImGuiStyle *s) {
+    s->WindowPadding = (ImVec2){12, 12};
+    s->WindowRounding = 3.0f;
+    s->WindowBorderSize = 1.0f;
+    s->WindowTitleAlign = (ImVec2){0.5f, 0.5f};
+    s->ChildRounding = 3.0f;
+    s->FramePadding = (ImVec2){6, 6};
+    s->FrameRounding = 3.0f;
+    s->FrameBorderSize = 0.0f;
+    s->ItemSpacing = (ImVec2){12, 6};
+    s->ItemInnerSpacing = (ImVec2){6, 3};
+    s->ScrollbarSize = 12.0f;
+    s->ScrollbarRounding = 3.0f;
+    s->GrabMinSize = 12.0f;
+    s->GrabRounding = 3.0f;
+    s->TabRounding = 3.0f;
+    s->ButtonTextAlign = (ImVec2){0.5f, 0.5f};
+    ImVec4 *c = s->Colors;
+    c[ImGuiCol_Text]                 = (ImVec4){0.957f, 0.969f, 0.988f, 1.0f};
+    c[ImGuiCol_TextDisabled]         = (ImVec4){0.518f, 0.569f, 0.627f, 1.0f};
+    c[ImGuiCol_WindowBg]             = (ImVec4){0.024f, 0.039f, 0.067f, 0.98f};
+    c[ImGuiCol_ChildBg]              = (ImVec4){0.024f, 0.039f, 0.067f, 0.98f};
+    c[ImGuiCol_PopupBg]              = (ImVec4){0.051f, 0.078f, 0.122f, 1.0f};
+    c[ImGuiCol_Border]               = (ImVec4){0.204f, 0.282f, 0.369f, 1.0f};
+    c[ImGuiCol_FrameBg]              = (ImVec4){0.090f, 0.129f, 0.188f, 1.0f};
+    c[ImGuiCol_FrameBgHovered]       = (ImVec4){0.149f, 0.278f, 0.388f, 1.0f};
+    c[ImGuiCol_FrameBgActive]        = (ImVec4){0.161f, 0.322f, 0.459f, 1.0f};
+    c[ImGuiCol_TitleBg]              = (ImVec4){0.059f, 0.090f, 0.141f, 1.0f};
+    c[ImGuiCol_TitleBgActive]        = (ImVec4){0.059f, 0.090f, 0.141f, 1.0f};
+    c[ImGuiCol_TitleBgCollapsed]     = (ImVec4){0.024f, 0.039f, 0.067f, 0.98f};
+    c[ImGuiCol_MenuBarBg]            = (ImVec4){0.051f, 0.078f, 0.122f, 1.0f};
+    c[ImGuiCol_ScrollbarBg]          = (ImVec4){0.059f, 0.090f, 0.141f, 1.0f};
+    c[ImGuiCol_ScrollbarGrab]        = (ImVec4){0.090f, 0.129f, 0.188f, 1.0f};
+    c[ImGuiCol_ScrollbarGrabHovered] = (ImVec4){0.204f, 0.282f, 0.369f, 1.0f};
+    c[ImGuiCol_ScrollbarGrabActive]  = (ImVec4){0.090f, 0.129f, 0.188f, 1.0f};
+    c[ImGuiCol_CheckMark]            = (ImVec4){0.435f, 0.847f, 1.0f, 1.0f};
+    c[ImGuiCol_SliderGrab]           = (ImVec4){0.435f, 0.847f, 1.0f, 1.0f};
+    c[ImGuiCol_SliderGrabActive]     = (ImVec4){0.550f, 0.880f, 1.000f, 1.0f};
+    c[ImGuiCol_Button]               = (ImVec4){0.180f, 0.400f, 0.561f, 1.0f};
+    c[ImGuiCol_ButtonHovered]        = (ImVec4){0.243f, 0.502f, 0.671f, 1.0f};
+    c[ImGuiCol_ButtonActive]         = (ImVec4){0.161f, 0.322f, 0.459f, 1.0f};
+    c[ImGuiCol_Header]               = (ImVec4){0.090f, 0.129f, 0.188f, 1.0f};
+    c[ImGuiCol_HeaderHovered]        = (ImVec4){0.149f, 0.278f, 0.388f, 1.0f};
+    c[ImGuiCol_HeaderActive]         = (ImVec4){0.161f, 0.322f, 0.459f, 1.0f};
+    c[ImGuiCol_Separator]            = (ImVec4){0.204f, 0.282f, 0.369f, 1.0f};
+    c[ImGuiCol_Tab]                  = (ImVec4){0.059f, 0.090f, 0.141f, 1.0f};
+    c[ImGuiCol_TabHovered]           = (ImVec4){0.149f, 0.278f, 0.388f, 1.0f};
+    c[ImGuiCol_TabSelected]          = (ImVec4){0.180f, 0.400f, 0.561f, 1.0f};
+    c[ImGuiCol_NavCursor]            = (ImVec4){0.431f, 0.851f, 1.0f, 1.0f};
+}
+
 static void ctx_ensure(void) {
     if (g_ctx) return;
     g_ctx = 1;   // set before creating anything below to prevent concurrent re-entry creating two contexts
@@ -116,7 +169,7 @@ static void ctx_ensure(void) {
     io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io->IniFilename = NULL;   // no imgui.ini beside the game
     igStyleColorsDark(NULL);
-    igGetStyle()->WindowRounding = 0.0f; igGetStyle()->FrameRounding = 0.0f; igGetStyle()->GrabRounding = 0.0f;
+    menu_style(igGetStyle());   // MHGURecomp's blue theme over the dark base
     const char *file = NULL;
     char path[700]; path[0] = 0;
     if (g_font[0]) {
@@ -237,7 +290,7 @@ void dmui_frame(void *cmd, float w, float h) {
     igBegin("##menu", NULL, pf);
     ImVec2 wp = igGetWindowPos(); (void)wp;
     ImDrawList *dl = igGetWindowDrawList();
-    ImDrawList_AddRectFilled(dl, (ImVec2){wp.x, wp.y}, (ImVec2){wp.x + pw, wp.y + ph}, ((ImU32)242u << 24 | 14u | 14u << 8 | 20u << 16), 10.0f, 0);
+    ImDrawList_AddRectFilled(dl, (ImVec2){wp.x, wp.y}, (ImVec2){wp.x + pw, wp.y + ph}, ((ImU32)250u << 24 | 17u << 16 | 10u << 8 | 6u), 3.0f, 0);
     igSetCursorScreenPos((ImVec2){wp.x + 16, wp.y + 14});
 
     for (int t = 0; t < TAB_N; t++) {   // the tabs: one button each, the open one filled (the shoulders switch)
@@ -245,7 +298,7 @@ void dmui_frame(void *cmd, float w, float h) {
         char lbl[64]; snprintf(lbl, sizeof lbl, "%s%s", LT(t), t == g_tab ? " ##t" : " ##t");
         (void)sizeof lbl;
         _Bool selected = (t == g_tab);   // cache the selection state at the start of this iteration
-        if (selected) { igPushStyleColor_U32(ImGuiCol_Button, ((ImU32)255u << 24 | 255u | 60u << 8 | 142u << 16)); igPushStyleColor_U32(ImGuiCol_ButtonHovered, ((ImU32)255u << 24 | 255u | 60u << 8 | 142u << 16)); igPushStyleColor_U32(ImGuiCol_ButtonActive, ((ImU32)255u << 24 | 255u | 60u << 8 | 142u << 16)); }
+        if (selected) { igPushStyleColor_U32(ImGuiCol_Button, ((ImU32)255u << 24 | 143u << 16 | 102u << 8 | 46u)); igPushStyleColor_U32(ImGuiCol_ButtonHovered, ((ImU32)255u << 24 | 165u << 16 | 120u << 8 | 62u)); igPushStyleColor_U32(ImGuiCol_ButtonActive, ((ImU32)255u << 24 | 143u << 16 | 102u << 8 | 46u)); }
         if (igButton(LT(t), (ImVec2){pw / TAB_N - 32.0f, 0.0f}) && t != g_tab) { g_tab = t; g_tab_flip = 1; }
         if (selected) igPopStyleColor(3);
     }
