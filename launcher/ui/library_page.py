@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
 
-from launcher import launch, library, packenv, runner, scale, settings, steam
+from launcher import launch, library, packenv, runner, saves, scale, settings, steam
 from launcher.ui import clear_layout, dialogs, theme
 from launcher.ui.widgets import ActionPanel, CoverTile
 
@@ -394,9 +394,10 @@ class LibraryPage(QWidget):
 
     def _manage_dialog(self, game: library.Game):
         """The chosen game's manage sheet: the runtime and the game again (the two ways an
-        old pack follows a new engine), the folder, the run logs' export, the language, the
-        removal from the library (rename away, nothing deleted), the game data's deletion
-        for good. (A choice sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
+        old pack follows a new engine), the folder, the run logs' export, the save's export
+        and import, the language, the removal from the library (rename away, nothing
+        deleted), the game data's deletion for good. (A choice sheet, not a QMenu:
+        gamescope's xdg_popup kills the process.)"""
         words = self.app.words
         dialog = dialogs.ChoiceDialog(self, game.name)
         actions = {}
@@ -411,6 +412,10 @@ class LibraryPage(QWidget):
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(game.path)))
         actions[dialog.add_option(words['manage_export_logs'])] = \
             lambda: self._export_logs(game)
+        actions[dialog.add_option(words['manage_export_save'])] = \
+            lambda: self._export_save(game)
+        actions[dialog.add_option(words['manage_import_save'])] = \
+            lambda: self._import_save(game)
         # The game's language: the pack lists what the game supports (languages.txt), the
         # pick is written into the pack's env.txt (DM_LANG) and holds from the next run —
         # the host reads the row itself at its start. The Android app's game detail page
@@ -579,6 +584,60 @@ class LibraryPage(QWidget):
             dialogs.message(self, words['app_title'], words['export_logs_none'])
             return
         self.app.toast.show_message(words['export_logs_done'].format(path=bundle), 'ok')
+
+    def _export_save(self, game: library.Game) -> None:
+        """The manage sheet's save export: the live save (the pack's save/ and
+        save_device/) as one zip in a folder the player picks — the same package the
+        Android app writes, so it imports back on either side.  Refused while the game
+        runs: the host commits the save periodically, and a tree copied mid-commit is
+        not a save."""
+        words = self.app.words
+        if launch.is_running(game):
+            dialogs.message(self, words['app_title'], words['save_running'])
+            return
+        dest = dialogs.choose_file(self, words['manage_export_save'], words, folder=True)
+        if not dest:
+            return   # the player cancelled the folder picker
+        try:
+            bundle = saves.export_save(game, dest)
+        except OSError as error:
+            dialogs.message(self, words['app_title'],
+                            words['save_export_failed'].format(error=error), 'error')
+            return
+        if bundle is None:
+            dialogs.message(self, words['app_title'], words['save_none'])
+            return
+        self.app.toast.show_message(words['save_export_done'].format(path=bundle), 'ok')
+
+    def _import_save(self, game: library.Game) -> None:
+        """The manage sheet's save import: a package (the Android app's own zip) replaces
+        the live save whole.  The current save is backed up into the pack's saves/
+        folder first; a package whose name carries another game's title ID is refused,
+        and the swap waits for the game to stop."""
+        words = self.app.words
+        if launch.is_running(game):
+            dialogs.message(self, words['app_title'], words['save_running'])
+            return
+        chosen = dialogs.choose_file(self, words['manage_import_save'], words,
+                                     patterns=[(words['save_package_filter'], '*.zip')])
+        if not chosen:
+            return   # the player cancelled the file picker
+        other = saves.title_id_in(Path(chosen).name)
+        if other and other != game.title_id:
+            dialogs.message(self, words['app_title'], words['save_import_other'].format(title=other))
+            return
+        if not dialogs.danger_confirm(self, words['manage_import_save'],
+                                      words['save_import_confirm'].format(name=game.name),
+                                      words['save_import_note'].format(path=game.path / saves.BACKUPS),
+                                      words['manage_import_save']):
+            return
+        try:
+            saves.import_save(game, chosen)
+        except (OSError, saves.Refused) as error:
+            dialogs.message(self, words['app_title'],
+                            words['save_import_failed'].format(error=error), 'error')
+            return
+        self.app.toast.show_message(words['save_import_done'], 'ok')
 
     def _delete_game(self, game: library.Game) -> None:
         """Delete the pack folder itself and the game's running resources in work (the

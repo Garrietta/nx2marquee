@@ -550,6 +550,8 @@ class Window(unittest.TestCase):
         self.assertIn(self.app.words['manage_report'], texts)
         self.assertIn(self.app.words['manage_open_folder'], texts)
         self.assertIn(self.app.words['manage_export_logs'], texts)
+        self.assertIn(self.app.words['manage_export_save'], texts)
+        self.assertIn(self.app.words['manage_import_save'], texts)
         self.assertIn(self.app.words['manage_remove'], texts)
         self.assertEqual(rows[-1].text(), self.app.words['manage_delete'])
         self.assertTrue(rows[-1]._destructive)
@@ -671,6 +673,92 @@ class Window(unittest.TestCase):
         self.assertEqual(len(bundles), 1)
         with zipfile.ZipFile(bundles[0]) as archive:
             self.assertEqual(archive.namelist(), ['0100000000010000-Mario-20260101-100000.log'])
+
+    def test_export_save_bundles_the_live_save(self):
+        """The manage sheet's save export: the pack's save/ as one zip in the folder the
+        player picked — the Android app's package shape."""
+        from launcher import saves
+        page = self._picked_game()
+        game = page.selected_game()
+        (game.path / 'save' / 'slot1').mkdir(parents=True)
+        (game.path / 'save' / 'slot1' / 'data.bin').write_bytes(b'save-data')
+        dest = Path(self.folder.name) / 'exports'
+        dest.mkdir()
+        original_pick = dialogs.choose_file
+        dialogs.choose_file = lambda *a, **k: str(dest)
+        try:
+            page._export_save(game)
+        finally:
+            dialogs.choose_file = original_pick
+        bundles = [b for b in dest.glob('*.zip') if game.title_id in b.name]
+        self.assertEqual(len(bundles), 1)
+        with zipfile.ZipFile(bundles[0]) as archive:
+            self.assertIn('slot1/data.bin', [n.split('/', 1)[1] for n in archive.namelist()])
+
+    def test_import_save_replaces_the_live_save(self):
+        """The manage sheet's save import: the picked package replaces the live save,
+        the old one backed up into the pack's saves/ folder."""
+        from launcher import saves
+        page = self._picked_game()
+        game = page.selected_game()
+        (game.path / 'save').mkdir()
+        (game.path / 'save' / 'data.bin').write_bytes(b'old-data')
+        package = Path(self.folder.name) / f'Mario-{game.title_id}-20260101-120000.zip'
+        with zipfile.ZipFile(package, 'w') as archive:
+            archive.writestr('Mario-slot/data.bin', b'imported-data')
+        original_pick = dialogs.choose_file
+        original_confirm = dialogs.danger_confirm
+        dialogs.choose_file = lambda *a, **k: str(package)
+        dialogs.danger_confirm = lambda *a, **k: True
+        try:
+            page._import_save(game)
+        finally:
+            dialogs.choose_file = original_pick
+            dialogs.danger_confirm = original_confirm
+        self.assertEqual((game.path / 'save' / 'data.bin').read_bytes(), b'imported-data')
+        backups = list((game.path / 'saves').glob('*-before-import.zip'))
+        self.assertEqual(len(backups), 1)   # the old save was put aside first
+
+    def test_import_save_refuses_another_games_package(self):
+        """A package whose name carries another game's title ID is refused, not imported."""
+        page = self._picked_game()
+        game = page.selected_game()
+        package = Path(self.folder.name) / 'Mario-0100999900010000-20260101-120000.zip'
+        package.write_bytes(b'')
+        shown = []
+        original_message = dialogs.message
+        original_pick = dialogs.choose_file
+        dialogs.message = lambda *args, **kwargs: shown.append(args)
+        dialogs.choose_file = lambda *a, **k: str(package)
+        try:
+            page._import_save(game)
+        finally:
+            dialogs.message = original_message
+            dialogs.choose_file = original_pick
+        self.assertTrue(shown)
+        self.assertIn('0100999900010000', shown[-1][2])
+        self.assertFalse((game.path / 'save').exists())   # nothing was installed
+
+    def test_the_save_actions_wait_for_the_game_to_stop(self):
+        """While the game runs, export and import are both refused (the host commits
+        the save periodically; a tree copied mid-commit is not a save)."""
+        from launcher import launch
+        page = self._picked_game()
+        game = page.selected_game()
+        shown = []
+        original_message = dialogs.message
+        original_running = launch.is_running
+        dialogs.message = lambda *args, **kwargs: shown.append(args)
+        launch.is_running = lambda g: True
+        try:
+            page._export_save(game)
+            page._import_save(game)
+        finally:
+            dialogs.message = original_message
+            launch.is_running = original_running
+        self.assertEqual(len(shown), 2)
+        self.assertIn(self.app.words['save_running'], shown[0][2])
+        self.assertIn(self.app.words['save_running'], shown[1][2])
 
     def test_export_logs_without_logs_says_so(self):
         from launcher import launch

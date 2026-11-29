@@ -43,6 +43,10 @@ tabs — **Library** and **Build** — exactly like the Android app's home.
         romfs/                        # only when the profile keeps its RomFS in the pack;
                                       # the app's mode points at the work folder instead
                                       # (env.txt DM_ROMFS) — see the rules below
+        save/  save_device/           # the live save (the host's DM_SAVE default) and the
+                                      # device save; the pack moves with its save
+        saves/                        # the player's save backups (the manage menu's
+                                      # before-import one); kept across rebuilds
     work/                             # the porter's running resources (NOT a cache):
         <title>_build/extract/<v>/RomFS/   # what a pack's DM_ROMFS usually points at
         romfs_zstd/<v>/                    # the zstd-packed copy, when the profile asks
@@ -123,6 +127,14 @@ Rules the whole code holds to:
 - **The manage menu's log export bundles the game's run logs** (the per-run files under
   `~/.local/state/nx2a/logs/games/`) into one zip in a folder the player picks — a single
   file travels well (a chat, an issue). A game with no logs gets a message instead.
+- **The manage menu's save export and import speak the Android app's package**: a zip of
+  the live save (`save/`, plus `save_device/` when the game mounts one) under one folder
+  named after the package, so a save travels between the phone and the Linux machine
+  unchanged (the format is the Android app's `SaveBackup`). An import refuses a package
+  whose name carries another game's title ID, backs the current save up into the pack's
+  `saves/` (`<stamp>-before-import.zip`), and swaps the new tree in with
+  stage-and-rollback. Both wait for the game to stop: the host commits the save
+  periodically, and a tree copied mid-commit is not a save.
 - **Deleting the game data removes the pack and the game's work folder**
   (`work/<title ID>_build/`: the RomFS extraction the pack's `DM_ROMFS` points at, the
   packed RomFS copies, the shader work) — the confirm dialog says so, and the remembered
