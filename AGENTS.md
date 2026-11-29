@@ -144,6 +144,7 @@ Step-by-step commands, checks and incident history are in the `nx2android-releas
 | Game progress | `docs/PORT_CHECKLIST.md`, `docs/PORT_STATUS.md` |
 | Upstream profiles and profiles package | `docs/UPSTREAM_PROFILES.md`, `porter/profiles_layer.py`, `devtools/profiles_zip.py` |
 | ARM Linux player usage and shape | `launcher/README.md`, `launcher/SPEC.md` |
+| ARM Linux development loop (container, checkout-run launcher) | `docs/ARM_LINUX_DEVELOPMENT.md` |
 | AppImage baseline and chain boundary | `packaging/arm-linux/README.md` + the `nx2android-appimage` Skill |
 | Historical investigations, including the armlinux column | `my-docs/`, not the default guide |
 | Upstream Apple engine material | `nxnative/AGENTS.md`, `nxnative/docs/agents/` |
