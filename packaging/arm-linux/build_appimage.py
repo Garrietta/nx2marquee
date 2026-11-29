@@ -133,6 +133,12 @@ TOOLCHAIN_DEBS = (
     # sysroot, clang's own GCC detection finds them -- no build.py change.
     'gcc-14', 'libgcc-14-dev', 'libgcc-s1', 'libvulkan-dev', 'libvulkan1',
 )
+# SDL3 for the Linux front (dm/linux): the game host compiles against SDL3's headers and
+# links -lSDL3, and a bare machine (the DroidDeck rootfs) has the runtime library but no
+# headers. Only these two debs, never their Depends closure (218 packages of
+# X11/Wayland/PipeWire dev stacks the compile never opens): SDL3's public headers stand
+# alone, and the Vulkan types come from the repository's third_party/vulkan-headers.
+TOOLCHAIN_DEBS_SDL = ('libsdl3-dev', 'libsdl3-0')
 
 
 def sha256_file(path: Path) -> str:
@@ -287,6 +293,8 @@ def stage_toolchain(appdir: Path, src: Path, debs: Path) -> int:
                  toolchain / 'glibc/usr/include/stdio.h', usr / 'dotnet/dotnet',
                  toolchain / 'glibc/usr/lib/gcc/aarch64-linux-gnu/14/crtbegin.o',
                  toolchain / 'glibc/usr/lib/aarch64-linux-gnu/libvulkan.so',
+                 toolchain / 'glibc/usr/include/SDL3/SDL.h',
+                 toolchain / 'glibc/usr/lib/aarch64-linux-gnu/libSDL3.so',
                  usr / 'cs-tools/nx_extract/nx_extract', usr / 'cs-tools/dmsh_xlate/dmsh_xlate.dll'):
         if not want.is_file():
             raise SystemExit(f'the toolchain bundle is incomplete: {want} is missing')
@@ -379,15 +387,21 @@ def stage_pylibs(appdir: Path, src: Path, work: Path, records: list | None = Non
 
 
 def record_deb_suite(packages: list[str] | tuple[str, ...], suite: str, mirror: str,
-                     cache_dir: Path) -> dict:
+                     cache_dir: Path, closure: bool = True) -> dict:
     """Resolve a deb closure from a cached Packages index and record versions plus the
     SHA-256 of the cached deb files.  Nothing is downloaded here: this is bookkeeping
-    for the build manifest.  Returns {'available': False} when no cached index."""
+    for the build manifest.  Returns {'available': False} when no cached index.
+    closure=False records the named packages only (what a --no-deps fetch staged)."""
     index_file = cache_dir / f'Packages-{suite}-arm64.xz'
     if not index_file.is_file():
         return {'available': False, 'suite': suite, 'mirror': mirror, 'packages': []}
     index = fetch_debs.parse_packages(lzma.decompress(index_file.read_bytes()).decode('utf-8', 'replace'))
-    names, missing = fetch_debs.resolve(index, list(packages))
+    if closure:
+        names, missing = fetch_debs.resolve(index, list(packages))
+    else:
+        names = sorted(set(packages))
+        missing = [n for n in names if n not in index]
+        names = [n for n in names if n in index]
     entries = []
     for name in names:
         record = index.get(name, {})
@@ -777,6 +791,10 @@ def dependency_pins(runtime: Path, with_toolchain: bool, pyside_wheels: list[Pat
                                   work_deb_cache())
         if debian.get('available'):
             deps['debian_glibc_prefix'] = debian
+        sdl = record_deb_suite(TOOLCHAIN_DEBS_SDL, fetch_debs.SUITE, fetch_debs.MIRROR,
+                               work_deb_cache(), closure=False)
+        if sdl.get('available'):
+            deps['debian_sdl3'] = sdl
     return deps
 
 
@@ -840,6 +858,9 @@ def main(argv: list[str] | None = None) -> int:
             mirror = os.environ.get('NX2A_DEB_MIRROR', 'https://mirrors.tuna.tsinghua.edu.cn/debian')
             subprocess.run([sys.executable, str(ROOT / 'packaging/android-apk/fetch_debs.py'),
                             '--out', str(debs), '--mirror', mirror, *TOOLCHAIN_DEBS],
+                           check=True)
+            subprocess.run([sys.executable, str(ROOT / 'packaging/android-apk/fetch_debs.py'),
+                            '--out', str(debs), '--mirror', mirror, '--no-deps', *TOOLCHAIN_DEBS_SDL],
                            check=True)
             stats['extra'] += stage_toolchain(appdir, Path(args.toolchain_src), debs)
             stats['extra'] += stage_pylibs(appdir, Path(args.toolchain_src), work,

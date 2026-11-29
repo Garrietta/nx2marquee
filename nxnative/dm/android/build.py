@@ -214,11 +214,20 @@ def port_files():
 INC = ['-include', str(DM / 'android/compat/include/darwin_compat.h'), '-include', str(DM / 'android/dm_settings.h'), f'-I{DM / "android/compat/include"}', f'-I{DM / "host"}', f'-I{DM / "gfx/nvn"}', f'-I{DM / "gfx/tex"}', f'-I{DM / "gfx/nvn/include"}', f'-I{DM / "menu"}',
        f'-I{DM / "third_party/vulkan-headers/include"}', f'-I{gen / a.game}', '-I/usr/include/SDL3', f'-I{DM / "third_party/libvpx"}', f'-I{DM / "third_party/stb_vorbis"}', f'-I{DM / "third_party/zstd"}', f'-I{DM / "android"}']
 if DM_LINUX: INC.insert(0, f'-I{DM / "linux/include"}')   # the Linux stand-ins for the Android headers (linux/include/android): first, and for Linux builds only -- Android keeps its own
-if DM_LINUX and Path('/usr/include/SDL3').is_dir():
+_sdl_from_pkg = False
+if DM_LINUX:
+    # SDL3's headers: the machine's own first; a --with-toolchain package carries libsdl3-dev in its
+    # glibc prefix for a machine that has none (the DroidDeck rootfs has the runtime library, not the headers).
+    _sdl = Path('/usr/include/SDL3')
+    if not _sdl.is_dir() and _glibc is not None and (_glibc / 'usr/include/SDL3').is_dir():
+        _sdl = _glibc / 'usr/include/SDL3'; _sdl_from_pkg = True
+if DM_LINUX and _sdl.is_dir():
     # SDL3's headers include each other as <SDL3/...>, which needs their parent folder on the search path; under the glibc sysroot the system's
-    # /usr/include is not (and must not be: another libc's headers). A folder holding SDL3 alone, linked to the system's
+    # /usr/include is not (and must not be: another libc's headers). A folder holding SDL3 alone, linked to the system's or the package's
     _sdl_inc = gen / 'sdl-inc'; _sdl_inc.mkdir(parents=True, exist_ok=True)
-    if not (_sdl_inc / 'SDL3').exists(): os.symlink('/usr/include/SDL3', _sdl_inc / 'SDL3')
+    _sdl_link = _sdl_inc / 'SDL3'
+    if _sdl_link.is_symlink() and not _sdl_link.exists(): _sdl_link.unlink()   # a stale link from a build whose SDL3 source is gone
+    if not _sdl_link.exists(): os.symlink(_sdl, _sdl_link)
     INC.insert(0, f'-I{_sdl_inc}')
 CFLAGS = TARGET + [f'-O{a.O}'] + DBG + ['-fPIC', '-fno-omit-frame-pointer', '-ffixed-x18', '-Wall', '-Wno-unused-function', '-Wno-unused-variable', '-Wno-unused-but-set-variable',
           '-Wno-format', '-Wno-deprecated-declarations', '-Wno-gnu-folding-constant', '-Werror=implicit-function-declaration', '-Werror=return-type',
@@ -304,6 +313,8 @@ LDFLAGS = TARGET + ['-Wl,-z,max-page-size=16384', '-Wl,--build-id']
 if not DM_LINUX: LDFLAGS += ['-fuse-ld=lld', '-Wl,--error-limit=0', '-Wl,-z,nostart-stop-gc', '-static-libstdc++']   # -static-libstdc++: the menu UI's vendor C++ (cimgui) runtime, statically linked — libadrenotools' pattern below; no libc++_shared.so for the app to carry
 elif _sh.which('ld.lld'): LDFLAGS += ['-fuse-ld=lld']   # brew llvm's linker; the system's default when there is none
 if DM_LINUX: LDFLAGS += ['-L/usr/lib/aarch64-linux-gnu']   # 宿主 lib 目录：payload clang 驱动的搜索路径不含它（-lSDL3 等宿主库）
+if DM_LINUX and _sdl_from_pkg and not any(f.startswith('--sysroot=') for f in CC_EXTRA):
+    LDFLAGS += [f'-L{_glibc / "usr/lib/aarch64-linux-gnu"}']   # the package's SDL3, when the machine's own libc made the sysroot unnecessary (with the sysroot, -lSDL3 already resolves inside it)
 if DM_LINUX:
     # The menu UI's vendor C++ (third_party/cimgui). This container ships the libstdc++ runtime
     # without the -dev symlink (-lstdc++ fails) and without clang++: link the versioned library

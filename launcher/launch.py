@@ -157,6 +157,18 @@ def write_gamescope_script(game: Game) -> Path:
         # let Mesa's own xlib WSI (DRI3 over Xwayland) present. It is never set here — the
         # session's own state decides.
         '[ "$ENABLE_GAMESCOPE_WSI" = 1 ] && export DISABLE_GAMESCOPE_WSI=1\n'
+        # Steam Big Picture: gamescope raises a game window only when it carries the Steam
+        # app id, which the game overlay sets on it. Steam's own preload points at the
+        # 32-bit x86 overlay (bin32/gameoverlayrenderer.so), which does not exist on the
+        # arm64 client, so the window stays untagged and the Big Picture "loading" screen
+        # covers the game while it renders behind it. Prepend the arm64 overlay — the same
+        # fix droiddeck-x64-arm-proton carries for Proton games. Only when Steam set an
+        # overlay at all: in a plain gamescope session (no Steam) there is none to fix.
+        'case ${LD_PRELOAD:-} in *gameoverlayrenderer.so*)\n'
+        '  for ov in "$HOME/.steam/binarm64/gameoverlayrenderer.so" "$HOME/.steam/bin64/gameoverlayrenderer.so" "$HOME/.local/share/Steam/steamrtarm64/gameoverlayrenderer.so"; do\n'
+        '    [ -f "$ov" ] && { export LD_PRELOAD="$ov${LD_PRELOAD:+:$LD_PRELOAD}"; break; }\n'
+        '  done ;;\n'
+        'esac\n'
         'exec "$dir"/run.sh\n',
         encoding='utf-8',
     )

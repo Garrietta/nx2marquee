@@ -98,6 +98,7 @@ def main():
     ap.add_argument('--mirror', default=MIRROR)
     ap.add_argument('--cache', default='')
     ap.add_argument('--refresh-index', action='store_true', help='download the index again (it is kept in --cache)')
+    ap.add_argument('--no-deps', action='store_true', help='take the named packages only, not their Depends (for a package whose closure is mostly dev stacks the build never opens)')
     ap.add_argument('--list', action='store_true')
     ap.add_argument('packages', nargs='*')
     a = ap.parse_args()
@@ -119,7 +120,12 @@ def main():
             if any(n.startswith(p) for p in (a.packages or [''])): print(f'   {n}')
         return 0
     if not a.packages: return 0
-    names, missing = resolve(index, a.packages)
+    if a.no_deps:
+        names = sorted(set(a.packages))
+        missing = [n for n in names if n not in index]
+        names = [n for n in names if n in index]
+    else:
+        names, missing = resolve(index, a.packages)
     if missing: print(f'   not in the index (skipped): {", ".join(sorted(missing))}')
     out.mkdir(parents=True, exist_ok=True)
     for i, name in enumerate(names, 1):
