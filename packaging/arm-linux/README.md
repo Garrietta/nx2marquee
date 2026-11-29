@@ -153,7 +153,12 @@ no PySide6.
   runner on every tag and attaches it (and its manifest) to the release, allowed to fail
   without blocking the APK. The payload (`dist/nx2arm`) is assembled from public,
   hash-checked downloads by `packaging/arm-linux/stage_payload.py`; the build refuses a
-  `--python` that is not the pinned 3.14.
+  `--python` that is not the pinned 3.14. The build itself runs in an Ubuntu 26.04
+  container on the runner: the AppImage bundles the build machine's libraries, and the
+  runner's own (Ubuntu 24.04) are too old — its libxkbcommon 1.6.0 segfaults in
+  `xkb_keymap_unref` on gamescope's keymap (a keycode above 255), killing the launcher
+  after its first frame. The bundle now matches the Droidspaces container's builds
+  (libxkbcommon 1.13.1), and the package needs glibc ≥ 2.43 on the machine it runs on.
 - The AppDir is flat: the executable `nx2arm`, `_internal/` (PyInstaller's), then
   `nxnative/`, `porter/`, `phone_tools/` from the checkout and `toolchain/`, `dotnet/`,
   `cs-tools/` from `--payload` (these three are the phone payload's binaries and are not
@@ -173,7 +178,8 @@ python3 chain); they are not the shape of the frozen package.
 
 ## Supported baseline of the frozen package
 
-glibc (the machine's own, the package carries none), an X11 or Wayland session, and a
+glibc ≥ 2.43 (Ubuntu 26.04+; the machine's own, the package carries none — the CI builds
+in a 26.04 container, see above), an X11 or Wayland session, and a
 Vulkan driver for the games. Nothing else: no python, no Qt — both are inside. Building a
 game also needs what the package deliberately does not carry — SDL3's development headers
 (`libsdl3-dev`; the host compiles against `SDL3/SDL.h`) and, for cutscene movies, FFmpeg's
