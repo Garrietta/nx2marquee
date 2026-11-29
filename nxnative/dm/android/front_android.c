@@ -1125,7 +1125,8 @@ static int axes_data(int32_t src, int32_t device, const float axes[8]) {
     if (live) pad_mark_used(device, p);
     if (atomic_load(&g_menu)) {   // the hat or the left stick (past half travel) moves the menu's highlight, on edge transitions
         static float hx, hy; float x = axes[6], y = axes[7], sx = axes[0], sy = axes[1];
-        if (fabsf(sx) > fabsf(x)) x = sx; if (fabsf(sy) > fabsf(y)) y = sy;   // whichever is further from centre steers (tx_axes' rule)
+        if (fabsf(sx) > fabsf(x)) x = sx;
+        if (fabsf(sy) > fabsf(y)) y = sy;   // whichever is further from centre steers (tx_axes' rule)
         int up = y < -0.5f && hy >= -0.5f, dn = y > 0.5f && hy <= 0.5f, lf = x < -0.5f && hx >= -0.5f, rt = x > 0.5f && hx <= 0.5f;
         hx = x; hy = y;
         if (atomic_load(&g_edit)) {   // the editor's d-pad navigation (its own key handler)
