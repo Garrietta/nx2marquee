@@ -524,7 +524,7 @@ class LibraryPage(QWidget):
     def run_game(self, game: library.Game) -> None:
         words = self.app.words
         if not game.romfs_ready:
-            missing = game.romfs_path() or self.app.settings.get('work')
+            missing = game.romfs_path or self.app.settings.get('work')
             dialogs.message(self, words['app_title'],
                             words['resources_missing_msg'].format(path=missing), 'warning')
             return
