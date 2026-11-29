@@ -58,6 +58,9 @@ adb -s <serial> shell '/data/local/Droidspaces/bin/droidspaces --name=ubuntu26 -
 - **a payload source**: an already-staged AppDir or a finished AppImage that carries
   `toolchain/`, `dotnet/` and `cs-tools/`. On the tablet that is `dist/nx2android/`. These
   three are the phone payload's own binaries and are not built by this repository.
+  `python3 packaging/arm-linux/stage_payload.py` assembles them from public, hash-checked
+  downloads (a fresh checkout, or CI: `arm-linux-appimage.yml` builds the package on every
+  tag and attaches it to the release, non-blocking).
 
 ## 2. Get the code onto the tablet
 

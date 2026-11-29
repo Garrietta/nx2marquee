@@ -149,6 +149,11 @@ no PySide6.
   is no cross build. On the DroidDeck tablet this is the Droidspaces container; the artifact
   is then copied to the tablet's own desktop. The procedure, the ownership and label rules
   and its pitfalls are the `nx2android-appimage` skill's.
+- **CI**: `.github/workflows/arm-linux-appimage.yml` builds the package on GitHub's ARM64
+  runner on every tag and attaches it (and its manifest) to the release, allowed to fail
+  without blocking the APK. The payload (`dist/nx2android`) is assembled from public,
+  hash-checked downloads by `packaging/arm-linux/stage_payload.py`; the build refuses a
+  `--python` that is not the pinned 3.14.
 - The AppDir is flat: the executable `nx2android`, `_internal/` (PyInstaller's), then
   `nxnative/`, `porter/`, `phone_tools/` from the checkout and `toolchain/`, `dotnet/`,
   `cs-tools/` from `--payload` (these three are the phone payload's binaries and are not

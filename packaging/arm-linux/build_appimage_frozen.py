@@ -50,6 +50,7 @@ import fetch   # noqa: E402  the pinned runtime (and its SHA-256)
 ENGINE_SKIP = ('dm/ios', 'dm/android/apk', 'dm/android/out')   # upstream's Apple line and build outputs
 PAYLOAD_PIECES = ('toolchain', 'dotnet', 'cs-tools')           # the phone payload's binaries
 EXCLUDE = shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
+PINNED_PYTHON = '3.14'   # the line's Python (the README's ABI note): the package freezes this interpreter
 
 APPRUN = """#!/bin/sh
 # The package's own entry: the frozen program beside this script is both the launcher and
@@ -220,7 +221,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def manifest(out: Path, runtime: Path, version: str, with_profiles: bool, payload: Path) -> Path:
+def manifest(out: Path, runtime: Path, version: str, with_profiles: bool, payload: Path, python: str) -> Path:
     status = subprocess.run(['git', '-C', str(ROOT), 'status', '--porcelain'],
                             capture_output=True, text=True).stdout
     record = {
@@ -228,6 +229,7 @@ def manifest(out: Path, runtime: Path, version: str, with_profiles: bool, payloa
         'size': out.stat().st_size,
         'sha256': sha256(out),
         'version': version,
+        'python': python,
         'variant': 'with-profiles' if with_profiles else 'thin (the profiles are imported separately)',
         'runtime': {'path': str(runtime), 'bytes': runtime.stat().st_size, 'sha256': sha256(runtime)},
         'squashfs': 'zstd',
@@ -255,6 +257,13 @@ def main() -> int:
 
     if os.uname().machine != 'aarch64':
         sys.exit('this build is aarch64 only: it must run on the ARM64 Linux machine the package targets')
+    # The package freezes the --python interpreter, so its version is the package's Python: a
+    # mismatch is a build error here, not a behavior difference on the player's machine.
+    pyver = subprocess.run([str(a.python), '-c', 'import sys; print("%d.%d" % sys.version_info[:2])'],
+                           capture_output=True, text=True).stdout.strip()
+    if pyver != PINNED_PYTHON:
+        sys.exit(f'the AppImage freezes the --python interpreter, and this line pins Python {PINNED_PYTHON}: '
+                 f'{a.python} is {pyver or "not runnable"}')
     payload = a.payload.resolve()
     if not payload.exists():
         sys.exit(f'{payload} does not exist')
@@ -280,7 +289,7 @@ def main() -> int:
 
     note(f'built {out} ({out.stat().st_size / 1e6:.0f}M)')
     verify(out, runtime, a.with_profiles)
-    recorded = manifest(out, runtime, version, a.with_profiles, payload)
+    recorded = manifest(out, runtime, version, a.with_profiles, payload, pyver)
     note(f'manifest {recorded}')
     print(json.dumps({'appimage': str(out), 'size': out.stat().st_size}, indent=2))
     return 0

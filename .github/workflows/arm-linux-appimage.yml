@@ -1,0 +1,81 @@
+# Builds the ARM64 Linux AppImage (packaging/arm-linux/build_appimage_frozen.py): the launcher
+# line's package. It must build on ARM64 Linux (the PyInstaller bootloader, the wheels and the
+# engine ELFs are aarch64; there is no cross build), so it runs on GitHub's ARM64 runner.
+#
+# A tag's build attaches the AppImage and its manifest to the release the maintainer makes right
+# after pushing the tag (the APK workflow does the same for the APK). The job may fail without
+# blocking that release: the APK is the formal artifact, the AppImage is the second one.
+#
+# The payload (toolchain/, dotnet/, cs-tools/ — the phone payload's own binaries) is assembled
+# from the same public, hash-checked downloads the android-apk chain uses
+# (packaging/arm-linux/stage_payload.py); nothing here needs a secret.
+name: ARM Linux AppImage
+
+on:
+  workflow_dispatch:   # a build of the branch, kept as the run's artifact
+  push:
+    tags: ['v*']      # a tag only: a branch push builds nothing
+
+permissions:
+  contents: write   # the release's assets (the AppImage and its manifest)
+
+env:
+  PYTHON_VERSION: '3.14'   # the line's pinned Python: build_appimage_frozen.py refuses another
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04-arm
+    continue-on-error: true   # the APK is the formal artifact: this failure must not block a release
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the tags: git describe names the package
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'   # cs-tools (nx_extract, dmsh_xlate) are C#
+      - name: mksquashfs
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools
+      - name: the payload (toolchain, dotnet, cs-tools)
+        run: python packaging/arm-linux/stage_payload.py
+      - name: the venv
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt pyinstaller
+      - name: the tests
+        run: .venv/bin/python -m unittest discover tests
+      - name: the AppImage
+        run: |
+          .venv/bin/python packaging/arm-linux/build_appimage_frozen.py \
+            --with-profiles --payload dist/nx2android --python .venv/bin/python
+      - name: the smoke check
+        # The package runs without FUSE once extracted; --check starts the frozen program, its
+        # bundled Python and the engine, and prints what the machine has (no window).
+        run: |
+          appimage=$(ls dist/*.AppImage | head -1)
+          "$appimage" --appimage-extract >/dev/null
+          ./squashfs-root/AppRun --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nx2android-appimage
+          path: |
+            dist/*.AppImage
+            dist/*.manifest.json
+          retention-days: 14
+      - if: startsWith(github.ref, 'refs/tags/')
+        name: attach to the release
+        run: |
+          # The release is made right after the tag is pushed, so it may not be there yet: wait
+          # for it, then attach. A release that never shows up leaves the AppImage in the run's
+          # artifact.
+          for i in $(seq 1 36); do
+            if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then break; fi
+            sleep 10
+          done
+          gh release upload "${{ github.ref_name }}" dist/*.AppImage dist/*.manifest.json \
+            --repo "${{ github.repository }}" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

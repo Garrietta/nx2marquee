@@ -5,7 +5,7 @@ description: How to cut a release of nx2android (the phone app's APK): the versi
 
 # nx2android: cutting a release
 
-The product is the phone app: a release carries **the APK and nothing else**. The release's rules are in [AGENTS.md](../../../AGENTS.md) §3 (the one truth) and the version's story in [docs/DEVELOPMENT_GUIDE.md](../../../docs/DEVELOPMENT_GUIDE.md) (Releases and version numbers). This is the procedure, and the traps that come with it.
+The product is the phone app: a release carries **the APK** (the formal artifact), **the game profiles package** and **the ARM64 AppImage** (the launcher's package, attached by its own workflow, allowed to fail without blocking the release). The release's rules are in [AGENTS.md](../../../AGENTS.md) §3 (the one truth) and the version's story in [docs/DEVELOPMENT_GUIDE.md](../../../docs/DEVELOPMENT_GUIDE.md) (Releases and version numbers). This is the procedure, and the traps that come with it.
 
 ## The version
 
@@ -50,7 +50,8 @@ gh release create v0.3.0-alpha07 --verify-tag --prerelease \
 - **Only a tag builds** (`.github/workflows/android-apk.yml`): a push of the branch builds nothing, and the build that the tag starts comes from the tag's own commit. It waits for the release to appear and attaches `nx2android-<tag>.apk` to it (a release that never appears leaves the APK in the run's artifact).
 - **A pre-release is published with `--prerelease`** so it does not become the repository's "Latest" release; the app's update check reads "Latest".
 - **The release carries the APK and the game profiles package**: the app does not carry the profiles (half a gigabyte of shader tables), so the player imports the package into their own folder (the app's environment check has the button). The same build cuts it (`devtools/profiles_zip.py`) and attaches `nx2a-profiles-r<revision>-<commit>.zip` to the release; the Quark Drive folder holds it beside the APK.
-- **No desktop bundle by hand**: the desktop bundles are built by hand when they are wanted (Actions → the workflow → Run workflow).
+- **The ARM64 AppImage is the second asset**: `arm-linux-appimage.yml` builds it on the same tag (GitHub's ARM64 runner) and attaches `nx2android-<version>-linux-arm64-with-profiles.AppImage` and its manifest to the same release. It is `continue-on-error`: a failed AppImage build does not block the APK's release — check the run and re-attach by hand if it failed.
+- **No desktop bundle**: the desktop bundle workflows were removed; the zip is a local manual build (`packaging/build_bundle.py`) when one is wanted.
 - Every `gh` command takes `--repo zFitness/nx2androidX`: `gh` in this checkout defaults to another repository.
 
 ## The QQ group's announcement

@@ -87,7 +87,7 @@ cd ~/work/nx2androidX
 ```
 
 - The old `build_appimage.py` and the frozen `build_appimage_frozen.py` chains are bounded by `packaging/arm-linux/README.md` and the Skill; do not claim universal self-containment yourself.
-- The AppImage is the current test delivery and has **no release tag**; the APK remains the only formal release artifact.
+- The AppImage is the second release asset: `arm-linux-appimage.yml` builds it on a tag and attaches it to the same release, allowed to fail without blocking the APK (the formal artifact).
 - Linux games run with the system's loader/libc/SDL3/Vulkan; the compile sysroot never enters the game's global `LD_LIBRARY_PATH`.
 - The RomFS work folder is a persistent runtime resource, not a disposable cache. A failed rebuild must preserve the old pack, referenced resources, saves and settings.
 
@@ -100,7 +100,7 @@ Step-by-step commands, checks and incident history are in the `nx2android-releas
 - Every `gh` command uses `--repo zFitness/nx2androidX`; `.claude/hooks/release_guard.py` blocks invalid release operations.
 - Pre-releases use GitHub pre-release. Making an alpha current requires removing the pre-release mark and may also require explicit `make_latest=true`; verify the result instead of relying on memory.
 - When returning a release to draft and publishing again, explicitly keep `--prerelease=true` in both steps, or formal-release players receive the alpha.
-- Release assets are the APK and the game profiles package; desktop workflows are manual only when needed, and the AppImage is not in this release line.
+- Release assets are the APK, the game profiles package and the ARM64 AppImage (built by `arm-linux-appimage.yml` on the same tag, non-blocking); the desktop bundle workflows were removed, and the desktop zip is a local manual build (`packaging/build_bundle.py`).
 - Notes are bilingual and include `Community ports`; generate the list from `devtools/release_contributors.py` and the profile credits.
 - A release tests only games it adds or fixes; new problems in older games go to later patch releases.
 - The QQ announcement is optional, tolerant per group and never decides release success; netdisk publishing is triggered by a release or manually by the maintainer, not by pushing the tag. See the workflow and `devtools/netdisk/`.
