@@ -43,6 +43,125 @@ class Script(unittest.TestCase):
             self.assertIn('DM_ROOT="$dir" exec "$exe" "$dir/mods"', text)   # the host's argv[1] is the folder with the rewritten modules
             self.assertTrue(os.access(script, os.X_OK))
 
+    def test_the_ordinary_entry_pins_no_video_driver(self):
+        """The desktop entry lets SDL pick Wayland or X11 after the desktop: no
+        SDL_VIDEODRIVER, no WAYLAND_DISPLAY meddling, no gamescope switches — those
+        belong to the gamescope entry alone."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            text = launch.write_script(game).read_text(encoding='utf-8')
+            self.assertNotIn('SDL_VIDEODRIVER', text)
+            self.assertNotIn('WAYLAND_DISPLAY', text)
+            self.assertNotIn('GAMESCOPE_WSI', text)
+            self.assertNotIn('XDG_SESSION_TYPE', text)
+
+    def test_the_ordinary_entry_defaults_the_gamepad_to_sdl(self):
+        """DM_PAD_BACKEND defaults to sdl; an explicit caller value (evdev diagnostics)
+        still wins — the default is a default, not a force."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            text = launch.write_script(game).read_text(encoding='utf-8')
+            self.assertIn('export DM_PAD_BACKEND="${DM_PAD_BACKEND:-sdl}"', text)
+
+    def test_the_gamescope_entry_forces_x11_and_the_sdl_gamepad(self):
+        """The gamescope/Steam entry: X11 pinned, XDG_SESSION_TYPE=x11, WAYLAND_DISPLAY
+        cleared, the gamepad forced to SDL — the session's own shape."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            text = launch.write_gamescope_script(game).read_text(encoding='utf-8')
+            self.assertIn('export SDL_VIDEODRIVER=x11', text)
+            self.assertIn('export XDG_SESSION_TYPE=x11', text)
+            self.assertIn('export DM_PAD_BACKEND=sdl', text)
+            self.assertIn('unset WAYLAND_DISPLAY', text)
+
+    def test_the_gamescope_entry_falls_back_only_when_frog_is_active(self):
+        """DISABLE_GAMESCOPE_WSI is set only when gamescope's own marker says the FROG
+        layer is active for this client; the entry never forces ENABLE_GAMESCOPE_WSI."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            text = launch.write_gamescope_script(game).read_text(encoding='utf-8')
+            self.assertIn('[ "$ENABLE_GAMESCOPE_WSI" = 1 ] && export DISABLE_GAMESCOPE_WSI=1', text)
+            self.assertNotIn('export ENABLE_GAMESCOPE_WSI', text)
+
+    def test_the_gamescope_entry_shares_the_ordinary_start(self):
+        """The gamescope entry sets its session environment and execs run.sh: the data
+        root, the modules folder and the executable check exist exactly once, so the two
+        entries cannot drift apart."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            steam_text = launch.write_gamescope_script(game).read_text(encoding='utf-8')
+            self.assertIn('exec "$dir"/run.sh', steam_text)
+            self.assertNotIn('DM_ROOT=', steam_text)   # the shared start is run.sh's
+            self.assertNotIn('mods', steam_text)
+            # and run.sh was written alongside, current
+            self.assertTrue((game.path / library.WRAPPER).is_file())
+
+    def test_the_gamescope_entry_runs_the_game_with_its_session_env(self):
+        """End to end on a stub: the game sees the gamescope session environment, and the
+        FROG fallback follows ENABLE_GAMESCOPE_WSI's actual state."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root, exe_name='host/dmhost')
+            game.exe_path.write_text(
+                '#!/bin/sh\n'
+                '{ printf \'SDL_VIDEODRIVER=%s\\n\' "$SDL_VIDEODRIVER";'
+                ' printf \'XDG_SESSION_TYPE=%s\\n\' "$XDG_SESSION_TYPE";'
+                ' printf \'DM_PAD_BACKEND=%s\\n\' "$DM_PAD_BACKEND";'
+                ' printf \'WAYLAND_DISPLAY=%s\\n\' "${WAYLAND_DISPLAY-unset}";'
+                ' printf \'DISABLE_GAMESCOPE_WSI=%s\\n\' "${DISABLE_GAMESCOPE_WSI-unset}";'
+                ' printf \'argv1=%s\\n\' "$1"; } > "$DM_ROOT/seen.txt"\n',
+                encoding='utf-8')
+            script = launch.write_gamescope_script(game)
+            env = dict(os.environ, WAYLAND_DISPLAY='wayland-0', DM_ROOT=str(game.path))
+            env.pop('ENABLE_GAMESCOPE_WSI', None)
+            env.pop('DISABLE_GAMESCOPE_WSI', None)
+            out = subprocess.run(['sh', str(script)], capture_output=True, text=True,
+                                 cwd='/', env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            seen = (game.path / 'seen.txt').read_text(encoding='utf-8')
+            self.assertIn('SDL_VIDEODRIVER=x11', seen)
+            self.assertIn('XDG_SESSION_TYPE=x11', seen)
+            self.assertIn('DM_PAD_BACKEND=sdl', seen)
+            self.assertIn('WAYLAND_DISPLAY=unset', seen)   # cleared: the variable is gone
+            self.assertIn('DISABLE_GAMESCOPE_WSI=unset', seen)   # FROG not active: no fallback
+            self.assertIn(f'argv1={game.path / "mods"}', seen)
+            # FROG active (gamescope's marker set): the fallback kicks in
+            env['ENABLE_GAMESCOPE_WSI'] = '1'
+            out = subprocess.run(['sh', str(script)], capture_output=True, text=True,
+                                 cwd='/', env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            seen = (game.path / 'seen.txt').read_text(encoding='utf-8')
+            self.assertIn('DISABLE_GAMESCOPE_WSI=1', seen)
+
+    def test_the_ordinary_entry_runs_the_game_without_a_pinned_driver(self):
+        """End to end on a stub: the ordinary entry leaves the video driver to SDL and
+        defaults the gamepad to SDL, keeping an explicit caller value."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root, exe_name='host/dmhost')
+            game.exe_path.write_text(
+                '#!/bin/sh\n'
+                '{ printf \'SDL_VIDEODRIVER=%s\\n\' "${SDL_VIDEODRIVER-unset}";'
+                ' printf \'DM_PAD_BACKEND=%s\\n\' "$DM_PAD_BACKEND";'
+                ' printf \'argv1=%s\\n\' "$1"; } > "$DM_ROOT/seen.txt"\n',
+                encoding='utf-8')
+            script = launch.write_script(game)
+            env = dict(os.environ, DM_ROOT=str(game.path))
+            env.pop('SDL_VIDEODRIVER', None)
+            env.pop('DM_PAD_BACKEND', None)
+            out = subprocess.run(['sh', str(script)], capture_output=True, text=True,
+                                 cwd='/', env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            seen = (game.path / 'seen.txt').read_text(encoding='utf-8')
+            self.assertIn('SDL_VIDEODRIVER=unset', seen)   # SDL picks after the desktop
+            self.assertIn('DM_PAD_BACKEND=sdl', seen)
+            self.assertIn(f'argv1={game.path / "mods"}', seen)
+            # an explicit caller value (the evdev diagnostics) wins over the default
+            env['DM_PAD_BACKEND'] = 'evdev'
+            out = subprocess.run(['sh', str(script)], capture_output=True, text=True,
+                                 cwd='/', env=env)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn('DM_PAD_BACKEND=evdev',
+                          (game.path / 'seen.txt').read_text(encoding='utf-8'))
+
     def test_the_executable_keeps_its_folder_in_the_pack(self):
         """The porter's pack keeps the host in host/ (the manifest says so); the script must not drop that."""
         with tempfile.TemporaryDirectory() as root:
@@ -131,17 +250,58 @@ class TheExecutable(unittest.TestCase):
             with self.assertRaises(launch.NoExecutable):
                 launch.start(game)
 
-    def test_start_passes_the_modules_folder_and_keeps_the_data_root(self):
-        """The host loads the modules from argv[1]; the pack's folder travels as DM_ROOT in the environment."""
+    def test_start_runs_the_ordinary_entry_by_default(self):
+        """The default Run is the direct one: the ordinary entry's script, the pack's
+        folder as DM_ROOT in the environment."""
         with tempfile.TemporaryDirectory() as root:
             game = make_game(root, exe_name='host/dmhost')
             with mock.patch('subprocess.Popen') as popen:
                 popen.return_value.pid = 4321
                 launch.start(game)
             args, kwargs = popen.call_args
-            self.assertEqual(args[0], [str(game.path / 'host/dmhost'), str(game.path / 'mods')])
+            self.assertEqual(args[0], [str(game.path / 'run.sh')])
             self.assertEqual(kwargs['env']['DM_ROOT'], str(game.path))
             self.assertEqual(kwargs['cwd'], str(game.path))
+
+    def test_start_in_the_droiddeck_mode_runs_the_gamescope_entry(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root, exe_name='host/dmhost')
+            with mock.patch('subprocess.Popen') as popen:
+                popen.return_value.pid = 4321
+                launch.start(game, mode=launch.MODE_DROIDDECK)
+            args, _kwargs = popen.call_args
+            self.assertEqual(args[0], [str(game.path / 'run-gamescope.sh')])
+            # and the shared start was written alongside
+            self.assertTrue((game.path / 'run.sh').is_file())
+
+    def test_an_unknown_mode_is_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            with self.assertRaises(ValueError):
+                launch.start(game, mode='steam')   # not a mode: 'steam' is an entry, not a run mode
+
+    def test_start_end_to_end_through_the_script(self):
+        """The whole path on a stub: start() → the entry script → the host with the
+        modules folder as argv[1] and DM_ROOT on the pack."""
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root, exe_name='host/dmhost')
+            game.exe_path.write_text(
+                '#!/bin/sh\nprintf \'%s\\n\' "$1" > "$DM_ROOT/seen.txt"\n', encoding='utf-8')
+            process = launch.start(game)
+            self.assertEqual(process.wait(), 0)
+            self.assertEqual((game.path / 'seen.txt').read_text(encoding='utf-8'),
+                             str(game.path / 'mods') + '\n')
+
+
+class GamescopeSession(unittest.TestCase):
+    def test_the_session_is_detected_by_gamescopes_own_mark(self):
+        """GAMESCOPE_WAYLAND_DISPLAY is how gamescope marks the clients it runs: it is set,
+        the launcher is inside a gamescope session and a game started from here joins it."""
+        with mock.patch.dict(os.environ, {'GAMESCOPE_WAYLAND_DISPLAY': 'gamescope-0'}):
+            self.assertTrue(launch.gamescope_session())
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('GAMESCOPE_WAYLAND_DISPLAY', None)
+            self.assertFalse(launch.gamescope_session())
 
 
 if __name__ == '__main__':

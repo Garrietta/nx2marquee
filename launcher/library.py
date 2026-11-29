@@ -18,7 +18,8 @@ from pathlib import Path
 
 MANIFEST = 'nx2a-data.json'
 ICON = 'icon.png'
-WRAPPER = 'run.sh'         # the script the launcher writes; not the game itself
+WRAPPER = 'run.sh'         # the ordinary desktop entry the launcher writes; not the game itself
+GAMESCOPE_WRAPPER = 'run-gamescope.sh'   # the gamescope-session entry (Steam shortcut, DroidDeck run); not the game either
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ class Game:
         except OSError:
             return None
         for entry in entries:
-            if entry.name == WRAPPER or entry.name.startswith('.'):
+            if entry.name in (WRAPPER, GAMESCOPE_WRAPPER) or entry.name.startswith('.'):
                 continue
             if entry.is_file() and os.access(entry, os.X_OK):
                 return entry

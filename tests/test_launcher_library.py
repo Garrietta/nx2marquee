@@ -81,6 +81,18 @@ class Scan(unittest.TestCase):
             (Path(root) / 'Mario-data.partial' / 'shaders.dmsv').write_bytes(b'')
             self.assertEqual(library.scan(Path(root)), [])
 
+    def test_the_entries_the_launcher_writes_are_not_the_game(self):
+        """Neither run.sh nor run-gamescope.sh is the game's executable: a pack whose manifest
+        does not name one must not mistake an entry script for the host."""
+        with tempfile.TemporaryDirectory() as root:
+            pack = make_pack(root, '0100000000010000', 'Mario')   # the manifest names no exe
+            for script in (library.WRAPPER, library.GAMESCOPE_WRAPPER):
+                entry = pack / script
+                entry.write_text('#!/bin/sh\n', encoding='utf-8')
+                entry.chmod(0o755)
+            game = library.game_of(pack)
+            self.assertIsNone(game.exe_path)
+
 
 if __name__ == '__main__':
     unittest.main()
