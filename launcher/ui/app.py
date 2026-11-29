@@ -16,7 +16,7 @@ from launcher.ui import text, theme
 from launcher.ui.build_page import BuildPage
 from launcher.ui.library_page import LibraryPage
 from launcher.ui.settings_page import SettingsPage
-from launcher.ui.titlebar import TitleBar, WindowGrips
+from launcher.ui.titlebar import TitleBar
 from launcher.ui.widgets import IconButton, Toast
 
 
@@ -114,11 +114,8 @@ class LauncherApp(QMainWindow):
         bar.nav_seg.changed.connect(self._goto_page)
         bar.settings_button.clicked.disconnect()
         bar.settings_button.clicked.connect(self.open_settings)
-        bar.max_button.clicked.connect(bar.toggle_maximized)
+        bar.min_button.clicked.connect(self.showMinimized)
         bar.close_button.clicked.connect(self.quit)
-
-        self.grips = WindowGrips(self)
-        bar.set_maximized(False)   # the controls start with their tooltips
         self._apply_scale()
 
     def _goto_page(self, key: str) -> None:
@@ -208,13 +205,6 @@ class LauncherApp(QMainWindow):
         font.setPointSizeF(_BASE_FONT_SIZE * scale.user_scale(self.settings.get('ui_scale')))
         application.setFont(font)
         self.titlebar.icon.setPixmap(theme.brand_pixmap(26, self.devicePixelRatioF()))
-
-    def changeEvent(self, event) -> None:
-        """The maximize control mirrors the state the window is in, however the
-        state changed (our button, the bar's double-click, a WM key)."""
-        if event.type() == event.Type.WindowStateChange:
-            self.titlebar.set_maximized(bool(self.windowState() & Qt.WindowMaximized))
-        super().changeEvent(event)
 
     def closeEvent(self, event) -> None:
         """The window went away (the way out, or the WM's close button): stop the

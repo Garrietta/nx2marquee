@@ -16,16 +16,15 @@ manager's behaviour from absolute coordinates.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout,
                                QLabel, QPushButton, QSizePolicy, QWidget)
 
 from launcher.ui import theme
 from launcher.ui.widgets import FlatSegmented, IconButton, SettingsButton
 
 MIN_RESIZE = (520, 400)       # when resizing by hand, never make the window smaller than this
-GRIP = 5                      # the edge band that means "resize", in pixels
 CORNER = 14                   # the corner squares, a little wider
 
 
@@ -90,9 +89,9 @@ class TitleBar(QFrame):
         self.settings_button.clicked.connect(lambda: None)   # wired by the window
         right_lay.addWidget(self.settings_button)
 
-        self.max_button = IconButton('max')
+        self.min_button = IconButton('min')
         self.close_button = IconButton('close')
-        right_lay.addWidget(self.max_button)
+        right_lay.addWidget(self.min_button)
         right_lay.addWidget(self.close_button)
         row.addWidget(right, 1)
 
@@ -110,28 +109,8 @@ class TitleBar(QFrame):
         ], selected=self.nav_seg.selected())
         self.settings_button.setToolTip(words['tab_settings'])
         self.settings_button.setAccessibleName(words['tab_settings'])
-        self.set_maximized(self._maximized)
-
-    # ---- the window controls ------------------------------------------------------------
-
-    _maximized = False
-
-    def set_maximized(self, maximized: bool) -> None:
-        """The maximize control shows the state the window is in."""
-        self._maximized = maximized
-        self.max_button.set_glyph('restore' if maximized else 'max')
-        self.max_button.setToolTip(self._words['win_restore'] if maximized
-                                   else self._words['win_max'])
-        self.close_button.setToolTip(self._words['win_close'])
-
-    def toggle_maximized(self) -> None:
-        window = self.window()
-        if window is None:
-            return
-        if window.windowState() & Qt.WindowMaximized:
-            window.showNormal()
-        else:
-            window.showMaximized()
+        self.min_button.setToolTip(words['win_min'])
+        self.close_button.setToolTip(words['win_close'])
 
     # ---- dragging ----------------------------------------------------------------------
 
@@ -163,123 +142,3 @@ class TitleBar(QFrame):
             self.releaseMouse()
             return
         super().mouseReleaseEvent(event)
-
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.LeftButton:
-            self.toggle_maximized()
-            return
-        super().mouseDoubleClickEvent(event)
-
-
-class EdgeGrip(QWidget):
-    """A transparent band on the window's edge: pressing it starts a resize, by
-    the system's own protocol where there is one, otherwise by hand."""
-
-    def __init__(self, window: QWidget, edges: Qt.Edges):
-        super().__init__(window)
-        self._edges = edges
-        self._start_pos: QPoint | None = None
-        self._start_rect: QRect | None = None
-        cursor = Qt.ArrowCursor
-        left = bool(edges & Qt.LeftEdge)
-        right = bool(edges & Qt.RightEdge)
-        top = bool(edges & Qt.TopEdge)
-        bottom = bool(edges & Qt.BottomEdge)
-        if left and not top and not bottom:
-            cursor = Qt.SizeHorCursor
-        elif right and not top and not bottom:
-            cursor = Qt.SizeHorCursor
-        elif top and not left and not right:
-            cursor = Qt.SizeVerCursor
-        elif bottom and not left and not right:
-            cursor = Qt.SizeVerCursor
-        elif (top and left) or (bottom and right):
-            cursor = Qt.SizeFDiagCursor
-        else:
-            cursor = Qt.SizeBDiagCursor
-        self.setCursor(cursor)
-        self.setFocusPolicy(Qt.NoFocus)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() != Qt.LeftButton:
-            return
-        window = self.window()
-        handle = window.windowHandle() if window is not None else None
-        if handle is not None and handle.startSystemResize(self._edges):
-            return
-        if window is None or not _manual_frame_allowed():
-            return
-        if window.windowState() & Qt.WindowMaximized:
-            return
-        self._start_pos = event.globalPosition().toPoint()
-        self._start_rect = window.geometry()
-        self.grabMouse()
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if self._start_rect is None or self._start_pos is None or self.window() is None:
-            return
-        delta = event.globalPosition().toPoint() - self._start_pos
-        rect = QRect(self._start_rect)
-        min_w, min_h = MIN_RESIZE
-        if self._edges & Qt.LeftEdge:
-            rect.setLeft(min(rect.left() + delta.x(), rect.right() - min_w + 1))
-        if self._edges & Qt.TopEdge:
-            rect.setTop(min(rect.top() + delta.y(), rect.bottom() - min_h + 1))
-        if self._edges & Qt.RightEdge:
-            rect.setRight(max(rect.right() + delta.x(), rect.left() + min_w - 1))
-        if self._edges & Qt.BottomEdge:
-            rect.setBottom(max(rect.bottom() + delta.y(), rect.top() + min_h - 1))
-        self.window().setGeometry(rect)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if self._start_rect is not None:
-            self._start_rect = None
-            self._start_pos = None
-            self.releaseMouse()
-            return
-        super().mouseReleaseEvent(event)
-
-
-class WindowGrips(QWidget):
-    """The eight bands around the window, kept on the edges and out of the way."""
-
-    def __init__(self, window: QWidget):
-        super().__init__(window)
-        self._window = window
-        self.top = EdgeGrip(window, Qt.Edges(Qt.TopEdge))
-        self.bottom = EdgeGrip(window, Qt.Edges(Qt.BottomEdge))
-        self.left = EdgeGrip(window, Qt.Edges(Qt.LeftEdge))
-        self.right = EdgeGrip(window, Qt.Edges(Qt.RightEdge))
-        self.top_left = EdgeGrip(window, Qt.Edges(Qt.TopEdge | Qt.LeftEdge))
-        self.top_right = EdgeGrip(window, Qt.Edges(Qt.TopEdge | Qt.RightEdge))
-        self.bottom_left = EdgeGrip(window, Qt.Edges(Qt.BottomEdge | Qt.LeftEdge))
-        self.bottom_right = EdgeGrip(window, Qt.Edges(Qt.BottomEdge | Qt.RightEdge))
-        self._all = (self.top, self.bottom, self.left, self.right,
-                     self.top_left, self.top_right, self.bottom_left, self.bottom_right)
-        for grip in self._all:
-            grip.setAttribute(Qt.WA_TransparentForMouseEvents, False)
-            grip.raise_()
-        window.installEventFilter(self)
-        self.reposition()
-
-    def reposition(self) -> None:
-        width, height = self._window.width(), self._window.height()
-        self.top.setGeometry(QRect(QPoint(GRIP, 0), QPoint(width - GRIP, GRIP)))
-        self.bottom.setGeometry(QRect(QPoint(GRIP, height - GRIP),
-                                      QPoint(width - GRIP, height)))
-        self.left.setGeometry(QRect(QPoint(0, GRIP), QPoint(GRIP, height - GRIP)))
-        self.right.setGeometry(QRect(QPoint(width - GRIP, GRIP),
-                                     QPoint(width, height - GRIP)))
-        self.top_left.setGeometry(QRect(QPoint(0, 0), QPoint(CORNER, CORNER)))
-        self.top_right.setGeometry(QRect(QPoint(width - CORNER, 0), QPoint(width, CORNER)))
-        self.bottom_left.setGeometry(QRect(QPoint(0, height - CORNER),
-                                           QPoint(CORNER, height)))
-        self.bottom_right.setGeometry(QRect(QPoint(width - CORNER, height - CORNER),
-                                            QPoint(width, height)))
-        for grip in self._all:
-            grip.raise_()
-
-    def eventFilter(self, watched, event) -> bool:
-        if watched is self._window and event.type() == event.Type.Resize:
-            self.reposition()
-        return False
