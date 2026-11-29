@@ -522,13 +522,15 @@ class LibraryPage(QWidget):
             self.refresh()
             self.rebuild_timer.start()
 
-    def _runtime_rebuilt(self, ok: bool, message: str) -> None:
+    def _runtime_rebuilt(self, status: str, message: str) -> None:
         """The runtime rebuild ended (the build page's callback): the card goes back to its
-        state and the toast says how it went."""
+        state; the toast says how it went. A cancel the player did themselves stays quiet —
+        the build page's own state line already says it."""
         self.rebuilding_id = ''
         self.rebuild_timer.stop()
         self.refresh()
-        self.app.toast.show_message(message, 'ok' if ok else 'error')
+        if status != 'cancelled':
+            self.app.toast.show_message(message, 'ok' if status == 'done' else 'error')
 
     def _tick_rebuild(self) -> None:
         """The loading dots walk: only the busy card's own label (and the panel's state)
@@ -545,9 +547,10 @@ class LibraryPage(QWidget):
             self.update_panel()
 
     def rebuild_game(self, game: library.Game) -> None:
-        """The game, ported again from the file it was ported from, with the options the last
-        port used; the build page shows the run. A pack that was imported (not ported here)
-        has no remembered file: the player is sent to pick one."""
+        """The re-port: the remembered source file and the last port's options go back on the
+        build page's form and the player is taken there — nothing starts by itself. A pack
+        with no remembered source (imported), or one whose source is gone, stays here with
+        a toast that says why."""
         words = self.app.words
         busy = self.build_page_busy()
         if busy:
@@ -555,21 +558,16 @@ class LibraryPage(QWidget):
             return
         remembered = settings.port_source_of(game.title_id)
         if not remembered:
-            dialogs.message(self, words['app_title'], words['report_no_source'])
+            self.app.toast.show_message(words['report_no_source'], 'error')
             return
         source = Path(str(remembered.get('source') or ''))
         if not source.is_file():
-            dialogs.message(self, words['app_title'], words['report_source_gone'].format(path=source))
-            return
-        if not dialogs.danger_confirm(self, words['manage_report'],
-                                      words['report_confirm'].format(name=game.name),
-                                      words['report_note'].format(path=source),
-                                      words['manage_report']):
+            self.app.toast.show_message(words['report_source_gone'].format(path=source), 'error')
             return
         page = self.app.build_page
         page.prefill_for_port(str(source), remembered)
-        if page.start_build():
-            self.app.goto_build()
+        self.app.goto_build()
+        page.inspect()   # the card reads the game; the player only presses Start
 
     def _remove_from_library(self, game: library.Game) -> None:
         """Rename the pack folder to a dot-name the scan passes by — nothing is

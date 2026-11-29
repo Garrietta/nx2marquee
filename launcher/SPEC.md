@@ -88,8 +88,13 @@ Rules the whole code holds to:
   gets the experimental port ticked for the player, with the reason on the card.
 - **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
   porter runs on the Build page's machinery off-screen while the card shows a walking-dots
-  busy state and Run waits; a toast (auto-closing, never modal) carries the end. Only the
-  profile-drift question stays a dialog — it needs an answer.
+  busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
+  the player did themselves stays quiet. The rebuild uses the profile the pack itself
+  carries; there is no profile fingerprint check and no drift question.
+- **The manage menu's re-port only fills the form**: the remembered source file and the
+  last port's options go back on the Build page and the player is taken there — nothing
+  starts by itself. A pack with no remembered source, or one whose source file is gone,
+  stays in the library with a toast that says why.
 
 ## The two entries and the run modes (decided 2026-11-29)
 

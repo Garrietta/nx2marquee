@@ -148,11 +148,60 @@ class Window(unittest.TestCase):
         # the end: the build page's finish calls the callback; the toast carries the words
         toasts = []
         self.app.toast.show_message = lambda text, tone='ok': toasts.append((text, tone))
-        page._runtime_rebuilt(True, page.words['rebuild_done'])
+        page._runtime_rebuilt('done', page.words['rebuild_done'])
         self.assertEqual(page.rebuilding_id, '')
         self.assertFalse(page.rebuild_timer.isActive())
         self.assertEqual(toasts, [(page.words['rebuild_done'], 'ok')])
         self.assertNotIn(page.words['manage_rebuild_running'], page.cards[0]._dot.text())
+        page._runtime_rebuilt('cancelled', page.words['build_cancelled'])
+        self.assertEqual(len(toasts), 1)   # a cancel the player did themselves stays quiet
+
+    def test_a_re_port_prefills_the_form_and_jumps_without_starting(self):
+        """The manage menu's re-port: the remembered source and options go on the build page's
+        form and the player lands there — nothing starts by itself."""
+        original = settings.SOURCES_FILE
+        settings.SOURCES_FILE = Path(self.folder.name) / 'sources.json'
+        self.addCleanup(lambda: setattr(settings, 'SOURCES_FILE', original))
+        library_dir = Path(self.folder.name) / 'library'
+        make_pack(library_dir, '0100000000010000', 'Mario')
+        source = Path(self.folder.name) / 'mario.nsp'
+        source.write_bytes(b'x')
+        settings.remember_port('0100000000010000', str(source), {'name': 'Mario'})
+        page = self.app.library_page
+        page.refresh()
+        game = page.cards[0]._game
+        build_page = self.app.build_page
+        inspected = []
+        original_inspect = build_page.inspect
+        build_page.inspect = lambda: inspected.append(1)
+        self.addCleanup(setattr, build_page, 'inspect', original_inspect)
+        page.rebuild_game(game)
+        self.assertEqual(self.app.stack.currentIndex(), 1)   # on the build page
+        self.assertEqual(build_page.folder.text(), str(source))
+        self.assertEqual(build_page.name.text(), 'Mario')   # the last port's options came back
+        self.assertEqual(inspected, [1])   # the card reads the game; the player presses Start
+        self.assertIsNone(build_page.porter)   # nothing started by itself
+
+    def test_a_re_port_without_its_source_stays_and_says_so(self):
+        """No jump when there is nothing to port from: a toast says why."""
+        original = settings.SOURCES_FILE
+        settings.SOURCES_FILE = Path(self.folder.name) / 'sources.json'
+        self.addCleanup(lambda: setattr(settings, 'SOURCES_FILE', original))
+        library_dir = Path(self.folder.name) / 'library'
+        make_pack(library_dir, '0100000000010000', 'Mario')
+        page = self.app.library_page
+        page.refresh()
+        game = page.cards[0]._game
+        toasts = []
+        self.app.toast.show_message = lambda text, tone='ok': toasts.append((text, tone))
+        page.rebuild_game(game)   # never ported here: no remembered source
+        self.assertEqual(self.app.stack.currentIndex(), 0)
+        self.assertEqual(toasts, [(page.words['report_no_source'], 'error')])
+        gone = Path(self.folder.name) / 'gone.nsp'
+        settings.remember_port('0100000000010000', str(gone), {})
+        page.rebuild_game(game)   # the remembered file is gone
+        self.assertEqual(self.app.stack.currentIndex(), 0)
+        self.assertEqual(toasts[1], (page.words['report_source_gone'].format(path=gone), 'error'))
 
     def test_the_grid_packs_from_the_first_column(self):
         """A tight left-aligned grid: the cards sit next to each other (the gap,
@@ -929,10 +978,9 @@ class Window(unittest.TestCase):
         self.assertNotIn('language', remembered)   # the pack owns the language now
         self.assertEqual(remembered['touch'], True)
 
-    def test_a_runtime_rebuild_and_its_drift_retry(self):
-        """The library's runtime rebuild: the same porter machinery on the build page, and a
-        drifted profile comes back as a question, not a dead end. The library's callback
-        fires once, when the retry has ended."""
+    def test_a_runtime_rebuild_reports_done_once(self):
+        """The library's runtime rebuild: the porter machinery on the build page runs it
+        off-screen, and the library's callback fires once with the outcome."""
         page = self.app.build_page
         started = []
 
@@ -948,30 +996,20 @@ class Window(unittest.TestCase):
             def cancel(self):
                 pass
 
-        original_porter, original_confirm = runner.Porter, dialogs.confirm
+        original = runner.Porter
         runner.Porter = FakePorter
-        dialogs.confirm = lambda *a, **k: True
-        self.addCleanup(setattr, runner, 'Porter', original_porter)
-        self.addCleanup(setattr, dialogs, 'confirm', original_confirm)
+        self.addCleanup(setattr, runner, 'Porter', original)
         ended = []
         self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
-                                                   on_done=lambda ok, msg: ended.append((ok, msg))))
+                                                   on_done=lambda status, msg: ended.append((status, msg))))
         self.assertEqual(started[0][:3], ['rebuild-runtime', '/lib/Game-data', '--progress'])
-        self.assertNotIn('--allow-profile-drift', started[0])
-        page.handle({'ev': 'profile-drift', 'msg': 'the game profile changed'})
-        self.assertEqual(page.profile_drift, 'the game profile changed')
-        page.finish(1)   # the porter answered an error: the drift question goes out
-        self.assertEqual(len(started), 2)
-        self.assertIn('--allow-profile-drift', started[1])   # the retry uses the profile the game has now
-        self.assertEqual(ended, [])   # the retry carries the callback; the end is not reported yet
         page.result = {'data': '/lib/Game-data'}
-        page.finish(0)   # the retry ends well
-        self.assertEqual(ended, [(True, page.words['rebuild_done'])])
+        page.finish(0)
+        self.assertEqual(ended, [('done', page.words['rebuild_done'])])
         self.assertIsNone(page.rebuild_done)   # fired once, gone
 
-    def test_a_runtime_rebuild_reports_a_plain_failure_once(self):
-        """No drift: a failed runtime rebuild reports the failure words to the library's
-        callback, once."""
+    def test_a_runtime_rebuild_reports_failure_and_cancel(self):
+        """A failed rebuild reports 'failed'; a cancel reports 'cancelled' (never an error)."""
         page = self.app.build_page
 
         class FakePorter:
@@ -991,10 +1029,15 @@ class Window(unittest.TestCase):
         self.addCleanup(setattr, runner, 'Porter', original)
         ended = []
         self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
-                                                   on_done=lambda ok, msg: ended.append((ok, msg))))
+                                                   on_done=lambda status, msg: ended.append((status, msg))))
         page.finish(1)
-        self.assertEqual(ended, [(False, page.words['rebuild_failed_note'])])
+        self.assertEqual(ended, [('failed', page.words['rebuild_failed_note'])])
         self.assertIsNone(page.rebuild_done)
+        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
+                                                   on_done=lambda status, msg: ended.append((status, msg))))
+        page.cancel()   # the player stops it: the porter ends by the signal
+        page.finish(-15)
+        self.assertEqual(ended[1], ('cancelled', page.words['build_cancelled']))
 
 
 class SmallScreen(unittest.TestCase):

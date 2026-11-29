@@ -61,9 +61,7 @@ class BuildPage(QWidget):
         self.last_title_id = ''      # whose options the form holds (P2-1: they belong to the game)
         self.built_from = ''         # the file this port reads (the re-port memory's source)
         self.built_options: dict = {}
-        self.rebuild_pack: Path | None = None   # the pack a runtime rebuild is about (the drift retry)
-        self.rebuild_done = None             # the library's callback: a runtime rebuild ended (ok, message)
-        self.profile_drift = ''      # the porter's profile-drift answer, shown as a question
+        self.rebuild_done = None             # the library's callback: a runtime rebuild ended (status, message)
         self.pending_rebuild = False  # the settings changed mid-build: the page waits for the end
         QVBoxLayout(self)   # the page's own column; build() fills it (again)
         self.build()
@@ -554,15 +552,15 @@ class BuildPage(QWidget):
         self._run_porter(root, args)
         return True
 
-    def start_rebuild_runtime(self, pack: Path, allow_drift: bool = False, on_done=None) -> bool:
+    def start_rebuild_runtime(self, pack: Path, on_done=None) -> bool:
         """Rebuild a pack's runtime without the original game files (the porter's
         rebuild-runtime): the same stages, log and cancel as a port, on this page. The
         pack's game data, its env.txt and its saves are untouched — only the host (and
         the manifest's fingerprint rows) changes, each by an atomic rename.
 
         The page does not have to be showing: the porter's machinery runs off-screen, and
-        on_done (the library's in-place loading) fires once with (ok, message) when the
-        rebuild — or the drift retry it asked for — has ended."""
+        on_done (the library's in-place loading) fires once with (status, message) —
+        'done', 'failed' or 'cancelled' — when the rebuild has ended."""
         words = self.words
         if self.porter is not None and self.porter.running:
             return False
@@ -572,11 +570,8 @@ class BuildPage(QWidget):
                             'error')
             return False
         args = ['rebuild-runtime', str(pack), '--progress', 'json']
-        if allow_drift:
-            args.append('--allow-profile-drift')
         self.built_from = ''   # not a port: the re-port memory keeps what the last port wrote
         self._run_porter(root, args)
-        self.rebuild_pack = Path(pack)
         self.rebuild_done = on_done
         return True
 
@@ -600,8 +595,6 @@ class BuildPage(QWidget):
         words = self.words
         self.result = None
         self.cancelled = False
-        self.profile_drift = ''
-        self.rebuild_pack = None
         self.rebuild_done = None
         self.started_at = time.time()
         self.clear_stages()
@@ -716,10 +709,6 @@ class BuildPage(QWidget):
             self.append(str(event.get('msg') or ''))
         elif kind == 'result':
             self.result = event
-        elif kind == 'profile-drift':
-            # the runtime rebuild's answer: the pack was built with a profile that has
-            # changed; finish asks the player what to do with it
-            self.profile_drift = str(event.get('msg') or 'the game profile changed')
 
     def append(self, message: str) -> None:
         self.log.appendPlainText(message)
@@ -745,20 +734,13 @@ class BuildPage(QWidget):
         done, self.rebuild_done = self.rebuild_done, None   # fires once, at the end below
         if self.cancelled or code == 130:
             self.set_step(words['build_cancelled'], 'dim')
-            outcome = (False, words['build_cancelled'])
+            outcome = ('cancelled', words['build_cancelled'])
         elif code != 0:
             self.set_step(words['build_failed'], 'bad')
-            pack = self.rebuild_pack
-            if self.profile_drift and pack is not None and dialogs.confirm(
-                    self, words['rebuild_drift_title'], words['rebuild_drift_msg']):
-                # the profile the game has now — the same one a full re-port would use;
-                # the retry carries the callback and its own finish reports the end
-                self.start_rebuild_runtime(pack, allow_drift=True, on_done=done)
-                return
-            outcome = (False, words['rebuild_failed_note'])
+            outcome = ('failed', words['rebuild_failed_note'])
         elif not (self.result or {}).get('data'):
             self.set_step(words['build_failed'], 'bad')
-            outcome = (False, words['rebuild_failed_note'])
+            outcome = ('failed', words['rebuild_failed_note'])
         else:
             self.set_step(words['build_done'], 'done')
             self.open_button.setEnabled(True)
@@ -766,7 +748,7 @@ class BuildPage(QWidget):
             if title_id and self.built_from:
                 settings.remember_port(title_id, self.built_from, self.built_options or {})
             self.app.refresh_library()
-            outcome = (True, words['rebuild_done'])
+            outcome = ('done', words['rebuild_done'])
         if done is not None:
             done(*outcome)
         if self.pending_rebuild:
