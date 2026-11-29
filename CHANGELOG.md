@@ -8,6 +8,75 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha03 - 2026-11-29
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) The pause menu is rebuilt as one shared menu on every platform. The
+  bottom row has **Exit game** beside Resume now: one press arms it ("Exit
+  game?"), the second press leaves the game. Your gamepad, counter and style
+  settings carry over.
+- (中文) 暂停菜单重做,各平台统一为一个菜单:「继续游戏」旁新增**退出游戏**
+  按钮,按一次变成「退出游戏?」,再按一次退出游戏。你的手柄、计数、样式
+  设置都会保留。
+- (EN) The app is nx2Arm everywhere now. The package name is unchanged, so
+  this build installs over the one you have; your games and saves are
+  untouched.
+- (中文) 应用统一更名为 nx2Arm,包名不变,直接覆盖安装即可;游戏和存档
+  都不受影响。
+
+#### New
+
+- Export a ported game as a standalone APK from its page: your own package
+  name, version and author, and the export installs itself over wireless ADB
+  (#146).
+- A second package joins the APK: the **ARM64 Linux AppImage** for the
+  DroidDeck tablet line and other ARM64 Linux machines - the launcher ports
+  and runs the same games on the desktop, with the same shared pause menu.
+  It is an early build and its failure never blocks the APK's.
+- The built-in agent's offline knowledge base answers more porting
+  questions.
+
+### The game profiles (the package the player imports)
+
+New on Android - import the package to play them:
+
+- Toy Story 3 Complete Edition - playable (ported by @christianoguedes)
+- The Binding of Isaac: Afterbirth+ - playable (ported by @randall-liao)
+- Teenage Mutant Ninja Turtles: Shredder's Revenge - playable
+- Trails in the Sky the 2nd (Korean release) - playable
+- Rune Factory 5 - experimental (ported by @rospec14)
+- Rune Factory: Guardians of Azuma - experimental (ported by @rospec14)
+- DRAGON QUEST VII Reimagined - experimental (ported by @mijuu)
+- ŌKAMI HD - experimental, packs the Turnip driver by default (ported by @rospec14)
+- STAR OCEAN First Departure R - experimental (ported by @rospec14)
+- Luigi's Mansion 3 - experimental (ported by @yidefu2012-cloud)
+- DRAGON QUEST XI S - experimental (ported by @rospec14)
+- Digimon Story: Time Stranger - work in progress (ported by @ioio1o)
+
+Changed:
+
+- Xenoblade Chronicles X: Definitive Edition - update 1.0.2 plays: the
+  allocator cuts are carried over and the alias headroom is baked in
+  (@MWadstein, #145).
+- OCTOPATH TRAVELER II - starts and stays up: Unreal's allocator never asks
+  the host for a block below 16 bytes, and the engine region fits in 2 GB
+  (#102, #103, #104, #124).
+- The Legend of Zelda: Breath of the Wild - cooler: the GPU turbo and the
+  prime replay cores come on only while the game needs them.
+- The Great Ace Attorney Chronicles - the deferred-clears optimization is
+  on, so a frame's untouched loads cost nothing.
+
+### Community ports
+
+- **@MWadstein** - #145: Xenoblade X's allocator cuts, carried to 1.0.2.
+- **@mijuu** - #76: the APK build uses the Mac's own python3 and a kept
+  Debian index.
+- The new games' porters, named with their games above: @christianoguedes,
+  @randall-liao, @rospec14, @mijuu, @ioio1o, @yidefu2012-cloud.
+
 ## v0.4.1-alpha02 - 2026-11-24
 
 ### The app (the APK)
