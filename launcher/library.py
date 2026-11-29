@@ -16,6 +16,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from launcher import settings
+
 MANIFEST = 'nx2a-data.json'
 ICON = 'icon.png'
 WRAPPER = 'run.sh'         # the ordinary desktop entry the launcher writes; not the game itself
@@ -95,6 +97,14 @@ class Game:
             if entry.is_file() and os.access(entry, os.X_OK):
                 return entry
         return None
+
+
+def work_dir(title_id: str) -> Path:
+    """The porter's running resources of one game: <work>/<title ID>_build (the extraction
+    the pack's DM_ROMFS points at, the packed RomFS copies, the shader work).  The work
+    root is computed the way runner.porter_env hands it to the porter — the library's
+    sibling 'work' — so an NX2A_LIBRARY override lands in the same place the porter used."""
+    return settings.library_dir().with_name('work') / f'{str(title_id).strip().upper()}_build'
 
 
 def read_manifest(pack: Path) -> dict | None:

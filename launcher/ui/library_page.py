@@ -394,9 +394,9 @@ class LibraryPage(QWidget):
 
     def _manage_dialog(self, game: library.Game):
         """The chosen game's manage sheet: the runtime and the game again (the two ways an
-        old pack follows a new engine), the folder, the language, the removal from the
-        library (rename away, nothing deleted), the pack's deletion for good. (A choice
-        sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
+        old pack follows a new engine), the folder, the run logs' export, the language, the
+        removal from the library (rename away, nothing deleted), the game data's deletion
+        for good. (A choice sheet, not a QMenu: gamescope's xdg_popup kills the process.)"""
         words = self.app.words
         dialog = dialogs.ChoiceDialog(self, game.name)
         actions = {}
@@ -409,6 +409,8 @@ class LibraryPage(QWidget):
             dialog.add_separator()
         actions[dialog.add_option(words['manage_open_folder'])] = \
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(game.path)))
+        actions[dialog.add_option(words['manage_export_logs'])] = \
+            lambda: self._export_logs(game)
         # The game's language: the pack lists what the game supports (languages.txt), the
         # pick is written into the pack's env.txt (DM_LANG) and holds from the next run —
         # the host reads the row itself at its start. The Android app's game detail page
@@ -560,9 +562,28 @@ class LibraryPage(QWidget):
             return
         self.refresh()
 
+    def _export_logs(self, game: library.Game) -> None:
+        """The manage sheet's log export: the game's run logs bundled into one zip in a
+        folder the player picks (a single file travels well — a chat, an issue)."""
+        words = self.app.words
+        dest = dialogs.choose_file(self, words['manage_export_logs'], words, folder=True)
+        if not dest:
+            return   # the player cancelled the folder picker
+        try:
+            bundle = launch.export_logs(game, dest)
+        except OSError as error:
+            dialogs.message(self, words['app_title'],
+                            words['export_logs_failed'].format(error=error), 'error')
+            return
+        if bundle is None:
+            dialogs.message(self, words['app_title'], words['export_logs_none'])
+            return
+        self.app.toast.show_message(words['export_logs_done'].format(path=bundle), 'ok')
+
     def _delete_game(self, game: library.Game) -> None:
-        """Delete the pack folder itself, for good — the destructive one, and it
-        says so twice before it acts."""
+        """Delete the pack folder itself and the game's running resources in work (the
+        extraction its DM_ROMFS points at, the packed RomFS copies, the shader work),
+        for good — the destructive one, and it says so twice before it acts."""
         import shutil
         words = self.app.words
         if not dialogs.danger_confirm(self, words['manage_delete'],
@@ -576,6 +597,14 @@ class LibraryPage(QWidget):
             dialogs.message(self, words['app_title'],
                             words['manage_delete_failed'].format(error=error), 'error')
             return
+        work = library.work_dir(game.title_id)
+        if work.is_dir():
+            try:
+                shutil.rmtree(work)
+            except OSError as error:
+                dialogs.message(self, words['app_title'],
+                                words['manage_delete_work_failed'].format(path=work, error=error),
+                                'error')
         self.refresh()
 
     # ---- what a player does -----------------------------------------------------------

@@ -114,5 +114,28 @@ class Scan(unittest.TestCase):
             self.assertIsNone(game.exe_path)
 
 
+class WorkDir(unittest.TestCase):
+    """The game's running resources in work: <work>/<title ID>_build, beside the library."""
+
+    def test_the_work_folder_is_the_librarys_sibling(self):
+        with tempfile.TemporaryDirectory() as root:
+            original = os.environ.get('NX2A_LIBRARY')
+            os.environ['NX2A_LIBRARY'] = str(Path(root) / 'library')
+            self.addCleanup(lambda: (os.environ.pop('NX2A_LIBRARY', None) if original is None
+                                     else os.environ.__setitem__('NX2A_LIBRARY', original)))
+            self.assertEqual(library.work_dir('0100000000010000'),
+                             Path(root) / 'work' / '0100000000010000_build')
+
+    def test_the_title_id_is_uppercased(self):
+        """A title ID typed in lowercase still lands on the porter's own folder name."""
+        with tempfile.TemporaryDirectory() as root:
+            original = os.environ.get('NX2A_LIBRARY')
+            os.environ['NX2A_LIBRARY'] = str(Path(root) / 'library')
+            self.addCleanup(lambda: (os.environ.pop('NX2A_LIBRARY', None) if original is None
+                                     else os.environ.__setitem__('NX2A_LIBRARY', original)))
+            self.assertEqual(library.work_dir('0100b99019412000').name,
+                             '0100B99019412000_build')
+
+
 if __name__ == '__main__':
     unittest.main()

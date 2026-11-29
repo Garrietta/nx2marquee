@@ -549,6 +549,7 @@ class Window(unittest.TestCase):
         self.assertIn(self.app.words['manage_rebuild_runtime'], texts)
         self.assertIn(self.app.words['manage_report'], texts)
         self.assertIn(self.app.words['manage_open_folder'], texts)
+        self.assertIn(self.app.words['manage_export_logs'], texts)
         self.assertIn(self.app.words['manage_remove'], texts)
         self.assertEqual(rows[-1].text(), self.app.words['manage_delete'])
         self.assertTrue(rows[-1]._destructive)
@@ -621,9 +622,16 @@ class Window(unittest.TestCase):
         self.assertNotIn('0100000000010000', names)        # the library says so
 
     def test_delete_removes_the_pack_for_good(self):
-        """'Delete the game data' removes the folder itself, after the question."""
+        """'Delete the game data' removes the folder itself and the game's running
+        resources in work (the RomFS extraction and friends), after the question —
+        another game's work stays."""
         library_dir = Path(self.folder.name) / 'library'
         pack = make_pack(library_dir, '0100000000010000', 'Mario')
+        work = Path(self.folder.name) / 'work'   # the library's sibling (NX2A_LIBRARY is set)
+        mine = work / '0100000000010000_build'
+        (mine / 'extract' / '1.0' / 'RomFS').mkdir(parents=True)
+        other = work / '0100000000020000_build'
+        other.mkdir(parents=True)
         page = self.app.library_page
         page.refresh()
         page.pick(page.cards[0])
@@ -635,6 +643,55 @@ class Window(unittest.TestCase):
             dialogs.danger_confirm = original
         self.assertFalse(pack.exists())
         self.assertFalse(pack.parent.joinpath(pack.name + '.ignored').exists())
+        self.assertFalse(mine.exists())    # the game's work went with it
+        self.assertTrue(other.is_dir())    # another game's work is not touched
+
+    def test_export_logs_bundles_them_into_the_picked_folder(self):
+        """The manage sheet's log export: the game's run logs as one zip in the folder
+        the player picked; with no logs it says so instead."""
+        from launcher import launch
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        original_state = settings.STATE_DIR
+        settings.STATE_DIR = Path(state.name)
+        self.addCleanup(lambda: setattr(settings, 'STATE_DIR', original_state))
+        logs = launch.log_dir()
+        logs.mkdir(parents=True)
+        (logs / '0100000000010000-Mario-20260101-100000.log').write_text('run\n', encoding='utf-8')
+        page = self._picked_game()
+        dest = Path(self.folder.name) / 'exports'
+        dest.mkdir()
+        original_pick = dialogs.choose_file
+        dialogs.choose_file = lambda *a, **k: str(dest)
+        try:
+            page._export_logs(page.selected_game())
+        finally:
+            dialogs.choose_file = original_pick
+        bundles = list(dest.glob('0100000000010000-logs-*.zip'))
+        self.assertEqual(len(bundles), 1)
+        with zipfile.ZipFile(bundles[0]) as archive:
+            self.assertEqual(archive.namelist(), ['0100000000010000-Mario-20260101-100000.log'])
+
+    def test_export_logs_without_logs_says_so(self):
+        from launcher import launch
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        original_state = settings.STATE_DIR
+        settings.STATE_DIR = Path(state.name)
+        self.addCleanup(lambda: setattr(settings, 'STATE_DIR', original_state))
+        page = self._picked_game()
+        shown = []
+        original_message = dialogs.message
+        dialogs.message = lambda *args, **kwargs: shown.append(args)
+        original_pick = dialogs.choose_file
+        dialogs.choose_file = lambda *a, **k: self.folder.name
+        try:
+            page._export_logs(page.selected_game())
+        finally:
+            dialogs.message = original_message
+            dialogs.choose_file = original_pick
+        self.assertTrue(shown)
+        self.assertIn(self.app.words['export_logs_none'], shown[-1][2])
 
     def test_the_build_page_wants_a_game_file(self):
         shown = []

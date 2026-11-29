@@ -120,6 +120,14 @@ Rules the whole code holds to:
   last port's options go back on the Build page and the player is taken there — nothing
   starts by itself. A pack with no remembered source, or one whose source file is gone,
   stays in the library with a toast that says why.
+- **The manage menu's log export bundles the game's run logs** (the per-run files under
+  `~/.local/state/nx2a/logs/games/`) into one zip in a folder the player picks — a single
+  file travels well (a chat, an issue). A game with no logs gets a message instead.
+- **Deleting the game data removes the pack and the game's work folder**
+  (`work/<title ID>_build/`: the RomFS extraction the pack's `DM_ROMFS` points at, the
+  packed RomFS copies, the shader work) — the confirm dialog says so, and the remembered
+  port source and the run logs stay. Removing from the library (the rename-away) touches
+  neither the pack's files nor the work folder.
 
 ## The two entries (decided 2026-11-29; the run-mode switch removed 2026-11-29)
 

@@ -39,6 +39,7 @@ import os
 import shlex
 import subprocess
 import time
+import zipfile
 from pathlib import Path
 
 from launcher import settings
@@ -176,6 +177,37 @@ def write_gamescope_script(game: Game) -> Path:
     return path
 
 
+def log_dir() -> Path:
+    """Where the run logs live: one file per game run, kept (XDG state — logs are
+    reproducible run records, not data)."""
+    return settings.STATE_DIR / LOGS / 'games'
+
+
+def logs_for(game: Game) -> list[Path]:
+    """The game's run logs, oldest first (the file name carries the title ID and the
+    run's stamp, so the prefix picks exactly this game's)."""
+    try:
+        logs = [p for p in log_dir().glob(f'{game.title_id}-*.log') if p.is_file()]
+    except OSError:
+        return []
+    return sorted(logs, key=lambda p: (p.stat().st_mtime, p.name))
+
+
+def export_logs(game: Game, dest_dir: Path | str) -> Path | None:
+    """Bundle the game's run logs into one zip in dest_dir (a single file travels well:
+    a forum post, an issue).  Returns the zip's path, or None when the game has no logs
+    to export."""
+    logs = logs_for(game)
+    if not logs:
+        return None
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    bundle = Path(dest_dir) / f'{game.title_id}-logs-{stamp}.zip'
+    with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for log in logs:
+            archive.write(log, log.name)
+    return bundle
+
+
 def environment(game: Game) -> dict:
     """The environment the runtime is started with.
 
@@ -201,11 +233,11 @@ def start(game: Game) -> subprocess.Popen:
     if is_running(game):
         raise AlreadyRunning(game)
     script = write_script(game)
-    log_dir = settings.STATE_DIR / 'logs' / 'games'   # XDG state: logs are reproducible run records, not data
-    log_dir.mkdir(parents=True, exist_ok=True)
+    logs = log_dir()
+    logs.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
     safe = ''.join(c if c.isalnum() or c in '-_.' else '_' for c in game.name) or game.title_id
-    log = (log_dir / f'{game.title_id}-{safe}-{stamp}.log').open('wb')
+    log = (logs / f'{game.title_id}-{safe}-{stamp}.log').open('wb')
     process = subprocess.Popen(
         [str(script)],   # the script execs the host with the modules folder as argv[1]; DM_ROOT is its own line
         cwd=str(game.path), env=environment(game),

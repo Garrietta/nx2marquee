@@ -5,13 +5,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from launcher import launch, library   # noqa: E402
+from launcher import launch, library, settings   # noqa: E402
 
 
 def make_game(root, with_exe=True, exe_name='Mario'):
@@ -252,6 +253,67 @@ class TheExecutable(unittest.TestCase):
             self.assertEqual(process.wait(), 0)
             self.assertEqual((game.path / 'seen.txt').read_text(encoding='utf-8'),
                              str(game.path / 'mods') + '\n')
+
+
+class RunLogs(unittest.TestCase):
+    """The run logs: one per run under the state directory, and the manage sheet's export."""
+
+    def setUp(self):
+        # The logs live under XDG state; the tests point it at a private folder, never
+        # the player's real one.
+        self.state = tempfile.TemporaryDirectory()
+        self.addCleanup(self.state.cleanup)
+        original = settings.STATE_DIR
+        settings.STATE_DIR = Path(self.state.name)
+        self.addCleanup(lambda: setattr(settings, 'STATE_DIR', original))
+
+    def write_log(self, title_id, name, stamp, mtime=None):
+        logs = launch.log_dir()
+        logs.mkdir(parents=True, exist_ok=True)
+        log = logs / f'{title_id}-{name}-{stamp}.log'
+        log.write_text(f'run of {stamp}\n', encoding='utf-8')
+        if mtime is not None:
+            os.utime(log, (mtime, mtime))
+        return log
+
+    def test_logs_for_picks_only_this_games_runs(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            older = self.write_log(game.title_id, 'Mario', '20260101-100000', mtime=1767225600)
+            newer = self.write_log(game.title_id, 'Mario', '20260102-100000', mtime=1767312000)
+            self.write_log('0100000000020000', 'Zelda', '20260101-100000')   # another game's
+            self.assertEqual(launch.logs_for(game), [older, newer])   # oldest first
+
+    def test_logs_for_a_game_without_logs_is_empty(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            self.assertEqual(launch.logs_for(game), [])
+
+    def test_export_bundles_the_logs_into_one_zip(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            self.write_log(game.title_id, 'Mario', '20260101-100000', mtime=1767225600)
+            self.write_log(game.title_id, 'Mario', '20260102-100000', mtime=1767312000)
+            dest = Path(root) / 'exports'
+            dest.mkdir()
+            bundle = launch.export_logs(game, dest)
+            self.assertIsNotNone(bundle)
+            self.assertEqual(bundle.parent, dest)
+            self.assertTrue(bundle.name.startswith(f'{game.title_id}-logs-'))
+            with zipfile.ZipFile(bundle) as archive:
+                self.assertEqual(sorted(archive.namelist()),
+                                 [f'{game.title_id}-Mario-20260101-100000.log',
+                                  f'{game.title_id}-Mario-20260102-100000.log'])
+                self.assertEqual(archive.read(f'{game.title_id}-Mario-20260101-100000.log'),
+                                 b'run of 20260101-100000\n')
+
+    def test_export_without_logs_is_none(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = make_game(root)
+            dest = Path(root) / 'exports'
+            dest.mkdir()
+            self.assertIsNone(launch.export_logs(game, dest))
+            self.assertEqual(list(dest.iterdir()), [])   # nothing half-made left behind
 
 
 if __name__ == '__main__':
