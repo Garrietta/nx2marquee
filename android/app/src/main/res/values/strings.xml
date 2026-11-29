@@ -853,7 +853,10 @@
     <string name="agent_provider_kimi">Kimi (Moonshot)</string>
     <string name="agent_provider_minimax">MiniMax</string>
     <string name="agent_provider_siliconflow">SiliconFlow</string>
-    <string name="agent_provider_qiniu">Qiniu Cloud</string>
+    <string name="agent_provider_modelgo">ModelGo</string>
+    <string name="agent_provider_quickrouter">QuickRouter.AI</string>
+    <string name="agent_provider_teamorouter">TeamoRouter</string>
+    <string name="agent_provider_pateway">Pateway.AI</string>
     <string name="agent_provider_custom">Custom</string>
     <string name="agent_provider_hint_glm">A GLM API key from open.bigmodel.cn</string>
     <string name="agent_provider_hint_deepseek">A DeepSeek API key from platform.deepseek.com</string>
@@ -861,7 +864,10 @@
     <string name="agent_provider_hint_kimi">A Moonshot API key from platform.moonshot.cn</string>
     <string name="agent_provider_hint_minimax">A MiniMax API key from the MiniMax open platform</string>
     <string name="agent_provider_hint_siliconflow">A SiliconFlow API key from cloud.siliconflow.cn</string>
-    <string name="agent_provider_hint_qiniu">A Qiniu Cloud API key from qiniu.com</string>
+    <string name="agent_provider_hint_modelgo">A ModelGo API key from modelgo.ai</string>
+    <string name="agent_provider_hint_quickrouter">A QuickRouter.AI API key from quickrouter.ai</string>
+    <string name="agent_provider_hint_teamorouter">A TeamoRouter API key from teamorouter.com</string>
+    <string name="agent_provider_hint_pateway">A Pateway.AI API key from pateway.ai</string>
     <string name="agent_provider_hint_custom">Any OpenAI-compatible endpoint and model name</string>
     <string name="agent_chip_crash">Why crash</string>
     <string name="agent_chip_no_build">Won\'t build</string>
