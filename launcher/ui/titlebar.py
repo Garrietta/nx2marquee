@@ -90,10 +90,8 @@ class TitleBar(QFrame):
         self.settings_button.clicked.connect(lambda: None)   # wired by the window
         right_lay.addWidget(self.settings_button)
 
-        self.min_button = IconButton('min')
         self.max_button = IconButton('max')
         self.close_button = IconButton('close')
-        right_lay.addWidget(self.min_button)
         right_lay.addWidget(self.max_button)
         right_lay.addWidget(self.close_button)
         row.addWidget(right, 1)
@@ -124,7 +122,6 @@ class TitleBar(QFrame):
         self.max_button.set_glyph('restore' if maximized else 'max')
         self.max_button.setToolTip(self._words['win_restore'] if maximized
                                    else self._words['win_max'])
-        self.min_button.setToolTip(self._words['win_min'])
         self.close_button.setToolTip(self._words['win_close'])
 
     def toggle_maximized(self) -> None:

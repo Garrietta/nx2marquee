@@ -114,7 +114,6 @@ class LauncherApp(QMainWindow):
         bar.nav_seg.changed.connect(self._goto_page)
         bar.settings_button.clicked.disconnect()
         bar.settings_button.clicked.connect(self.open_settings)
-        bar.min_button.clicked.connect(self.showMinimized)
         bar.max_button.clicked.connect(bar.toggle_maximized)
         bar.close_button.clicked.connect(self.quit)
 

@@ -81,12 +81,13 @@ class Window(unittest.TestCase):
         self.addCleanup(self.app.close)
 
     def test_the_way_out_is_the_bars_last_control(self):
-        """The window draws its own chrome: the three circles sit at the bar's right
-        end, and the way out of them closes the window."""
+        """The window draws its own chrome: the two circles sit at the bar's right
+        end (no minimize — the window does not minimize), and the way out of them
+        closes the window."""
         bar = self.app.titlebar
         self.assertEqual(bar.close_button._glyph, 'close')
         self.assertEqual(bar.max_button._glyph, 'max')
-        self.assertEqual(bar.min_button._glyph, 'min')
+        self.assertFalse(hasattr(bar, 'min_button'))
         self.assertTrue(bar.close_button.isVisibleTo(bar))
         bar.close_button.click()
         self.assertFalse(self.app.isVisible())
