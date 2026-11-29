@@ -29,7 +29,8 @@
 | DroidDeck platform pitfalls, dual uid and AppImage launch chains | `.claude/skills/droiddeck-debug/SKILL.md` |
 | **Build, verify and deliver the ARM64 AppImage** | **`.claude/skills/nx2android-appimage/SKILL.md`** |
 | Release | `.claude/skills/nx2android-release/SKILL.md` |
-| Contribute upstream / sync upstream | The matching `nx2android-upstream-pr` / `nx2android-upstream-sync` Skill |
+| Contribute a port (a pull request to this repository) | The matching `nx2android-case-pr` Skill |
+| Give a port back upstream (optional feedback channel) / sync upstream | The matching `nx2android-upstream-pr` / `nx2android-upstream-sync` Skill |
 
 ## 1. Project identity and layout
 

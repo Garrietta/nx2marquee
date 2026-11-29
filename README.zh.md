@@ -138,9 +138,13 @@ sudo pacman -S --needed --noconfirm \
 
 移植选项：**Touch game**（屏幕手柄一开始隐藏）、**60 fps**、**Experimental port**（还没适配的游戏）。
 
-### 在电脑上移植
+### 在 ARM64 Linux 机器上移植（AppImage）
 
-PC 端工具由上游 nx2android 发布；本仓库的发布页只放设备端产物。
+本仓库自己的桌面包，面向 DroidDeck 平板线和其它 ARM64 Linux 机器：从 [Releases](https://github.com/zFitness/nx2androidX/releases/latest) 下载 `nx2arm-<version>-linux-arm64-with-profiles.AppImage`，加可执行权限后运行——**Build** 页在机器上直接移植游戏，**Library** 运行。机器需提供 SDL3、Vulkan 和（可选的）FFmpeg；Build 页的第一张卡片会列出缺什么、并给出安装命令（详见 [packaging/arm-linux/README.md](packaging/arm-linux/README.md)）。
+
+### 在 PC 或 Mac 上移植
+
+PC 端工具由上游 nx2android 发布；本仓库的发布页放 APK、档案包和 ARM64 AppImage。
 
 1. 从上游 [nx2android Releases](https://github.com/shirai91/nx2android/releases/latest) 下载对应平台的压缩包（Windows / macOS ARM / Linux x64 / Linux ARM64），解压后启动 **nx2android**。
 2. **Setup** 页：点 **Download missing tools**（Android NDK、.NET SDK 和 platform-tools，约 1 GB），设置你的 **prod.keys**，每一行都会变绿。
@@ -159,13 +163,13 @@ PC 端工具由上游 nx2android 发布；本仓库的发布页只放设备端�
 
 ## 游戏
 
-移植器自带 **<!-- count:ported -->92 / 202<!-- /count -->** 个档案，所有游戏都可以尝试移植。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)，上游能在安卓上跑的清单见 [nx2android 的 Games](https://github.com/shirai91/nx2android#games)。
+移植器自带 **<!-- count:ported -->92 / 202<!-- /count -->** 个档案，所有游戏都可以尝试移植。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)。
 
 ## 限制
 
 - **只跑有档案的游戏**：列表之外的游戏需要先做 bring-up；起点是上游的 [调查手册](nxnative/docs/agents/README.md)（提取、测绘、攻关、图形、调试）。
 - **安卓的 GPU 兼容面**：开发和测试都在高通 Adreno 上；其它 GPU 只能走 CPU 解码 BC 纹理，更慢也更占内存。
-- **ARM Linux 还年轻**：宿主已在 Droidspaces 容器真机跑通 Mario vs. Donkey Kong 和 13 Sentinels: Aegis Rim（均 60 fps），**不能推及全游戏兼容**；其它游戏、手柄虚拟按键与 ImGui 菜单收尾都未验证。AppImage 目前是手工分发供测试，不走发布 tag。
+- **ARM Linux 还年轻**：宿主已在 Droidspaces 容器真机跑通 Mario vs. Donkey Kong 和 13 Sentinels: Aegis Rim（均 60 fps），**不能推及全游戏兼容**；其它游戏、手柄虚拟按键与 ImGui 菜单收尾都未验证。AppImage 自 v0.4.1-alpha03 起随发布 tag 一同发布，仍是早期构建。
 - **自带文件**：仓库、App 和任何发布包里都没有游戏数据、固件或密钥，也不替你下载或查找。
 
 ## 为开发者

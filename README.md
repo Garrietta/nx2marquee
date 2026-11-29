@@ -128,9 +128,9 @@ runtime has been proven on a Droidspaces container with two games (Mario vs. Don
 13 Sentinels: Aegis Rim, both 60 fps); the rest of the catalogue, the shared in-game menu's
 finishing work and the packaging migration are in progress. Its entry points are
 [launcher/README.md](launcher/README.md), [launcher/SPEC.md](launcher/SPEC.md) and
-[packaging/arm-linux/README.md](packaging/arm-linux/README.md); it does not ride this
-repository's releases (the APK remains the release), its AppImage being handed out for
-testing meanwhile.
+[packaging/arm-linux/README.md](packaging/arm-linux/README.md). Since v0.4.1-alpha03 the AppImage
+rides the same release tag as the APK (the APK remains the formal artifact; the AppImage's build is
+allowed to fail without blocking it).
 
 ### Building a game on the ARM64 launcher
 
@@ -196,7 +196,7 @@ sudo pacman -S --needed --noconfirm \
 
 ## Games
 
-The porter carries **<!-- count:ported -->92 / 202<!-- /count -->** profiles, and every game can be tried. No per-game listing here: the state, version, tested device and credit of each game are in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md); the games that play on Android are also listed upstream: [nx2android's Games](https://github.com/shirai91/nx2android#games).
+The porter carries **<!-- count:ported -->92 / 202<!-- /count -->** profiles, and every game can be tried. No per-game listing here: the state, version, tested device and credit of each game are in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md).
 
 ## For players: port a game without programming
 
@@ -209,9 +209,13 @@ The porter carries **<!-- count:ported -->92 / 202<!-- /count -->** profiles, an
 
 The port's own options sit on the Builds tab too: **Touch game** (the on-screen gamepad starts hidden), **60 fps** and **Experimental port** (a game that is not adapted yet).
 
-### Route two: port on a computer
+### Route two: port on an ARM64 Linux machine (the AppImage)
 
-The PC tool is released upstream, by nx2android; this repository's releases hold the APK only.
+This repository's own desktop package, for the DroidDeck tablet line and other ARM64 Linux machines: download `nx2arm-<version>-linux-arm64-with-profiles.AppImage` from [Releases](https://github.com/zFitness/nx2androidX/releases/latest), make it executable and run it — the **Build** tab ports the game on the machine itself, the **Library** runs it. The machine provides SDL3, Vulkan and (optionally) FFmpeg; the Build tab's first card lists what is missing, with the command that installs it ([the ARM Linux line](#the-arm-linux-line-early-test-delivery)).
+
+### Route three: port on a PC or a Mac
+
+The PC tool is released upstream, by nx2android; this repository's releases hold the APK, the profiles package and the ARM64 AppImage.
 
 1. Download `nx2android-<version>-windows-x64.zip` (Windows), `nx2android-<version>-macos-arm64.zip` (Mac with Apple silicon), `nx2android-<version>-linux-x64.zip` (Linux on a PC) or `nx2android-<version>-linux-arm64.zip` (Linux on ARM) from the upstream [nx2android Releases](https://github.com/shirai91/nx2android/releases/latest), unzip it and start **nx2android** (on a Mac, see [packaging/INSTALL.md](packaging/INSTALL.md#1-start-the-app) first).
 2. **Setup** tab: click **Download missing tools** (the Android NDK, the .NET SDK and platform-tools, about 1 GB, from Google and Microsoft), then set your **prod.keys**. Every line turns green.
