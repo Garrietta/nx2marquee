@@ -1,158 +1,158 @@
-# nx2androidX — Agent 指南
+# nx2androidX — Agent Guide
 
-> 本仓库对 AI agent 的权威上下文；`CLAUDE.md` 只指向这里。
-> **主产物是 Android 手机 app（APK）；ARM Linux 是并行的第二条线。**
-> 本文只负责分工、边界和路由。操作细节按需读取对应 Skill，不要预加载整份平台历史。
+> The authoritative context for AI agents in this repository; `CLAUDE.md` only points here.
+> **The primary product is the Android phone app (APK); ARM Linux is a parallel second line.**
+> This file defines roles, boundaries and routing. Load operational details from the owning Skill on demand; do not preload the whole platform history.
 
-## 0. 先按任务分工，别选错机器
+## 0. Choose the environment by task
 
-| 任务 | 默认环境与位置 |
+| Task | Default environment |
 |---|---|
-| Android app、APK、通用核心与代码审查 | **Mac 主 checkout**，`/Users/zhengmiao/mygitworks/nx2android` |
-| ARM Linux 启动器、Linux host、容器移植、AppImage、Linux 真机验证 | **平板的 Droidspaces 容器**，直接在容器里编辑、构建、测试，不从 Mac 反复同步源码 |
-| DroidDeck 桌面 / Steam 大屏 / 用户侧运行验证 | 平板上的 **DroidDeck 会话树**；它不是 Droidspaces 容器 |
-| 上游 Apple/iOS 材料 | 只作引擎参考，不是本产品方向 |
+| Android app, APK, shared core and code review | **Mac main checkout** |
+| ARM Linux launcher, Linux host, container porting, AppImage and Linux on-device validation | **The tablet's Droidspaces container**: edit, build and test there; do not repeatedly sync sources from the Mac |
+| DroidDeck desktop / Steam Big Picture / user-facing run validation | The tablet's **DroidDeck session tree**, which is not the Droidspaces container |
+| Upstream Apple/iOS material | Engine reference only, not this product's direction |
 
-- Droidspaces 容器：`ubuntu26`，完整 ARM64 Ubuntu；容器内 checkout 当前为 `~/work/nx2androidX`。
-- DroidDeck 会话树：用户点击的桌面与 Steam 环境；有独立 uid、SELinux 与数据路径。
-- Mac 不再承担 Linux 的“改一点 → 传平板 → 再验证”日常循环；ADB 只用于仍需宿主导出证据或操作界面的场景。
-- 两线的 library/work 不自动互通，绝对路径不能照搬。
+- Droidspaces container: `ubuntu26`, a full ARM64 Ubuntu; the container checkout is `~/work/nx2androidX`.
+- DroidDeck session tree: the user's desktop and Steam environment, with its own uid, SELinux labels and data paths.
+- The Mac no longer runs the Linux loop of "edit a little, transfer to the tablet, verify". ADB is only for host-side evidence or UI operations that still need it.
+- Library and work trees do not automatically interoperate between the two lines; absolute paths cannot be copied across.
 
-### 任务一进来，先加载 owning Skill
+### Load the owning Skill first
 
-| 要做的事 | 先看 |
+| Task | Read first |
 |---|---|
-| 加游戏档案、改共享核心 | `.claude/skills/nx2android-dev/SKILL.md` |
-| Android 真机排障、帧率与实况验证 | `.claude/skills/switch-android-port/SKILL.md` |
-| Droidspaces 容器开发、构建、文件桥 | `.claude/skills/droidspaces/SKILL.md` |
-| DroidDeck GUI 部署 / GUI 移植走查 | `.claude/skills/nx2a-tablet-gui/SKILL.md`、`.claude/skills/nx2a-tablet-port/SKILL.md` |
-| DroidDeck 平台坑、双 uid、AppImage 启动链 | `.claude/skills/droiddeck-debug/SKILL.md` |
-| **构建、验证、交付 ARM64 AppImage** | **`.claude/skills/nx2android-appimage/SKILL.md`** |
-| 发版 | `.claude/skills/nx2android-release/SKILL.md` |
-| 推上游 / 同步上游 | `nx2android-upstream-pr` / `nx2android-upstream-sync` 对应 Skill |
+| Add a game profile or change the shared core | `.claude/skills/nx2android-dev/SKILL.md` |
+| Android on-device debugging, frame rates and live validation | `.claude/skills/switch-android-port/SKILL.md` |
+| Droidspaces container development, builds and file transfer | `.claude/skills/droidspaces/SKILL.md` |
+| DroidDeck GUI deployment / GUI port walkthrough | `.claude/skills/nx2a-tablet-gui/SKILL.md`, `.claude/skills/nx2a-tablet-port/SKILL.md` |
+| DroidDeck platform pitfalls, dual uid and AppImage launch chains | `.claude/skills/droiddeck-debug/SKILL.md` |
+| **Build, verify and deliver the ARM64 AppImage** | **`.claude/skills/nx2android-appimage/SKILL.md`** |
+| Release | `.claude/skills/nx2android-release/SKILL.md` |
+| Contribute upstream / sync upstream | The matching `nx2android-upstream-pr` / `nx2android-upstream-sync` Skill |
 
-## 1. 项目身份与目录
+## 1. Project identity and layout
 
-血统：`shirai91/nx2android` 桌面移植工具 → 本 fork 把移植与运行搬进 Android app；引擎来自 `seedds/nxnative`（Apple 路线），fork 在 `nxnative/`。不存在“PC 版 nx2androidX”路线图。
+Lineage: `shirai91/nx2android` desktop porting tool → this fork moves porting and execution into the Android app; the engine comes from `seedds/nxnative` (Apple route), forked in `nxnative/`. There is no "PC version of nx2androidX" roadmap.
 
-| 位置 | 本 fork 的职责 |
+| Path | This fork's responsibility |
 |---|---|
-| `android/` | Gradle + Kotlin 手机 app，产品本体 |
-| `nxnative/dm/android/` | Android Vulkan/Horizon/输入/覆盖层，产品本体 |
-| `nxnative/dm/games/<title ID>/` | 游戏档案；Android 关键是 `android.tsv` |
-| `porter/` | 共用移植流水线 |
-| `phone_tools/` | 随 payload 进手机的小工具 |
-| `gui/` | 玩家桌面壳，不是开发重心 |
-| `launcher/` | ARM Linux 图形启动器（PySide6/Qt），调用 `porter.phone_cli`，不复制流水线 |
-| `nxnative/dm/linux/` | ARM Linux SDL3/Vulkan 前端，与 Android 共享宿主核心 |
-| `nxnative/dm/menu/` | 自有共享暂停菜单；Android 迁移状态看对应 openspec change |
-| `packaging/` | 桌面玩家包、`android-apk/` APK、`arm-linux/` AppImage |
-| `nxnative/dm/ios/` 及其余上游材料 | 上游遗产，本 fork 不动 |
+| `android/` | Gradle + Kotlin phone app, product body |
+| `nxnative/dm/android/` | Android Vulkan/Horizon/input/overlay, product body |
+| `nxnative/dm/games/<title ID>/` | Game profiles; `android.tsv` is the Android key |
+| `porter/` | Shared port pipeline |
+| `phone_tools/` | Small tools shipped with the phone payload |
+| `gui/` | Player desktop shell, not the development focus |
+| `launcher/` | ARM Linux graphical launcher (PySide6/Qt), calling `porter.phone_cli` rather than duplicating the pipeline |
+| `nxnative/dm/linux/` | ARM Linux SDL3/Vulkan front end sharing the host core with Android |
+| `nxnative/dm/menu/` | Own shared pause menu; see the corresponding openspec change for Android migration state |
+| `packaging/` | Player desktop package, `android-apk/` APK, `arm-linux/` AppImage |
+| `nxnative/dm/ios/` and other upstream material | Upstream heritage; this fork does not develop it |
 
-## 2. 常用构建与验证入口
+## 2. Common build and validation entry points
 
-### Mac：Android
+### Mac: Android
 
 ```sh
-bash packaging/android-apk/build_apk.sh [debug|release]  # APK；payload 下载缓存不入库
-python -m porter tools --download                        # 缺工具链时，约 1 GB
+bash packaging/android-apk/build_apk.sh [debug|release]  # APK; downloaded payload cache is not committed
+python -m porter tools --download                        # missing toolchains, about 1 GB
 ```
 
-- 宿主/着色器改动重编：`nxnative/dm/android/build.py`。
-- 设备在 `devtools/device.json`；adb 优先 `tools/platform-tools/adb`，存在时也可用 `~/Library/Android/sdk/platform-tools/adb`。
-- CI `.github/workflows/android-apk.yml` 只由 tag 或手动触发；推分支不构建。
-- 不要把 `packaging/build_bundle.py`（玩家桌面 zip）当本 fork 的 Android 打包/发布。
+- Rebuild the host/shaders: `nxnative/dm/android/build.py`.
+- The device is in `devtools/device.json`; prefer `tools/platform-tools/adb`, or `~/Library/Android/sdk/platform-tools/adb` when present.
+- CI `.github/workflows/android-apk.yml` is triggered only by tags or manually; pushing a branch builds nothing.
+- Do not treat `packaging/build_bundle.py` (the player desktop zip) as this fork's Android package/release.
 
-### 平板 Droidspaces：ARM Linux
+### Tablet Droidspaces: ARM Linux
 
-容器内直接开发，优先 `git pull --ff-only` 获取已推送状态；本地修改、分支和提交留在容器，Mac 只继续 Android 工作。命令细节、FUSE 桥与执行位坑看 `droidspaces` Skill。
+Develop directly in the container. Prefer `git pull --ff-only` to obtain pushed state; keep local edits, branches and commits in the container while the Mac continues Android work. See the `droidspaces` Skill for commands, the FUSE bridge and executable-bit pitfalls.
 
 ```sh
-# 容器内的常用入口
+# Common entry inside the container
 cd ~/work/nx2androidX
-python3 -m unittest discover tests                  # 提交门禁按 owning Skill；日常先跑相关用例
+python3 -m unittest discover tests                  # release gates follow the owning Skill; daily work starts with relevant tests
 ```
 
-Mac 侧仍需驱动容器时，先解析 adb 序列号，再经 `droidspaces ... run -- /bin/bash -c '<整段>'`；不要把管道和分号直接交给 Android shell。
+If the Mac must drive the container, resolve the adb serial first and use `droidspaces ... run -- /bin/bash -c '<whole command>'`; do not hand pipes and semicolons directly to the Android shell.
 
-### 平板 Droidspaces：AppImage
+### Tablet Droidspaces: AppImage
 
-**不要在 Mac 上构建 ARM64 AppImage。** PyInstaller bootloader、wheel 与 ELF 都是 aarch64 原生，不能交叉构建。先读 `nx2android-appimage` Skill，那里包含依赖、薄/厚包、真实 FUSE 验证、桌面交付和 uid/SELinux 规则。
+**Do not build the ARM64 AppImage on the Mac.** The PyInstaller bootloader, wheels and ELF are native aarch64, so there is no cross build. Read the `nx2android-appimage` Skill first: it covers prerequisites, thin/full variants, real FUSE validation, desktop delivery and uid/SELinux rules.
 
 ```sh
 cd ~/work/nx2androidX
-# 厚包；薄分发包去掉 --with-profiles
+# Full package; omit --with-profiles for the thin distributable
 .venv/bin/python packaging/arm-linux/build_appimage_frozen.py \
   --with-profiles --payload dist/nx2android --python .venv/bin/python
 ```
 
-- 旧链 `build_appimage.py` 与冻结链 `build_appimage_frozen.py` 的边界以 `packaging/arm-linux/README.md` 和 Skill 为准，不自行宣布“所有机器自包含”。
-- AppImage 是当前测试交付，**不发版 tag**；APK 仍是唯一正式发布物。
-- Linux 游戏运行依赖系统 loader/libc/SDL3/Vulkan；编译 sysroot 绝不进游戏的全局 `LD_LIBRARY_PATH`。
-- RomFS 所在 work 是持久运行资源，不是可弃缓存；失败重建必须保留旧 pack、引用资源、save 与 settings。
+- The old `build_appimage.py` and the frozen `build_appimage_frozen.py` chains are bounded by `packaging/arm-linux/README.md` and the Skill; do not claim universal self-containment yourself.
+- The AppImage is the current test delivery and has **no release tag**; the APK remains the only formal release artifact.
+- Linux games run with the system's loader/libc/SDL3/Vulkan; the compile sysroot never enters the game's global `LD_LIBRARY_PATH`.
+- The RomFS work folder is a persistent runtime resource, not a disposable cache. A failed rebuild must preserve the old pack, referenced resources, saves and settings.
 
-## 3. 发布：规则与操作分开
+## 3. Release: rules and procedure are separate
 
-发版的逐步命令、检查清单和事故案例全在 `nx2android-release` Skill。以下是必须始终知道的规则：
+Step-by-step commands, checks and incident history are in the `nx2android-release` Skill. These are the rules to always know:
 
-- 基版本在 `porter/__init__.py`；tag 为 `v<base>-alphaNN` 或 `v<base>`；app `versionName` 在 `android/app/build.gradle.kts`，与去 `v` 的 tag 一致。
-- **只有 tag 触发构建**。重推 tag 才重建；产物来自 tag 的提交。`gh release create ... --verify-tag --prerelease` 不带 zip。
-- 每个 `gh` 命令带 `--repo zFitness/nx2androidX`；`.claude/hooks/release_guard.py` 会拦截违规 release 操作。
-- 预发布用 GitHub pre-release。让 alpha 成为当前版本不仅需要去 pre-release 标记，还可能需要显式 `make_latest=true`；操作后必须实查，不凭记忆。
-- 把 release 退回草稿再发布时，草稿与发布两步都显式保留 `--prerelease=true`，否则会让正式版玩家收到 alpha。
-- 发布附件是 APK 与游戏档案包；桌面 workflow 只在需要时手动触发，AppImage 不进入这条发布线。
-- notes 双语，并含 `Community ports`；名单由 `devtools/release_contributors.py` 和档案署名生成。
-- 发布只检查本次新增/修复的游戏；旧游戏新问题留给后续补丁。
-- QQ 公告是可选、逐群容错且不决定发版成败；网盘由 release 或维护者手动触发，推 tag 本身不发网盘。具体实现看 workflow 与 `devtools/netdisk/`。
+- The base version is in `porter/__init__.py`; the tag is `v<base>-alphaNN` or `v<base>`; the app's `versionName` is in `android/app/build.gradle.kts` and matches the tag without `v`.
+- **Only a tag triggers a build.** Re-pushing the tag rebuilds; artifacts come from the tag's commit. `gh release create ... --verify-tag --prerelease` carries no zip.
+- Every `gh` command uses `--repo zFitness/nx2androidX`; `.claude/hooks/release_guard.py` blocks invalid release operations.
+- Pre-releases use GitHub pre-release. Making an alpha current requires removing the pre-release mark and may also require explicit `make_latest=true`; verify the result instead of relying on memory.
+- When returning a release to draft and publishing again, explicitly keep `--prerelease=true` in both steps, or formal-release players receive the alpha.
+- Release assets are the APK and the game profiles package; desktop workflows are manual only when needed, and the AppImage is not in this release line.
+- Notes are bilingual and include `Community ports`; generate the list from `devtools/release_contributors.py` and the profile credits.
+- A release tests only games it adds or fixes; new problems in older games go to later patch releases.
+- The QQ announcement is optional, tolerant per group and never decides release success; netdisk publishing is triggered by a release or manually by the maintainer, not by pushing the tag. See the workflow and `devtools/netdisk/`.
 
-## 4. 硬约束
+## 4. Hard constraints
 
-- **游戏文件和调试产物只放主 checkout 的 `.gamedump/<App>/`**；NSP/NSZ/XCI 用硬链接，不复制。worktree 的 `.gamedump` 同样处理，不在会话临时目录移植。
-- 删除 dump 前确认每个文件有至少 2 个硬链接；唯一副本先问用户。会话结束前说明仍残留的 `.gamedump` 或超过 1 GB 的目录及原因。
-- `prod.keys` 与游戏文件不进仓库、不进聊天；只打印 key 名。
-- `tools/`（NDK、.NET、platform-tools、prod.keys）只在主 checkout。**绝不在 worktree 给 `tools/` 建任何链接**；删 worktree 前逐个删链接本身（不带 `-r`），再删 worktree。
-- 分支合并后清理 worktree，并用 `git branch -d` 删除已合并分支。
-- 核心改动优先通用规则；游戏差异进 profile，不在核心里堆游戏分支。
-- 手机/平板上的引擎复制件不是版本库。改动必须落回本仓库分支；子代理在设备上的修复至少保留 diff 到该 case 的 `gamespec/<title ID>/files/`。
-- 移植类改动必须有真机实况、截图或帧率证据；编译成功不等于真机通过。
-- 提交只在被要求时做，使用 checkout 自己的 git 身份；Conventional Commits，由 `.githooks/commit-msg` 校验。
-- 不覆盖、不回退、不顺手提交其他会话或用户的未提交工作；先读 `git status` 和 diff。
+- **Game files and debugging artifacts live only in the main checkout's `.gamedump/<App>/`**. Use hard links for NSP/NSZ/XCI, never copies. The same rule applies to a worktree's `.gamedump`; do not port in session temp folders.
+- Before deleting dumps, confirm every file has at least two hard links; ask the user before deleting a unique copy. At session end, report remaining `.gamedump` folders or directories over 1 GB and why they remain.
+- `prod.keys` and game files never enter the repository or chat; print key names only.
+- `tools/` (NDK, .NET, platform-tools, prod.keys) lives only in the main checkout. **Never create any link to `tools/` inside a worktree**; before deleting a worktree, remove each link itself (without `-r`), then remove the worktree.
+- After merging a branch, clean the worktree and delete the merged branch with `git branch -d`.
+- Prefer general core rules; game differences belong in profiles, not game branches in core code.
+- Engine copies on phones/tablets are not version-controlled. Changes must land in this repository's branch; device-side fixes by subagents keep their diff in that case's `gamespec/<title ID>/files/`.
+- Porting changes require on-device live evidence, screenshots or frame-rate data; compilation success is not validation.
+- Commit only when asked, with the checkout's own git identity and Conventional Commits checked by `.githooks/commit-msg`.
+- Do not overwrite, revert or casually commit another session's or the user's uncommitted work; read `git status` and diffs first.
 
-## 5. 工具与 token 纪律
+## 5. Tool and token discipline
 
-- 开始时只读本文与 owning Skill；不要预载所有 Skill、发布日志或 `my-docs/`。
-- 未知结构先派 explore Agent 定位；主 Agent 不重复它做过的全仓搜索。需要改动时由 owning Agent 负责，不让只读探索 Agent 写文件。
-- 用 glob/grep 定向查找，再 read 相关段落；不以全仓 cat、完整 progress log 或大型 diff 代替定位。
-- 日常先跑覆盖改动的测试；提交前按 owning Skill 跑要求的完整门禁，不把“全量测试”当作每次小改的默认动作。
-- 构建前先读现有脚本和参数，不新写一条平行打包链；真机部署后记录实际构建标识和证据。
-- 需要历史根因时才读 `my-docs/`，并保留当时环境；指南以 Skill、SPEC 和 packaging 文档为准。
-- 回复用清楚路径列出改动、测试和未验证项，避免把推测写成事实。
+- At task start, read this file and the owning Skill only; do not preload every Skill, release log or `my-docs/` file.
+- For unknown structure, send an explore Agent first; the main Agent does not repeat its repository-wide search. Changes belong to the owning Agent; a read-only explore Agent must not write files.
+- Use glob/grep to locate, then read relevant sections; do not replace targeted reads with whole-repository dumps, full progress logs or huge diffs.
+- For daily work, run tests covering the change first; before committing, run the full gates required by the owning Skill rather than treating full tests as the default for every small edit.
+- Before building, read the existing script and arguments instead of inventing a parallel packaging chain; after on-device deployment, record the actual build identity and evidence.
+- Read `my-docs/` only when historical root causes are needed, keeping their original context; guidance comes from Skills, SPEC and packaging documents.
+- Replies list changed paths, tests and unverified items clearly; never present inference as fact.
 
-## 6. 语言
+## 6. Language
 
-- 对外产物一律英文：README、docs、代码注释、日志、报错、提交信息、脚本输出。
-- 尚未实现或明显不对的日志以 `[RED] ` 开头。
-- 匹配游戏自带非 ASCII 文本时写转义，不写字符本身。
-- 需求与任务记录用中文。
+- All external artifacts are in English: READMEs, docs, code comments, logs, errors, commit messages and script output.
+- Log lines for unimplemented or clearly wrong behavior start with `[RED] `.
+- Write escapes for non-ASCII text that must match a game's own data, not the characters themselves.
+- Requirements and task records are written in Chinese.
 
-## 7. 文档索引
+## 7. Documentation index
 
-| 内容 | 单一来源 |
+| Topic | Single source |
 |---|---|
-| 分层与目录契约 | `docs/ARCHITECTURE.md` |
-| 仓库运行、测试、提交 | `docs/DEVELOPMENT_GUIDE.md` |
-| 游戏进度 | `docs/PORT_CHECKLIST.md`、`docs/PORT_STATUS.md` |
-| 上游档案与档案包 | `docs/UPSTREAM_PROFILES.md`、`porter/profiles_layer.py`、`devtools/profiles_zip.py` |
-| ARM Linux 玩家用法与形态 | `launcher/README.md`、`launcher/SPEC.md` |
-| AppImage 基线与链路边界 | `packaging/arm-linux/README.md` + `nx2android-appimage` Skill |
-| 历史调查（含 armlinux 专栏） | `my-docs/`，不是默认指南 |
-| 上游 Apple 引擎材料 | `nxnative/AGENTS.md`、`nxnative/docs/agents/` |
+| Layering and directory contracts | `docs/ARCHITECTURE.md` |
+| Running, testing and committing from the repository | `docs/DEVELOPMENT_GUIDE.md` |
+| Game progress | `docs/PORT_CHECKLIST.md`, `docs/PORT_STATUS.md` |
+| Upstream profiles and profiles package | `docs/UPSTREAM_PROFILES.md`, `porter/profiles_layer.py`, `devtools/profiles_zip.py` |
+| ARM Linux player usage and shape | `launcher/README.md`, `launcher/SPEC.md` |
+| AppImage baseline and chain boundary | `packaging/arm-linux/README.md` + the `nx2android-appimage` Skill |
+| Historical investigations, including the armlinux column | `my-docs/`, not the default guide |
+| Upstream Apple engine material | `nxnative/AGENTS.md`, `nxnative/docs/agents/` |
 
-## 8. 防漂移约定
+## 8. Anti-drift rules
 
-- 改功能同时更新其契约文档：动 `launcher/`、`nxnative/dm/linux|menu/`、`packaging/arm-linux/`，同轮更新 `launcher/SPEC.md`、`packaging/arm-linux/README.md`、`docs/ARCHITECTURE.md` 的对应段落。
-- 验收标准写进 `openspec/changes/<change>/tasks.md`，不写进 AGENTS。
-- AGENTS 只记稳定结论；菜单进度、刚打出的包、当前 Latest 等瞬态放 change/tasks 或实查来源。
-- 同一事实只在一份文档展开，其余位置用一句话加链接，不复制第二份。
-- “已支持/已验证”必须给实现位置或构建/测试记录；代码存在、编译成功、真机通过是三种不同证据。
-- 易变数字用自动生成或明确实查：游戏数由 `python3 docs/gen_tables.py` 生成；版本与 release 状态以代码和 `gh release view` 为准。
+- Change functionality and its contract documents together: when touching `launcher/`, `nxnative/dm/linux|menu/` or `packaging/arm-linux/`, update the corresponding parts of `launcher/SPEC.md`, `packaging/arm-linux/README.md` and `docs/ARCHITECTURE.md` in the same round.
+- Acceptance criteria go into `openspec/changes/<change>/tasks.md`, not into AGENTS.
+- AGENTS records stable conclusions only; menu progress, freshly built packages and the current Latest release are transient and belong in change/tasks or checked sources.
+- Each fact is written once and linked from elsewhere with one sentence; do not duplicate it.
+- "Supported/verified" requires an implementation location or build/test record. Code existing, compiling and passing on device are three different kinds of evidence.
+- Use generated or checked values for volatile numbers: game counts come from `python3 docs/gen_tables.py`; versions and release state are checked from code and `gh release view`.
