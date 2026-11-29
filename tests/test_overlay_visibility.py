@@ -1,4 +1,4 @@
-"""Exercise the real Android input dispatch, visibility, menu action and hit testing."""
+"""Exercise the real Android input dispatch, visibility and hit testing."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,7 +26,7 @@ class OverlayVisibility(unittest.TestCase):
         visible = csrc.between(front, 'int dm_overlay_visible(void)', 'int dm_overlay_layout(void)')
         hidden = csrc.between(front, 'int dm_overlay_hidden(', 'float dm_overlay_opacity(')
         hit = csrc.between(front, 'static int ctl_at(', '// dragging the menu button:')
-        menu = csrc.between(front, 'static void menu_do(', 'static void menu_touch(')
+        struct_in = csrc.between(front, 'struct dm_front_input {', '};') + '};\n'   # front_input.h's plain-data input (the pause menu's own dispatch is the shared ImGui UI's, not under test here)
         zone = csrc.between(front, 'static int zone_stick(', 'static void touch_event(const struct dm_front_input *in) {')   # Stick area half screen (issue #589)
         events = csrc.function(front, 'static void touch_event(const struct dm_front_input *in) {') + csrc.function(front, 'static void pad_mark_used(') + csrc.between(front, 'static int key_data(', 'static int on_input(')   # the touch handler, then the plain-data entries with their helpers and the NativeActivity dispatcher (the lifecycle shells between them are not under test here)
         harness = r'''
@@ -38,43 +38,39 @@ class OverlayVisibility(unittest.TestCase):
 #include "overlay_layout.h"
 #include "pad_slots.h"
 #include "stick_axis.h"
-typedef struct { int32_t id; float x, y; } dm_front_pointer;   // front_input.h's pointer (jni.h is not on the host include path); the menu cut brings struct dm_front_input itself
+typedef struct { int32_t id; float x, y; } dm_front_pointer;   // front_input.h's pointer (jni.h is not on the host include path)
 static _Atomic int g_set_overlay, g_overlay, g_pads, g_edit, g_menu_btn = 1;
 static _Atomic int g_cust[2][2][OV_N][4];
-static _Atomic int g_set_rumble, g_set_fps, g_set_sr, g_set_labels, g_menu_tab, g_sv_st, g_set_zone, g_fps_ver, g_stick_at[2][2];
-static _Atomic int g_menu_exit_armed;   // front_android.c: Exit game armed (one press; the next press on it ends the game)
-static int layout, saves;
+static _Atomic int g_set_zone, g_stick_at[2][2];
+static int layout;
 int dm_overlay_layout(void) { return layout; }
 float dm_overlay_scale(void) { return 1; }
 int dm_external_active(void) { return 0; }
 int dm_overlay_dpi(void) { return 0; }
+int dm_menu_setting_get(const char *key, int def) {   // the shared menu's settings store (dm/menu): the switches these tests drive
+    if (!strcmp(key, "overlay")) return atomic_load(&g_set_overlay);
+    if (!strcmp(key, "stick_zone")) return atomic_load(&g_set_zone);
+    return def;
+}
 int dm_overlay_custom(int l, int c, float *x, float *y, float *s) {
     (void)l; (void)c; (void)x; (void)y; *s = 1; return 0;
 }
-static void settings_save(void) { saves++; }
-static void dm_haptics_android_set(int on) { (void)on; }
+static void cust_save(void) {}
 static void dm_haptics_android_tap(void) {}
-static int dm_opmode(void) { return 0; }
-static void dm_set_opmode(int mode) { (void)mode; }
-static int pad_labels(void) { return 0; }
-static void menu_tab(int tab) { (void)tab; }
-static int fps_opt_press(int item) { (void)item; return 0; }
-static void ed_open(void) {}
-static void sp_open(void) {}
-static void save_export(void) {}
-static void menu_audio(void) {}
-static void menu_close(void) {}
-static int exits;
-static void menu_exit(void) { exits++; }   // front_android.c: the armed Exit game's second press ends the game
-static void dm_overlay_redraw(void) {}
-''' + visible + hidden + hit + menu + r'''
+static void ed_key(uint64_t bit) { (void)bit; }
+static int dmui_key_of(uint64_t bit) { (void)bit; return -1; }   // the shared menu's pad keys: no test here opens it
+static void dmui_input_pad(int key, int down) { (void)key; (void)down; }
+static void dmui_input_mouse(float x, float y) { (void)x; (void)y; }
+static void dmui_input_mouse_btn(int btn, int down) { (void)btn; (void)down; }
+''' + struct_in + visible + hidden + hit + r'''
 // Synthetic Android events. The production dispatch and touch handlers below consume them.
 enum { AINPUT_SOURCE_TOUCHSCREEN = 1, AINPUT_SOURCE_GAMEPAD = 2, AINPUT_SOURCE_JOYSTICK = 4, AINPUT_SOURCE_KEYBOARD = 8 };
 enum { AINPUT_EVENT_TYPE_KEY = 1, AINPUT_EVENT_TYPE_MOTION };
 enum { AKEYCODE_BACK = 1, AKEYCODE_BUTTON_MODE, AKEYCODE_MENU, TEST_PAD_KEY };
 enum { AKEY_EVENT_ACTION_DOWN, AKEY_EVENT_ACTION_UP };
 enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_CANCEL,
-       AMOTION_EVENT_ACTION_POINTER_DOWN, AMOTION_EVENT_ACTION_POINTER_UP };
+       AMOTION_EVENT_ACTION_POINTER_DOWN, AMOTION_EVENT_ACTION_POINTER_UP, AMOTION_EVENT_ACTION_MOVE };
+enum { DMUI_KEY_UP, DMUI_KEY_DOWN, DMUI_KEY_LEFT, DMUI_KEY_RIGHT };   // dmui.h's pad keys the extracted dispatch names (the menu itself is not under test)
 enum { AMOTION_EVENT_ACTION_MASK = 255, AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT = 8 };
 enum { AMOTION_EVENT_AXIS_X, AMOTION_EVENT_AXIS_Y, AMOTION_EVENT_AXIS_Z, AMOTION_EVENT_AXIS_RZ,
        AMOTION_EVENT_AXIS_LTRIGGER, AMOTION_EVENT_AXIS_RTRIGGER, AMOTION_EVENT_AXIS_HAT_X,
@@ -100,7 +96,7 @@ static int32_t touch_sticks[4];
 static int g_ptr_ctl[32];
 static float g_ptr_origin[32][2];
 static struct { int id, moved; } g_drag = {-1, 0};
-static _Atomic int g_menu, g_sp_on, g_tx_on, g_pad_in, g_knob[2][2];
+static _Atomic int g_menu, g_tx_on, g_pad_in, g_knob[2][2];
 static _Atomic int64_t g_menu_t, g_press_t[16], g_stick_t[2];
 static struct { int sel; } g_tx;
 static int g_tx_mu;
@@ -125,14 +121,12 @@ static int g_tx_mu;
 #define menu_grab(ptr, ctl, x, y, W, H) ((void)(ctl), (void)(x), (void)(y), (void)(W), (void)(H), g_drag.id = (ptr))
 #define menu_drag(ctl, x, y, W, H) ((void)(ctl), (void)(x), (void)(y), (void)(W), (void)(H))
 #define ed_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
-#define sp_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
-#define menu_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
 #define tx_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
 static ANativeWindow *phone_window(void) { return &window; }
 static int64_t mono_ns(void) { return 1; }
 static void dm_haptics_android_device(int id) { vibration = id; }
 static void menu_open(int tab) { (void)tab; menu_opens++; }
-static void menu_key(uint64_t bit) { (void)bit; }
+static void menu_close(void) {}
 static uint64_t key_bit(int code) { return code == TEST_PAD_KEY ? DM_BTN_A : 0; }
 static int tx_key(int32_t source, int32_t device, int32_t code, int32_t action, int32_t meta) { (void)source; (void)device; (void)code; (void)action; (void)meta; return 1; }
 static void tx_changed(void) {}
@@ -390,15 +384,6 @@ static void edge_stick(void) {
 
 int main(int argc, char **argv) {
     assert(argc == 2); int test = atoi(argv[1]);
-    if (test == 12) {   // Exit game: the first press arms ("Exit game?"), the second ends the game; any other row's press takes it back to plain
-        menu_do(OVM_EXIT);
-        assert(exits == 0 && atomic_load(&g_menu_exit_armed) == 1);
-        menu_do(OVM_EXIT);
-        assert(exits == 1);
-        menu_do(OVM_SHARP);   // (the slider's row does nothing: here it only stands for "another row")
-        assert(atomic_load(&g_menu_exit_armed) == 0);
-        return 0;
-    }
     if (test == 10) { players(); return 0; }
     if (test == 11) { for (layout = 0; layout < 2; layout++) edge_stick(); return 0; }
     if (test == 9) { for (layout = 0; layout < 2; layout++) no_menu_button(); return 0; }
@@ -417,14 +402,6 @@ int main(int argc, char **argv) {
             atomic_store(&g_set_overlay, 0);
             assert(dm_overlay_visible() == 2); controls(0);
             atomic_store(&g_edit, 1); controls(1);
-        } else {
-            // The actual menu action enables controls even with a used pad present,
-            // and persists both choices through the existing settings-save path.
-            atomic_store(&g_set_overlay, 0); saves = 0;
-            menu_do(OVM_OVERLAY);
-            assert(saves == 1 && dm_overlay_visible() == 1); controls(1);
-            menu_do(OVM_OVERLAY);
-            assert(saves == 2 && dm_overlay_visible() == 2); controls(0);
         }
     }
     return 0;
@@ -462,9 +439,6 @@ int main(int argc, char **argv) {
     def test_hidden_controls_keep_menu_accessible(self):
         self.run_case(2)
 
-    def test_menu_toggle_with_active_controller(self):
-        self.run_case(3)
-
     def test_touch_restores_controls_with_controller_in_use(self):
         self.run_case(4)
 
@@ -479,9 +453,6 @@ int main(int argc, char **argv) {
 
     def test_each_controller_is_a_player_of_its_own(self):
         self.run_case(10)
-
-    def test_exit_game_arms_then_exits_on_the_second_press(self):
-        self.run_case(12)
 
 
 if __name__ == '__main__':

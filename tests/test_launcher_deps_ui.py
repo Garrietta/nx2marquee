@@ -49,7 +49,11 @@ class TheDepsCard(unittest.TestCase):
         keys = Path(self.nx2a_home.name) / 'prod.keys'
         keys.write_text('', encoding='utf-8')
         porter_config.set_value('keys', str(keys))
-        self.app = LauncherApp()
+        # The page's first refresh reads the real machine; keep it empty so only the test's own
+        # rows are asserted on (a cleared label stays a hidden child until the event loop runs,
+        # and findChildren still sees it — a machine missing Vulkan would leak its row into every test)
+        with mock.patch.object(hostdeps, 'rows', return_value=[]):
+            self.app = LauncherApp()
         self.addCleanup(self.app.close)
         self.page = self.app.build_page
 

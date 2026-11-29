@@ -75,6 +75,7 @@ jobs:
           NX2A_KEYSTORE_B64: ${{ secrets.NX2A_KEYSTORE_B64 }}
       - name: the tests
         run: |
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libglib2.0-0 libdbus-1-3   # Qt's system libraries (the launcher UI tests run offscreen)
           python -m pip install -r requirements.txt
           python -m unittest discover tests
       - name: the search's model

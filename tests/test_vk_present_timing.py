@@ -19,8 +19,9 @@ class PresentTiming(unittest.TestCase):
         if not cc:
             self.skipTest('a C compiler is needed for the resize check')
         src = SOURCE.read_text(encoding='utf-8')
-        start = src.index('static int swap_make(void)')
-        prefix = src[start:src.index('    VkAndroidSurfaceCreateInfoKHR', start)]
+        start = src.index('static int swap_make(void) {')   # the definition (a forward declaration sits ahead of the test card)
+        end = src.index('    if (g_swap) return 1;', start) + len('    if (g_swap) return 1;')   # the resize logic, before the surface creation's #ifdef
+        prefix = src[start:end]
         harness = r'''
 #include <assert.h>
 #include <stdint.h>
