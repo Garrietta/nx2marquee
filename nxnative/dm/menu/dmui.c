@@ -116,49 +116,69 @@ int dmui_text_input(const char *title, const char *sub, const char *guide, const
 // Adding a row is a line here; the drawing loop switches on the control type, not on a row number. The
 // counter's options reuse the FPSO_* encoding (dm_fps_opts.h); the words are the ImGui menu's own
 // (overlay_layout.h's FPSO_*_NAMES are the app's), so this menu inherits none of the old menu's geometry.
-enum { TAB_GAME, TAB_COUNTER, TAB_STYLE, TAB_SYSTEM, TAB_N };
+// The Gamepad tab exists only where the front reports DMUI_CAP_GAMEPAD (Android's virtual gamepad).
+enum { TAB_GAMEPAD, TAB_GAME, TAB_COUNTER, TAB_STYLE, TAB_SYSTEM, TAB_N };
 enum { CT_CHECK,      // a whole-key on/off setting
        CT_BIT,        // one bit of fps_rows (a counter row's switch)
-       CT_SLIDER25,   // sharpness: 0..100 by 25
+       CT_SLIDER,     // a stepped value row: arg = lo | (hi << 8) | (step << 16) — sharpness 0..100 by 25, opacity 20..80 by 5
        CT_ENUM,       // a value stepped with left/right (position, colour, outline, size)
        CT_OPMODE,     // handheld / docked: a live host toggle (dm_menu_opmode), persisted as `docked`
        CT_FACE,       // face buttons by position / by label (dm_menu_labels), persisted as `labels`
+       CT_EDIT,       // the layout editor's entry: DMUI_ACT_EDIT_LAYOUT to the front (Android)
+       CT_AUDIO,      // the audio output's entry: DMUI_ACT_AUDIO to the front (needs DMUI_CAP_AUDIO)
        CT_RESUME, CT_QUIT };   // actions
 typedef struct {
     int tab, type;
     const char *zh, *en;                          // the row's label
     const char *key;                              // the settings key (NULL for the actions)
-    int arg;                                      // CT_BIT: the FPSO bit; CT_ENUM: the value count
+    int arg;                                      // CT_BIT: the FPSO bit; CT_ENUM: the value count; CT_SLIDER: lo|hi<<8|step<<16
     const char *const *val_zh, *const *val_en;    // CT_ENUM: the value names
+    int cap;                                      // a DMUI_CAP_* the row needs (0: always)
 } mi_t;
 static const char *const POS_ZH[] = {"左上", "右上", "左下", "右下"},       *const POS_EN[] = {"Top left", "Top right", "Bottom left", "Bottom right"};
 static const char *const COL_ZH[] = {"白色", "黄色", "绿色", "青色", "洋红"}, *const COL_EN[] = {"White", "Yellow", "Green", "Cyan", "Magenta"};
 static const char *const OUT_ZH[] = {"黑底", "无", "细边", "中边", "粗边"},   *const OUT_EN[] = {"Box", "None", "Thin", "Medium", "Thick"};
 static const char *const SZ_ZH[]  = {"小", "标准", "大", "特大"},            *const SZ_EN[]  = {"Small", "Normal", "Large", "Extra large"};
 static const char *const CFM_ZH[] = {"跟随面键", "下", "右"},                *const CFM_EN[] = {"Follow face", "Bottom", "Right"};
+static const char *const ZONE_ZH[] = {"圆形", "半屏"},                        *const ZONE_EN[] = {"Circles", "Half screen"};
+#define SLIDER(lo, hi, step) ((lo) | ((hi) << 8) | ((step) << 16))
 static const mi_t g_items[] = {
-    {TAB_GAME,    CT_CHECK,    "显示帧率",     "Show FPS",            "fps",         0,              NULL,    NULL},
-    {TAB_GAME,    CT_CHECK,    "超分辨率",     "Super resolution",    "sr",          0,              NULL,    NULL},
-    {TAB_GAME,    CT_SLIDER25, "锐度",         "Sharpness",           "sharpness",   0,              NULL,    NULL},
-    {TAB_GAME,    CT_OPMODE,   "运行模式",     "Operation mode",      NULL,          0,              NULL,    NULL},
-    {TAB_COUNTER, CT_BIT,      "FPS",          "FPS",                 "fps_rows",    FPSO_FPS,       NULL,    NULL},
-    {TAB_COUNTER, CT_BIT,      "SOC 温度",     "SoC temperature",     "fps_rows",    FPSO_SOC,       NULL,    NULL},
-    {TAB_COUNTER, CT_BIT,      "电池",         "Battery",             "fps_rows",    FPSO_BAT,       NULL,    NULL},
-    {TAB_COUNTER, CT_BIT,      "驱动信息",     "Driver",              "fps_rows",    FPSO_DRV,       NULL,    NULL},
-    {TAB_COUNTER, CT_BIT,      "帧时间图",     "Frame-time graph",    "fps_rows",    FPSO_GRAPH,     NULL,    NULL},
-    {TAB_STYLE,   CT_ENUM,     "位置",         "Position",            "fps_pos",     FPSO_POS_N,     POS_ZH,  POS_EN},
-    {TAB_STYLE,   CT_ENUM,     "颜色",         "Colour",              "fps_colour",  FPSO_COLOUR_N,  COL_ZH,  COL_EN},
-    {TAB_STYLE,   CT_ENUM,     "描边",         "Outline",             "fps_outline", FPSO_OUTLINE_N, OUT_ZH,  OUT_EN},
-    {TAB_STYLE,   CT_ENUM,     "大小",         "Size",                "fps_size",    FPSO_SIZE_N,    SZ_ZH,   SZ_EN},
-    {TAB_SYSTEM,  CT_FACE,     "面键",         "Face buttons",        NULL,          0,              NULL,    NULL},
-    {TAB_SYSTEM,  CT_ENUM,     "菜单确认",     "Menu confirm",        "menu_confirm", 3,             CFM_ZH,  CFM_EN},
-    {TAB_SYSTEM,  CT_RESUME,   "继续游戏",     "Resume",              NULL,          0,              NULL,    NULL},
-    {TAB_SYSTEM,  CT_QUIT,     "退出到启动器", "Quit to the launcher", NULL,         0,              NULL,    NULL},
+    {TAB_GAMEPAD, CT_CHECK,    "显示手柄",     "Show gamepad",        "overlay",     0,              NULL,    NULL,    0},
+    {TAB_GAMEPAD, CT_SLIDER,   "手柄不透明度", "Gamepad opacity",     "opacity",     SLIDER(20, 80, 5), NULL,  NULL,    0},
+    {TAB_GAMEPAD, CT_ENUM,     "摇杆触控区",   "Stick touch area",    "stick_zone",  2,              ZONE_ZH, ZONE_EN, 0},
+    {TAB_GAMEPAD, CT_CHECK,    "振动",         "Rumble",              "rumble",      0,              NULL,    NULL,    0},
+    {TAB_GAMEPAD, CT_EDIT,     "布局编辑器",   "Layout editor",       NULL,          0,              NULL,    NULL,    0},
+    {TAB_GAMEPAD, CT_AUDIO,    "音频输出",     "Audio output",        NULL,          0,              NULL,    NULL,    DMUI_CAP_AUDIO},
+    {TAB_GAME,    CT_CHECK,    "显示帧率",     "Show FPS",            "fps",         0,              NULL,    NULL,    0},
+    {TAB_GAME,    CT_CHECK,    "超分辨率",     "Super resolution",    "sr",          0,              NULL,    NULL,    0},
+    {TAB_GAME,    CT_SLIDER,   "锐度",         "Sharpness",           "sharpness",   SLIDER(0, 100, 25), NULL,   NULL,    0},
+    {TAB_GAME,    CT_OPMODE,   "运行模式",     "Operation mode",      NULL,          0,              NULL,    NULL,    0},
+    {TAB_COUNTER, CT_BIT,      "FPS",          "FPS",                 "fps_rows",    FPSO_FPS,       NULL,    NULL,    0},
+    {TAB_COUNTER, CT_BIT,      "SOC 温度",     "SoC temperature",     "fps_rows",    FPSO_SOC,       NULL,    NULL,    0},
+    {TAB_COUNTER, CT_BIT,      "电池",         "Battery",             "fps_rows",    FPSO_BAT,       NULL,    NULL,    0},
+    {TAB_COUNTER, CT_BIT,      "驱动信息",     "Driver",              "fps_rows",    FPSO_DRV,       NULL,    NULL,    0},
+    {TAB_COUNTER, CT_BIT,      "帧时间图",     "Frame-time graph",    "fps_rows",    FPSO_GRAPH,     NULL,    NULL,    0},
+    {TAB_STYLE,   CT_ENUM,     "位置",         "Position",            "fps_pos",     FPSO_POS_N,     POS_ZH,  POS_EN,  0},
+    {TAB_STYLE,   CT_ENUM,     "颜色",         "Colour",              "fps_colour",  FPSO_COLOUR_N,  COL_ZH,  COL_EN,  0},
+    {TAB_STYLE,   CT_ENUM,     "描边",         "Outline",             "fps_outline", FPSO_OUTLINE_N, OUT_ZH,  OUT_EN,  0},
+    {TAB_STYLE,   CT_ENUM,     "大小",         "Size",                "fps_size",    FPSO_SIZE_N,    SZ_ZH,   SZ_EN,   0},
+    {TAB_SYSTEM,  CT_FACE,     "面键",         "Face buttons",        NULL,          0,              NULL,    NULL,    0},
+    {TAB_SYSTEM,  CT_ENUM,     "菜单确认",     "Menu confirm",        "menu_confirm", 3,             CFM_ZH,  CFM_EN,  0},
+    {TAB_SYSTEM,  CT_RESUME,   "继续游戏",     "Resume",              NULL,          0,              NULL,    NULL,    0},
+    {TAB_SYSTEM,  CT_QUIT,     "退出到启动器", "Quit to the launcher", NULL,         0,              NULL,    NULL,    0},
 };
 #define IT_N ((int)(sizeof g_items / sizeof *g_items))
-static const char *const g_tab_zh[TAB_N] = {"游戏", "计数", "样式", "系统"}, *const g_tab_en[TAB_N] = {"Game", "Counter", "Style", "System"};
+static const char *const g_tab_zh[TAB_N] = {"手柄", "游戏", "计数", "样式", "系统"}, *const g_tab_en[TAB_N] = {"Gamepad", "Game", "Counter", "Style", "System"};
 #define L(i) (g_zh ? g_items[i].zh : g_items[i].en)
 #define LT(t) (g_zh ? g_tab_zh[t] : g_tab_en[t])
+
+static int g_caps;   // the front's DMUI_CAP_* (dmui_set_caps at boot; 0: no virtual gamepad, no audio picker)
+void dmui_set_caps(int caps) { g_caps = caps; }
+static int tab_visible(int t) { return t != TAB_GAMEPAD || (g_caps & DMUI_CAP_GAMEPAD); }
+static int tab_step(int t, int d) {   // the next visible tab in direction d (the shoulders skip what the platform lacks)
+    for (int k = 0; k < TAB_N; k++) { t = (t + d + TAB_N) % TAB_N; if (tab_visible(t)) return t; }
+    return t;
+}
 
 int dmui_open(void)    { return atomic_load(&g_open); }
 void dmui_toggle(void) {
@@ -345,6 +365,10 @@ static void ctx_ensure(void) {
     // the front ends feed gamepad events (dmui_input_pad): without this imgui clears every
     // Gamepad* key each frame (imgui.cpp's "Clear gamepad data if disabled") and the d-pad is dead
     io->BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    if (g_caps & DMUI_CAP_GAMEPAD) {   // a touch screen (Android): widgets get touch-friendly reactive boxes
+        io->ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+        igGetStyle()->TouchExtraPadding = (ImVec2){4.0f, 4.0f};   // fingers are not mice (imgui's warning stands: don't grow it much)
+    }
     io->IniFilename = NULL;   // no imgui.ini beside the game
     igStyleColorsDark(NULL);
     menu_style(igGetStyle());   // MHGURecomp's blue theme over the dark base
@@ -415,11 +439,18 @@ static void vk_ensure_frame(void) {
 }
 
 // ---- the frame ----------------------------------------------------------------------------------
+static float g_scale;   // the UI's scale for the window's height (MHGURecomp's frame_setup)
 void dmui_frame(void *cmd, float w, float h) {
     ctx_ensure();
     vk_ensure_frame();
     if (!g_vk_ready) { atomic_store(&g_frame_wanted, 0); return; }
     static int said; if (!said++) fprintf(stderr, "[dmui] first frame %.0fx%.0f (the menu draws)\n", w, h);
+    // The base style is for the console's 720p screen (MHGURecomp frame_setup): scale the whole UI
+    // by the window's height, or a phone's high-density screen gets a panel too small to touch.
+    // imgui 1.92 bakes the glyphs at the scaled size on demand, so the atlas stays crisp; every
+    // row's height and the panel's width follow igGetFontSize(), which is already scaled.
+    float scale = h / 600.0f; if (scale < 1.0f) scale = 1.0f;
+    if (scale != g_scale) { igGetStyle()->FontScaleDpi = scale; g_scale = scale; }
     uint64_t now = now_ns();
     float dt = g_last_ns ? (float)((double)(now - g_last_ns) / 1e9) : 1.0f / 60.0f;
     g_last_ns = now;
@@ -477,9 +508,10 @@ void dmui_frame(void *cmd, float w, float h) {
     }
     if (!text) {   // the shoulders switch tabs in the menu; in the keyboard view they move the caret (below)
         if (!atomic_load(&g_confirm_quit)) {   // the quit confirmation is modal: no tab switching under it
-            if (tab_prev) { g_tab = (g_tab + TAB_N - 1) % TAB_N; g_tab_flip = 1; }
-            if (tab_next) { g_tab = (g_tab + 1) % TAB_N; g_tab_flip = 1; }
+            if (tab_prev) { g_tab = tab_step(g_tab, -1); g_tab_flip = 1; }
+            if (tab_next) { g_tab = tab_step(g_tab, 1); g_tab_flip = 1; }
         }
+        if (!tab_visible(g_tab)) g_tab = tab_step(TAB_GAMEPAD, 1);   // a tab the platform lacks never stays open
         pthread_mutex_lock(&g_tx_text_mu); g_tx_pending_n = 0; g_tx_pending[0] = 0; pthread_mutex_unlock(&g_tx_text_mu);   // text typed while no view was open is stale
     }
 
@@ -577,7 +609,8 @@ void dmui_frame(void *cmd, float w, float h) {
     // shoulder glyphs in the gutters.
     float avail = rw;
     float gutter = fw * 2.1f;
-    float tabw = (avail - gutter * 2 - igGetStyle()->ItemSpacing.x * (TAB_N - 1)) / TAB_N;
+    int nt = 0; for (int t = 0; t < TAB_N; t++) nt += tab_visible(t);   // the visible tabs share the strip
+    float tabw = (avail - gutter * 2 - igGetStyle()->ItemSpacing.x * (nt - 1)) / nt;
     float tabh = fw * 2.7f;
     ImVec2 tabs_start = igGetCursorScreenPos();
     ImDrawList_AddRectFilled(dl, (ImVec2){wp.x + 1, wp.y + 1}, (ImVec2){wp.x + wsz.x - 1, tabs_start.y + tabh + spacing},
@@ -586,6 +619,7 @@ void dmui_frame(void *cmd, float w, float h) {
     icon_draw(dl, (ImVec2){tabs_start.x + avail - fw * 1.5f, tabs_start.y + (tabh - fw) * .5f}, fw, IC_RIGHT, 0);
     igSetCursorScreenPos((ImVec2){tabs_start.x + gutter, tabs_start.y});
     for (int t = 0; t < TAB_N; t++) {
+        if (!tab_visible(t)) continue;
         if (t) igSameLine(0.0f, igGetStyle()->ItemSpacing.x);
         char id[24]; snprintf(id, sizeof id, "##t%d", t);
         igPushStyleColor_U32(ImGuiCol_Button, t == g_tab ? THEME.tab_active : THEME.tab);
@@ -609,7 +643,7 @@ void dmui_frame(void *cmd, float w, float h) {
     int right = igIsKeyPressed_Bool(ImGuiKey_RightArrow, true) || igIsKeyPressed_Bool(ImGuiKey_GamepadDpadRight, true);
     for (int i = 0; i < IT_N; i++) {
         const mi_t *it = &g_items[i];
-        if (it->tab != g_tab) continue;
+        if (it->tab != g_tab || (it->cap && !(g_caps & it->cap))) continue;   // the platform lacks what the row drives: no dead rows
         char val[96]; const char *value = NULL; int arrow = 0; ImU32 ink = THEME.text;
         switch (it->type) {
         case CT_CHECK: {
@@ -632,20 +666,23 @@ void dmui_frame(void *cmd, float w, float h) {
                 dm_menu_setting_set(it->key, on ? (rows & ~it->arg) : (rows | it->arg));
             break;
         }
-        case CT_SLIDER25: {
-            int v = dm_menu_setting_get(it->key, 0);
-            v = (v + 12) / 25 * 25;   // show the value the backend uses (a multiple of 25), even after a hand edit
+        case CT_SLIDER: {
+            int lo = it->arg & 255, hi = it->arg >> 8 & 255, step = it->arg >> 16 & 255;
+            int v = dm_menu_setting_get(it->key, lo);
+            v = (v + step / 2) / step * step;   // show the value the backend uses (a whole step), even after a hand edit
             snprintf(val, sizeof val, "%d%%", v);
             value = val;
             int clicked = menu_row(i, rw, fw * 2.1f, L(i), value, 0, ink);
             int focused = igIsItemFocused();
-            if (clicked) dm_menu_setting_set(it->key, v >= 100 ? 0 : v + 25);   // steps forward, wraps past 100
-            else if (focused && left)  dm_menu_setting_set(it->key, v >= 25 ? v - 25 : 0);
-            else if (focused && right) dm_menu_setting_set(it->key, v <= 75 ? v + 25 : 100);
+            if (clicked) dm_menu_setting_set(it->key, v >= hi ? lo : v + step);   // steps forward, wraps past hi
+            else if (focused && left)  dm_menu_setting_set(it->key, v >= lo + step ? v - step : lo);
+            else if (focused && right) dm_menu_setting_set(it->key, v <= hi - step ? v + step : hi);
             // Sharpness works on the SR-processed picture, not the menu text; its value is kept while
             // SR is off and takes effect once SR is on. DM_VK_SR_SHARP overrides the menu for a run.
-            if (getenv("DM_VK_SR_SHARP")) igTextDisabled(g_zh ? "被 DM_VK_SR_SHARP 覆盖" : "Overridden by DM_VK_SR_SHARP");
-            else if (!dm_menu_setting_get("sr", 0)) igTextDisabled(g_zh ? "超分开启时生效" : "Applies when SR is on");
+            if (!strcmp(it->key, "sharpness")) {
+                if (getenv("DM_VK_SR_SHARP")) igTextDisabled(g_zh ? "被 DM_VK_SR_SHARP 覆盖" : "Overridden by DM_VK_SR_SHARP");
+                else if (!dm_menu_setting_get("sr", 0)) igTextDisabled(g_zh ? "超分开启时生效" : "Applies when SR is on");
+            }
             break;
         }
         case CT_ENUM: {   // the counter's position/colour/outline/size; click/Enter steps forward,
@@ -674,6 +711,12 @@ void dmui_frame(void *cmd, float w, float h) {
             if (clicked || ((left || right) && igIsItemFocused())) dm_menu_setting_set("labels", cur ? 0 : 1);
             break;
         }
+        case CT_EDIT:   // the layout editor (Android's existing editor, launched as a front mode)
+            if (menu_row(i, rw, fw * 2.1f, L(i), NULL, 0, ink)) atomic_store(&g_action, DMUI_ACT_EDIT_LAYOUT);
+            break;
+        case CT_AUDIO:   // the app's audio output menu (Android: openAudioMenu over JNI)
+            if (menu_row(i, rw, fw * 2.1f, L(i), NULL, 0, ink)) atomic_store(&g_action, DMUI_ACT_AUDIO);
+            break;
         case CT_RESUME:
             if (menu_row(i, rw, fw * 2.1f, L(i), NULL, 0, ink)) atomic_store(&g_open, 0);   // the front's poll of dmui_open releases the game
             break;
@@ -707,6 +750,9 @@ void dmui_frame(void *cmd, float w, float h) {
     igPushStyleColor_U32(ImGuiCol_Text, THEME.text_dim);
     igTextUnformatted(text ? (g_zh ? "Enter 确认 · Esc 取消 · Backspace 删除 · L1/R1 移动光标 · Ctrl+A 全选"
                                    : "Enter accept · Esc cancel · Backspace delete · L1/R1 move caret · Ctrl+A select all")
+                           : (g_caps & DMUI_CAP_GAMEPAD)   // Android: Back (or the pad's Menu key) toggles; A/B follow the front's mapping
+                           ? (g_zh ? "Back 或菜单键开关菜单 · L1/R1 切换分页 · 点击面板外关闭"
+                                   : "Back or the Menu key toggles · L1/R1 switch tabs · click outside to close")
                            : (g_zh ? "F8/Insert 或 L3+ZR 开关菜单 · L1/R1 切换分页 · 点击面板外关闭"
                                    : "F8/Insert or L3+ZR toggles the menu · L1/R1 switch tabs · click outside to close"), NULL);
     igPopStyleColor(1);

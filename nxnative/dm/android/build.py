@@ -102,12 +102,31 @@ elif NX2A_ARM_HOST:
     CC_EXTRA = [f'--sysroot={_sysroot}', f'-resource-dir={_res}', '-rtlib=compiler-rt']
 else:
     CC_EXTRA = []
+# The link driver: the menu UI's vendor objects (cimgui) pull in the C++ runtime, which the NDK's
+# clang driver adds only under the clang++ name (or for C++ inputs) — with plain clang the
+# -static-libstdc++ below is ignored and the link misses __cxa_* / __gxx_personality_v0. Linux
+# links its own versioned libstdc++ (below) and stays on CC.
+CXX = CC
+if not DM_LINUX and not NX2A_ARM_HOST:
+    CXX = str(bin_ / ('clang++.exe' if os.name == 'nt' else 'clang++'))
 # The target as flags (a list, since gcc targets the machine it runs on and takes no --target)
 TARGET = (['--target=aarch64-linux-gnu'] if Path(CC).name.startswith('clang') else []) if DM_LINUX \
     else [f'--target=aarch64-linux-android{a.api}']
 out = Path(a.out) if a.out else DM / 'android/out' / (a.game + ('-release' if a.release else ''))
 DBG = [] if a.release else ['-g']
 obj = out / 'obj'; gen = out / 'gen'; obj.mkdir(parents=True, exist_ok=True); (gen / a.game).mkdir(parents=True, exist_ok=True)
+if not DM_LINUX and NX2A_ARM_HOST:
+    # The phone's link driver for the menu UI's C++ (see above): a full LLVM on the phone has clang++
+    # on PATH; the payload ships clang alone, and clang++ is the same binary in C++ driver mode
+    # (argv[0]) — a symlink in the build folder gives the link step that driver (the APK's assets
+    # cannot carry links, so the payload itself keeps one clang).
+    CXX = _sh.which('clang++')
+    if not CXX:
+        _cxx = out / 'clang++'
+        if not _cxx.exists():
+            try: _cxx.symlink_to(CC)
+            except OSError: _cxx = None
+        CXX = str(_cxx) if _cxx else CC
 
 # the game profile header, as the Makefile makes it
 subprocess.run([sys.executable, str(DM / 'games/game.py'), 'header', a.game, str(gen / a.game / 'game_profile.h')], check=True)
@@ -181,7 +200,6 @@ def port_files():
         out += [p for p in srcs('android/compat/*.c')
                 if p.name not in ('audiotoolbox_aaudio.c', 'audioconverter_mediacodec.c')]
         out += [DM / 'android/dm_settings.c', DM / 'android/gfx_common.c']
-        out += srcs('menu/*.c')   # the pause menu: the shared functionality (dm_menu.c) and the ImGui UI module (dmui.c)
         if a.gfx == 'null': out.append(DM / 'android/gfx_null.c')
         else: out += srcs('android/gfx_vk*.c')   # --gfx vk: the Vulkan backend the Android app runs (the NVN HLE's mtl_* interface), on SDL3's Wayland window
         return out
@@ -261,12 +279,14 @@ def build(files):
 # the sources of every shape: the host, the graphics, the one front. Frame generation is gone (the
 # convergence: the fork's own lsfg/ chain deleted), so there is no --no-lsfg and no NX_LSFG define.
 def shape_files():
-    """The sources of one shape: the host, the graphics, the front."""
-    return HOST + GFX + port_files() + ASM
+    """The sources of one shape: the host, the graphics, the front, the pause menu."""
+    # menu/: the pause menu on both platforms (openspec overlay-menu D9) — the shared functionality
+    # (dm_menu.c, dm_settings_store.c) and the ImGui UI module (dmui.c); platform-neutral C, the
+    # front ends feed it events and perform its actions.
+    return HOST + GFX + port_files() + srcs('menu/*.c') + ASM
 FILES = shape_files()
 PLAYS = srcs('android/jni_android.c')   # the app's JNI adapter: compiled always (the errors surface here too), linked only for --play
-VENDOR = srcs('third_party/cimgui/*.cpp', 'third_party/cimgui/imgui/*.cpp', 'third_party/cimgui/backends/*.cpp') if DM_LINUX else []
-# phase 1 vendors the menu UI for Linux only (the Android build adds it when the same menu lands there)
+VENDOR = srcs('third_party/cimgui/*.cpp', 'third_party/cimgui/imgui/*.cpp', 'third_party/cimgui/backends/*.cpp')   # the menu UI's C++, both platforms (openspec overlay-menu D9: Android links it too, the C++ runtime statically)
 objs, failed = build(FILES)
 if not DM_LINUX: pobjs, pfailed = build(PLAYS)   # jni_android.c: the app's adapter, Android only (the Linux link never takes it)
 else: pobjs, pfailed = [], []
@@ -281,7 +301,7 @@ if a.only_compile: sys.exit(1 if failed else 0)
 LIBS = (['-lz', '-lm', '-ldl', '-lpthread'] + (['-lvulkan'] if a.gfx == 'vk' else []) + (['-lSDL3'] if DM_LINUX else []) if DM_LINUX else
         ['-landroid', '-llog', '-lvulkan', '-laaudio', '-lnativewindow', '-lmediandk', '-lz', '-lm', '-ldl'])   # -lz: the gamepad theme's PNGs (overlay_theme.c)
 LDFLAGS = TARGET + ['-Wl,-z,max-page-size=16384', '-Wl,--build-id']
-if not DM_LINUX: LDFLAGS += ['-fuse-ld=lld', '-Wl,--error-limit=0', '-Wl,-z,nostart-stop-gc']
+if not DM_LINUX: LDFLAGS += ['-fuse-ld=lld', '-Wl,--error-limit=0', '-Wl,-z,nostart-stop-gc', '-static-libstdc++']   # -static-libstdc++: the menu UI's vendor C++ (cimgui) runtime, statically linked — libadrenotools' pattern below; no libc++_shared.so for the app to carry
 elif _sh.which('ld.lld'): LDFLAGS += ['-fuse-ld=lld']   # brew llvm's linker; the system's default when there is none
 if DM_LINUX: LDFLAGS += ['-L/usr/lib/aarch64-linux-gnu']   # 宿主 lib 目录：payload clang 驱动的搜索路径不含它（-lSDL3 等宿主库）
 if DM_LINUX:
@@ -297,7 +317,7 @@ def link(args, name):
     if os.name == 'nt':
         rsp = out / f'{name}.rsp'; rsp.write_text(subprocess.list2cmdline(args), encoding='utf-8')
         args = ['--rsp-quoting=windows', '@' + str(rsp)]
-    return subprocess.run([CC] + CC_EXTRA + args, capture_output=True, text=True, errors='replace')   # CC_EXTRA: the on-device toolchain's sysroot and runtime
+    return subprocess.run([CXX] + CC_EXTRA + args, capture_output=True, text=True, errors='replace')   # CXX: CC on Linux; clang++ on Android so the menu UI's C++ runtime links (static, per LDFLAGS). CC_EXTRA: the on-device toolchain's sysroot and runtime
 
 if a.play:   # libdmhost.so: the whole host + the app's JNI adapter, statically linked (jni_android.c) — the app's :play runtime, the same front the exported APK carries
     r = link(LDFLAGS + ['-shared', '-Wl,-soname,libdmhost.so', '-o', str(out / 'libdmhost.so')] + [str(o) for o in objs + pobjs + vobjs] + LIBS, 'libdmhost-play')
@@ -330,7 +350,6 @@ if a.adrenotools:
     AT = DM / 'third_party/libadrenotools'; LN = AT / 'lib/linkernsbypass'
     ATF = TARGET + ['-O2'] + DBG + ['-fPIC', '-w', f'-I{AT / "include"}', f'-I{AT}', f'-I{LN}']
     ATL = ['-fuse-ld=lld', '-shared', '-Wl,-z,max-page-size=16384', '-static-libstdc++', '-landroid', '-llog', '-ldl']
-    CXX = str(bin_ / ('clang++.exe' if os.name == 'nt' else 'clang++'))
     libs = [('libadrenotools.so', [AT / 'src/driver.cpp', AT / 'src/bcenabler.cpp', LN / 'android_linker_ns.cpp', LN / 'elf_soname_patcher.cpp'], []),
             ('libhook_impl.so', [AT / 'src/hook/hook_impl.cpp', LN / 'android_linker_ns.cpp', LN / 'elf_soname_patcher.cpp'], ['-fvisibility=hidden'])]
     libs += [(f'lib{h}.so', [AT / f'src/hook/{h}.c'], ['-Wl,-z,global', f'-L{out}', '-lhook_impl']) for h in ('main_hook', 'file_redirect_hook', 'gsl_alloc_hook')]

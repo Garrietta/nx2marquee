@@ -55,6 +55,7 @@ void dm_menu_confirm_pos(int *ok, int *back);
 int  dm_menu_setting_get(const char *key, int def);
 int  dm_menu_setting_set(const char *key, int value);
 void dm_menu_settings_reload(void);   // re-read settings.txt from disk on the next cached-key get
+void dm_menu_setting_default(const char *key, int def);   // a hot key's platform default, set at boot before the first get (Android's DM_TOUCH hides the gamepad)
 
 // Where settings.txt lives. Call once at front start-up; Android hands over its files folder
 // (phase 2), Linux keeps the default.

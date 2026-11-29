@@ -22,6 +22,31 @@ import argparse, gzip, hashlib, importlib.util, json, os, re, shutil, subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
+
+
+def subset_ttf(src, dst, dmui_c, pylibs):
+    """The pause menu's UI font (openspec overlay-menu D6/D9): the Fusion Pixel TTF subset to the
+    glyphs the menu can draw — every non-ASCII character in dmui.c (its labels are the menu's whole
+    text, so the subset regenerates in sync on every build) plus printable ASCII. The full TTF is
+    7 MB, the subset a few hundred KB. fontTools comes from the pylibs cache or the system; without
+    it the full TTF goes in: bigger, never missing a glyph."""
+    try:
+        sys.path.append(str(pylibs))
+        from fontTools import subset
+    except ImportError:
+        shutil.copyfile(src, dst)
+        print(f'>> the menu font: no fontTools, the full TTF goes in ({src.stat().st_size // 1024} KB)')
+        return
+    text = ''.join(chr(c) for c in range(0x20, 0x7F))
+    text += ''.join(sorted({ch for ch in dmui_c.read_text(encoding='utf-8') if ord(ch) > 0x7F}))
+    opts = subset.Options()
+    opts.name_IDs = ['*']   # the OFL's copyright and license records stay with the font
+    font = subset.load_font(str(src), opts)
+    sub = subset.Subsetter(opts)
+    sub.populate(text=text)
+    sub.subset(font)
+    font.save(str(dst))
+    print(f'>> the menu font: {len(text)} glyphs subset, {dst.stat().st_size // 1024} KB (full {src.stat().st_size // 1024} KB)')
 # What the app needs from the repository: the pipeline and the engine. The desktop app's GUI (PySide6), the probes,
 # the tests and the documentation are not on the phone.
 KEEP = ['porter', 'nxnative']
@@ -566,6 +591,12 @@ def main():
     if not ui_font.is_file(): raise SystemExit(f'{ui_font} is missing (the overlay menu would draw Chinese as boxes)')
     (apk / 'font').mkdir(parents=True)
     shutil.copyfile(ui_font, apk / 'font/ui.bin')
+    # the pause menu's ImGui UI reads a TTF (dmui.c), not the pixel font: subset it to the menu's
+    # glyphs (nxnative/dm/menu/dmui.c is its whole text) — assets/font/ui.ttf, unpacked by the host
+    # at boot (front_android.c menu_font_unpack)
+    ttf = font_d / 'ttf/fusion-pixel-12px-proportional-zh_tw.ttf'
+    if not ttf.is_file(): raise SystemExit(f'{ttf} is missing (the pause menu would fall back to its built-in Latin font)')
+    subset_ttf(ttf, apk / 'font/ui.ttf', REPO / 'nxnative/dm/menu/dmui.c', cache / 'pylibs')
     for lic in sorted(p for p in font_d.rglob('*.txt')):
         dst = apk / 'font' / lic.relative_to(font_d).as_posix()
         dst.parent.mkdir(parents=True, exist_ok=True)

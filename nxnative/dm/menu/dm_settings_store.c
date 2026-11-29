@@ -51,6 +51,15 @@ static dm_set_t g_sets[] = {
                                           // 1 by label (an Xbox controller's A is the game's A), -1: env decides (DM_PAD_LABEL)
     { "menu_confirm", 0, 0, 2,  0, 0 },   // the menu's confirm button: 0 follows the face buttons row,
                                           // 1 the bottom button confirms (Xbox menu habit), 2 the right one (Nintendo)
+    // the virtual gamepad's settings (Android's on-screen pad; the present path reads them every
+    // frame, so they are hot). overlay's default is the front's: a touch-only game (DM_TOUCH)
+    // starts with the pad hidden until the player sets it — the front overrides the default at
+    // boot with dm_menu_setting_default.
+    { "overlay",     1, 0, 1,   0, 0 },   // the virtual gamepad shown
+    { "opacity",    60, 20, 80, 0, 0 },   // its opacity, percent (OV_OPACITY_MIN..OV_OPACITY_MAX)
+    { "stick_zone",  0, 0, 1,   0, 0 },   // the sticks' touch area: their circles / half screen each
+    { "rumble",      1, 0, 1,   0, 0 },   // vibration and tap ticks
+    { "grid",        0, 0, 1,   0, 0 },   // the layout editor's snap to grid
 };
 #define N_SETS (sizeof g_sets / sizeof *g_sets)
 
@@ -137,6 +146,17 @@ static void set_load_locked(dm_set_t *s) {
 void dm_menu_settings_reload(void) {
     pthread_mutex_lock(&g_set_mu);
     for (size_t i = 0; i < N_SETS; i++) atomic_store(&g_sets[i].valid, 0);   // the next get re-reads the file
+    pthread_mutex_unlock(&g_set_mu);
+}
+
+// Overrides a hot key's default (the front's platform default, e.g. Android's DM_TOUCH hiding the
+// gamepad). Call at boot, before the first get: a loaded cache keeps the file's value, an unloaded
+// one picks the new default up on its first get. Unknown keys are ignored.
+void dm_menu_setting_default(const char *key, int def) {
+    dm_set_t *s = set_find(key);
+    if (!s) return;
+    pthread_mutex_lock(&g_set_mu);
+    s->def = clampi(def, s->lo, s->hi);
     pthread_mutex_unlock(&g_set_mu);
 }
 

@@ -16,6 +16,8 @@
 #include "stick_axis.h"
 #include "pixel_font.h"
 #include "saves_android.h"
+#include "dmui.h"   // menu/dmui.h: the shared pause menu's UI module (openspec overlay-menu D9)
+#include "dm_menu.h"   // menu/dm_menu.h: the one settings store (dm_menu_setting_get/set) and the hold/quit actions
 #include <math.h>
 #include <time.h>
 #include <android/asset_manager.h>
@@ -86,19 +88,17 @@ JNIEXPORT void JNICALL Java_org_nx2a_ExternalActivity_externalSurface(JNIEnv *en
 
 void dm_focus_set(int st); void dm_audio_suspend(int on); void guest_clock_freeze_for(int reason, int on); void dm_gfx_suspend(int on);
 // ---- settings (the pause menu's), kept in the files folder as KEY=VALUE lines ----
+// One store (openspec overlay-menu D9): dm_settings_store.c owns settings.txt — the menu writes it,
+// this front reads it through dm_menu_setting_get (the hot keys are cached there, so the per-frame
+// readers below never open the file). The layout editor's ui= rows are the one thing the store does
+// not model: cust_save() rewrites exactly those lines and carries every other line over verbatim,
+// the same rule the store applies to the ui= rows.
 static char g_root[512];
 const char *dm_front_root(void) { return g_root; }   // overlay_theme.c: the pack carries the theme as plain files (the app's play shape; an APK of its own answers from its assets when the folder lacks them)
-static _Atomic int g_set_overlay = 1, g_set_rumble = 1, g_set_fps;   // the gamepad shown; rumble and tap vibration; the frame rate counter (top left)
-static _Atomic int g_set_opacity = 60;   // the gamepad's opacity, percent (OV_OPACITY_MIN..MAX: the menu's Opacity slider)
-static _Atomic int g_set_sr;   // Super resolution: the game's picture upscaled into a larger window by the present pass (gfx_vk_present.c sr_ready)
-static _Atomic int g_set_sharp;   // its Sharpness, percent by 25 (the menu's slider, settings.txt sharpness=)
-static _Atomic int g_set_grid;   // the layout editor's Snap to grid
-static _Atomic int g_set_zone;   // the sticks' touch area: 0 their circles, 1 half the screen each (overlay_layout.h dm_overlay_stick_zone)
 // the menu button in play (issue #397): env.txt's DM_MENU_BUTTON=0 (porter port --no-menu-button) leaves it out, as a control the player hid (dm_overlay_hidden):
 // not drawn and not touchable, on the gamepad and over the pause menu, so its corner of the screen is the game's. Back (the system's back gesture or key) and a
 // controller's Home/Menu key open the menu (handle_event); the layout editor shows it darkened. The external screen's gamepad keeps it (externalOverlay)
 static _Atomic int g_menu_btn = 1;
-static _Atomic int g_set_labels = -1;   // a controller's face buttons by their label (1) or their position (0); -1: as env.txt says (pad_labels)
 // the player's own layout (overlay_layout.h dm_overlay_custom): [0] the saved one (settings.txt ui= rows), [1] the layout editor's while it is open; per layout
 // and control: x + 1, y + 1 in 1/10000 of the window's width and height (0 = the layout's place), the size factor in 1/1000 (0 = 1), 1 when hidden
 #define CUST_K 4
@@ -108,43 +108,40 @@ static int ctl_named(const char *n) { for (int i = 0; i < OV_N; i++) if (!strcmp
 int dm_opmode(void); void dm_set_opmode(int m);   // hle_oe.c: 0 handheld, 1 docked; a change reaches the game as the Switch's operation mode notification
 // ---- the frame rate counter's options (overlay_layout.h fpso_*): settings.txt fps_rows (a bit a row: 1 FPS, 2 SOC, 4 BAT, 8 driver, 16 graph), fps_pos (0 top left, 1 top right,
 // 2 bottom left, 3 bottom right), fps_colour (0 white, 1 yellow, 2 green, 3 cyan, 4 magenta), fps_outline (0 box, 1 none, 2 thin, 3 medium, 4 thick), fps_size (0 small,
-// 1 normal, 2 large, 3 extra large). A value out of range is the default. g_fps_ver counts the changes (dm_menu_state: the panel is drawn again)
-static _Atomic int g_fps_opts = FPSO_DEFAULT, g_fps_ver;
-// FPS_OPTS_BEGIN
-static int fps_opt_parse(const char *line) {   // one settings.txt line: 1 when it was one of the counter's
-    int v, o = atomic_load(&g_fps_opts), r = fpso_rows(o), p = fpso_pos(o), c = fpso_colour(o), l = fpso_outline(o), z = fpso_size(o);
-    if (sscanf(line, "fps_rows=%d", &v) == 1) r = v >= 0 && v <= FPSO_ALL ? v : FPSO_ROWS_DEFAULT;
-    else if (sscanf(line, "fps_pos=%d", &v) == 1) p = v >= 0 && v < FPSO_POS_N ? v : FPSO_TL;
-    else if (sscanf(line, "fps_colour=%d", &v) == 1) c = v >= 0 && v < FPSO_COLOUR_N ? v : FPSO_WHITE;
-    else if (sscanf(line, "fps_outline=%d", &v) == 1) l = v >= 0 && v < FPSO_OUTLINE_N ? v : FPSO_BOX;
-    else if (sscanf(line, "fps_size=%d", &v) == 1) z = v >= 0 && v < FPSO_SIZE_N ? v : FPSO_NORMAL;
-    else return 0;
-    atomic_store(&g_fps_opts, fpso_pack(r, p, c, l, z)); return 1;
+// 1 normal, 2 large, 3 extra large). A value out of range is the default. ----
+int dm_fps_opts(void) {   // gfx_vk_present.c: the counter's options, packed (fpso_*)
+    return fpso_pack(dm_menu_setting_get("fps_rows", FPSO_ROWS_DEFAULT), dm_menu_setting_get("fps_pos", FPSO_TL),
+                     dm_menu_setting_get("fps_colour", FPSO_WHITE), dm_menu_setting_get("fps_outline", FPSO_BOX), dm_menu_setting_get("fps_size", FPSO_NORMAL));
 }
-static void fps_opt_write(FILE *f) {   // (all five keys: a file without them is the default)
-    int o = atomic_load(&g_fps_opts);
-    fprintf(f, "fps_rows=%d\nfps_pos=%d\nfps_colour=%d\nfps_outline=%d\nfps_size=%d\n", fpso_rows(o), fpso_pos(o), fpso_colour(o), fpso_outline(o), fpso_size(o));
+// The layout editor's persistence: the ui= rows (and the legacy menu_x/menu_y) rewritten in
+// settings.txt, every other line carried over verbatim — the store's rewrites do the same for
+// these rows, so the two writers never eat each other's keys. (The editor is modal: the menu's
+// own writes cannot interleave with this one.)
+static void cust_save(void) {
+    char p[600], tmp[610]; snprintf(p, sizeof p, "%s/settings.txt", g_root); snprintf(tmp, sizeof tmp, "%s.new", p);
+    FILE *f = fopen(p, "r"), *o = fopen(tmp, "w");
+    if (!o) { LOG("[RED] cannot write %s", tmp); if (f) fclose(f); return; }
+    char *line = NULL; size_t cap = 0; ssize_t ll; int bad = 0;
+    while (f && (ll = getline(&line, &cap, f)) != -1) {
+        if (!strncmp(line, "ui=", 3) || !strncmp(line, "menu_x=", 7) || !strncmp(line, "menu_y=", 7)) continue;
+        if (fwrite(line, 1, (size_t)ll, o) != (size_t)ll) { bad = 1; break; }
+    }
+    free(line); if (f) fclose(f);
+    for (int l = 0; l < 2 && !bad; l++) for (int i = 0; i < OV_N; i++) {
+        _Atomic int *c = g_cust[0][l][i]; int x = atomic_load(&c[0]), y = atomic_load(&c[1]), z = atomic_load(&c[2]), hid = atomic_load(&c[3]);
+        if ((x && y) || z || hid) fprintf(o, "ui=%s,%s,%d,%d,%d,%d\n", LAYOUT_NAMES[l], OV_LAYOUTS[0][i].name, x && y ? x - 1 : -1, x && y ? y - 1 : -1, z ? z : 1000, hid);
+    }
+    if (fflush(o) != 0 || fclose(o) != 0) bad = 1;
+    if (bad) { LOG("[RED] cannot write %s: the layout is not saved", tmp); remove(tmp); return; }
+    rename(tmp, p);
 }
-static int fps_opt_press(int item) {   // a menu item of the Counter or Style tab: 1 when it changed an option
-    int o = atomic_load(&g_fps_opts), n = fpso_step(o, item);
-    if (n == o) return 0;
-    atomic_store(&g_fps_opts, n); atomic_fetch_add(&g_fps_ver, 1); return 1;
-}
-// FPS_OPTS_END
-int dm_fps_opts(void) { return atomic_load(&g_fps_opts); }   // gfx_vk_present.c: the counter's options, packed (fpso_*)
-static void settings_load(void) {
-    char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r"); char line[128]; int seen_overlay = 0;
-    while (f && fgets(line, sizeof line, f)) { int v; if (sscanf(line, "overlay=%d", &v) == 1) { atomic_store(&g_set_overlay, v != 0); seen_overlay = 1; } else if (sscanf(line, "rumble=%d", &v) == 1) atomic_store(&g_set_rumble, v != 0);
-        else if (sscanf(line, "fps=%d", &v) == 1) atomic_store(&g_set_fps, v != 0);
-        else if (fps_opt_parse(line)) {}
-        else if (sscanf(line, "sr=%d", &v) == 1) atomic_store(&g_set_sr, v != 0);
-        else if (sscanf(line, "sharpness=%d", &v) == 1) atomic_store(&g_set_sharp, v < 0 ? 0 : v > 100 ? 100 : v / 25 * 25);
-        else if (sscanf(line, "docked=%d", &v) == 1) setenv("DM_OPMODE", v ? "1" : "0", 1);   // over env.txt's: the host reads it once, at its first query
-        else if (sscanf(line, "opacity=%d", &v) == 1) atomic_store(&g_set_opacity, v < OV_OPACITY_MIN ? OV_OPACITY_MIN : v > OV_OPACITY_MAX ? OV_OPACITY_MAX : v);
-        else if (sscanf(line, "grid=%d", &v) == 1) atomic_store(&g_set_grid, v != 0);
-        else if (sscanf(line, "stick_zone=%d", &v) == 1) atomic_store(&g_set_zone, v != 0);
-        else if (sscanf(line, "labels=%d", &v) == 1) atomic_store(&g_set_labels, v != 0);
-        else if (!strncmp(line, "ui=", 3)) {   // ui=<layout>,<control>,<x>,<y>,<size>[,<hidden>]: x, y in 1/10000 of the window (-1 the layout's place), size in 1/1000
+// settings.txt's ui= rows into g_cust[0] (the saved layout): the one part of the old settings_load
+// the store does not model. The int keys load lazily through dm_menu_setting_get.
+static void cust_load(void) {
+    char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r");
+    char *line = NULL; size_t cap = 0; ssize_t ll;
+    while (f && (ll = getline(&line, &cap, f)) != -1) {
+        if (!strncmp(line, "ui=", 3)) {   // ui=<layout>,<control>,<x>,<y>,<size>[,<hidden>]: x, y in 1/10000 of the window (-1 the layout's place), size in 1/1000
             char lay[16], name[32]; int x, y, z, hid = 0, l, i;
             if (sscanf(line + 3, "%15[^,],%31[^,],%d,%d,%d,%d", lay, name, &x, &y, &z, &hid) < 5 || (i = ctl_named(name)) < 0) continue;
             for (l = 0; l < 2 && strcmp(lay, LAYOUT_NAMES[l]); l++) {}
@@ -152,26 +149,12 @@ static void settings_load(void) {
             if (x >= 0 && x <= 10000 && y >= 0 && y <= 10000) { atomic_store(&g_cust[0][l][i][0], x + 1); atomic_store(&g_cust[0][l][i][1], y + 1); }
             if (z >= OVE_SCALE_MIN * 1000 && z <= OVE_SCALE_MAX * 1000) atomic_store(&g_cust[0][l][i][2], z);
             if (hid == 1 && OV_LAYOUTS[l][i].kind != OV_MENU) atomic_store(&g_cust[0][l][i][3], 1);
-        } else if (sscanf(line, "menu_x=%d", &v) == 1 && v >= 0 && v <= 10000) { int m = ctl_named("menu"); for (int l = 0; l < 2 && m >= 0; l++) atomic_store(&g_cust[0][l][m][0], v + 1); }   // before
-        else if (sscanf(line, "menu_y=%d", &v) == 1 && v >= 0 && v <= 10000) { int m = ctl_named("menu"); for (int l = 0; l < 2 && m >= 0; l++) atomic_store(&g_cust[0][l][m][1], v + 1); }   // the editor
+        } else { int v;   // before the editor: the menu button's place on its own
+            if (sscanf(line, "menu_x=%d", &v) == 1 && v >= 0 && v <= 10000) { int m = ctl_named("menu"); for (int l = 0; l < 2 && m >= 0; l++) atomic_store(&g_cust[0][l][m][0], v + 1); }
+            else if (sscanf(line, "menu_y=%d", &v) == 1 && v >= 0 && v <= 10000) { int m = ctl_named("menu"); for (int l = 0; l < 2 && m >= 0; l++) atomic_store(&g_cust[0][l][m][1], v + 1); }
+        }
     }
-    if (f) fclose(f);
-    // A touch-only game's profile (DM_TOUCH): until the player sets Show gamepad themselves, the game starts with the gamepad hidden, so with dm_overlay_visible() == 2
-    // every touch goes to the game's touch screen and only the menu button answers. The player's own switch is saved and wins on the next start.
-    if (!seen_overlay) { const char *e = getenv("DM_TOUCH"); if (e && atoi(e)) atomic_store(&g_set_overlay, 0); }
-}
-static void settings_save(void) {
-    char p[600], tmp[610]; snprintf(p, sizeof p, "%s/settings.txt", g_root); snprintf(tmp, sizeof tmp, "%s.new", p);
-    FILE *f = fopen(tmp, "w"); if (!f) { LOG("[RED] cannot write %s", tmp); return; }
-    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
-            atomic_load(&g_set_fps), atomic_load(&g_set_sr), atomic_load(&g_set_sharp), atomic_load(&g_set_opacity), atomic_load(&g_set_grid), atomic_load(&g_set_zone));
-    fps_opt_write(f);
-    if (atomic_load(&g_set_labels) >= 0) fprintf(f, "labels=%d\n", atomic_load(&g_set_labels));   // (only once the player chose: until then env.txt decides)
-    for (int l = 0; l < 2; l++) for (int i = 0; i < OV_N; i++) {
-        _Atomic int *c = g_cust[0][l][i]; int x = atomic_load(&c[0]), y = atomic_load(&c[1]), z = atomic_load(&c[2]), hid = atomic_load(&c[3]);
-        if ((x && y) || z || hid) fprintf(f, "ui=%s,%s,%d,%d,%d,%d\n", LAYOUT_NAMES[l], OV_LAYOUTS[0][i].name, x && y ? x - 1 : -1, x && y ? y - 1 : -1, z ? z : 1000, hid);
-    }
-    fclose(f); rename(tmp, p);
+    free(line); if (f) fclose(f);
 }
 void dm_lan_android_start(ANativeActivity *act);   // lan_android.c: the Wi-Fi multicast lock for local play over the LAN (DM_LAN=1)
 void dm_haptics_android_start(ANativeActivity *act, int on); void dm_haptics_android_tap(void); void dm_haptics_android_device(int id); void dm_haptics_android_set(int on);
@@ -348,7 +331,7 @@ static int pad_dev_kind(int id) {
 // (DM_PAD_XBOX=1, its first name, still counts). Only a controller is remapped: the on-screen gamepad sends the game's buttons as they are (the Switch layout,
 // with A, B, X and Y on the buttons, as the prompts name them). The row changes it at once: the menu's own A and B follow it
 static int pad_labels(void) {
-    int s = atomic_load(&g_set_labels); if (s >= 0) return s;
+    int s = dm_menu_setting_get("labels", -1); if (s >= 0) return s;
     static int on = -1;
     if (on < 0) { const char *e = getenv("DM_PAD_LABEL"); if (!e) e = getenv("DM_PAD_XBOX"); on = e && atoi(e) ? 1 : 0; }
     return on;
@@ -444,7 +427,7 @@ static _Atomic int64_t g_press_t[16], g_menu_t, g_stick_t[2];   // when each ove
 static _Atomic uint64_t g_touch_btn;   // the overlay buttons held, cleared by the menu or keyboard
 static int64_t mono_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec; }
 // A system input device can report itself as an active controller (issues #22, #210). The saved choice must still work, and the menu must stay reachable.
-int dm_overlay_visible(void) { return atomic_load(&g_set_overlay) && atomic_load(&g_overlay) ? 1 : 2; }
+int dm_overlay_visible(void) { return dm_menu_setting_get("overlay", 1) && atomic_load(&g_overlay) ? 1 : 2; }
 int dm_overlay_layout(void) {   // the phone's layout in a window at least OV_PHONE_ASPECT wide for its height (overlay_layout.h)
     static int last_w = -1, last_h = -1, last_x = -1, phone;
     ANativeWindow *w = phone_window(); int ww = w ? ANativeWindow_getWidth(w) : 0, wh = w ? ANativeWindow_getHeight(w) : 0, ext = dm_external_active();
@@ -465,7 +448,7 @@ int dm_overlay_hidden(int layout, int ctl) {
         && (atomic_load(&g_cust[atomic_load(&g_edit) ? 1 : 0][layout][ctl][3]) || (OV_LAYOUTS[layout][ctl].kind == OV_MENU && !atomic_load(&g_menu_btn)));
 }
 int dm_overlay_off(int layout, int ctl) { return !atomic_load(&g_edit) && dm_overlay_hidden(layout, ctl); }
-float dm_overlay_opacity(void) { return atomic_load(&g_set_opacity) / 100.0f; }
+float dm_overlay_opacity(void) { return dm_menu_setting_get("opacity", 60) / 100.0f; }
 static void cust_place(int set, int l, int i, float x, float y) { atomic_store(&g_cust[set][l][i][0], 1 + (int)lroundf(x * 10000)); atomic_store(&g_cust[set][l][i][1], 1 + (int)lroundf(y * 10000)); }
 int64_t dm_overlay_pressed(int ctl, uint64_t bit) {
     if (ctl < 0 || ctl >= OV_N) return 0;
@@ -488,7 +471,7 @@ float dm_overlay_scale(void) {
 }
 void dm_overlay_knob(int stick, float *dx, float *dy) { *dx = atomic_load(&g_knob[stick][0]) / 10000.0f; *dy = atomic_load(&g_knob[stick][1]) / 10000.0f; }
 static _Atomic int g_stick_at[2][2];   // Stick area half screen: a held stick's centre, x + 1, y + 1 in 1/10000 of the window's width and height (0 = at its place)
-int dm_overlay_stick_zone(void) { return atomic_load(&g_set_zone); }
+int dm_overlay_stick_zone(void) { return dm_menu_setting_get("stick_zone", 0); }
 int dm_overlay_stick_at(int stick, float W, float H, float b[4]) {
     int x = atomic_load(&g_stick_at[stick & 1][0]), y = atomic_load(&g_stick_at[stick & 1][1]);
     if (!x || !y) return 0;
@@ -668,26 +651,18 @@ static void *temp_watch(void *a) {
 }
 
 // ---- the pause menu: the game is held while it is open; touches and a controller's keys go to it. Two tabs (overlay_layout.h OVM_TAB_ITEMS): the gamepad's
-// settings (shown, opacity, the layout editor, rumble, a controller's face buttons) and the game's (the frame rate counter, the mode, exporting and importing the save);
-// Resume under them ----
-static _Atomic int g_menu_hi = -1, g_menu_tab;   // the highlighted row (a controller's selection, or the row a finger is on), -1 none; the open tab
-static _Atomic int g_menu_scroll;
-int dm_menu_scroll_position(void) { return atomic_load(&g_menu_scroll); }
-static int g_menu_ptr = -1, g_menu_row = -2;
-static float g_menu_down_y; static int g_menu_down_scroll, g_menu_scrolled, g_menu_can_scroll;
+// ---- the pause menu: the shared ImGui UI (menu/dmui.c, openspec overlay-menu D9). This front owns
+// the open/close decision, the hold (hold_sync) and the input feed; the menu's items, pages and
+// settings live in the shared module. The old panel's state (g_menu_hi/scroll, the bit pack) is
+// gone — dm_menu_state below serves only the panels that still draw through the old rasterizer:
+// the game's text entry and the layout editor. ----
 static _Atomic int g_tx_ver;   // the text entry's edit count: the panel is drawn again when it changes
 static _Atomic int g_ed_st;    // the layout editor's state for dm_menu_state (overlay_layout.h OVE_ST)
-static _Atomic int g_sp_on, g_sp_hi = -1, g_sp_ver;   // the save picker (below): open, its highlighted row, its edit count
-static _Atomic int g_sv_st, g_sv_n;                   // Export save: its outcome (overlay_layout.h OVX_*), the exports made
 int dm_menu_state(void) {
     if (atomic_load(&g_tx_on)) return OVT_ST | (atomic_load(&g_tx_ver) & 0xffff);   // the text entry's panel (gfx_vk_present.c ov_text_panel)
     if (!atomic_load(&g_menu)) return -1;
     if (atomic_load(&g_edit)) return OVE_ST | atomic_load(&g_ed_st);
-    if (atomic_load(&g_sp_on)) return OVS_ST | (atomic_load(&g_sp_hi) + 1) << 4 | (atomic_load(&g_sp_ver) & 255) << 20;
-    return atomic_load(&g_set_overlay) | atomic_load(&g_set_rumble) << 1 | (dm_opmode() != 0) << 2 | atomic_load(&g_set_fps) << 3 | (atomic_load(&g_menu_hi) + 1) << 4 |
-           (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 | (atomic_load(&g_fps_ver) & 3) << 29 |
-           (atomic_load(&g_set_opacity) - OV_OPACITY_MIN) / 5 << 9 | (atomic_load(&g_set_sharp) / 25) << 13 |
-           (atomic_load(&g_sv_st) & 7) << 20 | (atomic_load(&g_sv_n) & 15) << 24 | pad_labels() << 28 | atomic_load(&g_set_sr) << 23;
+    return -1;   // the pause menu itself is the shared ImGui UI (dmui_wants_frame draws it)
 }
 int dm_ui_zh(void) {
     const char *e = getenv("DM_UI_LANG");
@@ -703,14 +678,14 @@ int dm_ui_zh(void) {
     atomic_store(&sys, cur);
     return cur;
 }
-// gfx_vk_present.c draws the counter: not while the menu holds the game, except under the pause menu's Counter and Style tabs, where it shows what they change
-int dm_overlay_fps(void) { return atomic_load(&g_menu) ? atomic_load(&g_menu_tab) >= 2 && !atomic_load(&g_edit) && !atomic_load(&g_sp_on) && !atomic_load(&g_tx_on) : atomic_load(&g_set_fps); }
-int dm_overlay_sr(void) { return atomic_load(&g_set_sr); }   // gfx_vk_present.c: the present pass upscales with SGSR 1.0 when the picture grows
-int dm_overlay_sharp(void) { return atomic_load(&g_set_sharp); }   // its Sharpness, percent
+// gfx_vk_present.c draws the counter from the persisted setting (the shared menu's Counter tab
+// writes it; there is no preview-while-the-menu-is-open anymore)
+int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }
+int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // gfx_vk_present.c: the present pass upscales with SGSR 1.0 when the picture grows
+int dm_overlay_sharp(void) { return dm_menu_setting_get("sharpness", 0); }   // its Sharpness, percent
 static void menu_open(int hi) {
+    (void)hi;   // the shared menu places its own focus (the old panel took a row)
     if (!atomic_load(&g_running) || atomic_exchange(&g_menu, 1)) return;
-    atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, 0); g_menu_ptr = -1;
-    if (atomic_load(&g_sv_st) != OVX_BUSY) atomic_store(&g_sv_st, OVX_IDLE);   // the last export's note goes (one still copying stays)
     dm_input_set(0, 0, 0, 0, 0); dm_touch_set(NULL, 0); atomic_store(&g_touch_btn, 0);   // nothing stays pressed in the game
     for (int i = 0; i < 16; i++) atomic_store(&g_press_t[i], 0);
     for (int s = 0; s < 2; s++) { atomic_store(&g_stick_t[s], 0); for (int a = 0; a < 2; a++) atomic_store(&g_knob[s][a], 0); }
@@ -719,30 +694,43 @@ static void menu_open(int hi) {
     for (int i = 0; i < 32; i++) g_ptr_ctl[i] = 0;
     dm_haptics_suspend(4, 1);   // (bits 1 and 2 are the iOS front end's reasons)
     hold_sync(); dm_overlay_redraw();
+    if (!dmui_open()) dmui_toggle();   // the shared ImGui menu opens (openspec overlay-menu D9)
     LOG("[menu] opened: the game is paused");
 }
-static void ed_cancel(void); static void sp_back(void);
+static void ed_cancel(void);
 static void menu_close(void) {
     if (atomic_load(&g_edit)) { ed_cancel(); return; }   // the editor first: its changes are kept or thrown away before the game goes on
-    if (atomic_load(&g_sp_on)) { sp_back(); return; }    // the save picker: back a step
     if (!atomic_exchange(&g_menu, 0)) return;
-    g_menu_ptr = -1; atomic_store(&g_menu_t, 0);
+    atomic_store(&g_menu_t, 0);
     hold_sync(); dm_haptics_suspend(4, 0); dm_overlay_redraw();
-    LOG("[menu] closed: the game goes on (gamepad %s, opacity %d%%, sticks %s, rumble %s, face buttons by %s, frame rate %s %#x, super resolution %s (%d%% sharp), %s)", atomic_load(&g_set_overlay) ? "on" : "off", atomic_load(&g_set_opacity),
-        atomic_load(&g_set_zone) ? "half screen" : "circle",
-        atomic_load(&g_set_rumble) ? "on" : "off", pad_labels() ? "label" : "position", atomic_load(&g_set_fps) ? "shown" : "hidden", atomic_load(&g_fps_opts), atomic_load(&g_set_sr) ? "on" : "off",
-        atomic_load(&g_set_sharp), dm_opmode() ? "docked" : "handheld");
+    if (dmui_open()) dmui_toggle();   // the shared menu closes with the hold released
+    LOG("[menu] closed: the game goes on (gamepad %s, opacity %d%%, rumble %s, frame rate %s, super resolution %s (%d%% sharp), %s)",
+        dm_menu_setting_get("overlay", 1) ? "on" : "off", dm_menu_setting_get("opacity", 60), dm_menu_setting_get("rumble", 1) ? "on" : "off",
+        dm_menu_setting_get("fps", 0) ? "shown" : "hidden", dm_menu_setting_get("sr", 0) ? "on" : "off", dm_menu_setting_get("sharpness", 0),
+        dm_opmode() ? "docked" : "handheld");
 }
-static void menu_sharp(int v) {   // the Sharpness slider: whole 25 percent steps, drawn at once and saved when the finger lifts or with each controller step
-    v = v < 0 ? 0 : v > 100 ? 100 : (v + 12) / 25 * 25;
-    if (atomic_exchange(&g_set_sharp, v) != v) { dm_haptics_android_tap(); dm_overlay_redraw(); }
+static void ed_open(void);
+static void menu_audio(void);
+// The shared menu's platform actions (openspec overlay-menu D9): the UI module queues them from the
+// present thread; this thread performs them — Quit (the host's orderly stop), the layout editor (a
+// front mode), the audio output menu (a JNI call). Polls gently: an action is a menu click, never
+// latency-critical beyond a frame or two.
+static void *menu_action_thread(void *a) {
+    (void)a;
+    for (;;) {
+        usleep(50000);
+        // The menu can close itself (Resume, a click outside the panel, Back at the top level):
+        // dmui only drops its own g_open — the front's hold (hold_sync) releases here, or the
+        // game stays frozen with no menu on screen. Not while the layout editor is up: it hides
+        // the menu on purpose (ed_open) and the game stays held for it.
+        if (atomic_load(&g_menu) && !atomic_load(&g_edit) && !dmui_open()) menu_close();
+        for (int act; (act = dmui_poll_action()); ) {
+            if (act == DMUI_ACT_QUIT) dm_menu_quit();
+            else if (act == DMUI_ACT_EDIT_LAYOUT) ed_open();
+            else if (act == DMUI_ACT_AUDIO) menu_audio();
+        }
+    }
 }
-static void menu_opacity(int v) {   // the slider: a new value is drawn at once and saved when the finger lifts (menu_touch) or with each controller step
-    v = v < OV_OPACITY_MIN ? OV_OPACITY_MIN : v > OV_OPACITY_MAX ? OV_OPACITY_MAX : v;
-    if (atomic_exchange(&g_set_opacity, v) != v) { dm_haptics_android_tap(); dm_overlay_redraw(); }
-}
-static void menu_tab(int t) { t = (t % OVM_TABS + OVM_TABS) % OVM_TABS; if (atomic_exchange(&g_menu_tab, t) != t) { atomic_store(&g_menu_scroll, 0); dm_haptics_android_tap(); } dm_overlay_redraw(); }
-static void ed_open(void); static void sp_open(void); static void save_export(void);
 static void menu_audio(void) {
     if (!g_host.vm || !g_host.activity || !g_audio_menu_method) return;
     JNIEnv *e = NULL; int attached = 0;
@@ -753,25 +741,6 @@ static void menu_audio(void) {
     (*e)->CallVoidMethod(e, g_host.activity, g_audio_menu_method);
     if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionClear(e); LOG("[menu] audio selection is unavailable"); }
     if (attached) (*g_host.vm)->DetachCurrentThread(g_host.vm);
-}
-static void menu_do(int item) {
-    if (item == OVM_OVERLAY) { atomic_store(&g_set_overlay, !atomic_load(&g_set_overlay)); atomic_store(&g_overlay, 1); settings_save(); }
-    else if (item == OVM_RUMBLE) { int on = !atomic_load(&g_set_rumble); atomic_store(&g_set_rumble, on); dm_haptics_android_set(on); settings_save(); }
-    else if (item == OVM_FPS) { atomic_store(&g_set_fps, !atomic_load(&g_set_fps)); settings_save(); }
-    else if (fps_opt_press(item)) settings_save();   // the counter's rows, corner, colour, outline and size
-    else if (item == OVM_SR) { atomic_store(&g_set_sr, !atomic_load(&g_set_sr)); settings_save(); }   // the next present draws the frame again through it
-    else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right, as the opacity's)
-    else if (item == OVM_MODE) { dm_set_opmode(dm_opmode() ? 0 : 1); settings_save(); }   // the game takes it when it goes on
-    else if (item == OVM_PAD) { atomic_store(&g_set_labels, !pad_labels()); settings_save(); }   // at once (pad_labels)
-    else if (item == OVM_ZONE) { atomic_store(&g_set_zone, !atomic_load(&g_set_zone)); atomic_fetch_add(&g_fps_ver, 1); settings_save(); }   // (no bit of dm_menu_state is free: the change count draws the panel again)
-    else if (item == OVM_TAB) { menu_tab(atomic_load(&g_menu_tab) + 1); return; }
-    else if (item == OVM_EDIT) { dm_haptics_android_tap(); ed_open(); return; }
-    else if (item == OVM_OPACITY) return;   // (the slider is dragged, or stepped with left and right)
-    else if (item == OVM_EXPORT) { if (atomic_load(&g_sv_st) == OVX_BUSY) return; save_export(); }
-    else if (item == OVM_IMPORT) { dm_haptics_android_tap(); sp_open(); return; }
-    else if (item == OVM_AUDIO) { menu_audio(); }
-    if (item >= 0 && item < OVM_N) dm_haptics_android_tap();
-    if (item == OVM_RESUME) menu_close(); else dm_overlay_redraw();
 }
 // ---- 裸数据输入面（front_input.h）：核心吃的东西 ----
 // 每个壳（本文件底部的 NativeActivity 路径、App 的 JNI 适配层、将来别的平台的前端）把平台自己的事件对象
@@ -785,215 +754,25 @@ struct dm_front_input {
     float axis[8];
 };
 
-static void menu_touch(const struct dm_front_input *in, float W, float H) {   // a press on a row does it when it lifts there; a tap outside the panel or on the menu button closes
-    int act = in->action, ai = in->action_pointer;
-    int i = act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP ? 0 : ai, id = in->p[i].id & 31;
-    float x = in->p[i].x, y = in->p[i].y, p[4], vr[4]; ov_menu_rect(W, H, p); ov_menu_rowrect(p, 0, vr);
-    int tab = atomic_load(&g_menu_tab); float offset = ov_menu_scroll_rows(atomic_load(&g_menu_scroll));
-    int c = ctl_at(x, y, W, H), row = c >= 0 && OV_CTLS[c].kind == OV_MENU ? -3 : ov_menu_scroll_row_at(x, y, W, H, tab, offset);
-    float slot = ov_menu_scroll_slot(tab, offset, row);
-    int item = row >= 0 ? ov_menu_item(tab, row) : -1;
-    if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) {
-        if (g_menu_ptr >= 0) return;
-        g_menu_ptr = id; g_menu_row = row;
-        g_menu_down_y = y; g_menu_down_scroll = atomic_load(&g_menu_scroll); g_menu_scrolled = 0;
-        g_menu_can_scroll = row > 0 && row < OVM_ROWS - 1 && item != OVM_OPACITY && item != OVM_SHARP && ov_menu_scroll_limit(tab) > 0;
-        if (item == OVM_TAB) menu_tab(ov_menu_tab_at(x, p));   // a tab opens as the finger touches it
-        else if (item == OVM_OPACITY) menu_opacity(ov_menu_track_value(x, p, slot));
-        else if (item == OVM_SHARP) menu_sharp(ov_menu_track_pct(x, p, slot));
-        if (row >= 0) { atomic_store(&g_menu_hi, item >= 0 ? row : -1); dm_overlay_redraw(); }
-    } else if (act == AMOTION_EVENT_ACTION_MOVE && g_menu_ptr >= 0 && g_menu_row >= 0) {   // the slider follows the finger; another row's highlight follows it off the row and back
-        for (int k = 0; k < in->pointers; k++) if ((in->p[k].id & 31) == g_menu_ptr) {
-            float kx = in->p[k].x, ky = in->p[k].y;
-            int down_item = ov_menu_item(tab, g_menu_row);
-            float down_slot = ov_menu_scroll_slot(tab, offset, g_menu_row);
-            if (down_item == OVM_OPACITY) { menu_opacity(ov_menu_track_value(kx, p, down_slot)); continue; }
-            if (down_item == OVM_SHARP) { menu_sharp(ov_menu_track_pct(kx, p, down_slot)); continue; }
-            if (g_menu_can_scroll && (g_menu_scrolled || fabsf(ky - g_menu_down_y) > vr[3] * 0.18f)) {
-                if (!g_menu_scrolled) g_menu_down_y -= copysignf(vr[3] * 0.18f, g_menu_down_y - ky);   // no jump when the gesture first clears touch slop
-                int value = ov_menu_scroll_drag(tab, g_menu_down_scroll, (g_menu_down_y - ky) / vr[3]);
-                g_menu_scrolled = 1; int hi = atomic_exchange(&g_menu_hi, -1), was = atomic_exchange(&g_menu_scroll, value);
-                if (was != value || hi >= 0) dm_overlay_redraw();
-                continue;
-            }
-            int r = ov_menu_scroll_row_at(kx, ky, W, H, tab, offset), hi = r == g_menu_row && ov_menu_item(tab, r) >= 0 ? r : -1;
-            if (atomic_exchange(&g_menu_hi, hi) != hi) dm_overlay_redraw();
-        }
-    } else if ((act == AMOTION_EVENT_ACTION_UP || act == AMOTION_EVENT_ACTION_POINTER_UP) && id == g_menu_ptr) {
-        int down = g_menu_row; g_menu_ptr = -1; atomic_store(&g_menu_hi, -1);
-        if (g_menu_scrolled) { atomic_store(&g_menu_scroll, ov_menu_scroll_drag(tab, g_menu_down_scroll, (g_menu_down_y - y) / vr[3])); dm_overlay_redraw(); return; }   // no snapping or activation on release
-        if (down >= 0 && (ov_menu_item(tab, down) == OVM_OPACITY || ov_menu_item(tab, down) == OVM_SHARP)) { settings_save(); dm_overlay_redraw(); }
-        else if (row == down && item >= 0 && item != OVM_TAB) menu_do(item);
-        else if (row == down && (row == -2 || row == -3)) { dm_haptics_android_tap(); menu_close(); }
-        else dm_overlay_redraw();
-    } else if (act == AMOTION_EVENT_ACTION_CANCEL) { g_menu_ptr = -1; atomic_store(&g_menu_hi, -1); dm_overlay_redraw(); }
-}
-static void ed_key(uint64_t bit); static void sp_key(uint64_t bit);
-static void menu_key(uint64_t bit) {   // a controller key pressed while the menu is open: up and down go through the rows, left and right change the tab or the
-    if (atomic_load(&g_edit)) { ed_key(bit); return; }   // opacity on their rows, L and R change the tab anywhere, A does the row, B and + close
-    if (atomic_load(&g_sp_on)) { sp_key(bit); return; }
-    int hi = atomic_load(&g_menu_hi), tab = atomic_load(&g_menu_tab), item = hi >= 0 ? ov_menu_item(tab, hi) : -1;
-    if (bit == DM_BTN_UP || bit == DM_BTN_DOWN) {
-        for (int k = 0; k < OVM_ROWS; k++) { hi = hi < 0 ? (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1) : (hi + (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1)) % OVM_ROWS; if (ov_menu_item(tab, hi) >= 0) break; }
-        atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(tab, ov_menu_scroll_rows(atomic_load(&g_menu_scroll)), hi) * OVM_SCROLL_UNITS)); dm_overlay_redraw();
-    } else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_OPACITY) { menu_opacity(atomic_load(&g_set_opacity) + (bit == DM_BTN_LEFT ? -5 : 5)); settings_save(); }
-    else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_SHARP) { menu_sharp(atomic_load(&g_set_sharp) + (bit == DM_BTN_LEFT ? -25 : 25)); settings_save(); }
-    else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_TAB) menu_tab(tab + (bit == DM_BTN_LEFT ? -1 : 1));
-    else if (bit == DM_BTN_L || bit == DM_BTN_ZL || bit == DM_BTN_R || bit == DM_BTN_ZR) {
-        menu_tab(tab + (bit == DM_BTN_L || bit == DM_BTN_ZL ? -1 : 1));
-        int next = atomic_load(&g_menu_tab);
-        if (hi > 0 && ov_menu_item(next, hi) < 0) atomic_store(&g_menu_hi, OVM_ROWS - 1);   // (the other tab has fewer rows)
-        else atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(next, 0, hi) * OVM_SCROLL_UNITS));
-    }
-    else if (bit == DM_BTN_A) menu_do(hi < 0 ? OVM_RESUME : item);
-    else if (bit == DM_BTN_B || bit == DM_BTN_PLUS) menu_close();
-}
-
-// ---- the save manager (saves_android.c): Export save copies the game's committed save to the files folder's saves/ on a thread of its own (the row shows it
-// copying, then the export's name); Import save opens the picker, in the menu's panel (overlay_layout.h OVS_*): the saves there newest first, a page of
-// OVM_VIEW_ROWS - 2 (left and right, L and R page), Back. A save chosen asks first; the import then waits for the next start (the save is not touched while the
-// game runs) and the app ends, as the panel says. A controller: up and down choose, A does, B goes back; a finger taps a row, or outside the panel to go back ----
-#define SP_MAX 64
-#define SP_PER (OVM_VIEW_ROWS - 2)
-static pthread_mutex_t g_sp_mu = PTHREAD_MUTEX_INITIALIZER;   // the picker's list and the export's note
-static struct { int n, page, confirm, closing, ptr, row; dm_save_entry e[SP_MAX], pick; } g_sp = {.ptr = -1};
-static char g_sv_note[96];
-int dm_save_note(char *out, int cap) { pthread_mutex_lock(&g_sp_mu); snprintf(out, (size_t)cap, "%s", g_sv_note); pthread_mutex_unlock(&g_sp_mu); return atomic_load(&g_sv_st); }
-static void *export_run(void *a) {
-    (void)a; char name[64], err[600]; int r = dm_saves_export("", name, sizeof name, err, sizeof err);
-    pthread_mutex_lock(&g_sp_mu); snprintf(g_sv_note, sizeof g_sv_note, "%s", r ? err : name); pthread_mutex_unlock(&g_sp_mu);
-    atomic_store(&g_sv_st, !r ? OVX_DONE : r == -ENOENT ? OVX_NOSAVE : OVX_FAILED); atomic_fetch_add(&g_sv_n, 1); dm_overlay_redraw();
-    return NULL;
-}
-static void save_export(void) {
-    pthread_t t; atomic_store(&g_sv_st, OVX_BUSY); dm_overlay_redraw();
-    if (pthread_create(&t, NULL, export_run, NULL)) { atomic_store(&g_sv_st, OVX_FAILED); LOG("[RED] [saves] cannot start the export"); } else pthread_detach(t);
-}
-static void sp_changed(void) { atomic_fetch_add(&g_sp_ver, 1); dm_overlay_redraw(); }
-static int sp_on_page(void) { int k = g_sp.n - g_sp.page * SP_PER; return k < 0 ? 0 : k > SP_PER ? SP_PER : k; }   // the caller holds g_sp_mu
-static int sp_selectable(int row) {   // the rows a controller and a finger can choose
-    pthread_mutex_lock(&g_sp_mu);
-    int ok = g_sp.closing ? 0 : g_sp.confirm ? row == OVM_VIEW_ROWS - 2 || row == OVM_VIEW_ROWS - 1 : (row >= 1 && row <= sp_on_page()) || row == OVM_VIEW_ROWS - 1;
-    pthread_mutex_unlock(&g_sp_mu); return ok;
-}
-static void sp_open(void) {
-    pthread_mutex_lock(&g_sp_mu);
-    int n = g_sp.n = dm_saves_list(g_sp.e, SP_MAX); g_sp.page = g_sp.confirm = g_sp.closing = 0; g_sp.ptr = -1;
-    pthread_mutex_unlock(&g_sp_mu);
-    atomic_store(&g_sp_hi, n ? 1 : OVM_VIEW_ROWS - 1); atomic_store(&g_sp_on, 1); sp_changed();
-    LOG("[saves] picker opened: %d saves in %s", n, dm_saves_dir());
-}
-static void sp_back(void) {   // the confirmation → the list → the menu (nothing once the import is under way)
-    pthread_mutex_lock(&g_sp_mu); int closing = g_sp.closing, confirm = g_sp.confirm; if (!closing) g_sp.confirm = 0; g_sp.ptr = -1; pthread_mutex_unlock(&g_sp_mu);
-    if (closing) return;
-    dm_haptics_android_tap();
-    if (confirm) { atomic_store(&g_sp_hi, 1); sp_changed(); return; }
-    atomic_store(&g_sp_on, 0); atomic_store(&g_menu_hi, -1); dm_overlay_redraw();
-}
-static void *sp_end(void *a) {   // the panel's note shows for a moment, then the app ends; the next start imports the save (saves_android.c dm_saves_start)
-    (void)a; sleep(3); LOG("[saves] the app ends for the import"); _exit(0);
-}
-static void sp_do(int row) {
-    if (!sp_selectable(row)) return;
-    dm_haptics_android_tap();
-    if (row == OVM_VIEW_ROWS - 1) { sp_back(); return; }
-    pthread_mutex_lock(&g_sp_mu);
-    if (!g_sp.confirm) { g_sp.pick = g_sp.e[g_sp.page * SP_PER + row - 1]; g_sp.confirm = 1; pthread_mutex_unlock(&g_sp_mu); atomic_store(&g_sp_hi, OVM_VIEW_ROWS - 2); sp_changed(); return; }
-    char name[64]; snprintf(name, sizeof name, "%s", g_sp.pick.name);
-    pthread_mutex_unlock(&g_sp_mu);
-    if (dm_saves_request_import(name)) return;
-    pthread_mutex_lock(&g_sp_mu); g_sp.closing = 1; pthread_mutex_unlock(&g_sp_mu);
-    atomic_store(&g_sp_hi, -1); sp_changed();
-    pthread_t t; if (pthread_create(&t, NULL, sp_end, NULL)) sp_end(NULL); else pthread_detach(t);
-}
-static void sp_page(int d) {
-    pthread_mutex_lock(&g_sp_mu); int pages = (g_sp.n + SP_PER - 1) / SP_PER, p = g_sp.page + d, ok = !g_sp.confirm && !g_sp.closing && p >= 0 && p < pages;
-    if (ok) g_sp.page = p;
-    int k = sp_on_page(); pthread_mutex_unlock(&g_sp_mu);
-    if (!ok) return;
-    int hi = atomic_load(&g_sp_hi); if (hi >= 1 && hi < OVM_VIEW_ROWS - 1 && hi > k) atomic_store(&g_sp_hi, k);
-    dm_haptics_android_tap(); sp_changed();
-}
-static void sp_key(uint64_t bit) {
-    int hi = atomic_load(&g_sp_hi);
-    if (bit == DM_BTN_UP || bit == DM_BTN_DOWN) {
-        for (int k = 0; k < OVM_VIEW_ROWS; k++) { hi = hi < 0 ? (bit == DM_BTN_UP ? OVM_VIEW_ROWS - 1 : 0) : (hi + (bit == DM_BTN_UP ? OVM_VIEW_ROWS - 1 : 1)) % OVM_VIEW_ROWS; if (sp_selectable(hi)) break; }
-        if (sp_selectable(hi)) { atomic_store(&g_sp_hi, hi); sp_changed(); }
-    } else if (bit == DM_BTN_LEFT || bit == DM_BTN_L || bit == DM_BTN_ZL) sp_page(-1);
-    else if (bit == DM_BTN_RIGHT || bit == DM_BTN_R || bit == DM_BTN_ZR) sp_page(1);
-    else if (bit == DM_BTN_A) sp_do(hi);
-    else if (bit == DM_BTN_B) sp_back();
-}
-static void sp_touch(const struct dm_front_input *in, float W, float H) {   // a row is done when the finger that went down on it lifts there; outside the panel goes back
-    int act = in->action, ai = in->action_pointer;
-    int i = act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP ? 0 : ai, id = in->p[i].id & 31;
-    int row = ov_menu_row_at(in->p[i].x, in->p[i].y, W, H);
-    if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) {
-        if (g_sp.ptr >= 0) return;
-        g_sp.ptr = id; g_sp.row = row;
-        if (sp_selectable(row)) { atomic_store(&g_sp_hi, row); sp_changed(); }
-    } else if ((act == AMOTION_EVENT_ACTION_UP || act == AMOTION_EVENT_ACTION_POINTER_UP) && id == g_sp.ptr) {
-        int down = g_sp.row; g_sp.ptr = -1;
-        if (row == down && row == -2) sp_back(); else if (row == down) sp_do(row);
-    } else if (act == AMOTION_EVENT_ACTION_CANCEL) g_sp.ptr = -1;
-}
-static void sp_size(char *out, int cap, const dm_save_entry *s) {
-    if (dm_ui_zh()) {
-        if (s->bytes >= 1 << 20) snprintf(out, (size_t)cap, "%ld 个文件，%.1f MB", s->files, s->bytes / 1048576.0);
-        else snprintf(out, (size_t)cap, "%ld 个文件，%lld KB", s->files, (s->bytes + 1023) / 1024);
-    } else {
-        if (s->bytes >= 1 << 20) snprintf(out, (size_t)cap, "%ld file%s, %.1f MB", s->files, s->files == 1 ? "" : "s", s->bytes / 1048576.0);
-        else snprintf(out, (size_t)cap, "%ld file%s, %lld KB", s->files, s->files == 1 ? "" : "s", (s->bytes + 1023) / 1024);
-    }
-}
-#define SP_ROW(i, st, ...) do { rows[i].style = st; snprintf(rows[i].left, sizeof rows[i].left, __VA_ARGS__); } while (0)
-int dm_save_rows(ov_srow rows[OVM_VIEW_ROWS]) {   // (gfx_vk_present.c ov_save_panel)
-    if (!atomic_load(&g_sp_on)) return 0;
-    memset(rows, 0, sizeof(ov_srow) * OVM_VIEW_ROWS);
-    pthread_mutex_lock(&g_sp_mu);
-    if (g_sp.closing) {
-        SP_ROW(0, OVS_TITLE, "%s", TR("Importing the save", "正在导入存档")); SP_ROW(1, OVS_ITEM, "%s", g_sp.pick.name); sp_size(rows[1].right, sizeof rows[1].right, &g_sp.pick);
-        SP_ROW(2, OVS_NOTE, "%s", TR("The game closes now. Open it again:", "游戏即将关闭，请重新打开："));
-        SP_ROW(3, OVS_NOTE, "%s", TR("the save is imported as it starts.", "启动时将自动导入该存档。"));
-    } else if (g_sp.confirm) {
-        SP_ROW(0, OVS_TITLE, "%s", TR("Import this save?", "确定导入此存档？")); SP_ROW(1, OVS_ITEM, "%s", g_sp.pick.name); sp_size(rows[1].right, sizeof rows[1].right, &g_sp.pick);
-        SP_ROW(2, OVS_NOTE, "%s", TR("Your current save is exported first,", "会先导出当前存档，"));
-        SP_ROW(3, OVS_NOTE, "%s", TR("then the game closes: open it again.", "随后关闭游戏，请重新打开。"));
-        SP_ROW(OVM_VIEW_ROWS - 2, OVS_BUTTON, "%s", TR("Import and close", "导入并关闭")); SP_ROW(OVM_VIEW_ROWS - 1, OVS_BACK, "%s", TR("Cancel", "取消"));
-    } else {
-        int pages = (g_sp.n + SP_PER - 1) / SP_PER, k = sp_on_page();
-        SP_ROW(0, OVS_TITLE, "%s", TR("Import a save", "导入存档"));
-        if (pages > 1) { if (dm_ui_zh()) snprintf(rows[0].right, sizeof rows[0].right, "第 %d / %d 页", g_sp.page + 1, pages); else snprintf(rows[0].right, sizeof rows[0].right, "page %d of %d", g_sp.page + 1, pages); }
-        for (int j = 0; j < k; j++) { const dm_save_entry *s = &g_sp.e[g_sp.page * SP_PER + j]; SP_ROW(1 + j, OVS_ITEM, "%s", s->name); sp_size(rows[1 + j].right, sizeof rows[1 + j].right, s); }
-        if (!g_sp.n) {
-            const char *d = strstr(dm_saves_dir(), "Android/data/");
-            SP_ROW(1, OVS_NOTE, "%s", TR("No saves yet. Export one, or put a save folder", "暂无存档。请先导出，或将存档文件夹"));
-            SP_ROW(2, OVS_NOTE, "%s", TR("(a console's, as its save tools copy it) in", "放入以下目录："));
-            SP_ROW(3, OVS_NOTE, "%s", d ? d : dm_saves_dir());
-        }
-        SP_ROW(OVM_VIEW_ROWS - 1, OVS_BACK, "%s", TR("Back", "返回"));
-    }
-    pthread_mutex_unlock(&g_sp_mu);
-    return 1;
-}
-
 // ---- the layout editor (overlay_layout.h OVE_*): opened from the menu, the game stays held. A finger on a control chooses it and drags it; a second finger
 // pinches it bigger or smaller; - and + resize the chosen control, or every control when none is chosen; Reset puts the layout's places and sizes back;
 // Save keeps the editor's layout (settings.txt, the next start too) and Cancel throws it away, asking first when something changed. Either goes back to the
 // menu. A controller: + saves, B cancels; in the prompt A throws away and B goes back to editing. It edits the layout in use (tablet or phone) ----
 static struct { int ptr, ptr2, sel, held, prompt, dirty, bdown, bar; float gx, gy, d0, s0; } g_ed = {-1, -1, -1, -1};   // bar: ptr went down on the toolbar or prompt
 static void ed_publish(void) { int hid = g_ed.sel >= 0 && atomic_load(&g_cust[1][dm_overlay_layout()][g_ed.sel][3]);
-    atomic_store(&g_ed_st, g_ed.prompt | g_ed.dirty << 1 | (atomic_load(&g_set_grid) ? OVE_GRID_ON : 0) | (hid ? OVE_SEL_HIDDEN : 0) | (g_ed.held + 1) << 4 | (g_ed.sel + 1) << 8); dm_overlay_redraw(); }
+    atomic_store(&g_ed_st, g_ed.prompt | g_ed.dirty << 1 | (dm_menu_setting_get("grid", 0) ? OVE_GRID_ON : 0) | (hid ? OVE_SEL_HIDDEN : 0) | (g_ed.held + 1) << 4 | (g_ed.sel + 1) << 8); dm_overlay_redraw(); }
 static void ed_open(void) {
     for (int l = 0; l < 2; l++) for (int i = 0; i < OV_N; i++) for (int k = 0; k < CUST_K; k++) atomic_store(&g_cust[1][l][i][k], atomic_load(&g_cust[0][l][i][k]));
-    g_ed.ptr = g_ed.ptr2 = g_ed.sel = g_ed.held = g_ed.bdown = -1; g_ed.prompt = g_ed.dirty = g_ed.bar = 0; g_menu_ptr = -1;
+    g_ed.ptr = g_ed.ptr2 = g_ed.sel = g_ed.held = g_ed.bdown = -1; g_ed.prompt = g_ed.dirty = g_ed.bar = 0;
     atomic_store(&g_edit, 1); atomic_fetch_add(&g_cust_ver, 1); ed_publish();
+    if (dmui_open()) dmui_toggle();   // the editor takes the screen: the shared menu hides (the game stays held)
     LOG("[overlay] layout editor opened (%s layout)", LAYOUT_NAMES[dm_overlay_layout()]);
 }
 static void ed_close(int save) {
     if (save) for (int l = 0; l < 2; l++) for (int i = 0; i < OV_N; i++) for (int k = 0; k < CUST_K; k++) atomic_store(&g_cust[0][l][i][k], atomic_load(&g_cust[1][l][i][k]));
-    atomic_store(&g_edit, 0); atomic_fetch_add(&g_cust_ver, 1); g_menu_ptr = -1; atomic_store(&g_menu_hi, -1);
-    if (save) settings_save();
+    atomic_store(&g_edit, 0); atomic_fetch_add(&g_cust_ver, 1);
+    if (save) cust_save();
+    if (atomic_load(&g_menu) && !dmui_open()) dmui_toggle();   // back to the menu (the old panel returned to it too)
     dm_haptics_android_tap(); dm_overlay_redraw();
     LOG("[overlay] layout editor closed: %s", save ? "the layout is saved" : g_ed.dirty ? "the changes are thrown away" : "no changes");
 }
@@ -1010,7 +789,7 @@ static void ed_do(int b) {
         _Atomic int *h = &g_cust[1][l][g_ed.sel][3]; atomic_store(h, !atomic_load(h)); g_ed.dirty = 1; atomic_fetch_add(&g_cust_ver, 1);
         LOG("[overlay] %s %s", OV_LAYOUTS[l][g_ed.sel].name, atomic_load(h) ? "hidden" : "shown again");
     }
-    else if (b == OVE_GRID) { atomic_store(&g_set_grid, !atomic_load(&g_set_grid)); settings_save(); }   // a setting, saved now: Cancel does not undo it
+    else if (b == OVE_GRID) dm_menu_setting_set("grid", !dm_menu_setting_get("grid", 0));   // a setting, saved now: Cancel does not undo it
     else if (b == OVE_CANCEL) { ed_cancel(); return; }
     else if (b == OVE_SAVE) { ed_close(1); return; }
     else if (b == OVE_DISCARD) { ed_close(0); return; }
@@ -1023,7 +802,7 @@ static void ed_key(uint64_t bit) {
 }
 static void ed_drag(float x, float y, float W, float H) {   // the chosen control's centre follows the finger, kept on the screen
     int l = dm_overlay_layout(); float b[4]; ov_box(&OV_LAYOUTS[l][g_ed.sel], W, H, b);
-    float fx, fy; ov_drag_place(x + g_ed.gx, y + g_ed.gy, b[2], b[3], W, H, atomic_load(&g_set_grid) ? OVE_GRID_ROWS : 0, &fx, &fy);   // (against the band, if any)
+    float fx, fy; ov_drag_place(x + g_ed.gx, y + g_ed.gy, b[2], b[3], W, H, dm_menu_setting_get("grid", 0) ? OVE_GRID_ROWS : 0, &fx, &fy);   // (against the band, if any)
     cust_place(1, l, g_ed.sel, fx, fy); g_ed.dirty = 1;
 }
 static void ed_touch(const struct dm_front_input *in, float W, float H) {   // the prompt's buttons, else the toolbar's, else the controls
@@ -1194,7 +973,7 @@ __attribute__((weak)) void dm_picture_rect(float r[4]);   // gfx_vk_present.c
 // hidden or a touch-only game's DM_TOUCH start: those touches stay the game's), the player has not hidden that stick, and no other finger holds it (a second
 // finger on the same half stays the game's touch screen). With the gamepad in the band under the picture (ov_band), the picture keeps its touches
 static int zone_stick(int id, float x, float y, float W, float H) {
-    if (!atomic_load(&g_set_zone) || dm_overlay_visible() != 1 || atomic_load(&g_edit)) return -1;
+    if (!dm_menu_setting_get("stick_zone", 0) || dm_overlay_visible() != 1 || atomic_load(&g_edit)) return -1;
     float y0, bh; if (ov_band(W, H, &y0, &bh) && y < y0) return -1;
     int kind = x < W / 2 ? OV_STICK_L : OV_STICK_R;
     for (int i = 0; i < OV_N; i++) {
@@ -1207,7 +986,19 @@ static int zone_stick(int id, float x, float y, float W, float H) {
 static void touch_event(const struct dm_front_input *in) {
     ANativeWindow *w = phone_window(); float W = w ? (float)ANativeWindow_getWidth(w) : 1, H = w ? (float)ANativeWindow_getHeight(w) : 1;
     if (atomic_load(&g_tx_on)) { tx_touch(in, W, H); return; }   // the text entry's keys
-    if (atomic_load(&g_menu)) { if (atomic_load(&g_edit)) ed_touch(in, W, H); else if (atomic_load(&g_sp_on)) sp_touch(in, W, H); else menu_touch(in, W, H); return; }
+    if (atomic_load(&g_menu)) {
+        if (atomic_load(&g_edit)) { ed_touch(in, W, H); return; }   // the layout editor keeps its own touch
+        // the shared ImGui menu (openspec overlay-menu D9): the touch becomes the UI's mouse — one
+        // pointer (the first down) is the mouse; extra fingers are ignored
+        static int ui_ptr = -1;
+        int act = in->action, ai = in->action_pointer;
+        int i = act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_UP ? 0 : ai;
+        if (act == AMOTION_EVENT_ACTION_DOWN) { ui_ptr = in->p[0].id & 31; dmui_input_mouse(in->p[0].x, in->p[0].y); dmui_input_mouse_btn(0, 1); }
+        else if (act == AMOTION_EVENT_ACTION_MOVE) { for (int k = 0; k < in->pointers; k++) if ((in->p[k].id & 31) == ui_ptr) dmui_input_mouse(in->p[k].x, in->p[k].y); }
+        else if ((act == AMOTION_EVENT_ACTION_UP || act == AMOTION_EVENT_ACTION_POINTER_UP) && (in->p[i].id & 31) == ui_ptr) { dmui_input_mouse(in->p[i].x, in->p[i].y); dmui_input_mouse_btn(0, 0); ui_ptr = -1; }
+        else if (act == AMOTION_EVENT_ACTION_CANCEL) { dmui_input_mouse_btn(0, 0); ui_ptr = -1; }
+        return;
+    }
     int act = in->action, ai = in->action_pointer;
     int pc = in->pointers;
     if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) {
@@ -1232,7 +1023,7 @@ static void touch_event(const struct dm_front_input *in) {
         if (lifted) {
             if (c >= 0 && OV_CTLS[c].kind == OV_MENU) {   // a tap opens the menu; a drag leaves the button where it is
                 atomic_store(&g_menu_t, 0);
-                if (id == g_drag.id && g_drag.moved) { settings_save(); float mx = 0, my = 0, ms; dm_overlay_custom(dm_overlay_layout(), c, &mx, &my, &ms); LOG("[overlay] menu button moved to %.3f, %.3f", mx, my); }
+                if (id == g_drag.id && g_drag.moved) { cust_save(); float mx = 0, my = 0, ms; dm_overlay_custom(dm_overlay_layout(), c, &mx, &my, &ms); LOG("[overlay] menu button moved to %.3f, %.3f", mx, my); }
                 else open = act != AMOTION_EVENT_ACTION_CANCEL;
                 if (id == g_drag.id) g_drag.id = -1;
             }
@@ -1252,7 +1043,7 @@ static void touch_event(const struct dm_front_input *in) {
             float ox = fminf(fmaxf(g_ptr_origin[id][0], b[2]), W - b[2]);
             float oy = fminf(fmaxf(g_ptr_origin[id][1], b[2]), H - b[2]);
             ov_touch_stick(x - ox, y - oy, b[2], k->kind == OV_STICK_R, &dx, &dy);
-            if (atomic_load(&g_set_zone)) { at[k->kind == OV_STICK_R][0] = ox / W; at[k->kind == OV_STICK_R][1] = oy / H; }   // the stick drawn where the finger went down
+            if (dm_menu_setting_get("stick_zone", 0)) { at[k->kind == OV_STICK_R][0] = ox / W; at[k->kind == OV_STICK_R][1] = oy / H; }   // the stick drawn where the finger went down
             kn[k->kind == OV_STICK_R][0] = dx; kn[k->kind == OV_STICK_R][1] = dy; held[k->kind == OV_STICK_R] = 1;   // the knob shows the output
             int32_t sx = (int32_t)(dx * DM_STICK_MAX), sy = (int32_t)(-dy * DM_STICK_MAX);
             if (k->kind == OV_STICK_L) { lx = sx; ly = sy; } else { rx = sx; ry = sy; }
@@ -1287,7 +1078,19 @@ void dm_front_destroy(void) { dm_perf_gpu_release(); _exit(0); }   // one game p
 int dm_front_quit_pending(void) { return g_quit; }
 void dm_front_window_created(ANativeWindow *w) { pthread_mutex_lock(&g_win_mu); g_win = w; pthread_mutex_unlock(&g_win_mu); }
 void dm_front_window_destroyed(void) { pthread_mutex_lock(&g_win_mu); g_win = NULL; pthread_mutex_unlock(&g_win_mu); vk_window_lost(); }
-int dm_front_rumble_on(void) { return atomic_load(&g_set_rumble); }
+int dm_front_rumble_on(void) { return dm_menu_setting_get("rumble", 1); }
+
+// a pad state's DM_BTN bit → the UI's semantic key (-1: the menu does not use it)
+static int dmui_key_of(uint64_t bit) {
+    switch (bit) {
+    case DM_BTN_A: return DMUI_KEY_OK; case DM_BTN_B: return DMUI_KEY_BACK;
+    case DM_BTN_UP: return DMUI_KEY_UP; case DM_BTN_DOWN: return DMUI_KEY_DOWN;
+    case DM_BTN_LEFT: return DMUI_KEY_LEFT; case DM_BTN_RIGHT: return DMUI_KEY_RIGHT;
+    case DM_BTN_L: case DM_BTN_ZL: return DMUI_KEY_TAB_PREV;
+    case DM_BTN_R: case DM_BTN_ZR: return DMUI_KEY_TAB_NEXT;
+    default: return -1;   // X/Y, the sticks' presses, +/−: reserved rows and panels use them later
+    }
+}
 
 // ---- 裸数据入口（front_input.h）：壳把它们喂进来，核心不做任何平台调用 ----
 static int key_data(int32_t src, int32_t device, int32_t k, int32_t action, int32_t repeat) {
@@ -1305,7 +1108,11 @@ static int key_data(int32_t src, int32_t device, int32_t k, int32_t action, int3
     }
     pthread_mutex_lock(&g_slot_mu); int p = pad_player(device, src, down); pthread_mutex_unlock(&g_slot_mu);   // (a release takes no player either)
     if (down) pad_mark_used(device, p);   // a release after a touch must not hide the controls again
-    if (atomic_load(&g_menu)) { if (down && repeat == 0) menu_key(bit); return 1; }
+    if (atomic_load(&g_menu)) {
+        if (atomic_load(&g_edit)) { if (down && repeat == 0) ed_key(bit); return 1; }   // the layout editor keeps its own keys
+        if (repeat == 0) { int dk = dmui_key_of(bit); if (dk >= 0) dmui_input_pad(dk, down); }   // the shared menu: auto-repeat is ImGui's own
+        return 1;
+    }
     if (p < 0) return 1;
     pthread_mutex_lock(&g_slot_mu);
     if (down) g_btn[p] |= bit; else if (action == AKEY_EVENT_ACTION_UP) g_btn[p] &= ~bit;
@@ -1316,11 +1123,21 @@ static int axes_data(int32_t src, int32_t device, const float axes[8]) {
     int live = axis(axes[0]) || axis(axes[1]) || axis(axes[2]) || axis(axes[3]) || pad_axis_buttons(axes);
     pthread_mutex_lock(&g_slot_mu); int p = pad_player(device, src, live); pthread_mutex_unlock(&g_slot_mu);
     if (live) pad_mark_used(device, p);
-    if (atomic_load(&g_menu)) {   // the hat moves the selection
-        static float hx, hy; float x = axes[6], y = axes[7];
-        if (y < -0.5f && hy >= -0.5f) menu_key(DM_BTN_UP); else if (y > 0.5f && hy <= 0.5f) menu_key(DM_BTN_DOWN);
-        if (x < -0.5f && hx >= -0.5f) menu_key(DM_BTN_LEFT); else if (x > 0.5f && hx <= 0.5f) menu_key(DM_BTN_RIGHT);
-        hx = x; hy = y; return 1;
+    if (atomic_load(&g_menu)) {   // the hat or the left stick (past half travel) moves the menu's highlight, on edge transitions
+        static float hx, hy; float x = axes[6], y = axes[7], sx = axes[0], sy = axes[1];
+        if (fabsf(sx) > fabsf(x)) x = sx; if (fabsf(sy) > fabsf(y)) y = sy;   // whichever is further from centre steers (tx_axes' rule)
+        int up = y < -0.5f && hy >= -0.5f, dn = y > 0.5f && hy <= 0.5f, lf = x < -0.5f && hx >= -0.5f, rt = x > 0.5f && hx <= 0.5f;
+        hx = x; hy = y;
+        if (atomic_load(&g_edit)) {   // the editor's d-pad navigation (its own key handler)
+            if (up) ed_key(DM_BTN_UP); else if (dn) ed_key(DM_BTN_DOWN);
+            if (lf) ed_key(DM_BTN_LEFT); else if (rt) ed_key(DM_BTN_RIGHT);
+            return 1;
+        }
+        if (up) { dmui_input_pad(DMUI_KEY_UP, 1); dmui_input_pad(DMUI_KEY_UP, 0); }
+        else if (dn) { dmui_input_pad(DMUI_KEY_DOWN, 1); dmui_input_pad(DMUI_KEY_DOWN, 0); }
+        if (lf) { dmui_input_pad(DMUI_KEY_LEFT, 1); dmui_input_pad(DMUI_KEY_LEFT, 0); }
+        else if (rt) { dmui_input_pad(DMUI_KEY_RIGHT, 1); dmui_input_pad(DMUI_KEY_RIGHT, 0); }
+        return 1;
     }
     if (p < 0) return 1;   // a controller with no player: its idle reports have nothing to release (given to player 1, they let go of player 1's stick)
     pthread_mutex_lock(&g_slot_mu); memcpy(g_ax[p], axes, sizeof g_ax[p]);
@@ -1520,7 +1337,7 @@ static void *input_thread(void *a) {
         int toggle = atomic_exchange(&g_ext_menu, 0);
         if (toggle & 1) { if (atomic_load(&g_menu)) menu_close(); else menu_open(0); }
         uint64_t b = atomic_load(&g_ext_buttons), presses = atomic_exchange(&g_ext_presses, 0);
-        if (atomic_load(&g_menu)) { uint64_t down = (b & ~prev) | presses; latched = 0; for (int i = 0; i < 16; i++) if (down & (1ull << i)) menu_key(1ull << i); dm_input_set(0, 0, 0, 0, 0); }
+        if (atomic_load(&g_menu)) { uint64_t down = (b & ~prev) | presses; latched = 0; for (int i = 0; i < 16; i++) if (down & (1ull << i)) { if (atomic_load(&g_edit)) ed_key(1ull << i); else { int dk = dmui_key_of(1ull << i); if (dk >= 0) { dmui_input_pad(dk, 1); dmui_input_pad(dk, 0); } } } dm_input_set(0, 0, 0, 0, 0); }
         else {
             int64_t elapsed = mono_ns() - since;
             if (latched && ((elapsed >= 20000000 && dm_input_samples() != sample) || elapsed >= 100000000)) latched = 0;
@@ -1669,6 +1486,29 @@ static const char *intent_data_root(JNIEnv *env, ANativeActivity *act) {
 // ---- 中性引导：壳准备好数据根与环境后调用（NativeActivity 的 onCreate、App 的 JNI 适配层、将来的 Linux 前端）。
 // jvm/env/activity 是宿主的 Java 对象（Java 方法回调与监视线程用）。返回 0 = 游戏开跑；非 0 = 壳应当结束自己
 // （存档管理要求结束、RomFS 不可读——退出标记已置，壳在 resume 时结束自己）。----
+// The pause menu's UI font (openspec overlay-menu D9): the APK's assets carry a Fusion Pixel TTF
+// (font/ui.ttf, subset by build_assets.py); unpack it into the internal files folder once and hand
+// it to the menu module. No asset or a failed write: dmui keeps its built-in Latin fallback and the
+// menu shows English — never a blocker.
+static void menu_font_unpack(void) {
+    char dir[700], fp[720];
+    snprintf(dir, sizeof dir, "%s/font", g_host.internal); mkdir(dir, 0700);
+    snprintf(fp, sizeof fp, "%s/font/ui.ttf", g_host.internal);
+    AAsset *a = g_host.assets ? AAssetManager_open(g_host.assets, "font/ui.ttf", AASSET_MODE_BUFFER) : NULL;
+    if (a) {
+        off_t len = AAsset_getLength(a);
+        struct stat st;
+        if (len > 0 && (stat(fp, &st) || st.st_size != len)) {   // missing or stale: write it
+            const void *buf = AAsset_getBuffer(a);
+            FILE *f = buf ? fopen(fp, "wb") : NULL;
+            if (f && fwrite(buf, 1, (size_t)len, f) == (size_t)len) fclose(f);
+            else { if (f) fclose(f); remove(fp); LOG("[RED] the menu font could not be unpacked to %s: the menu falls back to its built-in Latin font", fp); }
+        }
+        AAsset_close(a);
+    } else LOG("[RED] the APK has no menu font (assets/font/ui.ttf): the menu falls back to its built-in Latin font (English)");
+    struct stat st;
+    if (!stat(fp, &st) && st.st_size > 0) dmui_set_font(fp);
+}
 int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t sdk,
                   JavaVM *jvm, JNIEnv *env, jobject activity, AAssetManager *assets) {
     snprintf(g_root, sizeof g_root, "%s", root);
@@ -1682,6 +1522,9 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     if (activity_class) g_audio_menu_method = (*env)->GetMethodID(env, activity_class, "openAudioMenu", "()V");
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
+    // the shared menu's platform capabilities (openspec overlay-menu D9): the virtual gamepad's tab,
+    // and the audio row only when the app answers openAudioMenu
+    dmui_set_caps(DMUI_CAP_GAMEPAD | (g_audio_menu_method ? DMUI_CAP_AUDIO : 0));
     char p[700];
     snprintf(p, sizeof p, "%s/log.txt", g_root); char prev[720]; snprintf(prev, sizeof prev, "%s/log.prev.txt", g_root); rename(p, prev);
     if (!freopen(p, "w", stderr)) __android_log_print(ANDROID_LOG_ERROR, "dmhost", "cannot write %s", p);
@@ -1706,10 +1549,17 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     // the save manager's requests (saves_android.c), before the host mounts the save: an import chosen in the menu or pushed by porter, an export porter asks for
     if (dm_saves_start(g_root)) { LOG("[saves] the request asked the app to end: the game is not started"); g_quit = 1; return 1; }
     if (!romfs_readable(env, activity, internal, sdk)) { g_quit = 1; return 1; }   // after the save manager's requests, which need no RomFS
-    settings_load();
+    dm_menu_set_dir(g_root);   // the one settings store (openspec overlay-menu D9): settings.txt in the game's files folder
+    // A touch-only game's profile (DM_TOUCH): until the player sets Show gamepad themselves, the game starts with the gamepad hidden, so with dm_overlay_visible() == 2
+    // every touch goes to the game's touch screen and only the menu button answers. The player's own switch is saved and wins on the next start.
+    { const char *e = getenv("DM_TOUCH"); if (e && atoi(e)) dm_menu_setting_default("overlay", 0); }
+    cust_load();   // the layout editor's ui= rows (the store does not model them)
+    { int d = dm_menu_setting_get("docked", -1); if (d >= 0) setenv("DM_OPMODE", d ? "1" : "0", 1); }   // over env.txt's: the host reads it once, at its first query
+    menu_font_unpack();   // the pause menu's TTF: assets → internal files → dmui_set_font (before the host thread's first frame)
     g_vm = jvm;
     { pthread_t w; if (!pthread_create(&w, NULL, pad_watch, jvm)) pthread_detach(w); }
     { pthread_t w; if (!pthread_create(&w, NULL, temp_watch, jvm)) pthread_detach(w); }
+    { pthread_t w; if (!pthread_create(&w, NULL, menu_action_thread, NULL)) pthread_detach(w); }   // the shared menu's platform actions (Quit, the editor, the audio menu)
     LOG("NX2A host on Android: files %s, RomFS %s, saves %s", g_root, getenv("DM_ROMFS"), internal);
     // The game's main thread: a 16 MB stack mapped here and handed over whole (pthread_attr_setstack), so the range pthread_getattr_np reports, which
     // svcQueryMemory gives the game as its main thread stack (hle_svc.c), is exactly mapped memory: IL2CPP's garbage collector scans that range from
@@ -1742,6 +1592,6 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         if (named && named[0]) root = named;
     }
     if (dm_front_boot(root, act->internalDataPath, dpi, sdk, act->vm, env, act->clazz, act->assetManager)) return;
-    dm_haptics_android_start(act, atomic_load(&g_set_rumble)); dm_lan_android_start(act);
+    dm_haptics_android_start(act, dm_menu_setting_get("rumble", 1)); dm_lan_android_start(act);
     pthread_t t; pthread_create(&t, NULL, input_thread, NULL); pthread_detach(t);
 }
