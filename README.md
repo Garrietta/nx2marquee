@@ -12,9 +12,9 @@
 |:---:|:---:|:---:|:---:|
 | **<!-- count:ported -->90 / 201<!-- /count -->**<br><!-- count:playable -->69<!-- /count --> playable · <!-- count:experimental -->13<!-- /count --> experimental · <!-- count:wip -->5<!-- /count --> in progress · <!-- count:boots -->3<!-- /count --> boots<br>[the list](docs/PORT_CHECKLIST.md) | **<!-- count:gallery -->82<!-- /count -->** games shown<br>[the gallery](#games) | Runs on the phone itself<br>[the assistant](#the-assistant-is-in-the-app) | From the dump to the pull request<br>[the guide](docs/PORTING_GUIDE.md) |
 
-Port your own Switch games to Android, natively: the game's own arm64 code runs on the device, with the Switch's system services stood in for by a host and NVN graphics replayed on Vulkan. Pick the game's file, click **Port**, and get the game's data pack, which the nx2androidX app on the phone runs. Bring your own game files and keys; this repository holds no game content and no keys.
+Port your own Switch games to Android, natively: the game's own arm64 code runs on the device, with the Switch's system services stood in for by a host and NVN graphics replayed on Vulkan. Pick the game's file, click **Port**, and get the game's data pack, which the nx2Arm app on the phone runs. Bring your own game files and keys; this repository holds no game content and no keys.
 
-This repository is nx2androidX, built on nx2android — the PC tool that ports a Switch game and packages the APK. nx2androidX moves that to the phone: give it the game's files and it compiles and runs them on the device itself, with no computer in the loop.
+This repository is nx2Arm, built on nx2android — the PC tool that ports a Switch game and packages the APK. nx2Arm moves that to the phone: give it the game's files and it compiles and runs them on the device itself, with no computer in the loop.
 
 The app is the whole tool on the phone: it ports the game on the device and plays the pack it makes. The game files it shows are the player's own.
 

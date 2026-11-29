@@ -68,7 +68,7 @@ class ThePackage(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.out = Path(self.folder.name) / 'nx2androidX-arm64.AppImage'
+        self.out = Path(self.folder.name) / 'nx2Arm-arm64.AppImage'
 
     def make(self, runtime_size: int = 64, magic: bytes = b'AI\x02', squash: bytes = b'hsqs'):
         with open(self.out, 'wb') as handle:
@@ -387,8 +387,8 @@ class TheToolchainBundle(unittest.TestCase):
             (appdir / 'usr/nxnative/dm').mkdir(parents=True)
             shutil.copy2(REPO / 'packaging/arm-linux/AppRun', appdir / 'AppRun')
             (appdir / 'AppRun').chmod(0o755)
-            shutil.copy2(REPO / 'packaging/arm-linux/nx2androidX.desktop',
-                         appdir / 'nx2androidX.desktop')
+            shutil.copy2(REPO / 'packaging/arm-linux/nx2Arm.desktop',
+                         appdir / 'nx2Arm.desktop')
             build.assert_package_layout(appdir, False)   # thin: no raise expected
         with tempfile.TemporaryDirectory() as root:
             appdir = Path(root) / 'AppDir'

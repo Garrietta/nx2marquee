@@ -2,7 +2,7 @@
 """The ARM64 Linux package, frozen: PyInstaller onedir + the pinned type2 runtime.
 
 This is the chain the migration described in README.md moves the package onto: one
-frozen program (packaging/arm-linux/nx2androidx.py, its spec beside it) instead of a
+frozen program (packaging/arm-linux/nx2arm.py, its spec beside it) instead of a
 repository tree run by the system's python3. It must run **on ARM64 Linux** -- there is
 no cross build; the PyInstaller bootloader and the wheels are this machine's.
 
@@ -86,7 +86,7 @@ def freeze(python: Path, work: Path) -> Path:
     dist, build = work / 'dist', work / 'build'
     subprocess.run([str(python), '-m', 'PyInstaller', '--noconfirm', '--clean',
                     '--distpath', str(dist), '--workpath', str(build),
-                    str(HERE / 'nx2androidx.spec')], check=True)
+                    str(HERE / 'nx2arm.spec')], check=True)
     frozen = dist / 'nx2android'
     if not (frozen / 'nx2android').is_file():
         sys.exit(f'pyinstaller produced no executable in {frozen}')
@@ -139,13 +139,13 @@ def stage_entry(appdir: Path, version: str) -> None:
     apprun.write_text(APPRUN)
     apprun.chmod(0o755)
     (appdir / 'VERSION').write_text(version + '\n')
-    shutil.copy2(HERE / 'nx2androidX.desktop', appdir / 'nx2android.desktop')
+    shutil.copy2(HERE / 'nx2Arm.desktop', appdir / 'nx2Arm.desktop')
     icon = ROOT / 'gui' / 'icon.png'
     if icon.is_file():
-        shutil.copy2(icon, appdir / 'nx2android.png')
+        shutil.copy2(icon, appdir / 'nx2Arm.png')
         link = appdir / '.DirIcon'
         if not link.exists():
-            link.symlink_to('nx2android.png')
+            link.symlink_to('nx2Arm.png')
 
 
 def squash(appdir: Path, out: Path, runtime: Path, work: Path) -> None:

@@ -23,7 +23,7 @@ instead, the way the phone app does.
 
 Build discipline (provenance + concurrency):
 
-* Every run stages into its own AppDir (``.cache/build-<pid>/nx2androidX.AppDir``)
+* Every run stages into its own AppDir (``.cache/build-<pid>/nx2Arm.AppDir``)
   and holds a flock on ``.cache/.build.lock``, so two concurrent builds cannot
   clobber a shared staging tree.
 * After staging, every staged file is hashed and compared against the live source.
@@ -421,14 +421,14 @@ def stage(appdir: Path, repo: Path, with_profiles: bool, fonts: dict[str, Path])
 
     shutil.copy2(HERE / 'AppRun', appdir / 'AppRun')
     (appdir / 'AppRun').chmod(0o755)
-    shutil.copy2(HERE / 'nx2androidX.desktop', appdir / 'nx2androidX.desktop')
+    shutil.copy2(HERE / 'nx2Arm.desktop', appdir / 'nx2Arm.desktop')
     icon = repo / 'gui' / 'icon.png'
     if icon.is_file():
-        shutil.copy2(icon, appdir / 'nx2androidX.png')
+        shutil.copy2(icon, appdir / 'nx2Arm.png')
         link = appdir / '.DirIcon'
         if link.exists() or link.is_symlink():
             link.unlink()
-        link.symlink_to('nx2androidX.png')
+        link.symlink_to('nx2Arm.png')
     return {'files': files, 'profiles': with_profiles}
 def tree_listing(root: Path, skip: tuple[str, ...] = ()) -> dict:
     """rel path -> ('file', size, sha256) | ('link', target), skipping junk and skip
@@ -512,7 +512,7 @@ def assert_package_layout(appdir: Path, with_toolchain: bool) -> None:
     """Nothing gets packed until the staged tree holds exactly the parts a run needs."""
     basics = [
         (appdir / 'AppRun', 'the entry script'),
-        (appdir / 'nx2androidX.desktop', 'the menu entry'),
+        (appdir / 'nx2Arm.desktop', 'the menu entry'),
         (appdir / 'usr/launcher/__init__.py', 'the launcher code'),
         (appdir / 'usr/porter/__init__.py', 'the pipeline code'),
         (appdir / 'usr/phone_tools', 'the phone tools'),
@@ -603,7 +603,7 @@ def check(out: Path, runtime_size: int, expect_machine: int | None = None) -> No
 class BuildLock:
     """A lock file guarding the whole stage+pack cycle.
 
-    Two concurrent builds used to share one `.cache/nx2androidX.AppDir` and one
+    Two concurrent builds used to share one `.cache/nx2Arm.AppDir` and one
     squashfs temp: each would rmtree the other's staging tree mid-build.  Now a
     build holds `.cache/.build.lock` (flock) for its entire run; a second build
     exits immediately with the holder's pid instead of racing it.
@@ -628,7 +628,7 @@ class BuildLock:
                 pass
             os.close(fd)
             raise SystemExit(
-                'nx2androidX: another AppImage build is holding the lock'
+                'nx2Arm: another AppImage build is holding the lock'
                 + (f' (pid {holder})' if holder else '')
                 + f'; wait for it, or remove the stale lock if that build is dead: {self.path}')
         os.ftruncate(fd, 0)
@@ -819,7 +819,7 @@ def main(argv: list[str] | None = None) -> int:
         run_dir = work / f'build-{os.getpid()}'
         shutil.rmtree(run_dir, ignore_errors=True)
         run_dir.mkdir(parents=True)
-        appdir = run_dir / 'nx2androidX.AppDir'
+        appdir = run_dir / 'nx2Arm.AppDir'
         appdir.mkdir()
 
         print('>> fetching the pinned pieces', flush=True)
@@ -868,7 +868,7 @@ def main(argv: list[str] | None = None) -> int:
         assert_package_layout(appdir, args.with_toolchain)
         assert_no_forbidden(appdir)
 
-        name = ('nx2androidX-arm64' + ('-toolchain' if args.with_toolchain else '')
+        name = ('nx2Arm-arm64' + ('-toolchain' if args.with_toolchain else '')
                 + ('-full' if args.with_profiles else '')
                 + (f'-{args.label}' if args.label else '') + '.AppImage')
         out = Path(args.out) / name

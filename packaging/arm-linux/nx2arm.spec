@@ -1,5 +1,5 @@
 # PyInstaller spec for the ARM64 Linux AppImage launcher variant.
-# One folder, one executable (packaging/arm-linux/nx2androidx.py) that is both the
+# One folder, one executable (packaging/arm-linux/nx2arm.py) that is both the
 # launcher and the Python the pipeline runs the engine's tools with. The engine tools
 # themselves are not frozen (they run from nxnative/ beside the executable), so the
 # bundle carries the whole standard library and the modules the porter/tools import.
@@ -38,7 +38,7 @@ if icon.is_file():
     datas.append((str(icon), 'gui'))
 
 a = Analysis(
-    [str(ROOT / 'packaging/arm-linux/nx2androidx.py')],
+    [str(ROOT / 'packaging/arm-linux/nx2arm.py')],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,

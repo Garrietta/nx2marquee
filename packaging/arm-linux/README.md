@@ -12,10 +12,10 @@ build; that description is outdated and the rest of this file reflects the curre
 
 | Package | Contains |
 |---|---|
-| `nx2androidX-arm64.AppImage` | Launcher, pipeline, engine tools, Chinese + monospace fonts. No profiles, no Qt. |
-| `nx2androidX-arm64-full.AppImage` | The thin plus all game profiles. |
-| `nx2androidX-arm64-toolchain.AppImage` | The thin plus Qt (PySide6 wheels), the build toolchain (clang, lld, glslc), the .NET runtime with prebuilt C# tools, and the pipeline's Python modules. |
-| `nx2androidX-arm64-toolchain-full.AppImage` | Everything: toolchain + profiles. |
+| `nx2Arm-arm64.AppImage` | Launcher, pipeline, engine tools, Chinese + monospace fonts. No profiles, no Qt. |
+| `nx2Arm-arm64-full.AppImage` | The thin plus all game profiles. |
+| `nx2Arm-arm64-toolchain.AppImage` | The thin plus Qt (PySide6 wheels), the build toolchain (clang, lld, glslc), the .NET runtime with prebuilt C# tools, and the pipeline's Python modules. |
+| `nx2Arm-arm64-toolchain-full.AppImage` | Everything: toolchain + profiles. |
 
 Profiles are a separate download either way: the thin package needs the release's
 profile package (`nx2a-profiles-r<version>-<commit>.zip`) imported once from the
@@ -53,10 +53,10 @@ has to be compiled. The AppImage runtime and the fonts are fetched.
 ## How the package is put together
 
 ```
-nx2androidX-arm64.AppDir/
+nx2Arm-arm64.AppDir/
 ├── AppRun                    the entry: the system's python3, pointed at this package
-├── nx2androidX.desktop       the application menu entry
-├── .DirIcon → nx2androidX.png
+├── nx2Arm.desktop       the application menu entry
+├── .DirIcon → nx2Arm.png
 └── usr/
     ├── launcher/             the launcher
     ├── porter/               the port pipeline (the phone's, run on this machine)
@@ -178,12 +178,12 @@ Vulkan driver for the games. Nothing else: no python, no Qt — both are inside.
 
 ## Running it
 
-    ./nx2androidX-arm64.AppImage
+    ./nx2Arm-arm64.AppImage
 
 On a machine without FUSE (an Android proot, for instance) the package has to be
 unpacked instead of mounted:
 
-    APPIMAGE_EXTRACT_AND_RUN=1 ./nx2androidX-arm64.AppImage
+    APPIMAGE_EXTRACT_AND_RUN=1 ./nx2Arm-arm64.AppImage
 
 The player's data — the library, the settings, the imported profiles — stays in the
 user's own directories (`~/.local/share/nx2a`, `~/.config/nx2a`), never in the package.
@@ -191,5 +191,5 @@ Upgrading or removing the AppImage does not delete any of it.
 
 What the machine has can be asked without a window:
 
-    ./nx2androidX-arm64.AppImage --check     # the data folder, the porter, Steam, Qt
-    ./nx2androidX-arm64.AppImage --fonts     # the font families the interface can use
+    ./nx2Arm-arm64.AppImage --check     # the data folder, the porter, Steam, Qt
+    ./nx2Arm-arm64.AppImage --fonts     # the font families the interface can use

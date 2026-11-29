@@ -9,7 +9,7 @@ DroidSpaces = 第三方 root Linux 容器运行时（OSS：github.com/ravindu644
 装在 `/data/local/Droidspaces`。容器 `ubuntu26` = Ubuntu 26.04（glibc 2.43、python 3.14、
 root 权限、systemd）。**与 DroidDeck 会话树是两个环境**：会话树的 hook + 安卓 app
 seccomp 问题（见 droiddeck-debug SKILL §15）在这里**全部不存在**——普通 Linux 语义。
-nx2androidX 的 Linux 构建线（payload 构建、host 编译、移植、运行）应在这里做。
+nx2Arm 的 Linux 构建线（payload 构建、host 编译、移植、运行）应在这里做。
 
 ## CLI（root；KernelSU 环境会话内亦可 su 调用）
 
@@ -132,7 +132,7 @@ git config --global --unset-all http.proxy 2>/dev/null
   清单 chmod 755 还原（62 个文件在 nx2a 三棵树里）
 - 桥上传的文件**丢执行位**：解包后 `chmod 755` 补
 
-## nx2androidX 的 Linux 构建线（payload = nx2a-dd-payload 仓库）
+## nx2Arm 的 Linux 构建线（payload = nx2a-dd-payload 仓库）
 
 payload 装在容器 `/opt/nx2a`；数据在 `/opt/nx2a-data/{work,library,nxhome,firmware,tmp}`；
 keys 配置 = `/opt/nx2a-data/nxhome/config.json`（keys 指向 FUSE 路径的 prod.keys）。

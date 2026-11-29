@@ -146,7 +146,7 @@ export XDG_RUNTIME_DIR=/run/droiddeck  DISPLAY=:0   # 会话自己的 Wayland so
 ```
 
 入口（实测在位）= 桌面 `/root/Desktop/nx2AndroidX-launch.sh` + `nx2AndroidX.desktop`
-（图标 `nx2androidX.png`,从 v0.4.0 导入区补的）。脚本要点：全套 §5 env +
+（图标 `nx2Arm.png`,从 v0.4.0 导入区补的）。脚本要点：全套 §5 env +
 `mkdir -p /root/.local/share/nx2a/tmp; export TMPDIR=...`（adb 链会漏进 Android 侧的
 `/data/local/tmp`,clang 会死于 unable to make temporary file）+ `WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}`
 （点图标起时 compositor 的 env 自然继承；从 adb shell 起时没有，Qt 会退到 xcb :0 并死）

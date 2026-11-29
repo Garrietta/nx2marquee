@@ -5,7 +5,7 @@ import java.io.File
 /** 通道的三种状态：就绪、无线调试没开（端口找不到）、没配过对（adbd 要 AUTH）。 */
 enum class ChannelState { READY, OFF, UNPAIRED }
 
-/** 导出时玩家填的身份：包名、版本（显示用，默认 1.0.0）、作者、邮箱、描述（预填 Powered by nx2androidX）。 */
+/** 导出时玩家填的身份：包名、版本（显示用，默认 1.0.0）、作者、邮箱、描述（预填 Powered by nx2Arm）。 */
 data class ApkMeta(
     val packageName: String,
     val versionName: String = "1.0.0",

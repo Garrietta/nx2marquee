@@ -173,7 +173,7 @@ def english_bullets(changelog, tag):
 
 def build_content(tag, bullets, links=True):
     """the announcement: the version, the changelog's lines and the two links"""
-    lines = [f'📱 nx2androidX {tag}', '']
+    lines = [f'📱 nx2Arm {tag}', '']
     for label, text in bullets[:MAX_BULLETS]:
         lines.append(f'• {label}: {text}')
     if bullets:

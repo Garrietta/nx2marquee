@@ -52,7 +52,7 @@ def _prepare_engine(pkg: Path) -> None:
         appimage.prepare(pkg, settings.DATA_DIR)
     except Exception as error:
         # Never block startup on a best-effort copy; the launcher reports real errors.
-        print(f'nx2androidX: engine prepare skipped: {error}', file=sys.stderr)
+        print(f'nx2Arm: engine prepare skipped: {error}', file=sys.stderr)
 
 
 def main() -> int:

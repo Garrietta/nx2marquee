@@ -1,4 +1,4 @@
-# nx2androidX — Agent Guide
+# nx2Arm — Agent Guide
 
 > The authoritative context for AI agents in this repository; `CLAUDE.md` only points here.
 > **The primary product is the Android phone app (APK); ARM Linux is a parallel second line.**
@@ -33,7 +33,7 @@
 
 ## 1. Project identity and layout
 
-Lineage: `shirai91/nx2android` desktop porting tool → this fork moves porting and execution into the Android app; the engine comes from `seedds/nxnative` (Apple route), forked in `nxnative/`. There is no "PC version of nx2androidX" roadmap.
+Lineage: `shirai91/nx2android` desktop porting tool → this fork moves porting and execution into the Android app; the engine comes from `seedds/nxnative` (Apple route), forked in `nxnative/`. There is no "PC version of nx2Arm" roadmap.
 
 | Path | This fork's responsibility |
 |---|---|

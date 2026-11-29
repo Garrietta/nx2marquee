@@ -1676,7 +1676,7 @@ def pool_map(fn, items, J, initargs, chunksize=1):
     spill_flush()   # what this process wrote goes to disk before the children are forked (they inherit its handle)
     args = tuple(initargs) + (fn,)
     # Python 3.14 made forkserver the default start method on Linux: its children re-import the entry module, which run
-    # from the launcher (nx2androidx.py → runpy) is not this script, so this module's classes (Payload) cannot be
+    # from the launcher (nx2arm.py → runpy) is not this script, so this module's classes (Payload) cannot be
     # unpickled there and the pool breaks (BrokenProcessPool). The pool is written for forked children (they inherit the
     # spill handle), so ask for fork when the default would be forkserver; other platforms keep their default.
     ctx = mp.get_context('fork') if mp.get_start_method() == 'forkserver' else None
