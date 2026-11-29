@@ -49,6 +49,9 @@ ZH = {
 
     'library_empty': '库里还没有游戏。到「构建」页移植一个，它会出现在这里。',
     'run': '运行',
+    'run_mode_direct': '直接运行',
+    'run_mode_droiddeck': 'DroidDeck 运行',
+    'run_mode_droiddeck_unavailable': 'DroidDeck 运行（需要 DroidDeck 游戏会话：从游戏会话里启动启动器才可用）',
     'add_steam': '加入 Steam',
     'remove_steam': '从 Steam 移除',
     'add_desktop': '添加桌面图标',
@@ -201,6 +204,9 @@ EN = {
 
     'library_empty': 'No game in the library yet. Port one on the Build page and it shows up here.',
     'run': 'Run',
+    'run_mode_direct': 'Direct',
+    'run_mode_droiddeck': 'DroidDeck Run',
+    'run_mode_droiddeck_unavailable': 'DroidDeck Run (needs a DroidDeck game session: start the launcher from one)',
     'add_steam': 'Add to Steam',
     'remove_steam': 'Remove from Steam',
     'add_desktop': 'Add to the app menu',

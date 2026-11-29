@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -95,10 +96,11 @@ class Window(unittest.TestCase):
         page.pick(page.cards[0])
         self.assertTrue(page.panel.isVisible())
         self.assertEqual(page.panel.title.text(), 'Mario')
-        labels = [page.panel.run_button.text(), page.panel.steam_button.text(),
-                  page.panel.desktop_button.text()]
-        self.assertEqual(labels, [self.app.words['run'], self.app.words['add_steam'],
-                                  self.app.words['add_desktop']])
+        labels = [page.panel.run_button.text(), page.panel.mode_button.text(),
+                  page.panel.steam_button.text(), page.panel.desktop_button.text()]
+        self.assertEqual(labels, [self.app.words['run'],
+                                  f"{self.app.words['run_mode_direct']} ▾",
+                                  self.app.words['add_steam'], self.app.words['add_desktop']])
         page.pick(page.cards[0])   # the same card again: the panel goes away
         self.assertFalse(page.panel.isVisible())
 
@@ -379,6 +381,154 @@ class Window(unittest.TestCase):
                           page.panel.desktop_button.text(), page.panel.manage_button.text()],
                          [self.app.words['run'], self.app.words['add_steam'],
                           self.app.words['add_desktop'], self.app.words['manage']])
+
+    # ---- the run mode switch ------------------------------------------------------------
+
+    def _picked_game(self, title_id='0100000000010000', name='Mario'):
+        library_dir = Path(self.folder.name) / 'library'
+        make_pack(library_dir, title_id, name)
+        self.app.settings['library'] = str(library_dir)
+        page = self.app.library_page
+        page.refresh()
+        page.pick(page.cards[0])
+        return page
+
+    def test_the_mode_switch_sits_beside_run_and_shows_the_current_mode(self):
+        """A visible menu button beside Run (no hidden long-press): it says which way
+        Run will go, and Run itself stays one click — no dialog on every start."""
+        page = self._picked_game()
+        self.assertTrue(page.panel.mode_button.isVisibleTo(page.panel))
+        self.assertEqual(page.panel.mode_button.text(),
+                         f"{self.app.words['run_mode_direct']} ▾")
+
+    def test_the_mode_menu_offers_the_two_modes_and_remembers_the_pick(self):
+        """Inside a gamescope session the menu offers both modes; the pick is remembered
+        for this game at once and the button follows."""
+        from launcher import launch
+        page = self._picked_game()
+        with mock.patch.object(launch, 'gamescope_session', return_value=True):
+            page._pick_run_mode(page.selected_game(), launch.MODE_DROIDDECK)
+            self.assertEqual(page.panel.mode_button.text(),
+                             f"{self.app.words['run_mode_droiddeck']} ▾")
+            self.assertEqual(settings.run_mode_of(self.app.settings, '0100000000010000'),
+                             'droiddeck')
+            # and it is on disk, not only in memory
+            self.assertEqual(settings.run_mode_of(settings.load(), '0100000000010000'),
+                             'droiddeck')
+
+    def test_the_mode_is_remembered_per_game_not_globally(self):
+        """One game needing gamescope must not push every game onto it."""
+        from launcher import launch
+        library_dir = Path(self.folder.name) / 'library'
+        make_pack(library_dir, '0100000000010000', 'Mario')
+        make_pack(library_dir, '0100000000010001', 'Zelda')
+        self.app.settings['library'] = str(library_dir)
+        page = self.app.library_page
+        page.refresh()
+        page.pick(page.cards[0])
+        with mock.patch.object(launch, 'gamescope_session', return_value=True):
+            page._pick_run_mode(page.selected_game(), launch.MODE_DROIDDECK)
+        self.assertEqual(settings.run_mode_of(self.app.settings, '0100000000010000'), 'droiddeck')
+        self.assertEqual(settings.run_mode_of(self.app.settings, '0100000000010001'), 'desktop')
+        # the other game's panel still says direct
+        page.pick(page.cards[1])
+        self.assertEqual(page.panel.mode_button.text(),
+                         f"{self.app.words['run_mode_direct']} ▾")
+
+    def test_a_remembered_droiddeck_mode_falls_back_outside_a_session(self):
+        """The launcher restarted on a plain desktop: a game that remembered gamescope
+        runs direct (Run never fails for a remembered choice), and the menu says why
+        gamescope is not offered."""
+        from launcher import launch
+        page = self._picked_game()
+        settings.set_run_mode(self.app.settings, '0100000000010000', 'droiddeck')
+        with mock.patch.object(launch, 'gamescope_session', return_value=False):
+            self.assertEqual(page.run_mode(page.selected_game()), launch.MODE_DESKTOP)
+            self.assertEqual(page.panel.mode_button.text(),
+                             f"{self.app.words['run_mode_direct']} ▾")
+            # the menu: gamescope present but disabled, with the reason
+            menu = page._run_mode_menu(page.selected_game())
+            actions = menu.actions()
+            self.assertEqual(len(actions), 2)
+            self.assertTrue(actions[0].isEnabled())          # direct
+            self.assertFalse(actions[1].isEnabled())         # gamescope: not offered
+            self.assertIn(self.app.words['run_mode_droiddeck_unavailable'],
+                          actions[1].text())
+
+    def test_the_mode_menu_offers_both_modes_inside_a_session(self):
+        """Inside a gamescope session both modes are offered, the current one checked."""
+        from launcher import launch
+        page = self._picked_game()
+        with mock.patch.object(launch, 'gamescope_session', return_value=True):
+            menu = page._run_mode_menu(page.selected_game())
+            actions = menu.actions()
+            self.assertEqual([a.text() for a in actions],
+                             [self.app.words['run_mode_direct'], self.app.words['run_mode_droiddeck']])
+            self.assertTrue(all(a.isEnabled() for a in actions))
+            self.assertTrue(actions[0].isChecked())    # direct is the current mode
+            self.assertFalse(actions[1].isChecked())
+
+    def test_run_uses_the_picked_mode(self):
+        """Run goes through the mode the button shows: direct → run.sh, gamescope →
+        run-gamescope.sh (the same entry the Steam shortcut uses)."""
+        from launcher import launch
+        page = self._picked_game()
+        game = page.selected_game()
+        started = []
+        original_start = launch.start
+        launch.start = lambda g, mode=launch.MODE_DESKTOP: started.append(mode) or mock.Mock()
+        self.addCleanup(setattr, launch, 'start', original_start)
+        original_watch = page.watch
+        page.watch = lambda *a, **k: None
+        self.addCleanup(setattr, page, 'watch', original_watch)
+        page.run_game(game)
+        self.assertEqual(started, [launch.MODE_DESKTOP])
+        with mock.patch.object(launch, 'gamescope_session', return_value=True):
+            page._pick_run_mode(game, launch.MODE_DROIDDECK)
+            page.run_game(game)
+        self.assertEqual(started, [launch.MODE_DESKTOP, launch.MODE_DROIDDECK])
+
+    def test_the_mode_switch_hides_while_the_game_is_up(self):
+        """Stop has no mode: while the game runs the switch is away, and the panel's
+        running state is not bypassed by the new button."""
+        from launcher import launch
+        page = self._picked_game()
+        game = page.selected_game()
+        with mock.patch.object(launch, 'is_running', return_value=True):
+            page.update_panel()
+            self.assertEqual(page.panel.run_button.text(), self.app.words['stop'])
+            self.assertFalse(page.panel.mode_button.isVisibleTo(page.panel))
+        with mock.patch.object(launch, 'is_running', return_value=False):
+            page.update_panel()
+            self.assertTrue(page.panel.mode_button.isVisibleTo(page.panel))
+
+    def test_the_mode_switch_does_not_bypass_the_missing_resources_gate(self):
+        """A game whose resources are missing still gets the explanation, in either
+        mode — the mode switch changes nothing about the existing gates."""
+        from launcher import launch
+        library_dir = Path(self.folder.name) / 'library'
+        pack = make_pack(library_dir, '0100000000010000', 'Mario')
+        (pack / 'env.txt').write_text('DM_ROMFS=/nonexistent/romfs\n', encoding='utf-8')
+        self.app.settings['library'] = str(library_dir)
+        page = self.app.library_page
+        page.refresh()
+        page.pick(page.cards[0])
+        game = page.selected_game()
+        self.assertFalse(game.romfs_ready)
+        shown = []
+        original = dialogs.message
+        dialogs.message = lambda *args, **kwargs: shown.append(args)
+        started = []
+        original_start = launch.start
+        launch.start = lambda g, mode=launch.MODE_DESKTOP: started.append(mode)
+        self.addCleanup(setattr, launch, 'start', original_start)
+        try:
+            page.run_game(game)
+        finally:
+            dialogs.message = original
+        self.assertFalse(started)   # never started
+        self.assertTrue(shown)
+        self.assertIn(self.app.words['resources_missing_msg'].split('{')[0], shown[-1][2])
 
     def test_remove_hides_the_pack_without_deleting_it(self):
         """'Remove from the library' renames the folder away — the scan passes it
