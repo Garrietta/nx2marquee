@@ -19,7 +19,9 @@ import sys
 import threading
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+from launcher.settings import PACKAGE_ROOT
+
+REPO = PACKAGE_ROOT   # the folder holding porter/ (the checkout, or the frozen package's root)
 DONE = 'done'
 
 

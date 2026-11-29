@@ -13,9 +13,10 @@ from __future__ import annotations
 import fcntl
 import os
 import sys
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent   # the trimmed repository root inside the package
+from launcher import settings
+
+REPO = settings.PACKAGE_ROOT   # the repository root inside the package (the checkout, or the frozen package's root)
 
 
 _LOCK = None   # the open lock file: kept alive for the process's whole life, the lock dies with it

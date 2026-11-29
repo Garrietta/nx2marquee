@@ -8,7 +8,15 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
+
+# The package's root: the folder the program runs from. Frozen (the AppImage), that is the
+# folder holding the executable, and nxnative/, porter/ and the payload sit beside it --
+# __file__ is inside the PyInstaller bundle there (_internal/), one level too deep to find
+# any of them. From a checkout it is the repository root, one level above launcher/.
+PACKAGE_ROOT = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
+                else Path(__file__).resolve().parent.parent)
 
 CONFIG_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or (Path.home() / '.config')) / 'nx2a'
 SETTINGS_FILE = CONFIG_DIR / 'launcher.json'
