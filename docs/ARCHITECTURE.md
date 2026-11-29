@@ -382,13 +382,16 @@ alone.
   `host/dmhost`, so running a game depends on nothing inside the AppImage; the RomFS the
   pack's `env.txt` points at (`DM_ROMFS`, a real path inside the porter work folder) still
   has to exist on that machine — the work folder is a running resource, not a disposable
-  cache.
+  cache. Two entries share that one start: `run.sh` (the ordinary entry — no video driver
+  pinned, SDL follows the desktop) and `run-gamescope.sh` (the gamescope-session entry —
+  X11 pinned, the FROG WSI fallback). The launcher's Run picks between them per game (the
+  direct / DroidDeck run mode, `launcher/launch.py`), a Steam shortcut uses the gamescope
+  entry, and the system app menu uses the ordinary one.
 - **The app menu and Steam**: the desktop entry (written by the player's button, so the
-  system's application menu shows the game) and Steam's own shortcuts file (the binary
-  key-values format, read and written here without a dependency) both point at a small
-  script in the pack's folder that sets the environment and starts the game. Steam keeps
-  that file in memory and writes it back when it quits, so nothing is written while
-  Steam is running.
+  system's application menu shows the game) points at the pack's `run.sh`; Steam's own
+  shortcuts file (the binary key-values format, read and written here without a
+  dependency) points at the pack's `run-gamescope.sh`. Steam keeps that file in memory and
+  writes it back when it quits, so nothing is written while Steam is running.
 
 ## The ARM Linux package
 

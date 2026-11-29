@@ -57,6 +57,13 @@ row). The card says **resources missing** when that folder is not on the machine
 explains it instead of failing silently — the work folder is a running resource, not a
 disposable cache.
 
+A small menu beside Run picks the **run mode**, remembered per game: **直接运行 / Direct**
+(the default — the ordinary `run.sh`, no video driver pinned, SDL follows the desktop) or
+**DroidDeck 运行 / DroidDeck Run** (the gamescope-session entry `run-gamescope.sh` — X11
+pinned, the FROG WSI fallback). The DroidDeck mode is offered only while the launcher
+itself is inside a gamescope session; otherwise it sits disabled with the reason. A Steam
+shortcut always uses the gamescope entry.
+
 ## The Build tab
 
 The port pipeline the phone app runs, laid out locally: pick a game file (read right

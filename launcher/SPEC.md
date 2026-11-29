@@ -82,6 +82,40 @@ Rules the whole code holds to:
   (`DM_LANG`, `launcher/packenv.py`), effective from the next run. A game with no profile
   gets the experimental port ticked for the player, with the reason on the card.
 
+## The two entries and the run modes (decided 2026-11-29)
+
+A game is started through one of two small scripts the launcher writes into the pack's
+folder. Both end in the same line — `DM_ROOT="$dir" exec "$exe" "$dir/mods"` — so the data
+root, the modules folder and the executable check exist exactly once and the two entries
+cannot drift apart.
+
+| Entry | Script | Used by | Environment |
+|---|---|---|---|
+| **ordinary** | `run.sh` | the launcher's Run (direct mode), the system app menu | No video driver pinned — SDL picks Wayland or X11 after the desktop; `DM_PAD_BACKEND` defaults to `sdl` (an explicit caller value, e.g. the evdev diagnostics, wins); `WAYLAND_DISPLAY` and the gamescope WSI switches are left alone. |
+| **gamescope** | `run-gamescope.sh` | a Steam shortcut, the launcher's Run (DroidDeck mode) | `SDL_VIDEODRIVER=x11`, `XDG_SESSION_TYPE=x11`, `DM_PAD_BACKEND=sdl` forced, `WAYLAND_DISPLAY` cleared — the shape a gamescope session (Steam Big Picture, DroidDeck's run mode) gives games. Then it execs `run.sh`. |
+
+The **FROG WSI fallback lives only in the gamescope entry**: when gamescope's own
+`ENABLE_GAMESCOPE_WSI` marker says the FROG layer is active for this client, the entry
+sets `DISABLE_GAMESCOPE_WSI=1` (the display-timing path crashes FROG — the investigation
+is in `my-docs/armlinux/10-frog-wsi-恢复.md`). The entry never sets `ENABLE_GAMESCOPE_WSI`
+itself; the session's own state decides. The ordinary entry never touches these switches.
+
+**Run modes.** The launcher's Run has two modes, remembered **per game** (in
+`launcher.json`'s `run_modes`, so one game needing a session does not push every game onto
+it):
+
+- **直接运行 / Direct** (the default): the ordinary entry, on the desktop the launcher is on.
+- **DroidDeck 运行 / DroidDeck Run**: the gamescope entry. It is offered only when the
+  launcher itself runs inside a gamescope session (`GAMESCOPE_WAYLAND_DISPLAY` is set) —
+  the game then joins that session, no Steam needed. Starting a fresh DroidDeck run-mode
+  session from the desktop is the Android side's business (the session-switch request
+  bridge), not something the launcher can do from the guest, so outside a gamescope
+  session the mode sits disabled in the menu with the reason — never a button that fails.
+
+The mode is a visible menu button beside Run (never a hidden long-press, never a dialog on
+every start); while the game is up the switch hides (Stop has no mode). Run, the Steam
+shortcut and the app menu each land on one of the two entries — there is no third behavior.
+
 ## The four steps (each anchored on: MvDK runs with one click)
 
 | Step | What | Done when |
