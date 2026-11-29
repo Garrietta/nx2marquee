@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, QSize, Qt, QRectF
+from PySide6.QtCore import QTimer, QUrl, QSize, Qt, QRectF
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -33,6 +33,11 @@ class LibraryPage(QWidget):
         self.words = app.words
         self.cards: list[QWidget] = []
         self.selected_id = ''      # the picked card (kept across a refresh)
+        self.rebuilding_id = ''    # the game whose runtime is rebuilding (the in-place loading)
+        self.rebuild_dots = 0      # the loading animation's phase
+        self.rebuild_timer = QTimer(self)   # walks the loading dots; never rebuilds the grid
+        self.rebuild_timer.setInterval(400)
+        self.rebuild_timer.timeout.connect(self._tick_rebuild)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -261,11 +266,7 @@ class LibraryPage(QWidget):
         title.setFixedWidth(cover_side)
         title.setToolTip(game.name)   # the full name, whatever the elided line shows
 
-        running = launch.is_running(game)
-        word = (self.words['stop'] if running else
-                (self.words['ready'] if game.romfs_ready
-                 else self.words['resources_missing']))
-        tone = theme.READY if game.romfs_ready else theme.DANGER
+        word, tone = self._state_of(game)
         dot = QLabel(f'<span style="color:{tone};">●</span>&nbsp;'
                      f'<span style="color:{theme.DIM};">{word}</span>')
         dot.setTextFormat(Qt.RichText)
@@ -274,7 +275,19 @@ class LibraryPage(QWidget):
         layout.addWidget(dot, 0, Qt.AlignTop)
         layout.addStretch(1)
         box._game = game   # type: ignore[attr-defined]  — the card knows its game
+        box._dot = dot     # type: ignore[attr-defined]  — the loading animation touches this label
         return box
+
+    def _state_of(self, game: library.Game) -> tuple[str, str]:
+        """The state line's word and colour.  A rebuilding game is busy — amber, the
+        loading dots walking; a running one says Stop; else ready or resources missing."""
+        if game.title_id and game.title_id == self.rebuilding_id:
+            dots = '.' * (self.rebuild_dots % 3 + 1)
+            return self.words['manage_rebuild_running'] + dots, theme.BUILDING
+        word = (self.words['stop'] if launch.is_running(game) else
+                (self.words['ready'] if game.romfs_ready
+                 else self.words['resources_missing']))
+        return word, theme.READY if game.romfs_ready else theme.DANGER
 
     def make_cover(self, game: library.Game, side: int) -> QWidget:
         """The game's cover in a rounded rectangle — a square, the shape the
@@ -321,10 +334,7 @@ class LibraryPage(QWidget):
             self.panel.hide()
             return
         running = launch.is_running(game)
-        state_word = (self.words['stop'] if running else
-                      (self.words['ready'] if game.romfs_ready
-                       else self.words['resources_missing']))
-        tone = theme.READY if game.romfs_ready else theme.DANGER
+        state_word, tone = self._state_of(game)
         version = f'{game.version}&nbsp;&nbsp;·&nbsp;&nbsp;' if game.version else ''
         state_html = f'{version}<span style="color:{tone};">●</span>&nbsp;{state_word}'
         self.panel.show_game(game.name,
@@ -337,6 +347,9 @@ class LibraryPage(QWidget):
                              state_html,
                              mode_text=self.run_mode_text(game),
                              mode_visible=not running)   # Stop has no mode: the switch hides while the game is up
+        # While the runtime is being rebuilt the host binary is swapped under the pack:
+        # Run waits for the toast that says it ended.
+        self.panel.run_button.setEnabled(game.title_id != self.rebuilding_id)
 
     # ---- the run mode (direct / DroidDeck), remembered per game -------------------------
 
@@ -497,13 +510,39 @@ class LibraryPage(QWidget):
 
     def rebuild_runtime(self, game: library.Game) -> None:
         """The pack's runtime, built again without the game's files (the engine or the game's
-        profile moved on). The run itself is the build page's, so over there."""
+        profile moved on). In place: the card says it is busy while the porter runs on the
+        build page's machinery off-screen, and a toast carries the end — no page jump."""
         busy = self.build_page_busy()
         if busy:
             dialogs.message(self, self.app.words['app_title'], busy)
             return
-        if self.app.build_page.start_rebuild_runtime(game.path):
-            self.app.goto_build()
+        if self.app.build_page.start_rebuild_runtime(game.path, on_done=self._runtime_rebuilt):
+            self.rebuilding_id = game.title_id
+            self.rebuild_dots = 0
+            self.refresh()
+            self.rebuild_timer.start()
+
+    def _runtime_rebuilt(self, ok: bool, message: str) -> None:
+        """The runtime rebuild ended (the build page's callback): the card goes back to its
+        state and the toast says how it went."""
+        self.rebuilding_id = ''
+        self.rebuild_timer.stop()
+        self.refresh()
+        self.app.toast.show_message(message, 'ok' if ok else 'error')
+
+    def _tick_rebuild(self) -> None:
+        """The loading dots walk: only the busy card's own label (and the panel's state)
+        is touched — never a grid rebuild."""
+        self.rebuild_dots += 1
+        for card in self.cards:
+            game = getattr(card, '_game', None)
+            dot = getattr(card, '_dot', None)
+            if game is not None and dot is not None and game.title_id == self.rebuilding_id:
+                word, tone = self._state_of(game)
+                dot.setText(f'<span style="color:{tone};">●</span>&nbsp;'
+                            f'<span style="color:{theme.DIM};">{word}</span>')
+        if self.selected_id and self.selected_id == self.rebuilding_id:
+            self.update_panel()
 
     def rebuild_game(self, game: library.Game) -> None:
         """The game, ported again from the file it was ported from, with the options the last
@@ -580,6 +619,8 @@ class LibraryPage(QWidget):
 
     def run_game(self, game: library.Game) -> None:
         words = self.app.words
+        if game.title_id == self.rebuilding_id:
+            return   # the runtime is being rebuilt (the card says so); Run is back when the toast lands
         if not game.romfs_ready:
             missing = game.romfs_path or settings.DEFAULT_WORK
             dialogs.message(self, words['app_title'],
@@ -619,7 +660,6 @@ class LibraryPage(QWidget):
 
     def watch(self, process, game: library.Game) -> None:
         """When the game exits by itself, refresh — the panel flips back to Run."""
-        from PySide6.QtCore import QTimer
         timer = QTimer(self)
 
         def check() -> None:

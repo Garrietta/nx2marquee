@@ -11,7 +11,7 @@ translucent card over the page, static layering, never a live blur.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QSize, Signal, Qt, QRectF
+from PySide6.QtCore import QPointF, QSize, QTimer, Signal, Qt, QRectF
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
@@ -293,6 +293,55 @@ class ActionPanel(QFrame):
         margin = 22
         self.setGeometry(margin, parent.height() - self.height() - margin,
                          parent.width() - 2 * margin, self.height())
+
+
+class Toast(QFrame):
+    """A passing word at the window's bottom edge, the Android toast's shape: a small
+    glass card (the heroSecondary tokens) with a status dot, shown for a few seconds
+    and gone on its own.  It never takes the focus, never blocks a click, and never
+    moves — the Dark Glass rule: feedback is immediate, not a motion."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setObjectName('toast')
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setStyleSheet(f'''
+            QFrame#toast {{
+                background: rgba(26, 26, 28, 0.92);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                border-radius: {theme.R_SHEET}px;
+            }}
+        ''')
+        row = QHBoxLayout(self)
+        row.setContentsMargins(16, 10, 16, 10)
+        row.setSpacing(8)
+        self.dot = QLabel('')
+        self.dot.setTextFormat(Qt.RichText)
+        row.addWidget(self.dot)
+        self.label = QLabel('')
+        row.addWidget(self.label)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+        self.hide()
+
+    def show_message(self, text: str, tone: str = 'ok') -> None:
+        """Show the word; it goes away on its own (an error stays a little longer).
+        A new message replaces the one showing and restarts the clock."""
+        colour = theme.READY if tone == 'ok' else theme.DANGER
+        self.dot.setText(f'<span style="color:{colour};">●</span>')
+        self.label.setText(text)
+        self.adjustSize()
+        parent = self.parentWidget()
+        if parent is not None:
+            # bottom-centre, above the library's action panel (and clear of it)
+            self.move((parent.width() - self.width()) // 2,
+                      parent.height() - self.height() - 96)
+        self.show()
+        self.raise_()
+        self._timer.start(3000 if tone == 'ok' else 5000)
 
 
 # ---- the drawn icons -----------------------------------------------------------------

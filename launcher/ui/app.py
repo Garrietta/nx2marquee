@@ -17,6 +17,7 @@ from launcher.ui.build_page import BuildPage
 from launcher.ui.library_page import LibraryPage
 from launcher.ui.settings_page import SettingsPage
 from launcher.ui.titlebar import TitleBar, WindowGrips
+from launcher.ui.widgets import Toast
 
 
 class _IdleBridge(QObject):
@@ -92,6 +93,10 @@ class LauncherApp(QMainWindow):
         self.stack = QStackedWidget()
         for page, _key in self.pages:
             self.stack.addWidget(page)
+
+        # The passing word at the window's bottom edge (a runtime rebuild's end, say):
+        # a child of the window, so it shows over whichever page is current.
+        self.toast = Toast(self)
 
         shell = theme.styled_background(QWidget())
         shell.setObjectName('shell')
