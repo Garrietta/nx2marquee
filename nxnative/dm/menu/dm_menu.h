@@ -26,6 +26,19 @@ void dm_menu_quit(void);
 int  dm_menu_opmode(void);
 void dm_menu_set_opmode(int m);
 
+// A controller's face buttons by their label (1: an Xbox controller's A is the game's A) or by
+// their position (0: Nintendo layout, the right one is A) — the old overlay menu's Face buttons
+// row (settings.txt `labels=`, -1/unset: DM_PAD_LABEL or DM_PAD_XBOX in env.txt decides, else
+// position). The front's pad mapping, the menu's own confirm/back and the guides' button glyphs
+// all follow it. The row writes an explicit 0/1; -1 is only ever the unset state.
+int  dm_menu_labels(void);
+
+// The menu's own confirm/back as physical face-button positions (0 bottom, 1 right), for the
+// front's menu routing and the guides' glyphs: the `menu_confirm` setting — 0 follows the Face
+// buttons row (confirm is the mapped A), 1 the bottom button confirms (Xbox menu habit),
+// 2 the right one (Nintendo menu habit). MHGURecomp's menu.confirm, same idea.
+void dm_menu_confirm_pos(int *ok, int *back);
+
 // The player's settings: one int per key. The file lives in dm_menu_set_dir()'s folder (default:
 // DM_ROOT), written through on every set; any unknown line (including over-4KB ones) is preserved
 // via getline, and a failed read/write/close/rename leaves the original file untouched.

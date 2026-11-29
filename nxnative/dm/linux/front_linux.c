@@ -24,7 +24,7 @@
 // Keyboard mapping (v1, no remapper yet): WASD = left stick, arrows = d-pad,
 // J=A K=B U=X I=Y, Q=ZL E=ZR, 1=L 2=R, Return=Plus, Backspace=Minus.
 // Real controllers: SDL3's gamepad API, standard layout → dm_pad_set_player.
-// The pause menu: F8 / Insert / R3+L2 open it (Esc, B or the shortcut again closes);
+// The pause menu: F8 / Insert / L3+ZR (the left stick's click and the right trigger) open it (Esc, B or the shortcut again closes);
 // while it is open every key and pad press goes to the menu and nothing reaches the game.
 #include "front.h"
 #include "dm.h"          // dm_host_shutdown: the orderly stop the window's close goes through
@@ -94,7 +94,7 @@ static void stick_recompute(void) {
     g_kbd_ly = (k_up - k_down) * DM_STICK_MAX;   // the host reads a positive y as up (hle_hid.c: ly > thresh is LUp)
 }
 
-// ---- the pause menu (menu/dmui.c + menu/dm_menu.c, openspec overlay-menu): F8 / Insert / R3+L2
+// ---- the pause menu (menu/dmui.c + menu/dm_menu.c, openspec overlay-menu): F8 / Insert / L3+ZR
 // (same device) open the shared ImGui menu; while it is open the game is held and nothing passes
 // through. The channels below route through it, so its names sit here first. dm_menu_hold does the
 // freezing (clock, audio, movies); dm_menu_quit is the launcher-facing exit; the fps switch is the
@@ -164,8 +164,13 @@ static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
     SDL_Gamepad *p = g_pad[i];
     if (!p) return 0;
     uint64_t out = 0;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= DM_BTN_A;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= DM_BTN_B;
+    if (dm_menu_labels()) {   // by label: an Xbox controller's A is the game's A (the menu's Face buttons row)
+        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= DM_BTN_A;
+        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= DM_BTN_B;
+    } else {   // by position (Nintendo layout, the default): the right one is A, the bottom one B
+        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= DM_BTN_A;
+        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= DM_BTN_B;
+    }
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST))              out |= DM_BTN_X;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_NORTH))             out |= DM_BTN_Y;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))     out |= DM_BTN_L;
@@ -176,6 +181,8 @@ static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_RIGHT))        out |= DM_BTN_RIGHT;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_UP))           out |= DM_BTN_UP;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_DPAD_DOWN))         out |= DM_BTN_DOWN;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK))        out |= DM_BTN_LS;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_STICK))       out |= DM_BTN_RS;
     // SDL3 reports an axis as an integer -32768..32767 already (the host's range is DM_STICK_MAX = 32767: no scaling, only the one
     // endpoint beyond it clamped) and a trigger as 0..32767. A thumbstick's up is negative there; the host reads a positive y as up
     static const SDL_GamepadAxis A[4] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY};
@@ -198,12 +205,12 @@ static void pad_publish(int i) {
     if (g_pad_gate[i]) { g_pad_ignore[i] = b; g_pad_gate[i] = 0; }   // the menu just closed: capture what is held
     g_pad_ignore[i] &= b;                                            // a released button leaves the ignore set (a re-press passes)
     b &= ~g_pad_ignore[i];                                           // suppress the still-held ones
-    if (dmui_open()) { b = 0; ax[0] = ax[1] = ax[2] = ax[3] = 0; }   // the menu holds the game: nothing passes through
+    if (dmui_open() || dmui_text_active()) { b = 0; ax[0] = ax[1] = ax[2] = ax[3] = 0; }   // the menu or the text entry holds the game: nothing passes through
     dm_pad_set_player(g_pad_player[i], b, ax[0], -ax[1], ax[2], -ax[3]);
     dm_pad_players(pad_mask());
 }
 static void pad_publish_pub(void) {
-    int open = dmui_open();
+    int open = dmui_open() || dmui_text_active();
     if (g_prev_menu_open && !open) for (int i = 0; i < MAX_PADS; i++) g_pad_gate[i] = 1;   // just closed: gate the held buttons
     g_prev_menu_open = open;
     for (int i = 0; i < MAX_PADS; i++)
@@ -265,8 +272,8 @@ static void padcmd_tick(void) {
         fprintf(stderr, "[front] pad state: buttons %#x sticks %d %d %d %d\n", padcmd_btn, ax[0], -ax[1], ax[2], -ax[3]);
     }
     uint64_t mb = padcmd_btn;
-    if ((mb & (DM_BTN_RS | DM_BTN_ZL)) == (DM_BTN_RS | DM_BTN_ZL) && (g_padcmd_prev & (DM_BTN_RS | DM_BTN_ZL)) != (DM_BTN_RS | DM_BTN_ZL)) {
-        g_padcmd_prev = mb; if (g_guest_on) dmui_toggle(); return;   // R3 + L2 opens the menu (the pair's edge: it fires once per press)
+    if ((mb & (DM_BTN_LS | DM_BTN_ZR)) == (DM_BTN_LS | DM_BTN_ZR) && (g_padcmd_prev & (DM_BTN_LS | DM_BTN_ZR)) != (DM_BTN_LS | DM_BTN_ZR)) {
+        g_padcmd_prev = mb; if (g_guest_on) dmui_toggle(); return;   // L3 + ZR opens the menu (the pair's edge: it fires once per press)
     }
     uint64_t presses = mb & ~g_padcmd_prev, releases = g_padcmd_prev & ~mb;
     g_padcmd_prev = mb;
@@ -307,8 +314,8 @@ static void pad_relay_tick(void) {
     if (mask & 16u) b |= DM_BTN_L;     if (mask & 32u) b |= DM_BTN_R;
     if (mask & 64u) b |= DM_BTN_PLUS;  if (mask & 128u) b |= DM_BTN_MINUS;
     if (mask & 4096u) b |= DM_BTN_ZL;  if (mask & 8192u) b |= DM_BTN_ZR;
-    if (mask & 256u) b |= DM_BTN_LS;   if (mask & 512u) b |= DM_BTN_RS;   // the thumbs (pad_relay.c): R3 with L2 opens the menu
-    if ((b & (DM_BTN_RS | DM_BTN_ZL)) == (DM_BTN_RS | DM_BTN_ZL) && (g_relay_prev & (DM_BTN_RS | DM_BTN_ZL)) != (DM_BTN_RS | DM_BTN_ZL)) {
+    if (mask & 256u) b |= DM_BTN_LS;   if (mask & 512u) b |= DM_BTN_RS;   // the thumbs (pad_relay.c): L3 with ZR opens the menu
+    if ((b & (DM_BTN_LS | DM_BTN_ZR)) == (DM_BTN_LS | DM_BTN_ZR) && (g_relay_prev & (DM_BTN_LS | DM_BTN_ZR)) != (DM_BTN_LS | DM_BTN_ZR)) {
         g_relay_prev = b; if (g_guest_on) dmui_toggle(); return;   // the pair's edge: once per press
     }
     uint64_t presses = b & ~g_relay_prev, releases = g_relay_prev & ~b;
@@ -347,7 +354,12 @@ int dm_fps_opts(void) {
 // a pad state's DM_BTN bit → the UI's semantic key (-1: the menu does not use it)
 static int dmui_key_of(uint64_t bit) {
     switch (bit) {
-    case DM_BTN_A: return DMUI_KEY_OK; case DM_BTN_B: return DMUI_KEY_BACK;
+    case DM_BTN_A: case DM_BTN_B: {   // the menu's confirm/back sit on physical positions (menu_confirm), not on the game's A/B
+        int lab = dm_menu_labels();
+        int pos = bit == DM_BTN_A ? (lab ? 0 : 1) : (lab ? 1 : 0);   // the button's physical position (0 bottom, 1 right)
+        int ok, back; dm_menu_confirm_pos(&ok, &back);
+        return pos == ok ? DMUI_KEY_OK : DMUI_KEY_BACK;
+    }
     case DM_BTN_UP: return DMUI_KEY_UP; case DM_BTN_DOWN: return DMUI_KEY_DOWN;
     case DM_BTN_LEFT: return DMUI_KEY_LEFT; case DM_BTN_RIGHT: return DMUI_KEY_RIGHT;
     case DM_BTN_L: case DM_BTN_ZL: return DMUI_KEY_TAB_PREV;
@@ -359,8 +371,27 @@ static int dmui_key_of(uint64_t bit) {
 // The keyboard: F8 and Insert open and close (the edge only — SDL's autorepeat is dropped in the event
 // loop); Esc closes; the game's own mapping becomes the menu's (arrows = the d-pad, J/Space/Enter = OK,
 // K = back). While the menu is open every key is consumed here: nothing reaches the game.
+// The text entry (dmui_text_active) has its own map: arrows navigate the grid, Enter accepts, Esc
+// cancels, Backspace/Delete edit (autorepeat passes for them), Ctrl+A selects all, Ctrl+V pastes;
+// printable characters arrive as SDL_EVENT_TEXT_INPUT, not here.
 static int menu_key_event(SDL_Keycode k, int down) {   // 1 = consumed
     if (down && (k == SDLK_F8 || k == SDLK_INSERT)) { if (g_guest_on) dmui_toggle(); return 1; }
+    if (dmui_text_active()) {
+        switch (k) {
+        case SDLK_UP: dmui_input_key(DMUI_KEY_UP, down); break;
+        case SDLK_DOWN: dmui_input_key(DMUI_KEY_DOWN, down); break;
+        case SDLK_LEFT: dmui_input_key(DMUI_KEY_LEFT, down); break;
+        case SDLK_RIGHT: dmui_input_key(DMUI_KEY_RIGHT, down); break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: if (down) { dmui_input_key(DMUI_KEY_OK, 1); dmui_input_key(DMUI_KEY_OK, 0); } break;
+        case SDLK_ESCAPE: if (down) { dmui_input_key(DMUI_KEY_BACK, 1); dmui_input_key(DMUI_KEY_BACK, 0); } break;
+        case SDLK_BACKSPACE: if (down) { dmui_input_key(DMUI_KEY_BSPACE, 1); dmui_input_key(DMUI_KEY_BSPACE, 0); } break;
+        case SDLK_DELETE: if (down) { dmui_input_key(DMUI_KEY_DELETE, 1); dmui_input_key(DMUI_KEY_DELETE, 0); } break;
+        case SDLK_A: if (down && (SDL_GetModState() & SDL_KMOD_CTRL)) { dmui_input_key(DMUI_KEY_SELECT_ALL, 1); dmui_input_key(DMUI_KEY_SELECT_ALL, 0); } break;
+        case SDLK_V: if (down && (SDL_GetModState() & SDL_KMOD_CTRL)) { char *clip = SDL_GetClipboardText(); if (clip) { dmui_input_text(clip); SDL_free(clip); } } break;
+        default: break;   // letters, digits, space, punctuation: the text input event carries them
+        }
+        return 1;
+    }
     if (!dmui_open()) return 0;
     int dk = -1;
     switch (k) {
@@ -378,7 +409,7 @@ static int menu_key_event(SDL_Keycode k, int down) {   // 1 = consumed
 }
 
 // The gamepads, polled (not through the events: SDL3's Wayland gamepad events stop arriving in this
-// environment, the same reason the pad relay exists). R3+L2 opens — on one device only: the combo's
+// environment, the same reason the pad relay exists). L3+ZR opens — on one device only: the combo's
 // edge is tracked per controller (two pads pressing one button each must not make a shortcut). A
 // newly pressed key acts once while the menu is open (edges only: holding never repeats it — the UI
 // makes its own nav repeat); the left stick past half travel is the d-pad. pad_publish keeps the
@@ -390,7 +421,7 @@ static int combo_slot(uint32_t id) {
     return 0;
 }
 #define DM_STICK_BITS (1ull << 20 | 1ull << 21 | 1ull << 22 | 1ull << 23)   // the stick's digital directions, above the pad bits
-#define COMBO_BITS (DM_BTN_RS | DM_BTN_ZL)
+#define COMBO_BITS (DM_BTN_LS | DM_BTN_ZR)   // L3 + ZR (the left stick's click and the right trigger)
 
 static void menu_pad_tick(void) {
     for (int i = 0; i < MAX_PADS; i++) {
@@ -407,7 +438,7 @@ static void menu_pad_tick(void) {
         }
         uint64_t presses = m & ~g_combo[c].prev, releases = g_combo[c].prev & ~m;
         g_combo[c].prev = m;
-        if (!dmui_open()) continue;
+        if (!dmui_open() && !dmui_text_active()) continue;
         for (; presses; presses &= presses - 1) {
             uint64_t bit = presses & -presses;
             if (bit & DM_STICK_BITS) { int k = bit >> 20; int dk = k == 1 ? DMUI_KEY_UP : k == 2 ? DMUI_KEY_DOWN : k == 4 ? DMUI_KEY_LEFT : DMUI_KEY_RIGHT; dmui_input_pad(dk, 1); fprintf(stderr, "[front] menu nav %d (stick)\n", dk); }
@@ -431,6 +462,75 @@ static void touch_note(uint32_t id) {
     fprintf(stderr, "[front] touch: finger id %u (%d distinct this run)%s\n", id, g_touch_n, g_touch_n > 1 ? " — multi-touch reaches SDL" : "");
 }
 
+// ---- the frame rate counter's data (gfx_vk_present.c ov_fps): the chip's temperature from the kernel's
+// thermal zones (front_android.c's scan — no SELinux here), the battery's charge from SDL (MHGURecomp's
+// battery_text), the battery's temperature from power_supply where the kernel has one. Each throttled:
+// the counter asks every present. ----
+#include <errno.h>
+#include <dirent.h>
+static int g_tz[64], g_ntz = -1;
+static int counter_zones(void) {   // scan once: the chip's zones (type starts cpu/gpu; trip points and disabled zones are not sensors)
+    if (g_ntz >= 0) return g_ntz;
+    g_ntz = 0;
+    for (int i = 0; i < 200 && g_ntz < 64; i++) {
+        char p[96], t[48] = {0};
+        snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/type", i);
+        FILE *f = fopen(p, "r"); if (!f) { if (errno == ENOENT) break; continue; }
+        if (!fgets(t, sizeof t, f)) t[0] = 0; fclose(f);
+        if (strncmp(t, "cpu", 3) && strncmp(t, "gpu", 3)) continue;
+        if (strstr(t, "trip")) continue;
+        snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/mode", i); f = fopen(p, "r");
+        if (f) { char m[16] = {0}; if (!fgets(m, sizeof m, f)) m[0] = 0; fclose(f); if (!strncmp(m, "disabled", 8)) continue; }
+        g_tz[g_ntz++] = i;
+    }
+    fprintf(stderr, "[front] counter: %d chip thermal zones readable\n", g_ntz);
+    return g_ntz;
+}
+static long read_long(const char *path, long *out) { FILE *f = fopen(path, "r"); if (!f) return 0; int ok = fscanf(f, "%ld", out) == 1; fclose(f); return ok; }
+void dm_counter_temps(int *soc, int *bat) {   // whole degrees C, -1000 = not known (the weak's contract)
+    static uint64_t last; static int s_soc = -1000, s_bat = -1000;
+    uint64_t now = now_ns();
+    if (now - last >= 2000000000ull) {   // every 2 s, as the Android watch reads
+        last = now;
+        long hi = -1000000, v;
+        for (int i = 0; i < counter_zones(); i++) {
+            char p[96]; snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/temp", g_tz[i]);
+            if (read_long(p, &v)) { if (v > 1000) v /= 1000; if (v > hi && v < 200) hi = v; }   // millidegrees on most kernels
+        }
+        if (g_ntz) s_soc = hi > -1000000 ? (int)hi : -1000;
+        s_bat = -1000;   // the battery's temperature: a power_supply of type Battery with a temp file (tenths of a degree on Linux)
+        DIR *d = opendir("/sys/class/power_supply");
+        if (d) {
+            struct dirent *e;
+            while (e = readdir(d)) {
+                if (e->d_name[0] == '.') continue;
+                char p[160], ty[32] = {0};
+                snprintf(p, sizeof p, "/sys/class/power_supply/%.100s/type", e->d_name);
+                FILE *f = fopen(p, "r"); if (!f) continue;
+                if (!fgets(ty, sizeof ty, f)) ty[0] = 0; fclose(f);
+                if (strncmp(ty, "Battery", 7)) continue;
+                snprintf(p, sizeof p, "/sys/class/power_supply/%.100s/temp", e->d_name);
+                if (read_long(p, &v)) { s_bat = (int)((v + 5) / 10); break; }
+            }
+            closedir(d);
+        }
+    }
+    *soc = s_soc; *bat = s_bat;
+}
+int dm_battery_pct(int *charging) {   // the charge in percent, -1: no battery or not known (SDL may take a moment: every 5 s)
+    static uint64_t last; static int s_pct = -1, s_chg;
+    uint64_t now = now_ns();
+    if (now - last >= 5000000000ull) {
+        last = now;
+        int secs = 0, pct = -1;
+        SDL_PowerState st = SDL_GetPowerInfo(&secs, &pct);
+        s_chg = st == SDL_POWERSTATE_CHARGING || st == SDL_POWERSTATE_CHARGED;
+        s_pct = (st == SDL_POWERSTATE_NO_BATTERY || st == SDL_POWERSTATE_ERROR) ? -1 : pct;
+    }
+    *charging = s_chg;
+    return s_pct;
+}
+
 // ---- front.h 契约 --------------------------------------------------------------
 static void *guest_trampoline(void *guest) { void (**fn)(void) = guest; (*fn)(); return NULL; }
 
@@ -440,9 +540,8 @@ int front_screen_max_fps(void) { return 60; }
 void front_screen_match(int fps) { (void)fps; }
 int front_text_input(const char *title, const char *sub, const char *guide,
                      const char *initial, int max_chars, char *out, int out_cap) {
-    (void)title; (void)sub; (void)guide; (void)initial; (void)max_chars; (void)out; (void)out_cap;
-    fprintf(stderr, "[front] text input requested (SDL dialog 未接): %s\n", title ? title : "");
-    return -1;
+    if (!g_win) return -1;   // headless (no window): the host treats it as cancel, as before
+    return dmui_text_input(title, sub, guide, initial, max_chars, out, out_cap);   // the shared keyboard view (menu/dmui.c)
 }
 
 void front_run(void (*guest)(void)) {
@@ -521,16 +620,17 @@ void front_run(void (*guest)(void)) {
                     fprintf(stderr, "[front] window %s: %d x %d%s\n", wev(ev.window.type), (int)ev.window.data1, (int)ev.window.data2, unseen() ? " (not seen)" : "");
                 }
                 break;
-            case SDL_EVENT_KEY_DOWN: if (ev.key.repeat) break; if (menu_key_event(ev.key.key, 1)) break;   // the menu (or its opening shortcut) takes it
+            case SDL_EVENT_KEY_DOWN: if (ev.key.repeat && !dmui_text_active()) break; if (menu_key_event(ev.key.key, 1)) break;   // the menu (or its opening shortcut) takes it; the text entry's Backspace repeats
                 fprintf(stderr, "[front] key down %d\n", (int)ev.key.key); key_apply(ev.key.key, 1); break;
             case SDL_EVENT_KEY_UP: if (ev.key.repeat) break; if (menu_key_event(ev.key.key, 0)) break;   // a release while the menu is open: the game never saw the press
                 key_apply(ev.key.key, 0); break;
-            case SDL_EVENT_MOUSE_MOTION: if (dmui_open()) dmui_input_mouse(ev.motion.x, ev.motion.y); break;
+            case SDL_EVENT_TEXT_INPUT: if (dmui_text_active()) dmui_input_text(ev.text.text); break;   // the keyboard view's printable characters
+            case SDL_EVENT_MOUSE_MOTION: if (dmui_open() || dmui_text_active()) dmui_input_mouse(ev.motion.x, ev.motion.y); break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (dmui_open()) { dmui_input_mouse(ev.button.x, ev.button.y); dmui_input_mouse_btn(0, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN); }
+                if (dmui_open() || dmui_text_active()) { dmui_input_mouse(ev.button.x, ev.button.y); dmui_input_mouse_btn(0, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN); }
                 break;
             case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: {
-                if (!dmui_open()) break;   // the game has no touch of its own on this platform
+                if (!dmui_open() && !dmui_text_active()) break;   // the game has no touch of its own on this platform
                 int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th);
                 float x = ev.tfinger.x * tw, y = ev.tfinger.y * th;   // the finger's coordinates are normalized
                 touch_note((uint32_t)ev.tfinger.fingerID);
@@ -573,8 +673,8 @@ void front_run(void (*guest)(void)) {
         padcmd_tick();   // the pad relay (SDL gamepad context) is unused in this environment: its state never varies here
         menu_pad_tick();   // the gamepads, polled: R3+L2 opens the shared menu, its keys go to it while it is open
         pad_publish_pub();   // and the game hears them every frame: SDL's Wayland gamepad events stop arriving after init in this environment, so the events alone leave the pad dead
-        {   // the hold follows the menu's open state; its actions (quit) run here, never on the UI thread
-            int open = dmui_open();
+        {   // the hold follows the UI's open state (the menu or the text entry); its actions (quit) run here, never on the UI thread
+            int open = dmui_open() || dmui_text_active();
             if (open != g_menu_held) {
                 g_menu_held = open;
                 if (open) {
@@ -588,6 +688,11 @@ void front_run(void (*guest)(void)) {
                     fprintf(stderr, "[front] menu closed: the game goes on\n");
                 }
                 if (dm_overlay_redraw) dm_overlay_redraw();   // wake the present thread: with the queue empty and the game held it sleeps on g_pq_cv and would never re-render otherwise
+            }
+            {   // SDL's text input follows the keyboard view: printable characters arrive as SDL_EVENT_TEXT_INPUT only while it is on
+                static int text_on;
+                int ta = dmui_text_active();
+                if (ta != text_on) { if (ta) SDL_StartTextInput(g_win); else SDL_StopTextInput(g_win); text_on = ta; }
             }
             for (int a; (a = dmui_poll_action()); ) if (a == DMUI_ACT_QUIT) dm_menu_quit();
         }

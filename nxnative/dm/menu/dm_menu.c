@@ -3,6 +3,7 @@
 #include "dm_menu.h"
 #include "dm.h"          // dm_movie_hold, guest_clock_freeze_for, dm_host_shutdown
 #include <stdio.h>
+#include <stdlib.h>
 
 void dm_audio_suspend(int on);   // hle_audio.c (hle.h)
 
@@ -28,4 +29,20 @@ int dm_menu_opmode(void) { return dm_opmode(); }
 void dm_menu_set_opmode(int m) {
     dm_set_opmode(m ? 1 : 0);
     dm_menu_setting_set("docked", dm_opmode() ? 1 : 0);   // persist the mode the game now runs in
+}
+
+int dm_menu_labels(void) {
+    int v = dm_menu_setting_get("labels", -1);
+    if (v >= 0) return v;
+    const char *e = getenv("DM_PAD_LABEL");   // the pack's default (front_android.c's pad_labels, same vars)
+    if (!e) e = getenv("DM_PAD_XBOX");
+    return e && atoi(e) ? 1 : 0;
+}
+
+void dm_menu_confirm_pos(int *ok, int *back) {
+    int lab = dm_menu_labels();
+    int a_pos = lab ? 0 : 1;   // the mapped A's physical position (0 bottom, 1 right)
+    int mc = dm_menu_setting_get("menu_confirm", 0);
+    int o = mc == 1 ? 0 : mc == 2 ? 1 : a_pos;
+    *ok = o; *back = o ? 0 : 1;
 }
