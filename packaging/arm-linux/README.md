@@ -136,15 +136,40 @@ inventory should hash identically.
   glslc and a glibc prefix; `nxnative/dm/android/build.py --os linux` uses the bundled one
   automatically (`NX2A_TOOLCHAIN`, set by `AppRun`)
 
-## The packaging migration (in progress — do not rely on it yet)
+## The frozen chain (the packages since 2026-11-29)
 
-The shapes this README documents are built by the current `build_appimage.py` AppDir +
-runtime + SquashFS line. A parallel effort is moving the package onto the same
-PyInstaller + appimagetool chain the desktop GUI bundle uses (built natively in an ARM64
-Linux container, keeping the launcher as the entry), so the package stops carrying a
-repository tree. Until that lands and this README is updated by the session that finished
-it, treat everything above as the current, working truth — and no claim of "self-contained
-Python" or "runs on any Linux" may be made for the new chain yet.
+`build_appimage_frozen.py` is the second chain: a **PyInstaller onedir** package instead of
+a repository tree run by the system's python3, so the player's machine needs no python and
+no PySide6.
+
+    python packaging/arm-linux/build_appimage_frozen.py --with-profiles \
+        --payload dist/nx2android --python .venv/bin/python
+
+- It runs **on ARM64 Linux** — the PyInstaller bootloader and the wheels are aarch64's; there
+  is no cross build. On the DroidDeck tablet this is the Droidspaces container; the artifact
+  is then copied to the tablet's own desktop. The procedure, the ownership and label rules
+  and its pitfalls are the `nx2android-appimage` skill's.
+- The AppDir is flat: the executable `nx2android`, `_internal/` (PyInstaller's), then
+  `nxnative/`, `porter/`, `phone_tools/` from the checkout and `toolchain/`, `dotnet/`,
+  `cs-tools/` from `--payload` (these three are the phone payload's binaries and are not
+  built here).
+- `--with-profiles` is the full package (the 201 profiles, ~383M); without it the thin
+  distributable (~300M), whose profiles the player imports from the release's pack.
+- SquashFS is **zstd**: the pinned type2 runtime reads zlib and zstd, not xz, and zstd keeps
+  the 601M of profiles to a quarter of gzip's size.
+- The package builds the host with its own clang (`NX2A_TOOLCHAIN`) and against this
+  machine's own libc, and leaves `host/hle_table.c` (the Apple libc passthrough table) out of
+  the Linux build — see `nxnative/dm/android/build.py`.
+- `launcher/settings.py` `PACKAGE_ROOT` is what makes the frozen package find its own pieces:
+  `__file__` lives inside `_internal/` there, so the root is the executable's folder.
+
+The descriptions above stay true of `build_appimage.py` (the AppDir + `AppRun` + system
+python3 chain); they are not the shape of the frozen package.
+
+## Supported baseline of the frozen package
+
+glibc (the machine's own, the package carries none), an X11 or Wayland session, and a
+Vulkan driver for the games. Nothing else: no python, no Qt — both are inside.
 
 ## Running it
 
