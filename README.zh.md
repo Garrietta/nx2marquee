@@ -18,7 +18,7 @@
 
 | 🎮 **游戏数量** | 📱 **安卓 + ARM Linux** | 🤖 **内置 Agent** | 📚 **移植案例与文档** |
 |:---:|:---:|:---:|:---:|
-| **<!-- count:ported -->90 / 201<!-- /count -->**<br><!-- count:playable -->69<!-- /count --> 可玩 · <!-- count:experimental -->13<!-- /count --> 实验 · <!-- count:wip -->5<!-- /count --> 进行中 · <!-- count:boots -->3<!-- /count --> 能启动 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
+| **<!-- count:ported -->92 / 202<!-- /count --> 个档案**<br>所有游戏都可以尝试移植 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
 
 </div>
 
@@ -159,7 +159,7 @@ PC 端工具由上游 nx2android 发布；本仓库的发布页只放设备端�
 
 ## 游戏
 
-移植器知道 **<!-- count:ported -->90 / 201<!-- /count -->** 款游戏（<!-- count:playable -->69<!-- /count --> 可玩 · <!-- count:experimental -->13<!-- /count --> 实验 · <!-- count:wip -->5<!-- /count --> 进行中 · <!-- count:boots -->3<!-- /count --> 能启动）。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)，上游能在安卓上跑的清单见 [nx2android 的 Games](https://github.com/shirai91/nx2android#games)。
+移植器自带 **<!-- count:ported -->92 / 202<!-- /count -->** 个档案，所有游戏都可以尝试移植。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)，上游能在安卓上跑的清单见 [nx2android 的 Games](https://github.com/shirai91/nx2android#games)。
 
 ## 限制
 

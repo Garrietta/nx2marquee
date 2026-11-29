@@ -23,6 +23,9 @@ END = '<!-- end of the games table -->'
 # The counts in the READMEs' own tables: the number is made from the profiles, the words around it are the page's own.
 COUNT_SLOT = re.compile(r'(<!-- count:([a-z_]+) -->)(.*?)(<!-- /count -->)', re.S)
 
+# The slots every README must carry; the other numbers are filled where a page shows them.
+REQUIRED_SLOTS = ('ported',)
+
 GH_REPO = 'zFitness/nx2androidX'
 CREDITS_CACHE = REPO / '.cache' / 'gen_tables_credits.json'
 HANDLE = re.compile(r'^[A-Za-z0-9][\w-]*$')
@@ -76,12 +79,12 @@ def fill_counts(text, values):
     return COUNT_SLOT.sub(lambda m: m.group(1) + values.get(m.group(2), m.group(3)) + m.group(4), text)
 
 
-def readme_gaps(text, values):
-    """What a README still lacks: the gallery's markers and a slot for every number."""
+def readme_gaps(text, values, games_table=False):
+    """What a README still lacks: the games table where the page carries one, and a slot for every required number."""
     gaps = []
-    if BEGIN not in text or END not in text: gaps.append('the games table markers')
+    if games_table and (BEGIN not in text or END not in text): gaps.append('the games table markers')
     names = set(re.findall(r'<!-- count:([a-z_]+) -->', text))
-    for name in values:
+    for name in REQUIRED_SLOTS:
         if name not in names: gaps.append(f'the count:{name} slot')
     return gaps
 
@@ -234,7 +237,7 @@ def main(argv):
     for path, make in ((REPO / 'README.md', readme), (REPO / 'README.zh.md', readme), (REPO / 'docs/PORT_CHECKLIST.md', checklist)):
         old = path.read_text(encoding='utf-8'); new = make(old, not check)
         if path.name.startswith('README'):
-            gaps = readme_gaps(old, values)
+            gaps = readme_gaps(old, values, games_table=(path.name == 'README.md'))
             if gaps: bad.append(f"{path.relative_to(REPO)} (missing {', '.join(gaps)})")
         if new is None or new == old: continue
         if check: bad.append(str(path.relative_to(REPO)))

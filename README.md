@@ -1,16 +1,26 @@
-<h1 align="center">
-  <img alt="nx2Arm" src="docs/images/logo-badge.svg" height="140">
-</h1>
+<div align="center">
 
-> **English**. 中文文档：[README.zh.md](README.zh.md)
+<img src="docs/images/logo-badge.svg" height="140" alt="nx2Arm">
 
-[![Contributors](https://img.shields.io/github/contributors/zFitness/nx2androidX?style=flat&label=contributors)](https://github.com/zFitness/nx2androidX/graphs/contributors)
-[![Release](https://img.shields.io/github/v/release/zFitness/nx2androidX?style=flat&label=release)](https://github.com/zFitness/nx2androidX/releases/latest)
-[![License](https://img.shields.io/github/license/zFitness/nx2androidX?style=flat&label=license)](LICENSE)
+<h1>nx2Arm</h1>
 
-| 🎮 **Games ported** | 🗂️ **Games gallery** | 🤖 **AI assistant** | 📚 **Porting docs** |
+**Your Switch games, running natively on Android and ARM Linux.**
+
+Not an emulator. Porting, building and running all happen on the device — no computer.
+
+[![Stars](https://img.shields.io/github/stars/zFitness/nx2Arm?style=social)](https://github.com/zFitness/nx2Arm/stargazers)
+[![Forks](https://img.shields.io/github/forks/zFitness/nx2Arm?style=social)](https://github.com/zFitness/nx2Arm/network/members)
+[![Issues](https://img.shields.io/github/issues/zFitness/nx2Arm?style=flat)](https://github.com/zFitness/nx2Arm/issues)
+[![License](https://img.shields.io/github/license/zFitness/nx2Arm?style=flat&label=license)](LICENSE)
+
+[![中文](https://img.shields.io/badge/🇨🇳_中文-available-blue)](README.zh.md)
+[![English](https://img.shields.io/badge/🇺🇸_English-current-green)](README.md)
+
+| 🎮 **Games** | 📱 **Android + ARM Linux** | 🤖 **Built-in agent** | 📚 **Porting cases & docs** |
 |:---:|:---:|:---:|:---:|
-| **<!-- count:ported -->90 / 201<!-- /count -->**<br><!-- count:playable -->69<!-- /count --> playable · <!-- count:experimental -->13<!-- /count --> experimental · <!-- count:wip -->5<!-- /count --> in progress · <!-- count:boots -->3<!-- /count --> boots<br>[the list](docs/PORT_CHECKLIST.md) | **<!-- count:gallery -->82<!-- /count -->** games shown<br>[the gallery](#games) | Runs on the phone itself<br>[the assistant](#the-assistant-is-in-the-app) | From the dump to the pull request<br>[the guide](docs/PORTING_GUIDE.md) |
+| **<!-- count:ported -->92 / 202<!-- /count --> profiles**<br>every game can be tried | The phone APK and the ARM64 Linux launcher (AppImage)<br>one porting pipeline, built on the device itself | Runs in the device's own Linux environment<br>an offline case knowledge base that reads the logs itself | [Porting guide](docs/PORTING_GUIDE.md) · [Full checklist](docs/PORT_CHECKLIST.md)<br>[Getting started](docs/GETTING_STARTED.md) |
+
+</div>
 
 Port your own Switch games to Android, natively: the game's own arm64 code runs on the device, with the Switch's system services stood in for by a host and NVN graphics replayed on Vulkan. Pick the game's file, click **Port**, and get the game's data pack, which the nx2Arm app on the phone runs. Bring your own game files and keys; this repository holds no game content and no keys.
 
@@ -18,11 +28,41 @@ This repository is nx2Arm, built on nx2android — the PC tool that ports a Swit
 
 The app is the whole tool on the phone: it ports the game on the device and plays the pack it makes. The game files it shows are the player's own.
 
-![Four screens of the app: starting a port on the Builds tab, the assistant answering beside the game library, the in-game menu, and the Settings tab](docs/images/app-screens.png)
-
-*Top left: starting a port on the Builds tab; top right: the assistant answering beside the library — Red Dead Redemption, the game it fixed, is in it; bottom left: the in-game menu (these two screenshots are from before the menu moved into the host); bottom right: the Settings tab (language, environment, keys, Vulkan drivers).*
-
 **This repository's releases hold the phone app itself** (the APK, its file named after the version). The PC tool is released upstream, by nx2android; both routes are in [For players](#for-players-port-a-game-without-programming).
+
+## The same game on four screens
+
+### Android phone
+
+| Game library | Build page |
+|:---:|:---:|
+| <img src="docs/images/android-4.jpg" width="100%" alt="Game library"> | <img src="docs/images/android-3.jpg" width="100%" alt="Build page"> |
+| Built-in agent | Game page |
+| <img src="docs/images/android-2.jpg" width="100%" alt="Built-in agent"> | <img src="docs/images/android-1.jpg" width="100%" alt="Game page"> |
+
+### DroidDeck (ARM64 tablet)
+
+| Add an app | Build a game on the desktop |
+|:---:|:---:|
+| <img src="docs/images/droiddeck-1.jpg" width="100%" alt="Add an app"> | <img src="docs/images/droiddeck-2.jpg" width="100%" alt="Build a game on the desktop"> |
+| Add to the Steam library | Run the game |
+| <img src="docs/images/droiddeck-4.jpg" width="100%" alt="Add to the Steam library"> | <img src="docs/images/droiddeck-3.jpg" width="100%" alt="Run the game"> |
+
+*DroidDeck on-device screenshots.*
+
+### Droidspaces (Ubuntu 26.04 container)
+
+| Build a game in the desktop launcher | Run the game (L3+R2 brings up the menu) |
+|:---:|:---:|
+| <img src="docs/images/droidspaces-1.png" width="100%" alt="Build a game in the desktop launcher"> | <img src="docs/images/droidspaces-2.png" width="100%" alt="Run the game (L3+R2 brings up the menu)"> |
+
+*Droidspaces container on-device screenshots.*
+
+### Armada OS (a SteamOS-style ARM64 handheld OS)
+
+<img src="docs/images/platforms/armadaos.svg" width="100%" alt="Armada OS placeholder: the launcher's library page on the left, the Steam library on the right">
+
+*Left: the launcher's library page; right: the Steam library. A placeholder, to be replaced with on-device screenshots.*
 
 ---
 
@@ -226,19 +266,20 @@ The assistant reads this repository's own documents, and so can you:
 | Rhythm Heaven Groove<br><sub>`v0.4.0` · base game 1.0.0 · 60 fps · tested on the Xiaomi 15 (Adreno 830)</sub> | ROMANCE OF THE THREE KINGDOMS XIV<br><sub>`v0.4.0` · </sub> |
 | Rune Factory 3 Special<br><sub>`v0.5.0` · </sub> | Rune Factory 5<br><sub>`v0.4.0` · </sub> |
 | Rune Factory: Guardians of Azuma<br><sub>`v0.5.0` · </sub> | South Park: The Stick of Truth<br><sub>`v0.4.0` · base game 1.0.0 · 30 fps · a Vulkan 1.3 driver is needed (Turnip packed on the Adreno 640)</sub> |
-| Super Mario 3D World + Bowser's Fury<br><sub>`v0.4.0` · update 1.2.2 · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> | Super Mario Bros. Wonder<br><sub>`v0.1.3` · update 1.2.1 · 60 fps, dips to 40</sub> |
-| Super Mario Odyssey<br><sub>`v0.2.0` · update 1.4.1 · 60 fps · shake the device to throw Cappy</sub> | Super Robot Wars 30<br><sub>`v0.5.0` · </sub> |
-| Tales of Berseria Remastered<br><sub>`v0.5.0` · </sub> | Tales of Eternia Remastered<br><sub>`v0.1.2` · update 2.0.0 · 60 fps</sub> |
-| Teenage Mutant Ninja Turtles: Shredder's Revenge<br><sub>`v0.4.1` · </sub> | The Binding of Isaac: Afterbirth+<br><sub>`v0.5.0` · </sub> |
-| The Great Ace Attorney Chronicles<br><sub>`v0.4.0` · </sub> | The Legend of Zelda: Breath of the Wild<br><sub>`v0.4.0` · update 1.9.0 · 60 fps in the open world and shrines; about 30 in the busiest villages, which hold 60 while the phone is cool (30 on Switch) · the profile turns on `DM_GPU_TURBO=1` (the GPU at its highest clock: the phone runs hot, 67-76 °C; `DM_GPU_TURBO=0` in env.txt turns it off) · tested on the Galaxy S25 Ultra (Adreno 830) with Turnip (Stable Turnip v2, Mesa 26.2.3) · **work in progress**: tested on the Great Plateau, in shrines, villages and teleports</sub> |
-| The Legend of Zelda: Echoes of Wisdom<br><sub>`v0.4.0` · version 1.1.0 · playable on Retroid Pocket 6 with PurpleVK · **work in progress**: minor transparency artifacts around rifts</sub> | The Legend of Zelda: Link's Awakening<br><sub>`v0.4.0` · update 1.1.0 · 60 fps (drops to 30 on slow frames by default; uncomment the two NOPs in `patches.py` to hold 60 on fast chips — may cause judder and slow-motion on older devices) · tested on the Lenovo TB323FU (Snapdragon 8 Elite Gen 5, Adreno 840) · needs your console's firmware for its fonts (`--firmware`): without them the game crashes at startup because the fallback font lacks `U+25A1` · a new area can hitch while it loads</sub> |
-| The Legend of Zelda: Tears of the Kingdom<br><sub>`v0.3.0` · update 1.4.3 · 30 fps, 60 in caves and shrines · smoothest with a Turnip Vulkan driver · **work in progress**: 60 fps in the open world</sub> | The World Ends with You -Final Remix-<br><sub>`v0.4.0` · base game 1.0.0 · 60 fps · played by touch</sub> |
-| Tomodachi Life: Living the Dream<br><sub>`v0.4.0` · update 1.0.4 · 60 fps</sub> | Toy Story 3 Complete Edition<br><sub>`v0.5.0` · </sub> |
-| Trails in the Sky the 2nd (Korean release)<br><sub>`v0.4.1` · update 1.0.3a · 60 fps in the opening scene · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver</sub> | Ultra Kaiju Monster Rancher<br><sub>`v0.4.0` · update 1.0.1 · 30 fps (60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · handheld 3D resolution by default, docked in the app menu · tested through the tutorials and battles</sub> |
-| UNDER NIGHT IN-BIRTH Exe:Late[cl-r]<br><sub>`v0.2.0` · update 1.0.3 · 60 fps</sub> | UNDER NIGHT IN-BIRTH II Sys:Celes<br><sub>`v0.2.0` · update 1.42 · 60 fps</sub> |
-| Unicorn Overlord<br><sub>`v0.1.3` · update 1.05 · 60 fps · **boots**: saving and a full battle not tested yet</sub> | Unpacking<br><sub>`v0.1.2` · update 2.01 · 60 fps · played by touch</sub> |
-| Untitled Goose Game<br><sub>`v0.4.0` · update 1.1.2 · 60 fps</sub> | Viractal: Will You Trust Your Party?<br><sub>`v0.1.0` · update 1.4.5</sub> |
-| Xenoblade Chronicles 3<br><sub>`v0.1.0` · update 2.2.0 · 30 fps · **work in progress**: some effects and models don't draw yet</sub> | Xenoblade Chronicles: Definitive Edition<br><sub>`v0.4.0` · update 2.0.0 · 30 fps · tested on the AYN Odin 2 with a Turnip driver · **tested to Colony 9**, the pause menu and saving: later maps not checked yet · the scene drops to 896x504 in heavy fights · rarely crashes at boot (restart)</sub> |
+| STAR OCEAN First Departure R<br><sub>`v0.4.0` · </sub> | Super Mario 3D World + Bowser's Fury<br><sub>`v0.4.0` · update 1.2.2 · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver</sub> |
+| Super Mario Bros. Wonder<br><sub>`v0.1.3` · update 1.2.1 · 60 fps, dips to 40</sub> | Super Mario Odyssey<br><sub>`v0.2.0` · update 1.4.1 · 60 fps · shake the device to throw Cappy</sub> |
+| Super Robot Wars 30<br><sub>`v0.5.0` · </sub> | Tales of Berseria Remastered<br><sub>`v0.5.0` · </sub> |
+| Tales of Eternia Remastered<br><sub>`v0.1.2` · update 2.0.0 · 60 fps</sub> | Teenage Mutant Ninja Turtles: Shredder's Revenge<br><sub>`v0.4.1` · </sub> |
+| The Binding of Isaac: Afterbirth+<br><sub>`v0.5.0` · </sub> | The Great Ace Attorney Chronicles<br><sub>`v0.4.0` · </sub> |
+| The Legend of Zelda: Breath of the Wild<br><sub>`v0.4.0` · update 1.9.0 · 60 fps in the open world and shrines; about 30 in the busiest villages, which hold 60 while the phone is cool (30 on Switch) · the profile turns on `DM_GPU_TURBO=1` (the GPU at its highest clock: the phone runs hot, 67-76 °C; `DM_GPU_TURBO=0` in env.txt turns it off) · tested on the Galaxy S25 Ultra (Adreno 830) with Turnip (Stable Turnip v2, Mesa 26.2.3) · **work in progress**: tested on the Great Plateau, in shrines, villages and teleports</sub> | The Legend of Zelda: Echoes of Wisdom<br><sub>`v0.4.0` · version 1.1.0 · playable on Retroid Pocket 6 with PurpleVK · **work in progress**: minor transparency artifacts around rifts</sub> |
+| The Legend of Zelda: Link's Awakening<br><sub>`v0.4.0` · update 1.1.0 · 60 fps (drops to 30 on slow frames by default; uncomment the two NOPs in `patches.py` to hold 60 on fast chips — may cause judder and slow-motion on older devices) · tested on the Lenovo TB323FU (Snapdragon 8 Elite Gen 5, Adreno 840) · needs your console's firmware for its fonts (`--firmware`): without them the game crashes at startup because the fallback font lacks `U+25A1` · a new area can hitch while it loads</sub> | The Legend of Zelda: Tears of the Kingdom<br><sub>`v0.3.0` · update 1.4.3 · 30 fps, 60 in caves and shrines · smoothest with a Turnip Vulkan driver · **work in progress**: 60 fps in the open world</sub> |
+| The World Ends with You -Final Remix-<br><sub>`v0.4.0` · base game 1.0.0 · 60 fps · played by touch</sub> | Tomodachi Life: Living the Dream<br><sub>`v0.4.0` · update 1.0.4 · 60 fps</sub> |
+| Toy Story 3 Complete Edition<br><sub>`v0.5.0` · </sub> | Trails in the Sky the 2nd (Korean release)<br><sub>`v0.4.1` · update 1.0.3a · 60 fps in the opening scene · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver</sub> |
+| Ultra Kaiju Monster Rancher<br><sub>`v0.4.0` · update 1.0.1 · 30 fps (60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · handheld 3D resolution by default, docked in the app menu · tested through the tutorials and battles</sub> | UNDER NIGHT IN-BIRTH Exe:Late[cl-r]<br><sub>`v0.2.0` · update 1.0.3 · 60 fps</sub> |
+| UNDER NIGHT IN-BIRTH II Sys:Celes<br><sub>`v0.2.0` · update 1.42 · 60 fps</sub> | Unicorn Overlord<br><sub>`v0.1.3` · update 1.05 · 60 fps · **boots**: saving and a full battle not tested yet</sub> |
+| Unpacking<br><sub>`v0.1.2` · update 2.01 · 60 fps · played by touch</sub> | Untitled Goose Game<br><sub>`v0.4.0` · update 1.1.2 · 60 fps</sub> |
+| Viractal: Will You Trust Your Party?<br><sub>`v0.1.0` · update 1.4.5</sub> | Xenoblade Chronicles 3<br><sub>`v0.1.0` · update 2.2.0 · 30 fps · **work in progress**: some effects and models don't draw yet</sub> |
+| Xenoblade Chronicles: Definitive Edition<br><sub>`v0.4.0` · update 2.0.0 · 30 fps · tested on the AYN Odin 2 with a Turnip driver · **tested to Colony 9**, the pause menu and saving: later maps not checked yet · the scene drops to 896x504 in heavy fights · rarely crashes at boot (restart)</sub> | ŌKAMI HD<br><sub>`v0.5.0` · </sub> |
 <!-- end of the games table -->
 
 Every game the porter knows — the ones ported, the ones still in progress, and the ones with a profile only — is in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md), with the state of each, the device it was tested on and the credit of whoever brought it up. The games that play on Android are listed upstream as well, with the nx2android version each was tested on: [Games](https://github.com/shirai91/nx2android#games).
