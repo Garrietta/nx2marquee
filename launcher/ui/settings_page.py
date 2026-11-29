@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QGridLayout, QGroupBox,
+from PySide6.QtWidgets import (QDoubleSpinBox, QGridLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QScrollArea,
                                QVBoxLayout, QWidget)
 
@@ -97,10 +97,11 @@ class SettingsPage(QWidget):
         face = QGroupBox(words['set_ui'])
         column.addWidget(face)
         grid = grid_of(face)
-        self.language = QComboBox()
-        self.language.addItem(self.words['language_zh'])
-        self.language.addItem(self.words['language_en'])
-        self.language.setCurrentIndex(0 if self.app.settings.get('language') == 'zh' else 1)
+        # The language picker is a button opening a choice sheet (no QComboBox: its
+        # dropdown is an xdg_popup, and gamescope's xdg_popup kills the process).
+        self._language = 'zh' if self.app.settings.get('language') == 'zh' else 'en'
+        self.language = FlatButton(self._language_text(), 'quiet')
+        self.language.clicked.connect(self._pick_language)
         grid.addWidget(QLabel(self.words['set_language']), 0, 0)
         grid.addWidget(self.language, 0, 1)
         self.ui_scale = QDoubleSpinBox()
@@ -124,6 +125,21 @@ class SettingsPage(QWidget):
         self.words = self.app.words   # the language may have changed with the settings
         self.importing = False
         self.build()
+
+    def _language_text(self) -> str:
+        return self.words['language_zh'] if self._language == 'zh' else self.words['language_en']
+
+    def _pick_language(self) -> None:
+        """The interface language, picked on a choice sheet (no popup: gamescope kills
+        those). The pick sits on the button until 保存 writes it."""
+        dialog = dialogs.ChoiceDialog(self, self.words['set_language'])
+        ids = {}
+        for code, word in (('zh', self.words['language_zh']), ('en', self.words['language_en'])):
+            ids[dialog.add_option(word, checkable=True, checked=(code == self._language))] = code
+        picked = dialog.exec()
+        if picked in ids:
+            self._language = ids[picked]
+            self.language.setText(self._language_text())
 
     # ---- what the player picks --------------------------------------------------------
 
@@ -206,7 +222,7 @@ class SettingsPage(QWidget):
         itself (a quiet flash, not a dialog); failures still speak up."""
         words = self.words
         current = dict(self.app.settings)
-        current['language'] = 'zh' if self.language.currentIndex() == 0 else 'en'
+        current['language'] = self._language
         try:
             current['ui_scale'] = float(self.ui_scale.value())
         except ValueError:

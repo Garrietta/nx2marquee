@@ -423,6 +423,28 @@ class Window(unittest.TestCase):
         closes = [b for b in dialog.findChildren(IconButton) if b._glyph == 'close']
         self.assertEqual(len(closes), 1)
 
+    def test_the_settings_language_picker_uses_a_sheet_not_a_popup(self):
+        """The interface language picker is a button opening a choice sheet (no
+        QComboBox: its dropdown is an xdg_popup, and gamescope's xdg_popup kills the
+        process). The pick sits on the button until 保存 writes it."""
+        from launcher.ui import dialogs
+        from launcher.ui.widgets import FlatButton
+        page = self.app.settings_page
+        self.assertIsInstance(page.language, FlatButton)
+        seen = []
+        original_exec = dialogs.ChoiceDialog.exec
+        def fake_exec(self):
+            seen.append(self)
+            return 1   # the second row: English
+        dialogs.ChoiceDialog.exec = fake_exec
+        try:
+            page.language.click()
+        finally:
+            dialogs.ChoiceDialog.exec = original_exec
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(page._language, 'en')
+        self.assertEqual(page.language.text(), page.words['language_en'])
+
     def test_the_two_pages_sit_in_the_stack_in_a_fixed_order(self):
         stack = self.app.stack
         self.assertEqual([stack.widget(index) for index in range(stack.count())],
@@ -576,12 +598,13 @@ class Window(unittest.TestCase):
             self.assertTrue(rows[0].isChecked())    # direct is the current mode
             self.assertFalse(rows[1].isChecked())
 
-    def test_the_manage_sheet_lists_the_actions_and_the_language_select(self):
+    def test_the_manage_sheet_lists_the_actions_and_the_language_row(self):
         """The manage sheet (a choice sheet, not a QMenu — gamescope kills those): the
-        porter's two actions, the folder, the language on a select (no popup: the options
-        expand inline), the removal, and the deletion as the destructive last row."""
+        porter's two actions, the folder, the language row (the current one on its
+        suffix, opening a language sheet of its own), the removal, and the deletion as
+        the destructive last row."""
         from launcher import packenv
-        from launcher.ui.dialogs import SelectWidget
+        from launcher.ui import dialogs
         page = self._picked_game()
         game = page.selected_game()
         (game.path / 'languages.txt').write_text('en\tEnglish\nja\t日本語\n', encoding='utf-8')
@@ -595,26 +618,25 @@ class Window(unittest.TestCase):
         self.assertIn(self.app.words['manage_remove'], texts)
         self.assertEqual(rows[-1].text(), self.app.words['manage_delete'])
         self.assertTrue(rows[-1]._destructive)
-        self.assertEqual(len(actions), len(rows))   # every action row does something
-        # the language lives on a select: the face says the current one, the options
-        # expand inline (no popup), a pick applies at once and collapses the list
-        select = dialog.findChild(SelectWidget)
-        self.assertIsNotNone(select)
-        self.assertEqual(select.value(), 'ja')
-        self.assertEqual(select._face.text(), '日本語')
-        select.toggle()
-        self.assertTrue(select._list.isVisibleTo(select))
-        self.assertEqual([r.text() for r in select._rows],
-                         [self.app.words['manage_language_system'], 'English', '日本語'])
-        self.assertEqual([r.isChecked() for r in select._rows], [False, False, True])
-        picked = []
-        select.changed.connect(picked.append)
-        select._rows[1].click()   # English
-        self.assertEqual(picked, ['en'])
-        self.assertEqual(select.value(), 'en')
-        self.assertEqual(select._face.text(), 'English')
-        self.assertFalse(select._list.isVisibleTo(select))
-        self.assertEqual(packenv.current_language(game.path), 'en')   # applied at once
+        # the language row: the current language on its suffix, and it is not one of
+        # the closing actions (it opens a sheet of its own)
+        lang_row = rows[texts.index(self.app.words['manage_language'])]
+        self.assertEqual(lang_row._suffix, '日本語')
+        self.assertNotIn(rows.index(lang_row), actions)
+        # picking on the language sheet writes the pack and updates the row's suffix
+        seen = []
+        original_exec = dialogs.ChoiceDialog.exec
+        def fake_exec(self):
+            seen.append(self)
+            return 1   # the second row: English
+        dialogs.ChoiceDialog.exec = fake_exec
+        try:
+            lang_row.click()
+        finally:
+            dialogs.ChoiceDialog.exec = original_exec
+        self.assertEqual(len(seen), 1)   # the language sheet opened
+        self.assertEqual(packenv.current_language(game.path), 'en')
+        self.assertEqual(lang_row._suffix, 'English')
 
     def test_run_uses_the_picked_mode(self):
         """Run goes through the mode the button shows: direct → run.sh, gamescope →

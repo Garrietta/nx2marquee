@@ -466,20 +466,14 @@ class LibraryPage(QWidget):
         # The game's language: the pack lists what the game supports (languages.txt), the
         # pick is written into the pack's env.txt (DM_LANG) and holds from the next run —
         # the host reads the row itself at its start. The Android app's game detail page
-        # keeps the same choice in the same place. The pick lives on a select (no popup:
-        # gamescope kills those), its options expanding inline on the sheet.
+        # keeps the same choice in the same place. The row shows the current language and
+        # opens a language sheet of its own (no popup, no inline list: another choice
+        # sheet, the shape gamescope runs).
         langs = packenv.languages(game.path)
         if langs:
             current = packenv.current_language(game.path) or packenv.SYSTEM
-            row = QWidget()
-            lay = QHBoxLayout(row)
-            lay.setContentsMargins(0, 0, 0, 0)
-            lay.addWidget(QLabel(words['manage_language']))
-            select = dialogs.SelectWidget([(packenv.SYSTEM, words['manage_language_system'])] + langs,
-                                          current)
-            select.changed.connect(lambda code, g=game: self._pick_language(g, code))
-            lay.addWidget(select, 1)
-            dialog.add_widget(row)
+            dialog.add_option(words['manage_language'], suffix=self._language_name(game, current),
+                              on_pick=lambda row, g=game: self._pick_language_from_sheet(g, row))
         dialog.add_separator()
         actions[dialog.add_option(words['manage_remove'])] = lambda: self._remove_from_library(game)
         actions[dialog.add_option(words['manage_delete'], destructive=True)] = lambda: self._delete_game(game)
@@ -499,6 +493,39 @@ class LibraryPage(QWidget):
         """The manage menu's language pick: written into the pack's env.txt, it holds from
         the game's next run (the host reads the row itself)."""
         packenv.set_language(game.path, code)
+
+    def _language_name(self, game: library.Game, code: str) -> str:
+        """The language's shown name (the system's own word for the system pick)."""
+        if code == packenv.SYSTEM:
+            return self.app.words['manage_language_system']
+        for c, name in packenv.languages(game.path):
+            if c == code:
+                return name
+        return code
+
+    def _language_sheet(self, game: library.Game) -> str | None:
+        """The language picker as a choice sheet of its own (a second sheet over the
+        manage one): the pack's languages, the current one checked; the picked code,
+        or None when the sheet was dismissed."""
+        langs = packenv.languages(game.path)
+        if not langs:
+            return None
+        current = packenv.current_language(game.path) or packenv.SYSTEM
+        dialog = dialogs.ChoiceDialog(self, self.app.words['manage_language'])
+        ids = {}
+        for code, name in [(packenv.SYSTEM, self.app.words['manage_language_system'])] + langs:
+            ids[dialog.add_option(name, checkable=True, checked=(code == current))] = code
+        return ids.get(dialog.exec())
+
+    def _pick_language_from_sheet(self, game: library.Game, row) -> None:
+        """The manage sheet's language row: open the language sheet, and when a language
+        was picked write it into the pack and show it on the row (the manage sheet stays
+        open, the way a select would)."""
+        code = self._language_sheet(game)
+        if code is None:
+            return
+        self._pick_language(game, code)
+        row.set_suffix(self._language_name(game, code))
 
     def build_page_busy(self) -> str | None:
         """The message when a porter command already runs (one at a time), or None."""

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QDialog, QFileDialog, QFrame, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
@@ -87,60 +87,6 @@ class _Row(QPushButton):
             painter.drawRoundedRect(ring, theme.R_CARD, theme.R_CARD)
 
 
-class SelectWidget(QFrame):
-    """A dropdown select that opens no popup (gamescope's xdg_popup kills the process):
-    the face shows the current value and a ▾; clicking it expands the options inline,
-    inside the same window, and a pick collapses the list again."""
-
-    changed = Signal(str)
-
-    def __init__(self, options: list[tuple[str, str]], current: str, parent=None):
-        super().__init__(parent)
-        self._options = list(options)   # [(key, label)]
-        self._current = current
-        self._open = False
-        col = QVBoxLayout(self)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(2)
-        self._face = _Row(self._label(current), suffix='▾')
-        self._face.clicked.connect(self.toggle)
-        col.addWidget(self._face)
-        self._list = QFrame(self)
-        rows = QVBoxLayout(self._list)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(2)
-        self._rows: list[_Row] = []
-        for key, label in self._options:
-            row = _Row(label, checkable=True, checked=(key == current))
-            row.clicked.connect(lambda _checked=False, k=key: self._pick(k))
-            rows.addWidget(row)
-            self._rows.append(row)
-        self._list.hide()
-        col.addWidget(self._list)
-
-    def _label(self, key: str) -> str:
-        for k, label in self._options:
-            if k == key:
-                return label
-        return key
-
-    def value(self) -> str:
-        return self._current
-
-    def toggle(self) -> None:
-        self._open = not self._open
-        self._list.setVisible(self._open)
-        self._face.set_suffix('▴' if self._open else '▾')
-
-    def _pick(self, key: str) -> None:
-        self._current = key
-        self._face.setText(self._label(key))
-        for row, (k, _label) in zip(self._rows, self._options):
-            row.setChecked(k == key)
-        self.toggle()   # the pick collapses the list
-        self.changed.emit(key)
-
-
 class ChoiceDialog(QDialog):
     """A modal choice sheet for the places a QMenu would die (gamescope has no working
     xdg_popup): a dim mask over the whole window and a centered glass card listing the
@@ -181,13 +127,19 @@ class ChoiceDialog(QDialog):
         outer.addStretch(1)
 
     def add_option(self, text: str, *, checkable: bool = False, checked: bool = False,
-                   enabled: bool = True, destructive: bool = False) -> int:
-        """One row on the sheet; the id the pick comes back as."""
-        row = _Row(text, checkable=checkable or checked, destructive=destructive)
-        row.setChecked(checked)
+                   enabled: bool = True, destructive: bool = False, suffix: str = '',
+                   on_pick=None) -> int:
+        """One row on the sheet; the id the pick comes back as. A row with on_pick does
+        not close the sheet: the callback runs instead (a row that opens another sheet,
+        like the language picker's)."""
+        row = _Row(text, checkable=checkable or checked, checked=checked,
+                   destructive=destructive, suffix=suffix)
         row.setEnabled(enabled)
         row_id = len(self._rows)
-        row.clicked.connect(lambda _checked=False, i=row_id: self._pick(i))
+        if on_pick is None:
+            row.clicked.connect(lambda _checked=False, i=row_id: self._pick(i))
+        else:
+            row.clicked.connect(lambda _checked=False, r=row: on_pick(r))
         self._rows.append(row)
         self._col.addWidget(row)
         return row_id

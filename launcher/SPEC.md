@@ -95,9 +95,11 @@ Rules the whole code holds to:
 - **The library's menus are choice sheets, never QMenus**: a QMenu is an xdg_popup on
   Wayland and gamescope's xdg_popup support kills the process, so the run-mode switch and
   the manage menu are a modal ChoiceDialog (a dim mask over the window, a centered glass
-  card, the choices as rows). The manage sheet's language pick is a select whose options
-  expand inline (no popup either), applied at once; the settings dialog is frameless with
-  our own title row and the window bar's drawn close control.
+  card, the choices as rows). The manage sheet's language row shows the current language
+  and opens a language sheet of its own (a nested ChoiceDialog — no popup, no inline
+  list), the pick written at once; the settings dialog is frameless with our own title
+  row and the window bar's drawn close control, and its interface-language picker is the
+  same kind of sheet (no QComboBox either — its dropdown is an xdg_popup too).
 - **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
   porter runs on the Build page's machinery off-screen while the card shows a walking-dots
   busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
