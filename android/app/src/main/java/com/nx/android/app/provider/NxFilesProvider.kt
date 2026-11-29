@@ -69,7 +69,7 @@ class NxFilesProvider : DocumentsProvider() {
             Root.COLUMN_FLAGS,
             (Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_SEARCH or Root.FLAG_SUPPORTS_IS_CHILD).toLong(),
         )
-        row.add(Root.COLUMN_TITLE, context?.getString(R.string.app_name) ?: "nx2androidX")
+        row.add(Root.COLUMN_TITLE, context?.getString(R.string.app_name) ?: "nx2Arm")
         row.add(Root.COLUMN_MIME_TYPES, ALL_MIME_TYPES)
         row.add(Root.COLUMN_AVAILABLE_BYTES, baseDir.usableSpace)
         row.add(Root.COLUMN_ICON, R.mipmap.ic_launcher)

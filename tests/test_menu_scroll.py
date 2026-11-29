@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DM = ROOT / 'nxnative/dm'
 
 
+@unittest.skip('the pause menu moved to the shared ImGui UI (openspec imgui-overlay-menu): the old raster panel and its touch '
+               'gestures these tests extract from gfx_vk_present.c / front_android.c are gone — rewrite against dm/menu/dmui.c')
 class MenuScroll(unittest.TestCase):
     def test_production_raster_keeps_the_designed_label_size(self):
         cc = shutil.which('cc')

@@ -47,7 +47,7 @@
 #   With an update: give RomFS and main as comma-separated lists (base game first, e.g. data/v0/RomFS,data/v327680/RomFS); the output is the union of both versions (see main())
 #   Unity type trees need Unity's common string table, which is taken from the first main
 # Pair table: (vertex key, pixel key) of every BNSH variation (every Unity program); dmsh_build uses it to give vertex shaders the outputs their pixel shaders read but they do not write (see dmsh_build.py vs_pad)
-import base64, collections, concurrent.futures as cf, hashlib, json, mmap, os, posixpath, re, struct, subprocess, sys, zlib
+import base64, collections, concurrent.futures as cf, hashlib, json, mmap, multiprocessing as mp, os, posixpath, re, struct, subprocess, sys, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../games')); import game as _game
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import uepak, eabig
 from forkpool import fork_map   # the pool without semaphores (no /dev/shm, as on Android)
@@ -1675,8 +1675,13 @@ def pool_map(fn, items, J, initargs, chunksize=1):
     pool needs, so the children are forked instead (forkpool.py): the same work, in parallel, without semaphores"""
     spill_flush()   # what this process wrote goes to disk before the children are forked (they inherit its handle)
     args = tuple(initargs) + (fn,)
+    # Python 3.14 made forkserver the default start method on Linux: its children re-import the entry module, which run
+    # from the launcher (nx2arm.py → runpy) is not this script, so this module's classes (Payload) cannot be
+    # unpickled there and the pool breaks (BrokenProcessPool). The pool is written for forked children (they inherit the
+    # spill handle), so ask for fork when the default would be forkserver; other platforms keep their default.
+    ctx = mp.get_context('fork') if mp.get_start_method() == 'forkserver' else None
     try:
-        with cf.ProcessPoolExecutor(J, initializer=_pool_init, initargs=args) as ex:
+        with cf.ProcessPoolExecutor(J, mp_context=ctx, initializer=_pool_init, initargs=args) as ex:
             return list(ex.map(_pool_run, items, chunksize=chunksize))
     except (FileNotFoundError, OSError) as e:
         print(f'note: no process pool ({e.__class__.__name__}: {e}): the work runs in forked children', file=sys.stderr)

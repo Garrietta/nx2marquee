@@ -3,9 +3,16 @@
 // presented with FIFO (vsync) pacing. Headless (dmhost from adb shell): frames are counted, and DM_VK_SHOT=n1,n2,... writes those presented frames as PPM files to
 // DM_VK_SHOT_DIR (default DM_ROOT), which is how a run without a screen is checked.
 #include "gfx_vk.h"
+#ifdef DM_LINUX
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#include <unistd.h>
+#endif
 #include "dm_pacing.h"   // the frame-pacing policy
 #include <android/native_window.h>
+#ifndef DM_LINUX
 #include <jni.h>
+#endif
 #include <string.h>
 #include <math.h>
 #include <time.h>
@@ -55,6 +62,11 @@ static double present_time_get(uint64_t ticket) {
     pthread_mutex_unlock(&g_pres_mu);
     return t;
 }
+#ifdef DM_LINUX
+static void surface_retire(VkSurfaceKHR s);
+static _Atomic unsigned long g_obs_pres; unsigned long dm_obs_vk_pres(void) { return atomic_load(&g_obs_pres); }   // defined here, the getters may be absent in the null build   // a surface for the window's thread to destroy (the handshake block below swap_destroy)
+static int swap_make(void);              // the test card, ahead of its definition, presents through it
+#endif
 static VkSurfaceKHR g_surf; static VkSwapchainKHR g_swap; static VkImage g_simg[8]; static uint32_t g_nsimg; static VkExtent2D g_sext; static VkFormat g_sfmt;
 // The swapchain's format follows the window texture's sRGB-ness: a blit from an sRGB image into a UNORM one decodes to linear and stores that unencoded, which darkened the whole
 // picture (Donkey Kong Country Returns HD presents RGBA8_SRGB, NVN format 0x38; issue #4). The Switch scans the window texture's bytes out as they are, and an SRGB -> SRGB blit
@@ -76,13 +88,10 @@ __attribute__((weak)) int dm_overlay_stick_at(int stick, float W, float H, float
 __attribute__((weak)) int64_t dm_overlay_pressed(int ctl, uint64_t bit) { (void)ctl; (void)bit; return 0; }
 __attribute__((weak)) int dm_menu_state(void) { return -1; }
 __attribute__((weak)) int dm_menu_scroll_position(void) { return 0; }
-__attribute__((weak)) int dm_menu_audio_available(void) { return 0; }
 __attribute__((weak)) int dm_fps_opts(void) { return FPSO_DEFAULT; }   // front_android.c: the counter's options, packed (overlay_layout.h fpso_*)
 __attribute__((weak)) int dm_overlay_fps(void) { return 0; }   // front_android.c: the pause menu's Show FPS
 __attribute__((weak)) int dm_overlay_sr(void) { return 0; }   // front_android.c: the pause menu's Super resolution (settings.txt sr=)
 __attribute__((weak)) int dm_overlay_sharp(void) { return 0; }   // front_android.c: and its Sharpness (settings.txt sharpness=, percent)
-__attribute__((weak)) int dm_save_note(char *out, int cap) { if (cap > 0) out[0] = 0; return OVX_IDLE; }   // front_android.c: the save manager's rows
-__attribute__((weak)) int dm_save_rows(ov_srow rows[OVM_VIEW_ROWS]) { (void)rows; return 0; }
 __attribute__((weak)) int dm_overlay_custom(int layout, int ctl, float *x, float *y, float *s) { (void)layout; (void)ctl; (void)x; (void)y; *s = 1; return 0; }
 __attribute__((weak)) int dm_overlay_custom_ver(void) { return 0; }
 __attribute__((weak)) int dm_overlay_hidden(int layout, int ctl) { (void)layout; (void)ctl; return 0; }
@@ -91,6 +100,13 @@ __attribute__((weak)) float dm_overlay_opacity(void) { return 0.6f; }
 __attribute__((weak)) int dm_overlay_layout(void) { return 0; }
 __attribute__((weak)) int dm_text_entry(char *title, int tcap, char *text, int xcap, int *sel, int *shift) { (void)title; (void)tcap; (void)text; (void)xcap; (void)sel; (void)shift; return 0; }
 __attribute__((weak)) int dm_ui_zh(void) { return 0; }
+// The menu UI module (menu/dmui.c, DM_LINUX): the shared ImGui menu (openspec overlay-menu). Weak on
+// purpose — the Android build links no dmui yet, and these resolve to 0 there (the menu stays off).
+#include "dmui.h"   // menu/dmui.h: dmui_vk_info (platform-neutral, no Vulkan types)
+__attribute__((weak)) int dmui_wants_frame(void);
+__attribute__((weak)) void dmui_frame(void *cmd, float w, float h);
+__attribute__((weak)) void dmui_vk_ensure(const dmui_vk_info *info);
+__attribute__((weak)) void dmui_vk_invalidate(void);
 static void pace_reset(void); static void ov_fb_drop(void);
 // Pre-rotation. A landscape window on a panel whose own orientation is portrait (the Retroid Pocket 5: 1080x1920, the window 1920x1080, currentTransform
 // ROTATE_90) left the turn to Android's compositor, and its display hardware does not rotate such a layer: SurfaceFlinger composited it on the GPU every
@@ -113,7 +129,11 @@ static void swap_destroy(void) {
     present_time_reset();
     if (g_swap) { vkDeviceWaitIdle(V.dev); ov_fb_drop(); for (uint32_t i = 0; i < g_nsimg; i++) if (g_sview[i]) { vkDestroyImageView(V.dev, g_sview[i], NULL); g_sview[i] = VK_NULL_HANDLE; }
                   vkDestroySwapchainKHR(V.dev, g_swap, NULL); g_swap = VK_NULL_HANDLE; rot_drop_image(); g_pre = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR; }
+#ifdef DM_LINUX
+    if (g_surf) { surface_retire(g_surf); g_surf = VK_NULL_HANDLE; }   // made on the window's thread: destroyed there too, a pass later
+#else
     if (g_surf) { vkDestroySurfaceKHR(V.inst, g_surf, NULL); g_surf = VK_NULL_HANDLE; }
+#endif
 }
 // The objects of the rotated copy: the pipeline (once per swapchain format) and the image the frame is composed into (the window's size); 0 = not available
 static int rot_setup(void) {
@@ -173,30 +193,320 @@ static int rot_setup(void) {
     vkUpdateDescriptorSets(V.dev, 1, &wr, 0, NULL);
     return 1;
 }
+#ifdef DM_LINUX
+uint64_t dm_front_vk_px(void);   // front_linux.c: the window's size in pixels, (width << 32) | height, as the SDL main thread last read it
+
+// The window belongs to the SDL main thread (Wayland's display is that thread's): everything that touches it is done there, and the present
+// thread only asks. One request at a time through a state word: IDLE -> REQ (the asker) -> ANS (the front thread, once the surface is made) ->
+// IDLE (the asker, having taken it). An asker that stops waiting turns REQ into CANCEL: a request cancelled before its answer is published has
+// the surface it was making destroyed as soon as it is made, one cancelled after has it destroyed the next time the front thread looks. So the
+// request is never reused while a surface of an earlier one may still turn up, and a late surface always dies on the window's thread
+enum { SR_IDLE, SR_REQ, SR_ANS, SR_CANCEL };
+static _Atomic int g_sreq_state;
+static pthread_t g_front_tid; static _Atomic int g_front_tid_known;   // the window's thread, registered before any other thread exists
+// The one place a surface is made is on the window's thread: whoever calls this. Registered with a release store before the guest, whose
+// present thread asks for surfaces, exists; read with an acquire load, so what a caller sees is either "not registered" (it uses the
+// handshake) or a complete registration -- never a half one
+void dm_front_vk_window_thread(void) { g_front_tid = pthread_self(); atomic_store(&g_front_tid_known, 1); }
+// The one place a surface is made: on the window's thread, which is whoever calls this
+static VkSurfaceKHR surface_create(ANativeWindow *w, VkResult *r) {
+    VkSurfaceKHR s = VK_NULL_HANDLE;
+    *r = w && SDL_Vulkan_CreateSurface((SDL_Window *)w, V.inst, NULL, &s) ? VK_SUCCESS : VK_ERROR_SURFACE_LOST_KHR;
+    return s;
+}
+static struct { ANativeWindow *w; VkInstance inst; VkSurfaceKHR surf; VkResult r; } g_sreq;   // w / inst: the asker, before REQ. surf / r: the front thread, before ANS
+// Surfaces the present thread is done with, for the window's thread to destroy a pass later (the mutex is held to push or to take, never while waiting)
+#define SR_RETIRE 16
+static VkSurfaceKHR g_retire[SR_RETIRE]; static unsigned g_nretire; static pthread_mutex_t g_retire_mu = PTHREAD_MUTEX_INITIALIZER;
+static void surface_retire(VkSurfaceKHR s) {
+    if (!s) return;
+    pthread_mutex_lock(&g_retire_mu);
+    if (g_nretire < SR_RETIRE) g_retire[g_nretire++] = s;
+    else { vkDestroySurfaceKHR(V.inst, s, NULL); VKRED_ONCE(144, "the retired-surface list was full: one destroyed on the present thread"); }
+    pthread_mutex_unlock(&g_retire_mu);
+}
+void dm_front_tick(void) {   // the SDL main thread, every pass of its event loop (dm/linux/front_linux.c)
+    for (unsigned i = 0; i < 8; i++) {
+        int st = atomic_load(&g_sreq_state);
+        if (st == SR_REQ) {
+            VkResult r; VkSurfaceKHR s = surface_create(g_sreq.w, &r);
+            g_sreq.surf = s; g_sreq.r = r;
+            if (atomic_compare_exchange_strong(&g_sreq_state, &st, SR_ANS)) break;   // published: it is the asker's to take
+            // cancelled while it was being made: nobody waits for it
+            if (s) surface_retire(s);
+            atomic_store(&g_sreq_state, SR_IDLE);
+            continue;
+        }
+        if (st == SR_CANCEL) { if (g_sreq.surf) surface_retire(g_sreq.surf); g_sreq.surf = VK_NULL_HANDLE; atomic_store(&g_sreq_state, SR_IDLE); continue; }
+        break;   // IDLE: nothing is asked. ANS: the answer is the asker's, to take or to cancel
+    }
+    VkSurfaceKHR done[SR_RETIRE]; unsigned n;
+    pthread_mutex_lock(&g_retire_mu); n = g_nretire; memcpy(done, g_retire, n * sizeof *done); g_nretire = 0; pthread_mutex_unlock(&g_retire_mu);
+    for (unsigned i = 0; i < n; i++) vkDestroySurfaceKHR(V.inst, done[i], NULL);
+}
+// The asker (the present thread, under g_present_mu -- which the front thread never takes, so waiting here holds nothing it needs)
+static int surface_take(int *state) {
+    if (*state != SR_ANS) return 0;
+    g_surf = g_sreq.surf;
+    int ok = g_sreq.r == VK_SUCCESS && g_surf != VK_NULL_HANDLE;
+    atomic_store(&g_sreq_state, SR_IDLE);
+    if (!ok) { if (g_surf) surface_retire(g_surf); g_surf = VK_NULL_HANDLE; }
+    return ok;
+}
+static int surface_make(ANativeWindow *w) {
+    // The window's thread asking for itself (the test card runs on it): made on the spot -- the handshake would wait for itself
+    if (atomic_load(&g_front_tid_known) && pthread_equal(pthread_self(), g_front_tid)) {
+        VkResult r; g_surf = surface_create(w, &r);
+        if (r != VK_SUCCESS || g_surf == VK_NULL_HANDLE) { VKRED_ONCE(145, "the window's surface could not be made: %d", r); g_surf = VK_NULL_HANDLE; return 0; }
+        return 1;
+    }
+    for (int i = 0; i < 1000 && atomic_load(&g_sreq_state) != SR_IDLE; i++) usleep(1000);   // an earlier request closes first
+    if (atomic_load(&g_sreq_state) != SR_IDLE) { VKRED_ONCE(142, "the front thread did not close the earlier surface request"); return 0; }
+    g_sreq.w = w; g_sreq.inst = V.inst; g_sreq.surf = VK_NULL_HANDLE;
+    atomic_store(&g_sreq_state, SR_REQ);
+    int st;
+    for (int i = 0; i < 1000; i++) {
+        st = atomic_load(&g_sreq_state);
+        if (surface_take(&st)) return 1;
+        if (st != SR_REQ) break;
+        usleep(1000);
+    }
+    st = SR_REQ;
+    if (atomic_compare_exchange_strong(&g_sreq_state, &st, SR_CANCEL)) { VKRED_ONCE(141, "the front thread made no surface in a second"); return 0; }
+    // the answer landed between the last look and this: taken like any other
+    if (surface_take(&st)) return 1;
+    if (st == SR_REQ) atomic_store(&g_sreq_state, SR_CANCEL);
+    return 0;
+}
+
+// DM_VK_TESTCARD=<ms>: the present chain on its own, without the game. The window shows colour bars with a white stripe that grows by a pixel a
+// frame -- a still picture is told from a live one -- through the same surface request, swapchain, acquire and present the game's frames go
+// through. The SDL main thread drives it from its event loop (dm/linux/front_linux.c), so the window is touched on that thread only.
+// Returns 0 when there is no window to present to.
+static uint64_t g_tc_next; static uint32_t g_tc_n;
+static VkBuffer g_tc_buf; static VkDeviceMemory g_tc_mem; static uint8_t *g_tc_px; static VkDeviceSize g_tc_cap; static int g_tc_coherent;
+static VkCommandPool g_tc_pool; static VkCommandBuffer g_tc_cb; static VkSemaphore g_tc_sem; static VkFence g_tc_fence; static int g_tc_res;
+static void tc_resources_drop(void) {
+    // All that the card owns goes, and every handle with it: the next tc_resources_make makes the whole of it again. A drop that kept a handle
+    // (a pool whose objects were destroyed) would have the next make skip that part and use what is gone; one that returned early because nothing
+    // was made whole yet (a make that failed half way) would leak what was
+    if (V.dev) {
+        vkDeviceWaitIdle(V.dev);   // the command buffer's submit is over, and the semaphore's wait with it
+        vkDestroyFence(V.dev, g_tc_fence, NULL); vkDestroySemaphore(V.dev, g_tc_sem, NULL);
+        vkDestroyCommandPool(V.dev, g_tc_pool, NULL);   // with its command buffer
+        vkDestroyBuffer(V.dev, g_tc_buf, NULL); vkFreeMemory(V.dev, g_tc_mem, NULL);   // unmapped with it
+    }
+    g_tc_fence = VK_NULL_HANDLE; g_tc_sem = VK_NULL_HANDLE; g_tc_pool = VK_NULL_HANDLE; g_tc_cb = VK_NULL_HANDLE;
+    g_tc_buf = VK_NULL_HANDLE; g_tc_mem = VK_NULL_HANDLE; g_tc_px = NULL; g_tc_res = 0; g_tc_cap = 0;
+}
+static int tc_resources_make(void) {
+    VkDeviceSize need = (VkDeviceSize)g_sext.width * g_sext.height * 4;
+    if (g_tc_res && need <= g_tc_cap) return 1;   // a smaller swapchain fits what is made
+    tc_resources_drop();
+    // Every structure is initialized field by field: by position, one field too many is dropped without a word and every field after it shifts
+    VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf};
+    VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1};
+    VkSemaphoreCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+    if (vkCreateCommandPool(V.dev, &pi, NULL, &g_tc_pool)) goto fail;
+    ai.commandPool = g_tc_pool;
+    if (vkAllocateCommandBuffers(V.dev, &ai, &g_tc_cb)) goto fail;
+    if (vkCreateSemaphore(V.dev, &si, NULL, &g_tc_sem) || vkCreateFence(V.dev, &fi, NULL, &g_tc_fence)) goto fail;
+    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = need, .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+    if (vkCreateBuffer(V.dev, &bi, NULL, &g_tc_buf)) goto fail;
+    VkMemoryRequirements mr; memset(&mr, 0, sizeof mr); vkGetBufferMemoryRequirements(V.dev, g_tc_buf, &mr);
+    uint32_t mt = ~0u;
+    for (uint32_t i = 0; i < V.mem.memoryTypeCount; i++) if ((mr.memoryTypeBits >> i & 1) && (V.mem.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) { mt = i; break; }
+    VKLOG("test card: staging buffer %llu bytes for the %ux%u swapchain (format %d); its memory %llu bytes, type bits %#x",
+          (unsigned long long)need, g_sext.width, g_sext.height, g_sfmt, (unsigned long long)mr.size, mr.memoryTypeBits);
+    if (!mr.size || mt == ~0u) { VKRED_ONCE(151, "test card: no host-visible memory for the staging buffer (size %llu, type bits %#x)", (unsigned long long)mr.size, mr.memoryTypeBits); goto fail; }
+    g_tc_coherent = (V.mem.memoryTypes[mt].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+    VkMemoryAllocateInfo mi = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = mt};
+    if (vkAllocateMemory(V.dev, &mi, NULL, &g_tc_mem) || vkBindBufferMemory(V.dev, g_tc_buf, g_tc_mem, 0) || vkMapMemory(V.dev, g_tc_mem, 0, VK_WHOLE_SIZE, 0, (void **)&g_tc_px)) goto fail;
+    VKLOG("test card: staging memory type %u (%s), mapped at %p", mt, g_tc_coherent ? "host coherent" : "host visible, flushed by hand", (void *)g_tc_px);
+    g_tc_res = 1; g_tc_cap = need;
+    return 1;
+fail:
+    VKRED_ONCE(152, "test card: its resources could not be made"); tc_resources_drop(); return 0;
+}
+static void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImageLayout to);
+const uint8_t *dm_overlay_font(void);   // overlay_theme.c, the Linux overlay stub
+// The card's ink, in the swapchain's byte order
+typedef struct { uint8_t *px; uint32_t w, h; const uint8_t *c; } tc_ink;
+static void tc_put(uint8_t *px, uint32_t w, uint32_t h, int x, int y, const uint8_t *c) {
+    if (x < 0 || y < 0 || (uint32_t)x >= w || (uint32_t)y >= h) return;
+    uint8_t *p = px + 4 * ((size_t)y * w + x); p[0] = c[0]; p[1] = c[1]; p[2] = c[2]; p[3] = 255;
+}
+static void tc_plot(void *u, int x, int y) { tc_ink *k = u; tc_put(k->px, k->w, k->h, x, y, k->c); }
+static void tc_rect(uint8_t *px, uint32_t w, uint32_t h, int x0, int y0, int x1, int y1, const uint8_t *c) {
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) tc_put(px, w, h, x, y, c);
+}
+// One frame into the acquired image and onto the screen: VK_SUCCESS, or the error of what failed. The caller drops the swapchain for any error
+static VkResult tc_present(uint32_t idx) {
+    VkResult r;
+    if ((r = vkWaitForFences(V.dev, 1, &g_tc_fence, 1, UINT64_MAX)) || (r = vkResetFences(V.dev, 1, &g_tc_fence))) return r;   // the device lost surfaces here
+    // The picture: eight bars (white, yellow, cyan, green, magenta, red, blue, black); across the middle a bar in dashes of white and black, a
+    // pixel longer each frame (a still picture is told from a live one; dashes, to be seen on every bar); and in a box at the top left, in the
+    // pixel font, this frame's number and the swapchain's size -- so a screenshot of the screen itself says which frame it shows, and of what size
+    static const uint8_t bars[8][3] = {{255, 255, 255}, {255, 255, 0}, {0, 255, 255}, {0, 255, 0}, {255, 0, 255}, {255, 0, 0}, {0, 0, 255}, {0, 0, 0}};
+    static const uint8_t black[3] = {0, 0, 0}, white[3] = {255, 255, 255};
+    uint32_t w = g_sext.width, h = g_sext.height, grow = g_tc_n % w;
+    int bgra = g_sfmt == VK_FORMAT_B8G8R8A8_UNORM || g_sfmt == VK_FORMAT_B8G8R8A8_SRGB;
+    for (uint32_t y = 0; y < h; y++) {
+        uint8_t *row = g_tc_px + 4 * (size_t)y * w;
+        int bar = y >= h / 2 && y < h / 2 + 16;
+        for (uint32_t x = 0; x < w; x++) {
+            const uint8_t *c = bars[x * 8 / w];
+            if (bar && x < grow) c = x / 16 & 1 ? white : black;
+            row[0] = bgra ? c[2] : c[0]; row[1] = c[1]; row[2] = bgra ? c[0] : c[2]; row[3] = 255; row += 4;
+        }
+    }
+    { char s[64]; snprintf(s, sizeof s, "frame %u  %ux%u", g_tc_n + 1, w, h);
+      const int sc = w >= 800 ? 4 : 3, x = 16, base = 16 + PF_CAP * sc, tw = pf_width(dm_overlay_font(), s) * sc;
+      tc_rect(g_tc_px, w, h, x - 8, 8, x + tw + 8, base + 8, black);
+      tc_ink k = {g_tc_px, w, h, white}; pf_draw(dm_overlay_font(), s, x, base, sc, tc_plot, &k); }
+    if (!g_tc_coherent) { VkMappedMemoryRange rg = {.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = g_tc_mem, .offset = 0, .size = VK_WHOLE_SIZE}; vkFlushMappedMemoryRanges(V.dev, 1, &rg); }
+    if ((r = vkResetCommandBuffer(g_tc_cb, 0))) return r;
+    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    if ((r = vkBeginCommandBuffer(g_tc_cb, &bi))) return r;
+    barrier(g_tc_cb, g_simg[idx], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkBufferImageCopy cp = {.bufferOffset = 0, .bufferRowLength = w, .bufferImageHeight = h,
+                            .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1},
+                            .imageOffset = {.x = 0, .y = 0, .z = 0}, .imageExtent = {.width = w, .height = h, .depth = 1}};
+    vkCmdCopyBufferToImage(g_tc_cb, g_tc_buf, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    barrier(g_tc_cb, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    if ((r = vkEndCommandBuffer(g_tc_cb))) return r;
+    // The image is first touched by the copy, a transfer: the acquire is waited on at that stage
+    VkPipelineStageFlags ws = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &g_tc_sem, .pWaitDstStageMask = &ws, .commandBufferCount = 1, .pCommandBuffers = &g_tc_cb};
+    extern pthread_mutex_t g_vk_queue_mu;
+    pthread_mutex_lock(&g_vk_queue_mu);
+    r = vkQueueSubmit(V.q, 1, &si, g_tc_fence);
+    if (!r) { vkWaitForFences(V.dev, 1, &g_tc_fence, 1, UINT64_MAX);   // the copy is done before the present is asked for
+              r = vkQueuePresentKHR(V.q, &(VkPresentInfoKHR){.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1, .pSwapchains = &g_swap, .pImageIndices = &idx}); }
+    pthread_mutex_unlock(&g_vk_queue_mu);
+    return r;
+}
+// The acquire's semaphore and the fence, made anew. After an acquire that did not hand out an image, or a submit that did not happen,
+// neither's state is something to reason about: a binary semaphore may sit signaled and be waited on signaled at the next submit (an
+// error), a fence reset for a submit that never came would leave the next frame waiting for ever. There is no way to set a fence from the
+// host, and no way to ask a binary semaphore its state -- made anew costs nothing and cannot be reasoned wrong
+static int tc_sem_fence_remake(void) {
+    vkDestroySemaphore(V.dev, g_tc_sem, NULL);
+    vkDestroyFence(V.dev, g_tc_fence, NULL);
+    g_tc_sem = VK_NULL_HANDLE; g_tc_fence = VK_NULL_HANDLE;
+    VkSemaphoreCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+    if (vkCreateSemaphore(V.dev, &si, NULL, &g_tc_sem) || vkCreateFence(V.dev, &fi, NULL, &g_tc_fence)) {
+        VKRED_ONCE(154, "test card: its semaphore and fence could not be made again"); return 0;
+    }
+    return 1;
+}
+int vk_testcard_step(uint64_t now_ns, int period_ms) {
+    if (now_ns < g_tc_next) return 1;
+    if (!V.inst) vk_init();   // the instance and the device, on this thread: the test card's own (nothing of the game is loaded)
+    if (!V.dev) return 1;
+    if (!swap_make()) return dm_front_window() != NULL;   // the surface is asked for here and answered a pass later; minimized: nothing to present
+    if (!tc_resources_make()) return 1;
+    g_tc_next = now_ns + (uint64_t)(period_ms > 0 ? period_ms : 16) * 1000000ull;
+    uint32_t idx; VkResult r = vkAcquireNextImageKHR(V.dev, g_swap, UINT64_MAX, g_tc_sem, VK_NULL_HANDLE, &idx);
+    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) r = tc_present(idx);
+    // SUBOPTIMAL still handed out an image and signaled the semaphore: shown this frame through the ordinary path, which consumes the
+    // signal -- the swapchain is made again before the next frame, at the size the compositor has now
+    g_tc_n++;
+    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+        if (r == VK_SUBOPTIMAL_KHR) swap_destroy();
+        else if (!(g_tc_n % 20)) VKLOG("test card: frame %u presented (vkQueuePresentKHR returned success), swapchain %ux%u format %d", g_tc_n, g_sext.width, g_sext.height, g_sfmt);
+        return 1;
+    }
+    // Nothing of this frame goes to the screen, and what the failed calls left behind is not something to reason about: the swapchain is
+    // dropped, and the semaphore and the fence are made anew (above). OUT_OF_DATE from acquire or present is the swapchain's own news, and
+    // no error. The device lost is not come back from: the run is ended through the host's orderly stop, with what happened in the log
+    if (r == VK_ERROR_DEVICE_LOST) {
+        VKRED_ONCE(155, "test card: the device was lost (frame %u): ending the run", g_tc_n);
+        dm_host_shutdown("the GPU device was lost");
+        return 1;
+    }
+    if (!tc_sem_fence_remake()) {
+        VKRED_ONCE(156, "test card: its semaphore and fence could not be made anew (frame %u): ending the run", g_tc_n);
+        dm_host_shutdown("the test card could not recover its semaphore and fence");
+        return 1;
+    }
+    swap_destroy();
+    if (r != VK_ERROR_OUT_OF_DATE_KHR) VKRED_ONCE(153, "test card: acquire, submit or present returned %d (frame %u)", r, g_tc_n);
+    return 1;
+}
+#endif
 static int swap_make(void) {
     ANativeWindow *w = dm_front_window();
     if (w != g_win) { swap_destroy(); g_win = w; }
     if (!w) return 0;
+#ifdef DM_LINUX
+    int ww, wh; { uint64_t px = dm_front_vk_px(); ww = (int)(px >> 32); wh = (int)(px & 0xffffffffu); }   // SDL_GetWindowSizeInPixels, as the SDL main thread last read it
+    if (g_swap && (ww <= 0 || wh <= 0 || (uint32_t)ww != g_sext.width || (uint32_t)wh != g_sext.height)) swap_destroy();
+    if (ww <= 0 || wh <= 0) return 0;   // minimized, or not laid out yet: nothing is presented until the window is back
+#else
     int ww = ANativeWindow_getWidth(w), wh = ANativeWindow_getHeight(w);
     if (g_swap && ww > 0 && wh > 0 && ((uint32_t)ww != g_sext.width || (uint32_t)wh != g_sext.height)) swap_destroy();
+#endif
     if (g_swap) return 1;
+#ifdef DM_LINUX
+    if (!surface_make(w)) return 0;   // asked of the SDL main thread: the window (and Wayland's display) is that thread's
+#else
     VkAndroidSurfaceCreateInfoKHR si = {VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, NULL, 0, w};
     if (vkCreateAndroidSurfaceKHR(V.inst, &si, NULL, &g_surf)) return 0;
+#endif
     VkSurfaceCapabilitiesKHR caps; vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.pd, g_surf, &caps);
     uint32_t nf = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, g_surf, &nf, NULL); VkSurfaceFormatKHR sf[32]; if (nf > 32) nf = 32; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, g_surf, &nf, sf);
     g_sfmt = sf[0].format; for (uint32_t i = 0; i < nf; i++) if (sf[i].format == VK_FORMAT_R8G8B8A8_UNORM) g_sfmt = sf[i].format;
     for (uint32_t i = 0; i < nf; i++) if (sf[i].format == g_want) g_sfmt = g_want;   // the window texture's sRGB-ness (g_want), so the blit copies its bytes as they are
-    if (g_sfmt != g_want) VKRED_ONCE(95, "the surface offers no format %d for the window texture: its picture is %s", g_want, g_want == VK_FORMAT_R8G8B8A8_SRGB ? "darker" : "lighter");
+    if (g_sfmt != g_want) {   // no exact match: take the same gamma in the other channel order before the other gamma
+        // (Mesa's xlib WSI — the gamescope FROG bypass — offers no R8G8B8A8_UNORM, only B8G8R8A8_*;
+        // falling to its SRGB for a UNORM window texture encoded the blit and washed the picture out).
+        // Channel order is the blit's business (it swizzles); the sRGB-ness is what shifts the gamma.
+        VkFormat alt = g_want == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_B8G8R8A8_UNORM
+                     : g_want == VK_FORMAT_R8G8B8A8_SRGB  ? VK_FORMAT_B8G8R8A8_SRGB
+                     : g_want == VK_FORMAT_B8G8R8A8_UNORM ? VK_FORMAT_R8G8B8A8_UNORM
+                     : g_want == VK_FORMAT_B8G8R8A8_SRGB  ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_UNDEFINED;
+        for (uint32_t i = 0; i < nf; i++) if (sf[i].format == alt) g_sfmt = alt;
+        if (g_sfmt != alt)   // neither the exact format nor its same-gamma sibling: the other gamma, and the picture shifts
+            VKRED_ONCE(95, "the surface offers no format %d for the window texture: its picture is %s", g_want, g_want == VK_FORMAT_R8G8B8A8_SRGB ? "darker" : "lighter");
+    }
+#ifdef DM_LINUX
+    { static VkFormat ui_fmt;   // the menu UI's backend pipeline carries the swapchain's format: a change re-forms it on the next menu frame
+      if (ui_fmt && ui_fmt != g_sfmt && dmui_vk_invalidate) dmui_vk_invalidate();
+      ui_fmt = g_sfmt; }
+#endif
+#ifdef DM_LINUX
+    // The surface names its size where the window system does (Wayland: the window's size in pixels, and a swapchain of another size is out of
+    // date at once); elsewhere the window's, kept inside the surface's bounds
+    VkExtent2D e = caps.currentExtent;
+    if (e.width == ~0u || e.height == ~0u) {
+        e = (VkExtent2D){(uint32_t)ww, (uint32_t)wh};
+        if (e.width < caps.minImageExtent.width) e.width = caps.minImageExtent.width;
+        if (e.height < caps.minImageExtent.height) e.height = caps.minImageExtent.height;
+        if (caps.maxImageExtent.width && e.width > caps.maxImageExtent.width) e.width = caps.maxImageExtent.width;
+        if (caps.maxImageExtent.height && e.height > caps.maxImageExtent.height) e.height = caps.maxImageExtent.height;
+    }
+    if (!e.width || !e.height) { VKRED_ONCE(143, "a %ux%u swapchain is wanted (window %dx%d): nothing to present", e.width, e.height, ww, wh); return 0; }
+    g_sext = e;
+#else
     g_sext = (VkExtent2D){(uint32_t)ANativeWindow_getWidth(w), (uint32_t)ANativeWindow_getHeight(w)};   // the window as it is now; Android's compositor rotates (identity transform)
     if (!g_sext.width || !g_sext.height) g_sext = caps.currentExtent;
+#endif
     uint32_t n = caps.minImageCount < 3 ? 3 : caps.minImageCount; if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
     int want = 1; { const char *e = getenv("DM_VK_PRETRANSFORM"); if (e && *e) want = atoi(e) != 0; }
     VkSurfaceTransformFlagBitsKHR turn = (VkSurfaceTransformFlagBitsKHR)(caps.currentTransform & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR));
     g_pre = want && turn && (caps.supportedTransforms & turn) && V.has_dynrender && rot_setup() ? turn : VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     g_next = g_pre == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? g_sext : (VkExtent2D){g_sext.height, g_sext.width};
+#ifdef DM_LINUX
+    const VkCompositeAlphaFlagBitsKHR calpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;   // Wayland takes INHERIT as written: the image's alpha would be the window's, and a picture drawn with alpha 0 would vanish
+#else
+    const VkCompositeAlphaFlagBitsKHR calpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR) ? VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR : VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+#endif
     VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, NULL, 0, g_surf, n, g_sfmt, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, g_next, 1,
         VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, NULL, g_pre,
-        (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR) ? VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR : VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_PRESENT_MODE_FIFO_KHR, 1, VK_NULL_HANDLE};
+        calpha, VK_PRESENT_MODE_FIFO_KHR, 1, VK_NULL_HANDLE};
     VkResult r = vkCreateSwapchainKHR(V.dev, &ci, NULL, &g_swap);
     if (r) { VKLOG("[RED] swapchain creation failed: %d", r); swap_destroy(); return 0; }
     g_nsimg = 8; vkGetSwapchainImagesKHR(V.dev, g_swap, &g_nsimg, g_simg);
@@ -228,7 +538,7 @@ static void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImage
 // With a theme in the APK (overlay_theme.c), the gamepad is its sprites instead: an atlas per layout in a texture of its own (g_tt), uploaded once, every
 // control drawn from it on each present; the procedural layer is then only the menu's panel, the dimming and the counter.
 enum { SP_DISC = OV_N, SP_BLACK, SP_WHITE, SP_ACCENT, SP_GREEN, SP_AMBER, SP_RED, SP_GREY, SP_N };   // (black, white, accent: solid blocks, the dimming and the layout editor's frames; green, amber, red, grey: the frame-time graph's bars and target line)
-#define OV_FPS_CHARS "0123456789 FPS-CBATOURNIQM.DELGV"   // (the temperature rows: "SOC 52C", "BAT 38C"; the driver row: "TURNIP 27.0.0", "QCOM 512.676.53", "NVIDIA ...", "ID 1AB2 ...")
+#define OV_FPS_CHARS "0123456789 FPS-CBATOURNIQM.DELGV%+"   // (the temperature rows: "SOC 52C", "BAT 38C"; the battery row: "BAT 87%+" charging; the driver row: "TURNIP 27.0.0", "QCOM 512.676.53", "NVIDIA ...", "ID 1AB2 ...")
 static struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkSampler samp; VkDescriptorSetLayout dsl; VkPipelineLayout layout; VkDescriptorPool pool; VkDescriptorSet set;
                 VkPipeline pipe; VkFormat pfmt; uint32_t w, h, sh, pw, ph, gh, gs, gl, cpr, pad; int fk; VkBuffer up; VkDeviceMemory upm; uint8_t *px, *map; uint64_t panel; int uploaded, lay, cver; float sp[SP_N][4];
                 VkRenderPass rp; VkFramebuffer fb[8]; VkImageView fbview[8]; VkExtent2D fbext[8]; } g_ov;
@@ -400,155 +710,6 @@ static void cv_button(const ov_canvas *cv, const float b[4], const char *l, int 
     int s = (int)fmaxf(1, roundf(b[3] * 0.40f / PF_CAP)); while (s > 1 && cv_text_w(l, s) > b[2] * 0.82f) s--;
     cv_text(cv, b[0] + (b[2] - cv_text_w(l, s)) / 2, b[1] + b[3] / 2, l, s, C_WHITE);
 }
-// The pause menu (overlay_layout.h: the rows, the tabs, the slider's track), in the raster's panel rectangle. Its letters are as large as a row allows (0.30 of
-// its height, about 2.7 mm on a 6.7" phone and 3.6 mm on the 8.8" tablet) and smaller only when the widest row would not fit beside its control
-static const char *ovm_label(int it) {
-    switch (it) {
-    case OVM_OVERLAY: return TR("Show gamepad", "显示手柄");
-    case OVM_OPACITY: return TR("Opacity", "透明度");
-    case OVM_EDIT: return TR("Edit layout", "编辑布局");
-    case OVM_RUMBLE: return TR("Rumble", "震动");
-    case OVM_FPS: return TR("Show FPS", "显示帧率");
-    case OVM_SR: return TR("Super resolution", "超级分辨率");
-    case OVM_SHARP: return TR("Sharpness", "锐度");
-    case OVM_MODE: return TR("Mode", "模式");
-    case OVM_EXPORT: return TR("Export save", "导出存档");
-    case OVM_IMPORT: return TR("Import save", "导入存档");
-    case OVM_PAD: return TR("Face buttons", "按键布局");
-    case OVM_AUDIO: return TR("Audio output", "音频输出");
-    case OVM_ZONE: return TR("Stick area", "摇杆区域");
-    case OVM_ROW_FPS: return TR("FPS row", "帧率行");
-    case OVM_ROW_SOC: return TR("SOC row", "SoC 行");
-    case OVM_ROW_BAT: return TR("BAT row", "电量行");
-    case OVM_ROW_DRV: return TR("Driver row", "驱动行");
-    case OVM_ROW_GRAPH: return TR("Graph row", "帧时图");
-    case OVM_POS: return TR("Position", "位置");
-    case OVM_COLOUR: return TR("Colour", "颜色");
-    case OVM_OUTLINE: return TR("Outline", "描边");
-    case OVM_SIZE: return TR("Size", "大小");
-    case OVM_RESUME: return TR("Resume", "继续游戏");
-    case OVM_EXIT: return TR("Exit game", "退出游戏");
-    default: return "";
-    }
-}
-static const char *ovm_button(int it) {
-    switch (it) {
-    case OVM_EDIT: return TR("Edit", "编辑");
-    case OVM_EXPORT: return TR("Export", "导出");
-    case OVM_IMPORT: return TR("Import", "导入");
-    case OVM_AUDIO: return TR("Select", "选择");
-    default: return NULL;
-    }
-}
-static const char *ovm_mode(int i) { return i ? TR("Docked", "底座") : TR("Handheld", "掌机"); }
-static const char *ovm_pad(int i) { return i ? TR("Label", "标签") : TR("Position", "位置"); }   // a controller's face buttons (front_android.c pad_labels)
-static const char *ovm_zone(int i) { return i ? TR("Half", "半屏") : TR("Circle", "圆圈"); }   // the sticks' touch area (dm_overlay_stick_zone); "Half screen" was the widest row, and the widest row sets every label's size (ov_menu_panel)
-static const char *ovm_seg(int it, int i) { return it == OVM_MODE ? ovm_mode(i) : it == OVM_PAD ? ovm_pad(i) : ovm_zone(i); }   // a two-segment row's names
-static int ov_val_n(int it) { return it == OVM_POS ? FPSO_POS_N : it == OVM_COLOUR ? FPSO_COLOUR_N : it == OVM_OUTLINE ? FPSO_OUTLINE_N : it == OVM_SIZE ? FPSO_SIZE_N : 0; }   // the choice rows' values
-static const char *ov_val_name(int it, int v) {
-    return it == OVM_POS ? FPSO_POS_NAMES[v] : it == OVM_COLOUR ? FPSO_COLOUR_NAMES[v] : it == OVM_OUTLINE ? FPSO_OUTLINE_NAMES[v] : FPSO_SIZE_NAMES[v];
-}
-static int ov_val_cur(int it, int o) { return it == OVM_POS ? fpso_pos(o) : it == OVM_COLOUR ? fpso_colour(o) : it == OVM_OUTLINE ? fpso_outline(o) : fpso_size(o); }
-static float ov_val_w(int it, int is) {   // the widest value's width
-    float w = 0; for (int v = 0; v < ov_val_n(it); v++) w = fmaxf(w, cv_text_w(ov_val_name(it, v), is)); return w;
-}
-static int ovm_bit(int it) { return it == OVM_OVERLAY ? 0 : it == OVM_RUMBLE ? 1 : it == OVM_SR ? 23 : 3; }   // the switch's bit in dm_menu_state (overlay_layout.h)
-static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
-    float p[4] = {0, 0, (float)cv->w, (float)cv->h}, r[4]; ov_menu_rowrect(p, 0, r);
-    float rh = r[3], rw = r[2], gap = rh * 0.35f, sh = rh * 0.40f, sw = sh * 1.85f;
-    int tab = (st >> 8 & 1) | (st >> 19 & 1) << 1, sel = (st >> 4 & 15) - 1, op = OV_OPACITY_MIN + 5 * (st >> 9 & 15), fo = dm_fps_opts();   // (bits 9..12: the opacity step, 13..15: the sharpness step)
-    float offset = fmaxf(0, fminf(ov_menu_scroll_rows(position), ov_menu_scroll_limit(tab)));
-    int is = (int)fmaxf(1, roundf(rh * 0.30f / PF_CAP));
-    for (; is > 1; is--) {   // the widest row: its label, a gap and its control
-        float need = 0;
-        for (int i = 0; i < OVM_RESUME; i++) {
-            float lw = cv_text_w(ovm_label(i), is); const char *btn = ovm_button(i);
-            float cw = ov_val_n(i) ? ov_val_w(i, is) + 2 * sh
-                     : i == OVM_MODE || i == OVM_PAD || i == OVM_ZONE ? 2 * (fmaxf(cv_text_w(ovm_seg(i, 0), is), cv_text_w(ovm_seg(i, 1), is)) + sh)
-                     : btn ? cv_text_w(btn, is) + 2 * sh
-                     : sw + gap + fmaxf(cv_text_w(TR("ON", "开"), is), cv_text_w(TR("OFF", "关"), is));
-            need = fmaxf(need, i == OVM_OPACITY ? fmaxf(lw / 0.38f, cv_text_w("80%", is) / 0.14f)
-                              : i == OVM_SHARP   ? fmaxf(lw / 0.38f, cv_text_w("100%", is) / 0.14f)
-                              : lw + gap + cw + rh * 0.3f);
-        }
-        if (need <= rw) break;
-    }
-    cv_rrect(cv, 0, 0, p[2], p[3], rh * 0.18f, C_BG);
-    float first[4], last[4]; ov_menu_rowrect(p, 1, first); ov_menu_rowrect(p, OVM_VIEW_ROWS - 1, last);
-    uint32_t top = (uint32_t)ceilf(first[1]), bottom = (uint32_t)floorf(last[1]);
-    ov_canvas body = *cv; body.y0 += top; body.h = bottom > top ? bottom - top : 0;
-    for (int row = 0; row < OVM_ROWS; row++) {
-        if (!ov_menu_scroll_rowrect(p, tab, offset, row, r)) continue;
-        int it = ov_menu_item(tab, row), in_body = row > 0 && row < OVM_ROWS - 1;
-        const ov_canvas *target = in_body ? &body : cv;
-        float shift = in_body ? top : 0, slot = ov_menu_scroll_slot(tab, offset, row), paint_p[4] = {p[0], p[1] - shift, p[2], p[3]};
-        r[1] -= shift; float cy = r[1] + rh / 2, x1 = r[0] + rw - rh * 0.15f;
-        if (it < 0) continue;
-        if (row == sel) cv_rrect(target, r[0], r[1] + rh * 0.08f, r[0] + rw, r[1] + rh * 0.92f, rh * 0.14f, C_HI);
-        if (it == OVM_TAB) {   // the tabs: a segmented bar, the open one filled
-            float th = rh * 0.62f, tw = rw / OVM_TABS;
-            cv_rrect(target, r[0], cy - th / 2, r[0] + rw, cy + th / 2, th / 2, C_OFF);
-            cv_rrect(target, r[0] + tab * tw, cy - th / 2, r[0] + (tab + 1) * tw, cy + th / 2, th / 2, C_ACCENT);
-            int ts = is;
-            for (int k = 0; k < OVM_TABS; k++)
-                while (ts > 1 && cv_text_w(OVM_TAB_NAMES[k], ts) > tw - sh) ts--;
-            for (int k = 0; k < OVM_TABS; k++) cv_text(target, r[0] + k * tw + (tw - cv_text_w(OVM_TAB_NAMES[k], ts)) / 2, cy, OVM_TAB_NAMES[k], ts, k == tab ? C_WHITE : C_DIM);
-            cv_rrect(target, r[0], r[1] + rh - 1, r[0] + rw, r[1] + rh, 0.5f, C_LINE);
-            continue;
-        }
-        if (it == OVM_RESUME) {   // the bottom row: Exit game on the left half, Resume on the right, each centred in its half (menu_touch splits at the same midline)
-            cv_rrect(target, r[0], r[1], r[0] + rw, r[1] + 1, 0.5f, C_LINE);
-            const char *x = dm_menu_exit_armed() ? TR("Exit game?", "退出游戏?") : ovm_label(OVM_EXIT), *w = ovm_label(OVM_RESUME);
-            cv_text(target, r[0] + rw / 4 - cv_text_w(x, is) / 2, cy, x, is, dm_menu_exit_armed() ? C_ACCENT : C_WHITE);
-            cv_text(target, r[0] + rw * 3 / 4 - cv_text_w(w, is) / 2, cy, w, is, C_ACCENT);
-            continue;
-        }
-        const char *lbl = ovm_label(it), *btn = ovm_button(it);
-        cv_text(target, r[0] + rh * 0.15f, cy, lbl, is, row == sel ? C_WHITE : C_DIM);
-        if (it == OVM_OPACITY || it == OVM_SHARP) {   // a slider: its track, filled to the value, the knob and the percent
-            int val = it == OVM_OPACITY ? op : (st >> 13 & 7) * 25;
-            float span = it == OVM_OPACITY ? (float)(OV_OPACITY_MAX - OV_OPACITY_MIN) : 100.0f, lvl = it == OVM_OPACITY ? (float)(op - OV_OPACITY_MIN) : (float)val;
-            float t[3]; ov_menu_track(paint_p, slot, t); float f = lvl / span, th = fmaxf(2, rh * 0.08f), kr = rh * 0.20f;
-            f = f < 0 ? 0 : f > 1 ? 1 : f;
-            cv_rrect(target, t[0], t[1] - th / 2, t[0] + t[2], t[1] + th / 2, th / 2, C_OFF);
-            cv_rrect(target, t[0], t[1] - th / 2, t[0] + f * t[2], t[1] + th / 2, th / 2, C_ACCENT);
-            cv_disc(target, t[0] + f * t[2], t[1], kr, C_WHITE);
-            char v[8]; snprintf(v, sizeof v, "%d%%", val); cv_text(target, x1 - cv_text_w(v, is), cy, v, is, C_WHITE);
-        } else if (it == OVM_EXPORT && (st >> 20 & 7) != OVX_IDLE) {   // the export's outcome in place of its button: its name, or why there is none
-            char nm[64], v[80]; int x = dm_save_note(nm, sizeof nm), vs = is;
-            snprintf(v, sizeof v, "%s", x == OVX_BUSY ? TR("Exporting...", "导出中...") : x == OVX_DONE ? nm : x == OVX_NOSAVE ? TR("No save yet", "还没有存档") : TR("Failed", "失败"));
-            while (vs > 1 && cv_text_w(v, vs) > rw - cv_text_w(lbl, is) - gap - rh * 0.3f) vs--;
-            cv_text(target, x1 - cv_text_w(v, vs), cy, v, vs, x == OVX_FAILED ? C_ACCENT : C_WHITE);
-        } else if (ov_val_n(it)) {   // the counter's corner, colour, outline and size: the value in a pill
-            int cur = ov_val_cur(it, fo); const char *nm = ov_val_name(it, cur); float pw = ov_val_w(it, is) + 2 * sh, hh = rh * 0.46f;
-            cv_rrect(target, x1 - pw, cy - hh / 2, x1, cy + hh / 2, hh / 2, C_OFF);
-            const uint8_t *tc = C_WHITE, rgb[4] = {FPSO_RGB[fpso_colour(fo)][0], FPSO_RGB[fpso_colour(fo)][1], FPSO_RGB[fpso_colour(fo)][2], 255};
-            cv_text(target, x1 - pw + (pw - cv_text_w(nm, is)) / 2, cy, nm, is, it == OVM_COLOUR ? rgb : tc);
-        } else if (btn) {   // a button
-            float bw = cv_text_w(btn, is) + 2 * sh, b[4] = {x1 - bw, cy - rh * 0.30f, bw, rh * 0.60f}; cv_button(target, b, btn, 0, 0);
-        } else if (it == OVM_MODE || it == OVM_PAD || it == OVM_ZONE) {   // two segments, the current one filled: handheld (performance) | docked (resolution); by position | by label; circle | half screen
-            const char *seg[2] = {ovm_seg(it, 0), ovm_seg(it, 1)};
-            int cur = it == OVM_MODE ? st >> 2 & 1 : it == OVM_PAD ? st >> 28 & 1 : dm_overlay_stick_zone() != 0;
-            float hh = rh * 0.46f, segw = fmaxf(cv_text_w(seg[0], is), cv_text_w(seg[1], is)) + sh, x0 = x1 - 2 * segw;
-            cv_rrect(target, x0, cy - hh / 2, x1, cy + hh / 2, hh / 2, C_OFF);
-            cv_rrect(target, x0 + cur * segw, cy - hh / 2, x0 + (cur + 1) * segw, cy + hh / 2, hh / 2, C_ACCENT);
-            for (int k = 0; k < 2; k++) cv_text(target, x0 + k * segw + (segw - cv_text_w(seg[k], is)) / 2, cy, seg[k], is, k == cur ? C_WHITE : C_DIM);
-        } else {   // a switch
-            int on = it >= OVM_ROW_FPS && it <= OVM_ROW_GRAPH ? fpso_rows(fo) >> (it - OVM_ROW_FPS) & 1 : st >> ovm_bit(it) & 1; float sx0 = x1 - sw;
-            cv_rrect(target, sx0, cy - sh / 2, x1, cy + sh / 2, sh / 2, on ? C_ACCENT : C_OFF);
-            cv_disc(target, on ? x1 - sh / 2 : sx0 + sh / 2, cy, sh / 2 - fmaxf(2, sh * 0.1f), on ? C_WHITE : C_KNOB_OFF);
-            const char *word = on ? TR("ON", "开") : TR("OFF", "关"); cv_text(target, sx0 - gap - cv_text_w(word, is), cy, word, is, on ? C_WHITE : C_DIM);
-        }
-    }
-    int count = ov_menu_body_count(tab), limit = ov_menu_scroll_limit(tab);
-    if (limit) {
-        float a[4]; ov_menu_rowrect(p, 1, a);
-        float height = body.h, thumb = height * OVM_VISIBLE / count, x = p[2] - (p[2] - a[0] - a[2]) * 0.5f, width = fmaxf(2, rh * 0.035f);
-        float thumb_top = (height - thumb) * fminf(offset, limit) / limit;
-        cv_rrect(&body, x - width / 2, 0, x + width / 2, height, width / 2, C_OFF);
-        cv_rrect(&body, x - width / 2, thumb_top, x + width / 2, thumb_top + thumb, width / 2, C_DIM);
-    }
-}
 // The layout editor's toolbar and prompt (overlay_layout.h ov_ed_*), at half the window's scale in the raster's panel rectangle: the toolbar at its top, the
 // prompt under it (gfx_vk_present.c ov_render draws each where overlay_layout.h puts it)
 static void ov_ed_rects_for(float W, float H, float pw, float ph, float tb[4], float pr[4]) {
@@ -596,37 +757,15 @@ static void ov_edit_panel(const ov_canvas *cv, int st, float W, float H) {
     cv_text(cv, pr[0] + (pr[2] - cv_text_w(q, qs)) / 2, pr[1] + pr[3] * 0.27f, q, qs, C_WHITE);
     for (int i = OVE_DISCARD; i <= OVE_KEEP; i++) { float b[4]; ov_ed_button(i, pr, b); cv_button(cv, b, ov_ed_word(i), i == OVE_DISCARD, i == held); }
 }
-// The save picker (overlay_layout.h OVS_*): the menu panel's rows, as front_android.c fills them (dm_save_rows); letters as the menu's (notes a little smaller),
-// each kind of row at one size: the largest at which all its rows' two texts fit
-static void ov_save_panel(const ov_canvas *cv, int st) {
-    ov_srow rows[OVM_VIEW_ROWS]; if (!dm_save_rows(rows)) return;
-    float p[4] = {0, 0, (float)cv->w, (float)cv->h}, r[4]; ov_menu_rowrect(p, 0, r);
-    float rh = r[3], rw = r[2], gap = rh * 0.35f, room = rw - rh * 0.3f; int sel = (st >> 4 & 15) - 1, is0 = (int)fmaxf(1, roundf(rh * 0.30f / PF_CAP)), size[OVS_BACK + 1];
-    for (int k = 0; k <= OVS_BACK; k++) size[k] = k == OVS_NOTE ? (int)fmaxf(1, roundf(is0 * 0.8f)) : is0;
-    for (int row = 0; row < OVM_VIEW_ROWS; row++) { const ov_srow *q = &rows[row]; int *s = &size[q->style];
-        while (*s > 1 && cv_text_w(q->left, *s) + (q->right[0] ? gap + cv_text_w(q->right, *s) : 0) > room) --*s; }
-    cv_rrect(cv, 0, 0, p[2], p[3], rh * 0.18f, C_BG);
-    for (int row = 0; row < OVM_VIEW_ROWS; row++) {
-        const ov_srow *q = &rows[row]; ov_menu_rowrect(p, row, r); float cy = r[1] + rh / 2, x0 = r[0] + rh * 0.15f, x1 = r[0] + rw - rh * 0.15f;
-        if (q->style == OVS_EMPTY) continue;
-        int is = size[q->style];
-        if (row == sel) cv_rrect(cv, r[0], r[1] + rh * 0.08f, r[0] + rw, r[1] + rh * 0.92f, rh * 0.14f, C_HI);
-        if (q->style == OVS_BACK) { cv_rrect(cv, r[0], r[1], r[0] + rw, r[1] + 1, 0.5f, C_LINE); cv_text(cv, r[0] + (rw - cv_text_w(q->left, is)) / 2, cy, q->left, is, C_ACCENT); continue; }
-        if (q->style == OVS_BUTTON) { float bw = fminf(rw, cv_text_w(q->left, is) + 4 * gap), b[4] = {r[0] + (rw - bw) / 2, cy - rh * 0.34f, bw, rh * 0.68f}; cv_button(cv, b, q->left, 1, row == sel); continue; }
-        cv_text(cv, x0, cy, q->left, is, q->style == OVS_TITLE || row == sel ? C_WHITE : C_DIM);
-        if (q->right[0]) cv_text(cv, x1 - cv_text_w(q->right, is), cy, q->right, is, C_DIM);
-        if (q->style == OVS_TITLE) cv_rrect(cv, r[0], r[1] + rh - 1, r[0] + rw, r[1] + rh, 0.5f, C_LINE);
-    }
-}
-static void ov_panel(int st, int position) {   // the pause menu, the text entry or the layout editor, for menu state st (dm_menu_state), into the panel's rows of the upload buffer
+static void ov_panel(int st, int position) {   // the text entry or the layout editor, for menu state st (dm_menu_state), into the panel's rows of the upload buffer
+    (void)position;   // (the pause menu's scroll went with its panel: the shared ImGui menu scrolls itself)
     ov_canvas cv = {g_ov.px, g_ov.w, 0, g_ov.h + g_ov.sh, g_ov.pw, g_ov.ph};
     for (uint32_t y = 0; y < g_ov.ph; y++) memset(g_ov.px + 4 * ((size_t)(cv.y0 + y) * g_ov.w), 0, (size_t)g_ov.pw * 4);
     if (st & OVT_ST) ov_text_panel(&cv);   // a text entry is open (dm_menu_state)
     else if (st & OVE_ST) ov_edit_panel(&cv, st, (float)g_sext.width, (float)g_sext.height);
-    else if (st & OVS_ST) ov_save_panel(&cv, st);
-    else ov_menu_panel(&cv, st, position);
 }
 // The phone window uses the same menu raster as Vulkan, independently of the external swapchain.
+#ifndef DM_LINUX   // the app's ExternalActivity reads the menu raster through these (JNI); there is no app on Linux
 JNIEXPORT jint JNICALL Java_org_nx2a_ExternalActivity_externalMenuState(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_menu_state(); }
 JNIEXPORT jint JNICALL Java_org_nx2a_ExternalActivity_externalMenuScroll(JNIEnv *env, jclass cls) { (void)env; (void)cls; return dm_menu_scroll_position(); }
 JNIEXPORT jintArray JNICALL Java_org_nx2a_ExternalActivity_externalMenuPixels(JNIEnv *env, jclass cls, jint W, jint H, jint st) {
@@ -640,8 +779,8 @@ JNIEXPORT jintArray JNICALL Java_org_nx2a_ExternalActivity_externalMenuPixels(JN
     ov_canvas cv = {pixels, w, 0, 0, w, h};
     if (st & 0x10000) ov_text_panel(&cv);
     else if (st & OVE_ST) ov_edit_panel(&cv, st, (float)W, (float)H);
-    else if (st & OVS_ST) ov_save_panel(&cv, st);
-    else ov_menu_panel(&cv, st, dm_menu_scroll_position());
+    // (the pause menu's own mirror is batch 2's Canvas path, openspec overlay-menu D7: the shared
+    // ImGui menu has no raster here to export)
     size_t count = (size_t)w * h; jint *argb = malloc((count + 2) * sizeof *argb);
     if (!argb) { free(pixels); return NULL; }
     argb[0] = (jint)w; argb[1] = (jint)h;
@@ -650,6 +789,7 @@ JNIEXPORT jintArray JNICALL Java_org_nx2a_ExternalActivity_externalMenuPixels(JN
     if (out) (*env)->SetIntArrayRegion(env, out, 0, (jsize)(count + 2), argb);
     free(argb); free(pixels); return out;
 }
+#endif
 static void ov_raster(uint8_t *px, uint32_t w, uint32_t h, uint32_t sh) {
     memset(px, 0, (size_t)w * (h + sh) * 4);
     int ts = h > 600 ? 3 : 2;
@@ -734,7 +874,8 @@ static void ov_fps_glyphs(int o) {   // the characters into the rows under the p
         else for (int dy = -pad; dy <= pad; dy += gs) for (int dx = -pad; dx <= pad; dx += gs) cv_text(&cv, x + dx, cy + dy, one, gs, black);   // the glyph's shape grown by pad texels every way: a glyph is a union of gs x gs blocks on the gs grid and pad a multiple of gs, so steps of gs give the same shape (7 x 7 draws for Thick, not (6 gs + 1)^2)
     }
 }
-__attribute__((weak)) void dm_android_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (front_android.c; absent in other builds)
+__attribute__((weak)) void dm_counter_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (the fronts: front_android.c / front_linux.c; absent in other builds)
+__attribute__((weak)) int dm_battery_pct(int *charging) { (void)charging; return -1; }   // (the fronts: the battery's charge in percent, -1 when there is none or it is not known)
 static float ov_fps_len(const char *s, float k) { float w = 0; for (; *s; s++) w += ov_fps_adv(*s) * k; return w; }
 static void ov_fps_text(VkCommandBuffer cb, int set, const char *s, float x, float y, float k) {   // a row's characters from the atlas' set (0 colour, 1 red, 2 black); (x, y): its top left
     int n = (int)strlen(OV_FPS_CHARS); float gy = (float)(g_ov.h + g_ov.sh + g_ov.ph), pd = (float)g_ov.pad * k;
@@ -778,10 +919,14 @@ static void ov_fps(VkCommandBuffer cb, int64_t now) {   // one value a row: FPS,
     int o = dm_fps_opts(), want = fpso_rows(o);
     char rows[4][32]; int nr = 0, hot[4] = {0};
     if (want & FPSO_FPS) { if (fps < 0) snprintf(rows[nr++], 32, "FPS --"); else snprintf(rows[nr++], 32, "FPS %d", fps > 999 ? 999 : fps); }
-    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_android_temps(&soc, &bat);   // front_android.c: the chip's hottest CPU / GPU zone and the battery, whole degrees C (-1000: not known)
+    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_counter_temps(&soc, &bat);   // the fronts: the chip's hottest CPU / GPU zone and the battery's temperature, whole degrees C (-1000: not known)
+    int charging = 0, pct = (want & FPSO_BAT) ? dm_battery_pct(&charging) : -1;   // the fronts: the battery's charge (MHGURecomp's battery_text: SDL_GetPowerInfo on Linux, the battery intent on Android)
     // red from where it is dangerously hot: the chip at 80 C (phones throttle hard in the high 80s), the battery at 45 C (Android's warnings and charging limits)
     if ((want & FPSO_SOC) && soc > -100 && soc < 1000) { hot[nr] = soc >= 80; snprintf(rows[nr++], 32, "SOC %dC", soc); }
-    if ((want & FPSO_BAT) && bat > -100 && bat < 1000) { hot[nr] = bat >= 45; snprintf(rows[nr++], 32, "BAT %dC", bat); }
+    if (want & FPSO_BAT) {
+        if (pct >= 0) snprintf(rows[nr++], 32, "BAT %d%%%s", pct, charging ? "+" : "");   // the charge, MHGU's shape ("87% +"): a percent says more than a temperature
+        else if (bat > -100 && bat < 1000) { hot[nr] = bat >= 45; snprintf(rows[nr++], 32, "BAT %dC", bat); }   // no charge known: the temperature, as before
+    }
     if (want & FPSO_DRV) snprintf(rows[nr++], 32, "%s", g_vk_driver);
     int gr = (want & FPSO_GRAPH) != 0;   // the frame-time graph under the rows: as wide as the block, at least 24 digits, 2.5 text lines high
     if (!nr && !gr) return;
@@ -1168,6 +1313,10 @@ static int sr_ready(uint32_t k, vkimg_t *im) {   // the pipeline and present slo
     vkUpdateDescriptorSets(V.dev, 1, &wr, 0, NULL);   // this slot's fence was just waited, so its previous descriptor is no longer in use
     return 1;
 }
+// The menu UI's submit-lock callbacks (menu/dmui.c → the Vulkan backend's own submits): the game's
+// render threads and the backend's font uploads share one queue under this mutex.
+static void ov_dmui_qlock(void) { extern pthread_mutex_t g_vk_queue_mu; pthread_mutex_lock(&g_vk_queue_mu); }
+static void ov_dmui_qunlock(void) { extern pthread_mutex_t g_vk_queue_mu; pthread_mutex_unlock(&g_vk_queue_mu); }
 static void present_window(vkimg_t *im, const int crop[4], double period, uint64_t ticket) {   // period: the game's frame period (s); < 0 for a redraw (ticket 0)
     uint32_t k = g_pi++ % 8;
     // A redraw is not worth a freeze: this device's kgsl or compositor can hold a fence or a buffer for half a second, and waiting it out stalls the whole menu. Wait
@@ -1194,9 +1343,21 @@ static void present_window(vkimg_t *im, const int crop[4], double period, uint64
     if (im->layout == VK_IMAGE_LAYOUT_UNDEFINED) { barrier(cb, im->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); im->layout = VK_IMAGE_LAYOUT_GENERAL; }   // an imported frame buffer, first shown (gl_android.c)
     int external = dm_external_active();
     int ovm = external ? 0 : dm_overlay_visible(), menu = external ? -1 : dm_menu_state(), fps = dm_overlay_fps();
+    int ui = dmui_wants_frame ? dmui_wants_frame() : 0;   // the shared menu's pixels are wanted this frame (menu open)
+    if (ui && dmui_vk_ensure) {   // once, lazily: the backend forms on this thread (the context's owner); its own submits take the queue mutex
+        dmui_vk_info ii = {};
+        ii.instance = (void *)V.inst; ii.physical_device = (void *)V.pd; ii.device = (void *)V.dev;
+        ii.queue = (void *)V.q; ii.queue_family = V.qf; ii.pipeline_cache = (void *)V.pcache;
+        ii.gipa = (void *)vk_gipa(); ii.api_version = V.props.apiVersion; ii.image_count = g_nsimg ? g_nsimg : 3;
+        ii.use_dynamic_rendering = V.has_dynrender; ii.color_format = g_sfmt;
+        ii.render_pass = V.has_dynrender ? NULL : ov_rp();
+        ii.submit_lock = ov_dmui_qlock; ii.submit_unlock = ov_dmui_qunlock;
+        ii.font_size_px = 22.0f;
+        dmui_vk_ensure(&ii);
+    }
     atomic_store_explicit(&g_fg_on, fps && (fpso_rows(dm_fps_opts()) & FPSO_GRAPH), memory_order_relaxed);
     // the panel's raster is uploaded before the target's rendering scope starts, so the overlay can draw inside it
-    int ovon = (ovm || menu >= 0 || fps) && overlay_ready(cb, k, menu) && (V.has_dynrender || ov_fb(idx));
+    int ovon = (ovm || menu >= 0 || fps || ui) && overlay_ready(cb, k, menu) && (V.has_dynrender || ov_fb(idx));
     // a picture that grows by at least a sixteenth goes through SGSR 1.0; one that shrinks or fits stays with the blit (the same cost, no filter)
     int sr = sr_on() && dw * 16 >= cw * 17 && V.has_dynrender && im->samples == 1 && im->layers == 1 && im->d == 1 && sr_ready(k, im);
     static int sr_was = -1, sr_ws = -1; static uint32_t sr_lw, sr_ldw;   // the log follows the switch, a new picture size and a new sharpness, not every frame
@@ -1230,6 +1391,7 @@ static void present_window(vkimg_t *im, const int crop[4], double period, uint64
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ov.layout, 0, 1, &g_ov.set, 0, NULL);
             ov_render(cb, ovm, menu, fps);
         }
+        if (ui && dmui_frame) dmui_frame(cb, (float)g_sext.width, (float)g_sext.height);   // the shared menu, in this scope, after the picture
         vkCmdEndRendering(cb);
         lay = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     } else {
@@ -1253,6 +1415,7 @@ static void present_window(vkimg_t *im, const int crop[4], double period, uint64
             VkViewport vp = {0, 0, (float)g_sext.width, (float)g_sext.height, 0, 1}; VkRect2D sc = {{0, 0}, g_sext};
             vkCmdSetViewport(cb, 0, 1, &vp); vkCmdSetScissor(cb, 0, 1, &sc);
             ov_render(cb, ovm, menu, fps);
+            if (ui && dmui_frame) dmui_frame(cb, (float)g_sext.width, (float)g_sext.height);   // the shared menu (both rendering forms: dynamic here or the render pass above)
             if (V.has_dynrender) vkCmdEndRendering(cb); else vkCmdEndRenderPass(cb);
         }
     }
@@ -1288,6 +1451,9 @@ static void present_window(vkimg_t *im, const int crop[4], double period, uint64
     VkPresentTimesInfoGOOGLE pti = {VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, NULL, 1, &ptm};
     if (V.has_dtiming) pi.pNext = &pti;
     r = vkQueuePresentKHR(V.q, &pi);
+#ifdef DM_LINUX
+    if (r >= VK_SUCCESS) atomic_fetch_add(&g_obs_pres, 1);   // DM_OBSERVE=1 (linux/observe.c): frames actually handed to the present
+#endif
     if (V.has_dtiming && r >= 0) present_time_map(ptm.presentID, ticket);
     pthread_mutex_unlock(&g_vk_queue_mu);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) swap_destroy();
@@ -1346,7 +1512,7 @@ static void *present_thread(void *arg) {
         while (g_pq_tail == g_pq_head && !atomic_load(&g_redraw)) {
             // With the pause menu open the game sends no frame, so nothing would be presented between two touches and a dragged slider would only move on the next
             // touch event. Present the last frame again at 30 Hz instead (a 33 ms timer, not the panel's vsync), which is what makes the menu follow the finger
-            if (dm_menu_state() >= 0) {
+            if (dm_menu_state() >= 0 || (dmui_wants_frame && dmui_wants_frame())) {
                 struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);   // (the condvar's clock: pthread_cond_timedwait takes an absolute time on it)
                 ts.tv_nsec += 33333333; if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
                 if (pthread_cond_timedwait(&g_pq_cv, &g_pq_mu, &ts)) break;   // (timed out: a redraw; a state change that came in lands here too)

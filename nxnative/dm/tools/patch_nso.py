@@ -105,6 +105,7 @@ KEY_INDEX = {k: i for i, k in enumerate(('K18', 'KTLS', 'KTLR', 'KGATE'))}
 
 md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
 patch = bytearray(); fix = []; gates = []; stats = {}
+tpbase = []   # DM_TARGET=linux: the patch offsets of every site's tp-base ADDI; the loader bakes the IE-TLS slot offset into its imm12
 def stat(k): stats[k] = stats.get(k, 0) + 1
 def here(): return PATCH_OFF + len(patch)
 def emit(w, kind=None):
@@ -114,9 +115,14 @@ def emit(w, kind=None):
 # Where a thread's slots are (DM_TARGET). apple: Darwin's TSD, slot = tpidrro_el0 + key number * 8. android: tpidrro_el0 reads 0 for 64-bit Linux tasks and
 # bionic owns tpidr_el0, so each guest thread's slot block hangs off bionic's TLS_SLOT_APP (tpidr_el0[2], reserved for app use) and the key page holds offsets
 # into that block (the Android host's dm_tsd_*): one more load per slot access
-TARGET = os.environ.get('DM_TARGET', 'apple'); assert TARGET in ('apple', 'android'), f'DM_TARGET {TARGET}: apple or android'
+TARGET = os.environ.get('DM_TARGET', 'apple'); assert TARGET in ('apple', 'android', 'linux'), f'DM_TARGET {TARGET}: apple, android or linux'
 def emit_tp(t):
     if TARGET == 'android': emit(MRS_TPIDR(t)); emit(LDRX(t, t, 2))
+    elif TARGET == 'linux':
+        # base = tp + slot_off = &dm_slots[0]: the replica array mirrors Horizon's tpidr_el0 slot layout
+        # (dm_slots[2] = the nn TLS area via KTLS, dm_slots[3] = the TLR via KTLR), exactly like android's
+        # TLS_SLOT_APP block does. The loader bakes slot_off into the imm12 at load.
+        emit(MRS_TPIDR(t)); tpbase.append(here()); emit(ADDI(t, t, 0))
     else: emit(MRS_TPIDRRO(t))
 
 def emit_key_addr(reg, kind):
@@ -1183,6 +1189,9 @@ with open(P('fixups.tsv'), 'w') as f:
     if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
     if RENDER_SCALE: f.write('# RENDER_SCALE\t1\n')   # a render-scale stub reads state +0x10 (the loader ignores the key; dm/games/settings.py offers the setting by it)
     f.write(f'# TARGET\t{TARGET}\n')   # the slot access differs per OS: the host refuses an image rewritten for the other one
+    if TARGET == 'linux':
+        f.write(f'# TPBASE_N\t{len(tpbase):#x}\n')   # hex: the loader's header parser reads every value as %lx
+        for off in tpbase: f.write(f'# TPBASE_OFF\t{off:#x}\n')
     f.write(f'# BUILD_ID\t{BUILD_ID}\n')   # the host identifies the build by it: features with hard-coded addresses only run on the build they belong to
 with open(P('gates.tsv'), 'w') as f:
     for ret, k, arg, orig in gates: f.write(f'{ret:#x}\t{k}\t{arg}\t{orig:#x}\n')

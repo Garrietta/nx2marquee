@@ -1,6 +1,6 @@
 # Changelog
 
-The releases of nx2androidX, newest first. Each one carries the phone app's
+The releases of nx2Arm, newest first. Each one carries the phone app's
 APK, signed with the project's own key, so a build installs over the one
 before it. The pre-releases (`-alphaNN`) are published as GitHub
 pre-releases: they do not become the repository's "Latest" release, so the

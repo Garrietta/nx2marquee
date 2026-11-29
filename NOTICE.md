@@ -1,6 +1,6 @@
 # NOTICE
 
-nx2androidX — the phone port of Nintendo Switch games
+nx2Arm — the phone port of Nintendo Switch games
 
 Copyright (C) 2026 zFitness
 Copyright (C) 2026 seedds (the vendored upstream engine tree under `nxnative/`)

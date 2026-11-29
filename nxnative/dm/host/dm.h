@@ -63,6 +63,7 @@ typedef struct {
     uint64_t image_size, file_image_len, patch_len;   // only with the patch area before the base: whole image (with bss and key page), length of the image part of the file, patch area length
     char build_id[33];         // First 16 bytes of the NSO build ID (hex); empty for older build outputs
     unsigned key_idx[4];       // key page index of each thread slot (K18, KTLS, KTLR, KGATE)
+    uint32_t *tpbase; unsigned ntpbase;   // DM_TSD_LINUX: patch offsets of every site's tp-base ADDI; the loader bakes the IE-TLS slot offset into the imm12
     const Elf64_Dyn *dyn;
     const Elf64_Sym *symtab;
     const char *strtab;
@@ -86,10 +87,20 @@ static inline const char *dm_main_build(void) { for (int i = 0; i < g_nmod; i++)
 // Four thread-local slots: K18 = the Switch's x18, KTLS = tpidr_el0, KTLR = tpidrro_el0 (ThreadLocalRegion), KGATE = host gate entry; the actual key numbers are written into the key page by the loader
 extern pthread_key_t g_key18, g_keytls, g_keytlr, g_keygate;
 // The guest thread slots the rewritten code reads (patch_nso.py emit_tp): Darwin TSD keys on Apple; on Android the keys are indices into a per-thread
-// block whose address bionic's TLS_SLOT_APP holds (tpidr_el0[2]), see loader.c
-#if defined(__APPLE__)
+// block whose address bionic's TLS_SLOT_APP holds (tpidr_el0[2]), see loader.c. DM_TSD_APPLE (the linux build, DM_TARGET=apple): pthread keys work on
+// glibc too — the rewritten module's tp-relative reads are the part that needs its own mode (patch_nso.py), not this side.
+#if defined(__APPLE__) || defined(DM_TSD_APPLE)
 #define dm_tsd_set(k, v) pthread_setspecific((k), (v))
 #define dm_tsd_get(k) pthread_getspecific(k)
+#elif defined(DM_TSD_LINUX)
+// 直读 loader 的 IE-TLS 复刻块（loader.c 定义 dm_slots[512]：每线程的 Horizon TLS 布局复刻；key page 存 key*8，
+// SDK 经缓存基址的固定偏移访问与 key 槽都落在同一数组，永不触碰 glibc 自己的 TCB 字段）
+extern _Thread_local uint64_t dm_slots[512];
+enum { DM_TSD_TRACE = 1 };   // DM_TRACETLS: area switches go through the traced setters in loader.c
+void dm_tsd_set_traced(int k, uint64_t v);
+uint64_t dm_tsd_get_traced(int k);
+#define dm_tsd_set(k, v) dm_tsd_set_traced((int)(k), (uint64_t)(uintptr_t)(v))
+#define dm_tsd_get(k) dm_tsd_get_traced((int)(k))
 #else
 void dm_tsd_set(pthread_key_t k, const void *v);
 void *dm_tsd_get(pthread_key_t k);

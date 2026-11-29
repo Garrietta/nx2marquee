@@ -48,6 +48,7 @@ DM_GL_LOG	str		debug,ios	?	hle_gl.m
 DM_GL_STUBS	str		debug,ios	?	hle_gl.m	
 DM_GPU_TURBO	str		profile	live	perf_android.c	"auto" or 1: ask the GPU for its high clocks while the game is GPU-bound; "need": only while the game is held below its target; unset or 0 = no
 DM_GUEST_SPAWN_TEST	int		debug	?	hle_guestthread.c	
+DM_HEAPTRACE	bool		debug	start	probe.c	starts the heap-trace thread: periodic dumps of the guest heap for leak hunts
 DM_HLECOUNT	str		debug	start	hle_count.c	count every HLE call and write a TSV (category, name, count) at exit; the `ctl.txt` line `hlecount <file>` writes the counts so far, so two dumps around one action show the calls it made
 DM_IMMERSIVE	bool	1	debug	start	front_android.c	0 = the system bars stay as before (AWINDOW_FLAG_FULLSCREEN hides the status bar only); default hides both, immersive-sticky (an edge swipe shows them until they slide away)
 DM_IMPORTS	str		debug	?	main.c	
@@ -167,6 +168,8 @@ DM_NVN_VLOG	str		debug	?	hle_nvn.c
 DM_NVN_XV	str		debug,ios	?	nvn_mtl.m	
 DM_NVN_ZBLOCK	str		debug,ios	?	nvn_mtl.m	DM_NVN_ZBLOCK=<folder>: also the raw storage of the first such texture of each format and size (up to 16), zb_<serial>.bin (unmapped pages as 0)
 DM_NVN_ZSKIP	str		debug,ios	?	nvn_mtl.m	
+DM_OBSERVE	bool		debug	start	observe.c	Linux front: one observation line a second (qpt, vkpres, movie in/pic/dec/closed, and tex_w/tex_fail = the movie layer's writes into its NVN texture)
+DM_OBSTRACE	bool		debug	start	hle_obstrace.c	logs the registers at each observation gate a game's patches.py inserts (the boot-comparison capture: two hosts' logs diff line for line)
 DM_OE_SCRIPT	str		debug	?	hle_oe.c	
 DM_ONLINE_SDK	bool	0	profile	start	hle_ro.c	load the game's own online SDK (Epic Online Services) instead of refusing it: a game that needs it crashes without it (Teenage Mutant Ninja Turtles: Shredder's Revenge calls a null online object at its start-up); 0 = refuse, as before. The SDK wants the network, which the host does not have
 DM_OODLE_JOB	str		debug	?	hle_oodle.c	
@@ -174,8 +177,11 @@ DM_OODLE_JOB_BNSH	bool		debug	?	hle_oodle.c
 DM_OODLE_SERVE	str		debug	?	hle_oodle.c	
 DM_OPMODE	int		app	start	hle_oe.c	the operation mode at launch: 0 handheld, 1 docked. Default: the profile (op_mode); the pause menu overrides it
 DM_OVERLAY_SPLIT	bool	0	debug	start	overlay_layout.h	1 = on a window narrower than 3:2 the picture across the top and the on-screen gamepad in the band under it. When the display's density is known, a window wider than tall uses the band only where its face buttons stay at least 8 mm wide at that density (a window taller than wide takes it anyway: the gamepad over the picture would meet in the middle). An external display showing the picture disables the band.
+DM_PAD_CMD	str		debug	start	front_linux.c	Linux front: a file that IS player 0's pad state (key/axis lines, rewritten whole); re-read on change — a script drives the pad through it
 DM_PAD_LABEL	bool		debug	start	front_android.c	a physical controller's face buttons go to the game by their label (an Xbox controller's A is the game's A) instead of by their position (the Switch's: the bottom button is B, the right one A). The game's prompts name the button (A to confirm, B to go back), which an Xbox controller's labels match a
 DM_PAD_MERGE	bool		debug	?	front_android.c front_mac.m	
+DM_PAD_RELAY	bool		debug	start	front_linux.c	Linux front: player 0 is driven by the pad state the container's pad_relay helper writes (SDL3 with a Wayland window loses gamepad button events there)
+DM_PAD_STATE	str		debug	start	front_linux.c	the pad_relay state file DM_PAD_RELAY reads (default /opt/nx2a-data/dev/pad.state)
 DM_PAD_XBOX	bool		debug	start	front_android.c	a physical controller's face buttons go to the game by their label (an Xbox controller's A is the game's A) instead of by their position (the Switch's: the bottom button is B, the right one A). The game's prompts name the button (A to confirm, B to go back), which an Xbox controller's labels match a
 DM_PIN_REPLAY	str	0	profile	?	perf_android.c	pin the replay thread to fast cores: 0 = no, "prime" = the fastest core, "need" = the fastest core only while the replay is slow, other values = the big cores
 DM_PREEMPT	int		debug	?	hle_thread.c	
@@ -251,6 +257,8 @@ DM_TOUCH_DOCKED	str		profile	start	hle_touch.c	touch in docked mode: "screen" = 
 DM_TOUCH_HAPTICS	int		debug,ios	?	DmGamepad.m	
 DM_TOUCH_LOG	str		debug	?	hle_touch.c	DM_TOUCH_LOG=1 also logs each gesture entry (up to 500 lines)
 DM_TOUCH_STATES	int		profile	start	hle_hid.c	GetTouchScreenStates hands back this many entries (1-16; unset = 1), the newest state repeated: Okami HD drops a held finger unless more than 8 history entries hold it
+DM_TRACESVC	bool		debug	start	hle_svc.c	logs every SVC the guest makes (capped), for the android/linux boot comparison — the module layout is identical, so the sequences compare line for line
+DM_TRACETLS	bool		debug	start	loader.c	logs the TLS slot writes the loader makes (the hot slots 2 and 3), for the boot comparison
 DM_UDC_SELFTEST	str		debug,ios	?	nvn_mtl.m	
 DM_UI_LANG	str		app	start	front_android.c	overlay UI language: unset follows the device locale (persist.sys.locale / ro.product.locale); any value starting with "z" ("zh", "zh-CN", "zh-TW") gives Chinese, anything else English. The Chinese strings are Simplified, so every zh* locale gets Simplified Chinese
 DM_VK_ASYNC_PIPE	bool	1	profile	live	gfx_vk_exec.c	0 = new pipelines are built on the replay thread, not in the background
@@ -264,6 +272,7 @@ DM_VK_CPU_READY	bool		debug	?	gfx_vk_exec.c
 DM_VK_CRUMBS	bool		debug	start	gfx_vk_exec.c	for a device lost (GPU hang): each pass end and dispatch writes its number into host-visible memory after a full barrier; when the device is lost the log names the last work the GPU finished and the passes after it, with their shaders. Slows the GPU
 DM_VK_DBG_DRAW	int		debug	live	gfx_vk_exec.c	bisection aids: skip command kinds; 1 no draw calls, 2 no vertex buffers, 4 no descriptor sets
 DM_VK_DEFER_CLEAR	bool	0	profile	live	gfx_vk_exec.c	opt-in (default 0): on 0-draw deferred clear passes, drop unmodified attachments (loadOp != CLEAR) and forward full-image cleared depth copies as vkCmdClearDepthStencilImage (saves two 1080p attachment load/store round trips per frame on The Great Ace Attorney Chronicles)
+DM_VK_DMABUF_ZC	int	1	debug	start	gfx_vk_core.c	Android: import a pool's dma-buf memory zero-copy (default on); 0 copies through the readback path, for a driver whose dma-buf import misbehaves
 DM_VK_DQ_SPIN	bool		debug	start	gfx_vk_dq.c	the two-stage replay's threads wait for each other in sched_yield loops, as before they spun briefly and then slept (A/B)
 DM_VK_DRIVER	str		porter	start	gfx_vk_core.c	the Vulkan driver library in the APK (porter --vulkan-driver, e.g. Turnip)
 DM_VK_DYN_UBO	bool		debug	start	gfx_vk_shader.c	no dynamic uniform-buffer offsets (descriptor reuse drops)
@@ -347,6 +356,8 @@ DM_VK_SUBGROUP_ONE_LANE	bool		debug	start	gfx_vk_shader.c	no shader module is re
 DM_VK_SUBGROUP_PIN	int		debug	start	gfx_vk_core.c	game pipelines' fragment and compute stages run at that subgroup size (`VkPipelineShaderStageRequiredSubgroupSizeCreateInfo`), where the device's `requiredSubgroupSizeStages` allows it; a compute workgroup larger than `maxComputeWorkgroupSubgroups` such subgroups keeps the driver's size. Off by defa
 DM_VK_SUBMIT_SPLIT	bool		debug	live	gfx_vk_core.c	don't submit the pieces early
 DM_VK_SYNC_PRESENT	str		debug	start	gfx_vk_present.c	present on the game thread instead of the present thread
+DM_VK_TESTCARD	int		debug	start	front_linux.c	Linux front: <ms> a frame — the present chain on its own, no guest: the window shows the test card from the front's loop
+DM_VK_TESTCARD_SCRIPT	int		debug	start	front_linux.c	with DM_VK_TESTCARD: the window is put through what a player does with it (minimize, restore, resize, maximize), each step once the one before has settled
 DM_VK_TEXBIND	str		debug	start	gfx_vk_exec.c	once per matching pipeline, a log line for every texture the draw has bound (stage, slot, ID, size, NVN format, levels, pool and offset). `all`: every draw that samples something, one group per pixel shader
 DM_VK_TEXBIND_DUMP	int		debug	start	gfx_vk_exec.c	writes the storage of that group's first mipmapped texture (`all`: the first 6 slots) as the GPU has it, block-linear, to `$DM_ROOT/texbind_<vs>_<fs>_s<slot>.bin`; the log line beside it has the dimensions and format to deswizzle it offline
 DM_VK_TEXDUMP	hex		debug	start	gfx_vk_exec.c	during the dump, the first sampled image at that pool offset (the trace prints both) is blitted to RGBA16F and dumped with the passes (level 0, up to 6 layers, pass number −100 − layer): a compressed texture such as a BC6H cube map, decoded by the GPU

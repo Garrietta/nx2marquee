@@ -124,7 +124,7 @@ internal enum class PreparePhase { IDLE, RUNNING, READY, FAILED }
  * start it ([Native.start]).
  *
  * 游戏内的一切界面都归宿主核心画（虚拟手柄、四页签菜单、计数器、布局编辑器、存档选择器——上游的那套）；
- * App 在游戏画面上只画助手（右缘的徽标与抽屉，游戏照常跑）。宿主菜单的「声音输出」回调游戏页的
+ * App 在游戏画面上只画助手（左缘的徽标、右缘滑出的抽屉，游戏照常跑）。宿主菜单的「声音输出」回调游戏页的
  * [openAudioMenu]，弹 App 自己的选设备对话框。宿主结束进程就是游戏结束（一个进程一个进程一把钥匙——
  * 一个进程一个游戏），[endProcess] 是主动版。起来了的宿主不能在同进程再起一次，重建出来的活动只把
  * 新窗口交给跑着的游戏（[hostRunning]）。
@@ -200,9 +200,9 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** the game UI (surface, assistant) is in the view tree: the native calls and the input paths are live */
     private var gameUiReady = false
 
-    // 助手在游戏画面上的入口（右缘的那条把手）：玩家可以在设置里把它收走
+    // 助手在游戏画面上的入口（左缘的那条把手）：玩家可以在设置里把它收走
     private var agentBadge by mutableStateOf(true)
-    /** 助手的侧抽屉开着吗（游戏里从右边缘那枚徽标进来） */
+    /** 助手的侧抽屉开着吗（游戏里从左边缘那枚徽标进来） */
     private var agentDrawerOpen by mutableStateOf(false)
     /** 抽屉第一次打开之后就一直留在组合里；之前不组合它（游戏启动时不必付这份开销） */
     private var agentEverOpened by mutableStateOf(false)
@@ -510,16 +510,16 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         gameUiReady = true
     }
 
-    /** 助手的层：右缘的徽标、滑出的抽屉，与宿主菜单叫出来的声音输出对话框 */
+    /** 助手的层：左缘的徽标、右缘滑出的抽屉，与宿主菜单叫出来的声音输出对话框 */
     @Composable
     private fun GameOverlayRoot() {
         Box(Modifier.fillMaxSize()) {
-            // 助手的徽标：右边缘垂直居中的一条小把手，点它就滑出助手抽屉。
+            // 助手的徽标：左边缘垂直居中的一条小把手，点它就滑出助手抽屉（抽屉仍从右缘滑出）。
             // 玩家可以在设置里收走它（那条把手是画面上的东西，游戏画面该是游戏的）。
             if (agentBadge && !agentDrawerOpen) {
                 AgentEdgeBadge(
                     onClick = { openAgentDrawer() },
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                    modifier = Modifier.align(Alignment.CenterStart),
                 )
             }
             // 助手的侧抽屉：从右边滑出来的那张（与首页同一套），开着的时候游戏照常跑着

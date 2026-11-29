@@ -20,6 +20,10 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef DM_LINUX
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#endif
 void crash_thread_init(void);   // the signal alternate stack is per thread (dm.h): the completion thread faults on a bad frame, and without it the crash is silent
 
 #define VK_DEF(f) PFN_##f f;
@@ -155,6 +159,26 @@ void vk_init(void) {
     // of the Kingdom 1.4.3 that also replays NVN on Vulkan, measured its Great Sky Island forest at GPU 16-17 ms a frame on Turnip on an Adreno 830 (docs/FPS-2026-10-31.md),
     // against 22-27 ms here on Qualcomm's driver. A driver that does not load, or offers no Vulkan 1.3 GPU, leaves the system's
     const char *drv = getenv("DM_VK_DRIVER"); void *lib = NULL;
+#ifdef DM_LINUX
+    // Linux: one loader for the window and for the backend. The front loaded it through SDL on the window's thread (SDL_Vulkan_LoadLibrary) and hands its
+    // vkGetInstanceProcAddr over -- the surface SDL makes and the instance, device and swapchain made here are the same loader's. Without a window (the
+    // front's headless fallback) the loader is opened directly. DM_VK_DRIVER (a driver of the APK's, through adrenotools) has no Linux path yet
+    void *dm_front_vk_gipa(void); int dm_front_vk_extensions(unsigned *n, const char *const **ext);
+    if (drv && *drv) VKLOG("[RED] DM_VK_DRIVER is not supported on Linux yet: the system loader's driver instead");
+    p_vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dm_front_vk_gipa();
+    if (p_vkGetInstanceProcAddr) VKLOG("Vulkan loader: the one SDL loaded, on the window's thread");
+    if (!p_vkGetInstanceProcAddr) {
+        if (!(lib = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL)) && !(lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL))) die("[vk] libvulkan: %s", dlerror());
+        p_vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
+    }
+    vkCreateInstance = (PFN_vkCreateInstance)p_vkGetInstanceProcAddr(NULL, "vkCreateInstance");
+    // The window-system extensions are the video driver's, as the front read them on the window's thread before anything asked for a surface;
+    // without a window there are none, and the instance gets the surface extension alone
+    const char *iext[24] = {"VK_KHR_surface"}; unsigned nbase = 1;
+    { unsigned n = 0; const char *const *e = NULL;
+      if (dm_front_vk_extensions(&n, &e)) for (unsigned i = 0; i < n && nbase < 23; i++) { unsigned k = 0; while (k < nbase && strcmp(iext[k], e[i])) k++; if (k == nbase) iext[nbase++] = e[i]; }
+      else VKLOG("no window: an instance for off-screen work alone"); }
+#else
     if (drv && *drv) {
         Dl_info di; char dir[512] = "", dirs[520] = "";   // the APK's extracted libraries (mkapk.py: extractNativeLibs), where adrenotools finds its hooks
         if (dladdr((void *)vk_init, &di) && di.dli_fname && strrchr(di.dli_fname, '/')) {
@@ -175,19 +199,24 @@ void vk_init(void) {
             VKLOG("[RED] DM_VK_DRIVER %s: no Vulkan 1.3 GPU through it; the system's driver instead", drv); lib = NULL; }   // (left loaded: a driver does not always unload cleanly)
         else VKLOG("Vulkan driver %s through adrenotools, not the system's (%s)", drvname, drvdir);
     }
+#endif
+#ifndef DM_LINUX
     if (!lib) {
         if (!(lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL))) die("[vk] libvulkan.so: %s", dlerror());
         p_vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
     }
     vkCreateInstance = (PFN_vkCreateInstance)p_vkGetInstanceProcAddr(NULL, "vkCreateInstance");
     const char *iext[] = {"VK_KHR_surface", "VK_KHR_android_surface", "VK_EXT_debug_utils"};
-    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "dmhost", 1, "nxnative", 1, VK_API_VERSION_1_3};
-    // DM_VK_VALIDATE=1: Khronos's validation layer, which the APK carries only when built with it (mkapk.py --extra-so); its messages go to the log
+    unsigned nbase = 2;   // without the validation layer's extension
+#endif
     int validate = getenv("DM_VK_VALIDATE") && atoi(getenv("DM_VK_VALIDATE"));
+    if (validate) iext[nbase++] = "VK_EXT_debug_utils";
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "dmhost", 1, "nxnative", 1, VK_API_VERSION_1_3};
+    // DM_VK_VALIDATE=1: Khronos's validation layer (the APK carries it only when built with it, mkapk.py --extra-so; Linux: the system's); its messages go to the log
     const char *layers[] = {"VK_LAYER_KHRONOS_validation"};
-    VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, validate ? 1u : 0u, layers, validate ? 3u : 2u, iext};
+    VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, validate ? 1u : 0u, layers, nbase, iext};
     VkResult ir = vkCreateInstance(&ici, NULL, &V.inst);
-    if (ir && validate) { VKLOG("[RED] validation layer not available (%d): running without it", ir); validate = 0; ici.enabledLayerCount = 0; ici.enabledExtensionCount = 2; ir = vkCreateInstance(&ici, NULL, &V.inst); }
+    if (ir && validate) { VKLOG("[RED] validation layer not available (%d): running without it", ir); validate = 0; ici.enabledLayerCount = 0; ici.enabledExtensionCount = --nbase; ir = vkCreateInstance(&ici, NULL, &V.inst); }
     VKCHK(ir);
     if (validate) {
         PFN_vkCreateDebugUtilsMessengerEXT mk = (PFN_vkCreateDebugUtilsMessengerEXT)p_vkGetInstanceProcAddr(V.inst, "vkCreateDebugUtilsMessengerEXT");
@@ -215,7 +244,7 @@ void vk_init(void) {
     VkExtensionProperties *ex = calloc(ne, sizeof *ex); vkEnumerateDeviceExtensionProperties(V.pd, NULL, &ne, ex);
     const char *want[] = {"VK_KHR_swapchain", "VK_ANDROID_external_memory_android_hardware_buffer", "VK_EXT_queue_family_foreign", "VK_EXT_custom_border_color",
                           "VK_EXT_robustness2", "VK_EXT_depth_clip_control", "VK_EXT_provoking_vertex", "VK_EXT_index_type_uint8", "VK_EXT_transform_feedback",
-                          "VK_GOOGLE_display_timing"};
+                          "VK_GOOGLE_display_timing", "VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf"};   // the last two: SPEC §5 v2's dma-buf pool buffers (DM_LINUX; harmless where absent)
     const char *on[64]; uint32_t non = 0;
     for (unsigned i = 0; i < sizeof want / sizeof *want; i++) if (has_ext(ex, ne, want[i])) on[non++] = want[i]; else VKLOG("device has no %s", want[i]);
     // NVN vertex streams step per N instances (gfx_vk_exec.c build_pipeline's divisor state): VK_EXT_vertex_attribute_divisor, or the KHR one (core in Vulkan 1.4, the same
@@ -555,7 +584,13 @@ typedef struct slab_t { struct slab_t *next; AHardwareBuffer *ahb; int fd; uint8
                         uint64_t bits[SLAB_SLOTS / 64], fence[SLAB_SLOTS]; } slab_t;   // bits: 1 = slot free; fence: the submission the GPU must have passed before it is taken
 static slab_t *g_slab[SLAB_NCLS]; static pthread_mutex_t g_slab_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_slab_used, g_slab_bytes;   // pools placed in slabs so far, slab memory (under g_slab_mu: the pool line)
-static int slab_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_POOL_SLABS"); v = !(e && !atoi(e)); } return v; }
+static int slab_on(void) {
+#ifdef DM_LINUX
+    return 0;   // the slabs are AHardwareBuffers too
+#else
+    static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_POOL_SLABS"); v = !(e && !atoi(e)); } return v;
+#endif
+}
 static slab_t *slab_new(int c) {   // a slab of class c, allocated and imported (no lock held)
     uint64_t sb = (uint64_t)SLAB_PAGES[c] << 12; uint32_t n = 64;
     if (sb * n < (2u << 20)) n = (uint32_t)((2u << 20) / sb); if (sb * n > (8u << 20)) n = (uint32_t)((8u << 20) / sb); if (n > SLAB_SLOTS) n = SLAB_SLOTS;
@@ -672,6 +707,9 @@ static uint64_t zc_unplace(uint8_t *mem, uint64_t n, int lazy, const zcin_t *in)
 // lazy: a pool given its buffer when the GPU first uses it (pool_back). 0 on success; 1: lazy, and the dirty-page tracker does not hold the pages (nothing done); 2: lazy, and
 // the host wrote into them lately (nothing done, try later). On a failure p->left is the bytes from mem still on a dropped buffer's pages (zc_unplace). in: the pools
 // inside a lazy one, whose pages stay their own (pool_back; NULL: none); such a pool takes no slab's slot, which would go back to its slab half mapped if a piece failed
+#ifdef DM_LINUX
+static int dmabuf_zc(void); static int dmabuf_type(uint32_t bits);   // below zc_off (SPEC §5 v2)
+#endif
 static int pool_zero_copy(vkpool_t *p, uint8_t *mem, uint64_t size, int lazy, const zcin_t *in) {
     slab_t *sl; uint32_t si; size_t done = 0;
     // lazy: the tracker's answer before a slab's slot, a kept buffer or a new one is taken. Asked only inside the swap, a pool the host keeps writing into (the game's
@@ -686,6 +724,31 @@ static int pool_zero_copy(vkpool_t *p, uint8_t *mem, uint64_t size, int lazy, co
         if (rc != -5 && rc != -6) return rc == 1 || rc == 2 ? rc : -1;   // the tracker's answer, the same for a buffer of its own
         mem_diag_zc(11, "mmap-fixed slab", size, "errno", errno);   // (the old pages are still there: a buffer of its own)
     }
+#ifdef DM_LINUX
+    if (dmabuf_zc()) {   // SPEC §5 v2: the buffer is a VkDeviceMemory dma-buf export (probe 2026-11-28: cached mmap, coherent MAP_FIXED)
+        VkExternalMemoryBufferCreateInfo eb = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, NULL, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, &eb, 0, size, POOL_USAGE, VK_SHARING_MODE_EXCLUSIVE};
+        if (vkCreateBuffer(V.dev, &bi, NULL, &p->buf)) { VKLOG("[RED] dma-buf pool %llu KB: vkCreateBuffer failed", (unsigned long long)(size >> 10)); return -1; }
+        VkMemoryRequirements mr; vkGetBufferMemoryRequirements(V.dev, p->buf, &mr);
+        int t = dmabuf_type(mr.memoryTypeBits);
+        if (t < 0) { VKLOG("[RED] dma-buf pool %llu KB: no exportable type for the buffer's memoryTypeBits %#x", (unsigned long long)(size >> 10), mr.memoryTypeBits); vkDestroyBuffer(V.dev, p->buf, NULL); p->buf = VK_NULL_HANDLE; return -1; }
+        VkMemoryDedicatedAllocateInfo ded = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, NULL, VK_NULL_HANDLE, p->buf};
+        VkExportMemoryAllocateInfo ema = {VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &ded, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &ema, mr.size, (uint32_t)t};
+        if (vkAllocateMemory(V.dev, &ai, NULL, &p->mem)) { VKLOG("[RED] dma-buf pool %llu KB: vkAllocateMemory failed", (unsigned long long)(size >> 10)); vkDestroyBuffer(V.dev, p->buf, NULL); p->buf = VK_NULL_HANDLE; return -1; }
+        if (vkBindBufferMemory(V.dev, p->buf, p->mem, 0)) { VKLOG("[RED] dma-buf pool %llu KB: vkBindBufferMemory failed", (unsigned long long)(size >> 10)); vkFreeMemory(V.dev, p->mem, NULL); vkDestroyBuffer(V.dev, p->buf, NULL); p->mem = VK_NULL_HANDLE; p->buf = VK_NULL_HANDLE; return -1; }
+        PFN_vkGetMemoryFdKHR getFd = (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(V.dev, "vkGetMemoryFdKHR");
+        int fd = -1; VkMemoryGetFdInfoKHR gf = {VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, NULL, 0, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        gf.memory = p->mem;
+        if (!getFd || getFd(V.dev, &gf, &fd) || fd < 0) { VKLOG("[RED] dma-buf pool %llu KB: vkGetMemoryFdKHR failed", (unsigned long long)(size >> 10)); vkFreeMemory(V.dev, p->mem, NULL); vkDestroyBuffer(V.dev, p->buf, NULL); p->mem = VK_NULL_HANDLE; p->buf = VK_NULL_HANDLE; return -1; }
+        // copy the pool's current contents into the buffer's pages (zc_fill maps the fd per slice), then those pages ARE the pool's
+        zcfill_t f = {fd, 0, NULL, 0, in}; int rc = zc_place(mem, size, &f, lazy, &done);
+        close(fd);   // the MAP_FIXED mappings live on without the fd
+        if (rc) { mem_diag_zc(6, "mmap-fixed dmabuf", size, "errno", errno); p->left = zc_unplace(mem, done, lazy, in); vkFreeMemory(V.dev, p->mem, NULL); vkDestroyBuffer(V.dev, p->buf, NULL); p->mem = VK_NULL_HANDLE; p->buf = VK_NULL_HANDLE; return rc == 1 || rc == 2 ? rc : -1; }
+        p->ahb = NULL; p->boff = 0; p->slab = NULL; p->slot = 0; p->zero_copy = 1;
+        return 0;
+    }
+#endif
     AHardwareBuffer_Desc d = {(uint32_t)size, 1, 1, AHARDWAREBUFFER_FORMAT_BLOB,
         AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER, 0, 0, 0};
     if (size > 0xffffffffull) { mem_diag_zc(0, "size", size, "limit", -1); return -1; }
@@ -879,7 +942,60 @@ static int zc_uncached(void) {
 // DM_VK_ZEROCOPY_MAX_MB=<n>: pools bigger than n MB are copied, not zero-copy, and kept whole (a copied pool takes no hardware buffer, so no chunks). The Legion Y700
 // 2023's gralloc aborts the process (no error returned) allocating a hardware buffer for Unicorn Overlord's 860 MB pool, while its pools up to 250 MB are fine
 static int zc_over(uint64_t size) { static uint64_t m = 1; if (m == 1) { const char *e = getenv("DM_VK_ZEROCOPY_MAX_MB"); m = e && atoi(e) > 0 ? (uint64_t)atoi(e) << 20 : 0; } return m && size > m; }
-static int zc_off(void) { static int v = -1; if (v < 0) v = getenv("DM_VK_NO_ZEROCOPY") != NULL; return v; }   // DM_VK_NO_ZEROCOPY (set at all): every pool copied
+#ifdef DM_LINUX
+// SPEC §5 v2: the pools' buffers are VkDeviceMemory dma-buf exports instead of AHardwareBuffers. Probed on this
+// device 2026-11-28 (turnip kgsl, Adreno 830v1): both extensions present; all three HOST_VISIBLE memory types export
+// fds; the exported memory's mmap reads at malloc speed (20.4 vs 20.3 GB/s = truly cached; the RP5 AHB precedent
+// read 1.7-1.9 GB/s); MAP_FIXED over a live mapping is GPU→CPU coherent with no sync ioctl (20/20, mean 589 us) and
+// CPU→GPU coherent (zc_fill's direction); DMA_BUF_IOCTL_SYNC works as a fallback. The device-only memory type's
+// vkGetMemoryFdKHR SIGSEGVs in kgsl_bo_export_dmabuf — never asked there (probed in probe/dmabuf_probe.c).
+static uint32_t g_dmabuf_types_ok; static int g_dmabuf_types_done;
+static void dmabuf_types(void) {   // which HOST_VISIBLE memory types export dma-buf fds, probed once (1 MiB each)
+    if (g_dmabuf_types_done) return; g_dmabuf_types_done = 1;
+    VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(V.pd, &mp);
+    PFN_vkGetMemoryFdKHR getFd = (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(V.dev, "vkGetMemoryFdKHR");
+    if (!getFd) return;
+    for (uint32_t t = 0; t < mp.memoryTypeCount && t < 32; t++) {
+        uint32_t f = mp.memoryTypes[t].propertyFlags;
+        if (!(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) continue;   // the device-only type: getFd is the driver's SIGSEGV
+        VkExportMemoryAllocateInfo ema = {VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, NULL, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &ema, 1 << 20, t};
+        VkDeviceMemory m;
+        if (vkAllocateMemory(V.dev, &ai, NULL, &m)) continue;
+        int fd = -1; VkMemoryGetFdInfoKHR gf = {VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, NULL, 0, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+        gf.memory = m;
+        if (!getFd(V.dev, &gf, &fd) && fd >= 0) { g_dmabuf_types_ok |= 1u << t; close(fd); }
+        vkFreeMemory(V.dev, m, NULL);
+    }
+    if (!g_dmabuf_types_ok) VKLOG("[RED] dma-buf: no HOST_VISIBLE memory type exports an fd (SPEC §5 v2 stays off)");
+}
+static int dmabuf_type(uint32_t bits) {   // best exportable host-visible type for a buffer's requirements: cached, then plain visible
+    dmabuf_types();
+    VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(V.pd, &mp);
+    int cached = -1, vis = -1;
+    for (uint32_t t = 0; t < mp.memoryTypeCount && t < 32; t++) {
+        if (!(bits & (1u << t)) || !(g_dmabuf_types_ok & (1u << t))) continue;
+        uint32_t f = mp.memoryTypes[t].propertyFlags;
+        if (f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) { if (cached < 0) cached = (int)t; }
+        else if (vis < 0) vis = (int)t;
+    }
+    return cached >= 0 ? cached : vis;
+}
+// DM_VK_DMABUF_ZC=0 turns it back off. Default ON after acceptance (2026-11-28: the user's
+// visual check of the MvDK boot/title at 60/30 fps and the audible run; 13 sentinels also runs
+// its whole 180 s at 58 fps where v1 crashed) — the probe + the per-pool "zero-copy" lines are
+// the evidence trail; DM_VK_POOL_READBACK_RANGES stays on for any pool that is still copied.
+static int dmabuf_zc(void) {
+    static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_DMABUF_ZC"); v = e ? atoi(e) : 1; } return v;
+}
+#endif
+static int zc_off(void) {
+#ifdef DM_LINUX
+    return !dmabuf_zc();   // v1 copied pools until DM_VK_DMABUF_ZC=1 turns the dma-buf v2 on (SPEC §5); Android keeps the AHB route
+#else
+    static int v = -1; if (v < 0) v = getenv("DM_VK_NO_ZEROCOPY") != NULL; return v;
+#endif
+}   // DM_VK_NO_ZEROCOPY (set at all): every pool copied
 void mtl_pool_add(const void *mem, uint64_t size) {
     vk_init();
     if (!size) return;
@@ -2036,3 +2152,4 @@ int mtl_wait(uint64_t fence, uint64_t timeout_ns) {
 }
 void mtl_finish(void) { mtl_wait(g_fence, ~0ull); }
 void mtl_drain(void) { mtl_finish(); vk_pipeline_cache_save(); }
+PFN_vkGetInstanceProcAddr vk_gipa(void) { return p_vkGetInstanceProcAddr; }   // the one loader (gfx_vk.h): the menu UI's backend resolves through it (openspec overlay-menu D2)

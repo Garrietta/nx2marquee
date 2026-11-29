@@ -11,8 +11,7 @@ class RuntimeCompilerTest {
         val launcher = object : GuestProcessLauncher {
             override fun guestEnv() = mutableMapOf<String, String>()
             override fun guest(args: List<String>, extra: Map<String, String>): Process {
-                assertEquals(listOf("-m", "porter.phone_cli", "rebuild-runtime", "/packs/Game-data", "--progress", "json",
-                                    "--allow-profile-drift"), args)
+                assertEquals(listOf("-m", "porter.phone_cli", "rebuild-runtime", "/packs/Game-data", "--progress", "json"), args)
                 assertTrue(extra.isEmpty())
                 return object : Process() {
                     override fun getOutputStream() = ByteArrayOutputStream()
@@ -35,22 +34,12 @@ class RuntimeCompilerTest {
     }
 
     @Test fun `the porter's failure line is the reason the player sees`() {
-        val failed = compile("""{"ev":"say","msg":"[RED] The game profile changed since this pack was built."}""", 1)
+        val failed = compile("""{"ev":"say","msg":"[RED] No game profile for this game. Port the game again from its original files."}""", 1)
         assertFalse(failed.success)
-        assertEquals("The game profile changed since this pack was built.", failed.reason)
+        assertEquals("No game profile for this game. Port the game again from its original files.", failed.reason)
         val worked = compile("""{"ev":"result","data":"/packs/Game-data"}""", 0)
         assertTrue(worked.success)
         assertEquals("", worked.reason)
-    }
-
-    @Test fun `a rebuild always carries the drift allowance, so a changed profile rebuilds without asking`() {
-        val drifted = compile("""{"ev":"say","msg":"The game profile changed since this pack was built. Rebuilding with the current profile."}
-{"ev":"result","data":"/packs/Game-data"}""", 0)
-        assertTrue(drifted.success)
-    }
-
-    @Test fun `the drift allowance reaches the porter on every rebuild`() {
-        assertTrue(RuntimeCompiler.args("/packs/Game-data").contains("--allow-profile-drift"))
     }
 
     @Test fun `runtime command follows current frame generation policy without source keys`() {

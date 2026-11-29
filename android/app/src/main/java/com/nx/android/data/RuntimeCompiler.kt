@@ -11,9 +11,9 @@ data class RuntimeUpdateResult(val success: Boolean, val reason: String = "")
 
 /**
  * Executes only rebuild-runtime; a successful process must also report the requested pack. The rebuild
- * always carries --allow-profile-drift: a pack whose recorded profile no longer matches any candidate is
- * rebuilt with the profile the game has now, without asking — the loading page carries the hint that a
- * misbehaving game is ported again.
+ * uses the profile the pack itself carries (the porter keeps a copy in the pack), with no fingerprint
+ * check and no confirmation step — the loading page carries the hint that a misbehaving game is ported
+ * again.
  */
 class RuntimeCompiler @Inject constructor(private val guestLauncher: GuestProcessLauncher) {
     fun rebuild(pack: String,
@@ -51,11 +51,7 @@ class RuntimeCompiler @Inject constructor(private val guestLauncher: GuestProces
     }
 
     companion object {
-        fun args(pack: String): List<String> {
-            val args = mutableListOf("-m", "porter.phone_cli", "rebuild-runtime", pack, "--progress", "json")
-            // the profile the game has now is always the one a rebuild uses (no confirmation step)
-            args.add("--allow-profile-drift")
-            return args
-        }
+        fun args(pack: String): List<String> =
+            listOf("-m", "porter.phone_cli", "rebuild-runtime", pack, "--progress", "json")
     }
 }
