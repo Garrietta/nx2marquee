@@ -334,7 +334,7 @@ class LibraryPage(QWidget):
             return
         running = launch.is_running(game)
         state_word, tone = self._state_of(game)
-        version = f'{game.version}&nbsp;&nbsp;·&nbsp;&nbsp;' if game.version else ''
+        version = f'{game.version_label}&nbsp;&nbsp;·&nbsp;&nbsp;' if game.version_label else ''
         state_html = f'{version}<span style="color:{tone};">●</span>&nbsp;{state_word}'
         self.panel.show_game(game.name,
                              self.words['stop'] if running else self.words['run'],

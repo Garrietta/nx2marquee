@@ -31,15 +31,22 @@ class Game:
     path: Path
     package: str = ''
     exe_name: str = ''      # the manifest's own name for the executable, when it says
+    display: str = ''       # the game's own display version (the NACP's), when the manifest says
 
     @property
     def icon_path(self) -> Path:
         return self.path / ICON
 
     @property
+    def version_label(self) -> str:
+        """The version a player sees: the display version, with the raw update
+        version (v393216) only as a fallback for packs without one."""
+        return self.display or self.version
+
+    @property
     def label(self) -> str:
         """The name with the version, when there is one."""
-        return f'{self.name}  {self.version}' if self.version else self.name
+        return f'{self.name}  {self.version_label}' if self.version_label else self.name
 
     @property
     def romfs_path(self) -> Path | None:
@@ -114,6 +121,7 @@ def game_of(pack: Path) -> Game | None:
         path=pack,
         package=str(manifest.get('package') or ''),
         exe_name=str(manifest.get('exe') or ''),
+        display=str(manifest.get('display') or ''),
     )
 
 

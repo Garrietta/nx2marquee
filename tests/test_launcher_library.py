@@ -12,15 +12,18 @@ sys.path.insert(0, str(REPO))
 from launcher import library   # noqa: E402
 
 
-def make_pack(root, title_id, name, version='1.0', manifest=True, icon=False):
+def make_pack(root, title_id, name, version='1.0', display='', manifest=True, icon=False):
     """A data pack in a throwaway folder."""
     folder = Path(root) / title_id
     folder.mkdir(parents=True, exist_ok=True)
     if manifest:
-        (folder / 'nx2a-data.json').write_text(json.dumps({
+        man = {
             'title_id': title_id, 'name': name, 'version': version,
             'package': f'org.nx2a.{title_id.lower()}',
-        }), encoding='utf-8')
+        }
+        if display:
+            man['display'] = display
+        (folder / 'nx2a-data.json').write_text(json.dumps(man), encoding='utf-8')
     if icon:
         (folder / 'icon.png').write_bytes(b'\x89PNG\r\n\x1a\n')
     return folder
@@ -72,6 +75,23 @@ class Scan(unittest.TestCase):
             self.assertEqual(game.path, pack)
             self.assertEqual(game.icon_path, pack / 'icon.png')
             self.assertEqual(game.label, 'Mario  1.0')
+
+    def test_the_shown_version_is_the_display_one(self):
+        """The manifest's display is the game's own version (the NACP's); the raw
+        update version (v393216) is what the porter sorts and builds by, not what
+        a player is shown."""
+        with tempfile.TemporaryDirectory() as root:
+            pack = make_pack(root, '0100000011D90000', 'Pokémon', version='v393216', display='1.3.0')
+            game = library.game_of(pack)
+            self.assertEqual(game.version, 'v393216')
+            self.assertEqual(game.version_label, '1.3.0')
+            self.assertEqual(game.label, 'Pokémon  1.3.0')
+
+    def test_a_pack_without_a_display_falls_back_to_the_raw_version(self):
+        with tempfile.TemporaryDirectory() as root:
+            pack = make_pack(root, '0100000000010000', 'Mario', version='v0')
+            game = library.game_of(pack)
+            self.assertEqual(game.version_label, 'v0')
 
     def test_the_porters_own_leftovers_are_not_games(self):
         """A pack the porter is still writing (<name>.partial) has no manifest yet, so

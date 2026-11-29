@@ -26,12 +26,15 @@ from launcher.ui.app import LauncherApp           # noqa: E402
 from porter import config as porter_config        # noqa: E402
 
 
-def make_pack(root, title_id, name, version='1.0', icon=False):
+def make_pack(root, title_id, name, version='1.0', display='', icon=False):
     folder = Path(root) / title_id
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'nx2a-data.json').write_text(json.dumps({
+    man = {
         'title_id': title_id, 'name': name, 'version': version,
-    }), encoding='utf-8')
+    }
+    if display:
+        man['display'] = display
+    (folder / 'nx2a-data.json').write_text(json.dumps(man), encoding='utf-8')
     if icon:
         (folder / 'icon.png').write_bytes(b'\x89PNG\r\n\x1a\n')
     return folder
@@ -96,12 +99,16 @@ class Window(unittest.TestCase):
         """The action panel carries the chosen game's actions and only exists
         while a game is picked; picking the same card again puts it away."""
         library_dir = Path(self.folder.name) / 'library'
-        make_pack(library_dir, '0100000000010000', 'Mario')
+        make_pack(library_dir, '0100000000010000', 'Mario', version='v393216', display='1.3.0')
         self.app.library_page.refresh()
         page = self.app.library_page
         page.pick(page.cards[0])
         self.assertTrue(page.panel.isVisible())
         self.assertEqual(page.panel.title.text(), 'Mario')
+        # The state line leads with the game's own display version, not the raw
+        # update version the porter packs by.
+        self.assertTrue(page.panel.state.text().startswith('1.3.0'))
+        self.assertNotIn('v393216', page.panel.state.text())
         labels = [page.panel.run_button.text(),
                   page.panel.steam_button.text(), page.panel.desktop_button.text()]
         self.assertEqual(labels, [self.app.words['run'],
