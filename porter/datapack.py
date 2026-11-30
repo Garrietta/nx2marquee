@@ -13,7 +13,6 @@
 # Big trees are hard links into the extraction when the volume allows, so the pack takes no extra space; the pack is rebuilt whole when anything in it changes.
 import json, os, shutil, time
 from pathlib import Path
-from porter.revision import PLAYER_API_REVISION
 
 from porter.upstream import settings_registry
 
@@ -144,7 +143,6 @@ def build(dst, *, profile, version, display, patched, romfs, shaders, aoc=None, 
     if drivers: man['drivers'] = list(drivers)
     if exe: man['exe'] = exe   # the Linux line's own executable in the pack (host/dmhost), which the launcher runs
     if profile_h: man['profile_h'] = profile_h
-    man['player_api_revision'] = PLAYER_API_REVISION   # the runtime interface the pack was built against: the app rebuilds the runtime when its own revision differs
     if parts := {p: k for p in SEEDABLE if (k := part_key(tmp, p))}: man['parts'] = parts   # the content keys install's seeding compares
     (tmp / MANIFEST).write_text(json.dumps(man, indent=2), encoding='utf-8')
     # the exported saves (the player's backups) are not the build's own: the pack is rebuilt whole, so they are put aside and put back

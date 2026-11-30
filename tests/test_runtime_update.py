@@ -9,7 +9,6 @@ import unittest
 from unittest.mock import patch
 
 from porter import runtime_update
-from porter.revision import PLAYER_API_REVISION
 
 
 def built_component() -> bytes:
@@ -29,7 +28,7 @@ class RuntimeUpdateTest(unittest.TestCase):
         self.title = '0100000000010000'
         self.manifest = self.pack / 'nx2a-data.json'
         self.manifest.write_text(json.dumps({'title_id': self.title, 'name': 'Game',
-            'host': 'host/libdmhost.so', 'host_front': 2, 'player_api_revision': 0}))
+            'host': 'host/libdmhost.so', 'host_front': 2}))
         for name in ('mods/main', 'shaders/a', 'romfs/file', 'dlc/a',
                      'saves/slot', 'settings.txt', 'drivers/custom.so'):
             p = self.pack / name
@@ -71,8 +70,7 @@ for name in ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', '
         patch.object(runtime_update.config, 'load', return_value={}).start()
         patch.object(runtime_update.toolchain, 'find_ndk', return_value=(self.root / 'ndk', 'test')).start()
         patch.dict(os.environ, {'NX2A_WORK': str(self.root / 'work'),
-                   'NX2A_HOME': str(self.root / 'home'),
-                   'NX2A_PLAYER_API_REVISION': str(PLAYER_API_REVISION)}).start()
+                   'NX2A_HOME': str(self.root / 'home')}).start()
 
     def profile(self, where, text='effective game profile with adjusted memory'):
         """A profile folder (its name is the title ID) and the fingerprint its header has"""
@@ -84,7 +82,7 @@ for name in ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', '
 
     def record(self, fingerprint, host='host/libdmhost.so'):
         self.manifest.write_text(json.dumps({'title_id': self.title, 'name': 'Game',
-            'host': host, 'host_front': 2, 'player_api_revision': 0, 'profile_h': fingerprint}))
+            'host': host, 'host_front': 2, 'profile_h': fingerprint}))
         self.before['nx2a-data.json'] = self.manifest.read_bytes()   # the manifest the test wrote is the baseline
 
     def rebuild(self):
@@ -114,7 +112,7 @@ for name in ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', '
         result = self.rebuild()
         self.assertEqual(result['data'], str(self.pack.resolve()))
         updated = json.loads(self.manifest.read_text())
-        self.assertEqual(updated['player_api_revision'], PLAYER_API_REVISION)
+        self.assertNotIn('player_api_revision', updated)   # the interface counter is gone: app updates never rebuild
         self.assertNotIn('host_front', updated)
         self.assertEqual(updated['host'], 'host/libdmhost.so')
         self.assert_runtime_installed()
@@ -252,13 +250,14 @@ for name in ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', '
         self.assert_runtime_installed()
         self.assert_preserved(manifest=False)
 
-    def test_payload_revision_mismatch_fails_before_compilation(self):
+    def test_a_stale_revision_env_is_ignored(self):
+        # the payload guard is gone with the interface counter: a leftover NX2A_PLAYER_API_REVISION in the
+        # environment means nothing and the rebuild runs (app updates never gate a runtime rebuild on it)
         fingerprint = self.profile(self.root / 'work' / f'{self.title}_build' / 'profile-derived')
         self.record(fingerprint)
-        with patch.dict(os.environ, {'NX2A_PLAYER_API_REVISION': str(PLAYER_API_REVISION + 1)}):
-            with self.assertRaisesRegex(ValueError, 'tools do not match'):
-                self.rebuild()
-        self.assert_preserved()
+        with patch.dict(os.environ, {'NX2A_PLAYER_API_REVISION': '1'}):
+            self.rebuild()
+        self.assert_runtime_installed()
 
     def test_invalid_compiler_output_is_not_activated(self):
         fingerprint = self.profile(self.root / 'work' / f'{self.title}_build' / 'profile-derived')

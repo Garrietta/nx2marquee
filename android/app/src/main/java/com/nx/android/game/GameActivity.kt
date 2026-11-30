@@ -389,10 +389,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     withContext(Dispatchers.IO) {
                         RuntimeLibraries.copyForLaunch(ported, dir)
                     }
-                    // 拷完由 App 写入构建标记（否则下次启动无从判版本）。旧包的运行库是旧前端的，
-                    // 晋升拷贝只是过渡：标记里的接口版本对不上，下一次启动就地重建。
-                    runtimeStorage.writeMarker(dir, RuntimeBuildMarker(
-                        playerApiRevision = ported.playerApiRevision, profileH = ported.profileH))
+                    // 拷完由 App 写入构建标记（标记最后落盘：它在就说明运行库完整，下次启动直接加载）。
+                    runtimeStorage.writeMarker(dir, RuntimeBuildMarker(profileH = ported.profileH))
                 } catch (e: Exception) {
                     return PrepareOutcome(reason = e.message.orEmpty().ifBlank { e.javaClass.simpleName })
                 }
@@ -403,8 +401,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
             }
             rebuild(pack)?.let { return it }
         } else {
-            // 新格式：运行库是统一目录里的正本，标记在、指纹对得上就零拷贝加载；对不上（app 升级让
-            // 接口版本变了、标记没了、档案换了）就地重建——重建把运行库写回目录，启动判断只读目录侧。
+            // 新格式：运行库是统一目录里的正本，标记在就零拷贝加载——App 更新不动它（不按版本重建）；
+            // 只有标记没了或文件不完整（无法加载）才就地重建，重建把运行库写回目录，启动判断只读目录侧。
             if (!forceRebuild && runtimeStorage.complete(dir) && runtimeStorage.matches(ported, runtimeStorage.readMarker(dir))) {
                 return PrepareOutcome(ok = true, hostPath = runtimeStorage.hostOf(dir).absolutePath)
             }

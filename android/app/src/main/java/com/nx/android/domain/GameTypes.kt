@@ -131,32 +131,32 @@ data class Ported(
     val titleId: String,   // 清单里的 title id（存档、私有目录都按它分）
     val name: String = "", // 清单里的游戏名
     val status: String = "", // 清单里的档案状态（playable / wip / boots / experimental）：experimental 的移植提醒玩家它还没被正式调通
-    val playerApiRevision: Int = 0, // Missing or invalid revisions require a runtime update.
     val display: String = "", // 清单里的显示版本（游戏自己的版本号，如 1.1.1）：老的数据包没有这一项
     val romfsAt: String = "", // 清单里的 romfs_at：游戏的文件不在包里，在工作区（老的数据包没有这一项：它们自带 RomFS）
     val graphics: String = "", // 清单里的 graphics：游戏自己用的图形接口（vulkan / gl / nvn，空 = 不知道；老的数据包没有这一项）
     val lan: Boolean? = null, // 清单里的 lan：游戏能不能局域联机（null = 清单里没有这一项：老的数据包，由档案补上）
     val hostDeclared: Boolean = true, // 清单里声明了 host（= 旧格式，运行库在包里；没有这个字段 = 新格式，运行库在统一目录）。默认 true：直接构造的场合按旧格式对待（包里带着宿主）
-    val profileH: String = "", // 清单里的 profile_h（这个包的运行库按哪份档案编的）：与目录侧标记比对
+    val profileH: String = "", // 清单里的 profile_h（这个包的运行库按哪份档案编的）：记录用，不参与运行库的新旧判定
     val marker: RuntimeBuildMarker? = null, // 统一目录侧的构建标记（新格式才有；启动判断只读目录侧）
 ) {
     /** The pack has its runtime (a legacy pack's host file in place; a new-format one its folder marker): it is a port, not a leftover manifest. */
     val hasHost: Boolean get() = if (hostDeclared) host.isFile else marker != null
 
     /**
-     * The pack can run: an old-format pack needs its host (built for the current player interface) inside;
-     * a new-format one needs the runtime folder's build marker for the current interface. The game's files
-     * have to be there either way.
+     * The pack can run: an old-format pack needs the current front's host (libdmhost.so) inside; a new-format
+     * one needs the runtime folder's build marker (written last, so its presence says the runtime is whole).
+     * The game's files have to be there either way. An app update never makes a pack unrunnable: nothing here
+     * compares versions — a runtime that loaded once keeps loading until its files go missing.
      */
     val runnable: Boolean get() = !romfsMissing && when {
-        hostDeclared -> host.isFile && playerApiRevision == PlayerApiRevision.CURRENT
-        else -> marker != null && marker.playerApiRevision == PlayerApiRevision.CURRENT
+        hostDeclared -> host.isFile && host.name == "libdmhost.so"
+        else -> marker != null
     }
 
-    /** Missing host or a different/legacy revision requires a runtime update. */
+    /** Only a missing or incomplete runtime needs a build (the launch rebuilds it in place); an app update never does. */
     val needsRuntimeUpdate: Boolean get() = when {
-        hostDeclared -> !host.isFile || playerApiRevision != PlayerApiRevision.CURRENT
-        else -> marker == null || marker.playerApiRevision != PlayerApiRevision.CURRENT
+        hostDeclared -> !host.isFile || host.name != "libdmhost.so"
+        else -> marker == null
     }
 
     /**
@@ -166,11 +166,11 @@ data class Ported(
 }
 
 /**
- * 统一目录侧的构建标记（build.json）：这份运行库是按什么建的。启动前的指纹比对只读目录侧——
- * 目录升格为正本后，版本跟着正本走（旧包晋升时这份标记由 App 自己写）。
+ * 统一目录侧的构建标记（build.json）：这份运行库是按什么建的（哪版档案、游戏文件在哪）。标记按「最后写入」
+ * 落盘，所以它在就说明运行库完整；App 只凭它的存在加载运行库，从不按版本差异重建（App 更新不动任何包的
+ * 运行库：重建只在运行库缺失或玩家手动触发时发生）。旧标记里可能残留 player_api_revision 字段：读取端忽略。
  */
 data class RuntimeBuildMarker(
-    val playerApiRevision: Int,
     val profileH: String,
     val romfs: String = "",   // where the game's files live (the RomFS is not in the pack: the host reads it from there)
 )

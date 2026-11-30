@@ -2,7 +2,6 @@ package com.nx.android.data
 
 import com.nx.android.BuildConfig
 import com.nx.android.core.storage.AppPaths
-import com.nx.android.domain.PlayerApiRevision
 import com.nx.android.domain.Ported
 import com.nx.android.domain.RuntimeBuildMarker
 import org.json.JSONObject
@@ -31,21 +30,16 @@ class RuntimeStorage @Inject constructor(private val paths: AppPaths) {
         /** the managed hooks, beside the host (the loader's own library loads them) */
         val HOOKS = setOf("libhook_impl.so", "libmain_hook.so", "libfile_redirect_hook.so", "libgsl_alloc_hook.so")
 
-        /** what the app expects a runtime to have been built with right now */
-        fun expected(): RuntimeBuildMarker = RuntimeBuildMarker(
-            playerApiRevision = PlayerApiRevision.CURRENT,
-            profileH = "",           // compared against the pack's own manifest, not a constant
-        )
     }
 
     /** the folder that holds this game's runtime (one per title ID; the ID is normalized to lowercase) */
     fun dir(titleId: String): File = File(paths.files, "runtimes/${titleId.lowercase()}")
 
-    /** the build marker a folder carries, or null when there is none (a half-made or foreign runtime) */
+    /** the build marker a folder carries, or null when there is none (a half-made or foreign runtime).
+     *  Old markers carry a player_api_revision field: it is ignored — the app never judges a runtime by a version. */
     fun readMarker(dir: File): RuntimeBuildMarker? = try {
         val o = JSONObject(File(dir, MARKER_FILE).readText())
         RuntimeBuildMarker(
-            playerApiRevision = o.optInt("player_api_revision", 0),
             profileH = o.optString("profile_h"),
             romfs = o.optString("romfs"),
         )
@@ -72,16 +66,12 @@ class RuntimeStorage @Inject constructor(private val paths: AppPaths) {
         dir.isDirectory && hostOf(dir).isFile && HOOKS.all { File(dir, it).isFile }
 
     /**
-     * The folder's runtime matches what this pack needs: the marker is there, built for the current
-     * interface, its lsfg switch the app's own (when the marker knows it), and its profile the one this
-     * pack was built with (when both sides say which that was).
+     * The folder's runtime is one this pack can load: the marker is there (written last, so its presence says
+     * the runtime is whole). Nothing version-shaped is compared: an app update leaves every runtime alone —
+     * a rebuild happens only when the runtime is missing or the player asks for one.
      */
     fun matches(ported: Ported, marker: RuntimeBuildMarker?): Boolean {
         if (marker == null) return false
-        val expected = expected()
-        if (marker.playerApiRevision != expected.playerApiRevision) return false
-        val packProfile = ported.profileH
-        if (packProfile.isNotEmpty() && marker.profileH.isNotEmpty() && packProfile != marker.profileH) return false
         return true
     }
 
@@ -90,7 +80,6 @@ class RuntimeStorage @Inject constructor(private val paths: AppPaths) {
         dir.mkdirs()
         val pending = File(dir, "$MARKER_FILE.part")
         pending.writeText(JSONObject().let { o ->
-            o.put("player_api_revision", marker.playerApiRevision)
             o.put("profile_h", marker.profileH)
             o.put("romfs", marker.romfs)
             o.toString()

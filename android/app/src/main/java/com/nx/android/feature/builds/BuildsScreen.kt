@@ -249,7 +249,6 @@ private fun TaskDetail(lib: LibraryState, record: PortState.Record, viewModel: B
                 stringResource(R.string.builds_experimental).takeIf { config.experimental },
                 if (config.aliasHeadroom >= 0) stringResource(R.string.builds_alias_short, config.aliasHeadroom) else null,
                 config.sharedFont.takeIf { it.isNotBlank() }?.let { stringResource(R.string.builds_shared_font_short, File(it).name) },
-                stringResource(R.string.builds_mt_replay).takeIf { config.mtReplay },
             ).ifEmpty { listOf(stringResource(R.string.builds_default_options)) }
             Hint(stringResource(R.string.builds_used_options, options.joinToString(" · ")))
         }
@@ -427,8 +426,6 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                 )
                 Hint(stringResource(R.string.builds_shared_font_hint), size = 11.sp)
                 // 固件是整机级的一份，设置页管：这里只管这一轮游戏的事
-                ConfigRow(stringResource(R.string.builds_mt_replay), cfg.mtReplay) { cfg = cfg.copy(mtReplay = it); lib.setConfig(f, cfg) }
-                Hint(stringResource(R.string.builds_mt_replay_hint), size = 11.sp)
                 // 内存紧张的机器：着色器翻译少开几个进程，慢一些，但不被系统杀
                 ConfigRow(stringResource(R.string.builds_low_mem), cfg.lowMem) { cfg = cfg.copy(lowMem = it); lib.setConfig(f, cfg) }
                 Hint(stringResource(R.string.builds_low_mem_hint), size = 11.sp)

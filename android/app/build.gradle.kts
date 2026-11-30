@@ -32,19 +32,6 @@ fun envOf(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
 val nx2aKeystore = File(envOf("NX2A_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/nx2android.keystore")
 
 
-// One revision source for the APK and its bundled porter.
-val playerApiRevision = Regex("(?m)^PLAYER_API_REVISION = ([1-9][0-9]*)$")
-    .find(rootProject.file("../porter/revision.py").readText())!!.groupValues[1].toInt()
-val revisionSources = layout.buildDirectory.dir("generated/playerApiRevision")
-val generatePlayerApiRevision by tasks.registering {
-    inputs.file(rootProject.file("../porter/revision.py"))
-    outputs.dir(revisionSources)
-    doLast {
-        val target = revisionSources.get().file("com/nx/android/domain/PlayerApiRevision.java").asFile
-        target.parentFile.mkdirs()
-        target.writeText("package com.nx.android.domain;\n\npublic final class PlayerApiRevision { public static final int CURRENT = $playerApiRevision; private PlayerApiRevision() {} }\n")
-    }
-}
 // The list of the games the porter knows (docs/PORT_CHECKLIST.md): the build page shows it, so the
 // doc goes into the app's assets. The doc is made from the profiles (docs/gen_tables.py) and copied
 // here at build time: the app shows the list of the commit it was built from, and the repo keeps one
@@ -56,7 +43,7 @@ val copyGameList by tasks.registering(Copy::class) {
     rename { "port_checklist.md" }
 }
 
-tasks.named("preBuild").configure { dependsOn(generatePlayerApiRevision, copyGameList) }
+tasks.named("preBuild").configure { dependsOn(copyGameList) }
 
 android {
     namespace = "com.nx.android"
@@ -88,7 +75,6 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDir(revisionSources.get().asFile)
             // The list of the games the porter knows: copied into the assets by the task above
             assets.srcDir(gameListAssets.get().asFile)
             // The payload (the environment in one archive, the driver): built by packaging/android-apk/build_assets.py.
