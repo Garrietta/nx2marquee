@@ -8,6 +8,66 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha04 - 2026-11-30
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) If a game you exported as a standalone APK crashed the moment it
+  started, export it once more after updating: the export rebuilds the
+  game's own copy of the host, and the game starts. Games exported with
+  the released v0.4.1-alpha03 were never affected, and saves are
+  untouched either way.
+- (中文) 如果你导出的独立游戏一启动就闪退,更新后再导出一次即可:导出会重建
+  游戏自己的宿主库,游戏就能正常启动。用 v0.4.1-alpha03 正式版导出的游戏
+  不受影响,存档始终安全。
+
+#### New
+
+- The game drawer is tabbed now, and the running game's runtime switches
+  (its language and driver) live in it (#198).
+- Updating the app no longer rebuilds a game's runtime: the pack keeps
+  the runtime it was ported with until you ask for a rebuild.
+- The pause menu has the frame-rate pin and the GPU boost rows back.
+- The Builds page says why a game file could not be read, and hints at
+  prod.keys when that is the reason.
+
+#### Fixed
+
+- A standalone game exported from a build made after 2026-11-30 crashed
+  the moment it started: the exported host asked the shell activity for
+  two menu callbacks it does not have, and Android killed the app over
+  the failed lookup. The export clears a failed lookup now, so the game
+  starts, and the menu's Exit still ends it the way it did before.
+- The export's wireless-debugging check no longer reports "not
+  connected" because the system holds a stale port: the probe asks mDNS
+  before it gives up, and **Pair again** posts the code notification and
+  opens wireless debugging in one step.
+- DRAGON QUEST XI S: the game's DLC paks decode on the device again
+  (#703).
+
+### The game profiles (the package the player imports)
+
+New on Android - import the package to play it:
+
+- Romancing SaGa 2: Revenge of the Seven - playable (ported by
+  @rospec14, upstream #689)
+
+Changed:
+
+- Silver Pines - update 1.0.2 plays (upstream #519)
+- Rune Factory: Guardians of Azuma - reads its GPU timestamps at the
+  rate the game expects, so its frame work is measured right
+  (upstream #658)
+- Super Mario Odyssey - cooler: the depth passes split after 256 draws,
+  which keeps long segments smooth (upstream #317)
+
+### Community ports
+
+- **@zFitness** - #198: the tabbed game drawer with the runtime env
+  switches.
+
 ## v0.4.1-alpha03 - 2026-11-29
 
 ### The app (the APK)
