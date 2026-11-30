@@ -31,6 +31,7 @@ enum { DMUI_ACT_QUIT = 1, DMUI_ACT_EDIT_LAYOUT = 2, DMUI_ACT_AUDIO = 3 };   // d
 enum {
     DMUI_CAP_GAMEPAD = 1,   // the platform has a virtual gamepad (Android): the Gamepad tab
     DMUI_CAP_AUDIO = 2,     // the platform can pick an audio output (Android's app menu): the audio row
+    DMUI_CAP_PERF = 4,      // the platform paces frames and clocks the GPU (Android): the frame-rate pin and GPU boost rows
 };
 void dmui_set_caps(int caps);   // the front's capabilities, once at boot (0 = none: Linux today)
 

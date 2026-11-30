@@ -22,8 +22,11 @@ roles stay off without a word.
 own front), and the frame generation is gone (no lsfg/ code, no no_lsfg in the marker). Every pack's runtime
 is rebuilt for this — the front is the one the exported APK carries, and the app drives it instead of
 drawing its own gamepad over a front that drew nothing.
+10: the pause menu gained the frame-rate pin and the GPU boost rows (the shared menu's fps_pin/gpu_turbo
+settings, bridged to DM_FPS_PIN/DM_GPU_TURBO by front_android.c): no new JNI surface, but every pack's
+runtime is rebuilt so its host has the rows — a pack that keeps its 9 host shows a menu without them.
 """
-PLAYER_API_REVISION = 9
+PLAYER_API_REVISION = 10
 
 # The game profiles the player imports (a package of nxnative/dm/games/<title ID>/ folders) into their own folder: what the package was cut from.
 # PROFILES_REVISION counts the syncs of upstream's profiles (1: the first sync, seedds/nxnative at PROFILES_COMMIT); PROFILES_COMMIT is the upstream commit the
