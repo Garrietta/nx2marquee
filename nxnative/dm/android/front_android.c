@@ -61,6 +61,8 @@ static struct {
     char internal[512];      // 内部目录（存档与临时文件）
 } g_host;
 static jmethodID g_audio_menu_method;
+static jmethodID g_exit_method;   // the App shell's exitGame (GameActivity.endProcess: finish + the process goes); absent in the standalone shell
+static ANativeActivity *g_na_act;   // the standalone shell's NativeActivity (ANativeActivity_onCreate): menu_exit's finish() fallback
 int dm_menu_audio_available(void) { return g_audio_menu_method != NULL; }
 AAssetManager *dm_front_assets(void) { return g_host.assets; }   // the APK's assets (overlay_theme.c: the gamepad's theme)
 static pthread_mutex_t g_win_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -756,19 +758,28 @@ static void menu_audio(void) {
 // Exit game (the pause menu's bottom row's left half): the activity finishes the way Android ends it — Activity.finish()
 // through JNI, never a hard exit: the game may be mid-write, and its saves commit atomically (#463). The menu runs
 // on the input thread, so attach like menu_audio; a resume before the destroy finishes again (g_quit, on_resume).
+// Exit game (the pause menu's bottom row's left half): the App shell's exitGame ends the page and the process the way the app's own buttons do
+// (GameActivity.endProcess — one game per process; a bare finish() leaves the host running, a ghost with no page). The standalone shell finishes
+// its NativeActivity instead; a resume before the destroy finishes again (g_quit, on_resume). The menu runs on the input thread: attach like
+// menu_audio. Only when no finish is possible does the process end itself.
 static void menu_exit(void) {
-    if (!g_host.vm || !g_host.activity) { LOG("[RED] [menu] no activity to finish"); return; }
+    if (!g_host.vm || (!g_host.activity && !g_na_act)) { LOG("[RED] [menu] no activity to finish: the process ends itself"); _exit(0); }
     JNIEnv *e = NULL; int attached = 0;
     if ((*g_host.vm)->GetEnv(g_host.vm, (void **)&e, JNI_VERSION_1_6) != JNI_OK) {
-        if ((*g_host.vm)->AttachCurrentThread(g_host.vm, &e, NULL) != JNI_OK) { LOG("[RED] [menu] cannot attach for the exit"); return; }
+        if ((*g_host.vm)->AttachCurrentThread(g_host.vm, &e, NULL) != JNI_OK) { LOG("[RED] [menu] cannot attach for the exit: the process ends itself"); _exit(0); }
         attached = 1;
     }
-    jclass c = (*e)->GetObjectClass(e, g_host.activity); jmethodID m = c ? (*e)->GetMethodID(e, c, "finish", "()V") : NULL;
-    if (m) (*e)->CallVoidMethod(e, g_host.activity, m);
-    int failed = !m || (*e)->ExceptionCheck(e);
-    if (failed) { (*e)->ExceptionClear(e); LOG("[RED] [menu] Activity.finish() failed"); }
+    if (g_host.activity && g_exit_method) {
+        (*e)->CallVoidMethod(e, g_host.activity, g_exit_method);
+        if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionClear(e); LOG("[RED] [menu] exitGame failed: the process ends itself"); _exit(0); }
+    } else {
+        jclass c = (*e)->GetObjectClass(e, g_na_act->clazz); jmethodID m = c ? (*e)->GetMethodID(e, c, "finish", "()V") : NULL;
+        if (m) (*e)->CallVoidMethod(e, g_na_act->clazz, m);
+        if (!m || (*e)->ExceptionCheck(e)) { (*e)->ExceptionClear(e); LOG("[RED] [menu] Activity.finish() failed: the process ends itself"); _exit(0); }
+        atomic_store(&g_quit, 1);
+    }
     if (attached) (*g_host.vm)->DetachCurrentThread(g_host.vm);
-    if (!failed) { atomic_store(&g_quit, 1); LOG("[menu] exit game: the activity finishes"); }   // g_quit and the success line only when finish() went through, or the log contradicts the [RED] one
+    LOG("[menu] exit game: the activity finishes");   // only the ways through are logged: every failure above ended the process with a [RED] line
 }
 static void menu_do(int item) {
     if (item != OVM_EXIT) atomic_store(&g_menu_exit_armed, 0);   // any other row's press takes an armed Exit game back to plain
@@ -1722,6 +1733,7 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     g_dpi = dpi;
     jclass activity_class = (*env)->GetObjectClass(env, activity);
     if (activity_class) g_audio_menu_method = (*env)->GetMethodID(env, activity_class, "openAudioMenu", "()V");
+    if (activity_class) g_exit_method = (*env)->GetMethodID(env, activity_class, "exitGame", "()V");   // the pause menu's Exit game (menu_exit); absent in the standalone shell
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
     char p[700];
@@ -1772,10 +1784,12 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     act->callbacks->onInputQueueCreated = on_queue_created; act->callbacks->onInputQueueDestroyed = on_queue_destroyed;
     act->callbacks->onPause = on_pause; act->callbacks->onResume = on_resume; act->callbacks->onWindowFocusChanged = on_window_focus; act->callbacks->onDestroy = on_destroy;
     ANativeActivity_setWindowFlags(act, AWINDOW_FLAG_KEEP_SCREEN_ON | AWINDOW_FLAG_FULLSCREEN, 0);
+    g_na_act = act;   // kept before the started guard: a configuration change's new activity replaces the finishing one
     static int started; if (started++) return;   // a second onCreate (configuration change) keeps the running game
     JNIEnv *env = act->env;
     jclass activity_class = (*env)->GetObjectClass(env, act->clazz);
     if (activity_class) g_audio_menu_method = (*env)->GetMethodID(env, activity_class, "openAudioMenu", "()V");
+    if (activity_class) g_exit_method = (*env)->GetMethodID(env, activity_class, "exitGame", "()V");   // the pause menu's Exit game (menu_exit); absent in the standalone shell
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
     const char *root = act->externalDataPath ? act->externalDataPath : act->internalDataPath;
