@@ -60,10 +60,6 @@ static dm_set_t g_sets[] = {
     { "stick_zone",  0, 0, 1,   0, 0 },   // the sticks' touch area: their circles / half screen each
     { "rumble",      1, 0, 1,   0, 0 },   // vibration and tap ticks
     { "grid",        0, 0, 1,   0, 0 },   // the layout editor's snap to grid
-    // the pause menu's performance rows (Android, DMUI_CAP_PERF; front_android.c bridges them to
-    // DM_FPS_PIN / DM_GPU_TURBO): both 0 = follow — the pack's env rows (or nothing) decide
-    { "fps_pin",     0, 0, 3,   0, 0 },   // the frame-rate pin: 0 follows the game, 1..3 pin 60/40/30
-    { "gpu_turbo",   0, 0, 4,   0, 0 },   // the GPU's clock: 0 follows the profile, 1..4 = off/on/auto/need
 };
 #define N_SETS (sizeof g_sets / sizeof *g_sets)
 

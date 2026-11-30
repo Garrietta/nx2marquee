@@ -683,26 +683,6 @@ int dm_ui_zh(void) {
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }
 int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // gfx_vk_present.c: the present pass upscales with SGSR 1.0 when the picture grows
 int dm_overlay_sharp(void) { return dm_menu_setting_get("sharpness", 0); }   // its Sharpness, percent
-// ---- the menu's performance rows (fps_pin / gpu_turbo, DMUI_CAP_PERF): the menu writes settings.txt, the engine
-// reads DM_FPS_PIN / DM_GPU_TURBO (dm_pacing.c re-reads the pin every 30 frames, perf_android.c the turbo every 60
-// presents). The bridge keeps the two in step: the launch's values (the app's start env, then env.txt over them) are
-// captured at boot; a row the player set overrides them, "follow" (0) gives them back. Applied at boot and each time
-// the menu closes — the game is held while the menu is open, so a change takes effect on resume, no restart.
-static char g_launch_fps_pin[16], g_launch_gpu_turbo[16];   // the launch's values ("" = none)
-static void perf_env_capture(void) {
-    const char *p = getenv("DM_FPS_PIN"), *t = getenv("DM_GPU_TURBO");
-    snprintf(g_launch_fps_pin, sizeof g_launch_fps_pin, "%s", p ? p : "");
-    snprintf(g_launch_gpu_turbo, sizeof g_launch_gpu_turbo, "%s", t ? t : "");
-}
-static void perf_env_apply(void) {
-    static const char *const PIN[] = {NULL, "60", "40", "30"};            // fps_pin: 0 follows, 1..3 pin
-    static const char *const TURBO[] = {NULL, "0", "1", "auto", "need"};  // gpu_turbo: 0 follows, 1..4 off/on/auto/need
-    int pin = dm_menu_setting_get("fps_pin", 0), turbo = dm_menu_setting_get("gpu_turbo", 0);
-    if (pin > 0 && pin <= 3) setenv("DM_FPS_PIN", PIN[pin], 1);
-    else if (g_launch_fps_pin[0]) setenv("DM_FPS_PIN", g_launch_fps_pin, 1); else unsetenv("DM_FPS_PIN");
-    if (turbo > 0 && turbo <= 4) setenv("DM_GPU_TURBO", TURBO[turbo], 1);
-    else if (g_launch_gpu_turbo[0]) setenv("DM_GPU_TURBO", g_launch_gpu_turbo, 1); else unsetenv("DM_GPU_TURBO");
-}
 static void menu_open(int hi) {
     (void)hi;   // the shared menu places its own focus (the old panel took a row)
     if (!atomic_load(&g_running) || atomic_exchange(&g_menu, 1)) return;
@@ -723,7 +703,6 @@ static void menu_close(void) {
     if (!atomic_exchange(&g_menu, 0)) return;
     atomic_store(&g_menu_t, 0);
     hold_sync(); dm_haptics_suspend(4, 0); dm_overlay_redraw();
-    perf_env_apply();   // the performance rows changed while the game was held: the new values reach the engine as it resumes
     if (dmui_open()) dmui_toggle();   // the shared menu closes with the hold released
     LOG("[menu] closed: the game goes on (gamepad %s, opacity %d%%, rumble %s, frame rate %s, super resolution %s (%d%% sharp), %s)",
         dm_menu_setting_get("overlay", 1) ? "on" : "off", dm_menu_setting_get("opacity", 60), dm_menu_setting_get("rumble", 1) ? "on" : "off",
@@ -1545,9 +1524,8 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
     // the shared menu's platform capabilities (openspec overlay-menu D9): the virtual gamepad's tab,
-    // the audio row only when the app answers openAudioMenu, and the performance rows (this front
-    // paces frames and clocks the GPU; the Linux front does not, so its menu never shows them)
-    dmui_set_caps(DMUI_CAP_GAMEPAD | DMUI_CAP_PERF | (g_audio_menu_method ? DMUI_CAP_AUDIO : 0));
+    // and the audio row only when the app answers openAudioMenu
+    dmui_set_caps(DMUI_CAP_GAMEPAD | (g_audio_menu_method ? DMUI_CAP_AUDIO : 0));
     char p[700];
     snprintf(p, sizeof p, "%s/log.txt", g_root); char prev[720]; snprintf(prev, sizeof prev, "%s/log.prev.txt", g_root); rename(p, prev);
     if (!freopen(p, "w", stderr)) __android_log_print(ANDROID_LOG_ERROR, "dmhost", "cannot write %s", p);
@@ -1578,7 +1556,6 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     { const char *e = getenv("DM_TOUCH"); if (e && atoi(e)) dm_menu_setting_default("overlay", 0); }
     cust_load();   // the layout editor's ui= rows (the store does not model them)
     { int d = dm_menu_setting_get("docked", -1); if (d >= 0) setenv("DM_OPMODE", d ? "1" : "0", 1); }   // over env.txt's: the host reads it once, at its first query
-    perf_env_capture(); perf_env_apply();   // the performance rows over env.txt's DM_FPS_PIN / DM_GPU_TURBO (the launch's values captured first, for "follow")
     menu_font_unpack();   // the pause menu's TTF: assets → internal files → dmui_set_font (before the host thread's first frame)
     g_vm = jvm;
     { pthread_t w; if (!pthread_create(&w, NULL, pad_watch, jvm)) pthread_detach(w); }

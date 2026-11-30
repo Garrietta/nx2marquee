@@ -141,8 +141,6 @@ static const char *const OUT_ZH[] = {"黑底", "无", "细边", "中边", "粗�
 static const char *const SZ_ZH[]  = {"小", "标准", "大", "特大"},            *const SZ_EN[]  = {"Small", "Normal", "Large", "Extra large"};
 static const char *const CFM_ZH[] = {"跟随面键", "下", "右"},                *const CFM_EN[] = {"Follow face", "Bottom", "Right"};
 static const char *const ZONE_ZH[] = {"圆形", "半屏"},                        *const ZONE_EN[] = {"Circles", "Half screen"};
-static const char *const PIN_ZH[] = {"跟随游戏", "60", "40", "30"},           *const PIN_EN[] = {"Follow game", "60", "40", "30"};
-static const char *const TURBO_ZH[] = {"跟随档案", "关", "开", "自动", "需要时"}, *const TURBO_EN[] = {"Follow profile", "Off", "On", "Auto", "When needed"};
 #define SLIDER(lo, hi, step) ((lo) | ((hi) << 8) | ((step) << 16))
 static const mi_t g_items[] = {
     {TAB_GAMEPAD, CT_CHECK,    "显示手柄",     "Show gamepad",        "overlay",     0,              NULL,    NULL,    0},
@@ -155,8 +153,6 @@ static const mi_t g_items[] = {
     {TAB_GAME,    CT_CHECK,    "超分辨率",     "Super resolution",    "sr",          0,              NULL,    NULL,    0},
     {TAB_GAME,    CT_SLIDER,   "锐度",         "Sharpness",           "sharpness",   SLIDER(0, 100, 25), NULL,   NULL,    0},
     {TAB_GAME,    CT_OPMODE,   "运行模式",     "Operation mode",      NULL,          0,              NULL,    NULL,    0},
-    {TAB_GAME,    CT_ENUM,     "帧率档位",     "Frame rate",          "fps_pin",     4,              PIN_ZH,  PIN_EN,  DMUI_CAP_PERF},
-    {TAB_GAME,    CT_ENUM,     "GPU 提频",     "GPU boost",           "gpu_turbo",   5,              TURBO_ZH, TURBO_EN, DMUI_CAP_PERF},
     {TAB_COUNTER, CT_BIT,      "FPS",          "FPS",                 "fps_rows",    FPSO_FPS,       NULL,    NULL,    0},
     {TAB_COUNTER, CT_BIT,      "SOC 温度",     "SoC temperature",     "fps_rows",    FPSO_SOC,       NULL,    NULL,    0},
     {TAB_COUNTER, CT_BIT,      "电池",         "Battery",             "fps_rows",    FPSO_BAT,       NULL,    NULL,    0},
@@ -702,13 +698,6 @@ void dmui_frame(void *cmd, float w, float h) {
                 if (left)  dm_menu_setting_set(it->key, (v + it->arg - 1) % it->arg);
                 if (right) dm_menu_setting_set(it->key, (v + 1) % it->arg);
             }
-            // the performance rows say when to use them (the player cannot see the governor from here)
-            if (!strcmp(it->key, "fps_pin"))
-                igTextDisabled(g_zh ? "帧率在 30 与 60 之间波动时钉 60；游戏跑得太快时钉 30"
-                                    : "Pin 60 when the rate swings between 30 and 60; pin 30 when the game runs too fast");
-            else if (!strcmp(it->key, "gpu_turbo"))
-                igTextDisabled(g_zh ? "关：调频器自己定频率；开：一直最高频；自动：画面跟不上时拉高；需要时：被压在目标帧率以下时拉高"
-                                    : "Off: the governor decides; On: always max clock; Auto: raise when frames fall behind; When needed: raise while held below the target");
             break;
         }
         case CT_OPMODE: {   // handheld (0) / docked (1): a live host toggle, persisted as `docked`
