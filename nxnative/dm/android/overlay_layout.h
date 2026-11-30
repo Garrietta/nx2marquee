@@ -259,7 +259,7 @@ static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"游戏", "计数", "样�
 #else
 #define OVM_TABS 4   // (a power of two: ov_menu_item masks the tab)
 static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_ZONE, OVM_RUMBLE, OVM_PAD, OVM_AUDIO, -1},
-                                                         {OVM_FPS, OVM_SR, OVM_SHARP, OVM_MODE, OVM_EXPORT, OVM_IMPORT, OVM_FPS_TGT, OVM_OC},
+                                                         {OVM_FPS, OVM_SR, OVM_SHARP, OVM_MODE, OVM_FPS_TGT, OVM_OC, OVM_EXPORT, OVM_IMPORT},
                                                          {OVM_ROW_FPS, OVM_ROW_SOC, OVM_ROW_BAT, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1},
                                                          {OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, -1, -1, -1, -1}};
 static const char *const OVM_TAB_NAMES_EN[OVM_TABS] = {"Gamepad", "Game", "Counter", "Style"};

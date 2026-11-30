@@ -164,7 +164,7 @@ int main(void) {
         assert(ov_menu_scroll_rowrect(p,1,fraction,5,r));
         x=r[0]+r[2]*.2f;y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H);touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
-        assert(last_action==OVM_EXPORT && actions==1); // hit test follows a fractionally shifted row
+        assert(last_action==OVM_FPS_TGT && actions==1); // hit test follows a fractionally shifted row
         float sharp_track[3];
         ov_menu_track(p,ov_menu_scroll_slot(1,fraction,3),sharp_track);
         x=sharp_track[0];y=sharp_track[1];
@@ -182,7 +182,7 @@ int main(void) {
         touch(AMOTION_EVENT_ACTION_MOVE,x,y-3.3f*rh,W,H);
         touch(AMOTION_EVENT_ACTION_UP,x,y-3.3f*rh,W,H);
         assert(atomic_load(&g_menu_scroll)==3*OVM_SCROLL_UNITS && actions==0); // clamps at the limit and does not close outside
-        ov_menu_rowrect(p,3,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;   // (scrolled three rows: Import sits in slot 3 now)
+        ov_menu_rowrect(p,5,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;   // (scrolled three rows: Import sits in slot 5 now)
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(last_action==OVM_IMPORT && actions==1);
         ov_menu_rowrect(p,4,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;
@@ -198,7 +198,7 @@ int main(void) {
             if(hi>0 && hi<OVM_ROWS-1) {float slot=ov_menu_scroll_slot(1,offset,hi);assert(slot>=1 && slot+1<=OVM_VIEW_ROWS-1);}
         }
         atomic_store(&g_menu_scroll,OVM_SCROLL_UNITS); atomic_store(&g_menu_hi,ov_menu_body_row(1,ov_menu_body_count(1)-1)); menu_key(DM_BTN_A);   // (the Game tab's last item: its last rows can be empty)
-        assert(last_action==OVM_OC);
+        assert(last_action==OVM_IMPORT);
         menu_tab(0); assert(atomic_load(&g_menu_scroll)==0);
         ov_menu_rowrect(p,2,r); float track[3]; ov_menu_track(p,2,track);
         x=track[0]; y=track[1];
