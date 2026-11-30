@@ -67,6 +67,7 @@ jobs:
             --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined \
             ubuntu:26.04 \
             bash -euxo pipefail -c '
+              sed -i "s|http://archive.ubuntu.com|https://archive.ubuntu.com|g; s|http://security.ubuntu.com|https://security.ubuntu.com|g" /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true
               apt-get update -qq
               apt-get install -y -qq git squashfs-tools ca-certificates python3.14 python3.14-venv libpython3.14 binutils file fuse3 \
                 libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libglib2.0-0 libdbus-1-3 \
