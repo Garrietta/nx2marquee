@@ -29,6 +29,7 @@ class OverlayVisibility(unittest.TestCase):
         struct_in = csrc.between(front, 'struct dm_front_input {', '};') + '};\n'   # front_input.h's plain-data input (the pause menu's own dispatch is the shared ImGui UI's, not under test here)
         zone = csrc.between(front, 'static int zone_stick(', 'static void touch_event(const struct dm_front_input *in) {')   # Stick area half screen (issue #589)
         events = csrc.function(front, 'static void touch_event(const struct dm_front_input *in) {') + csrc.function(front, 'static void pad_mark_used(') + csrc.between(front, 'static int key_data(', 'static int on_input(')   # the touch handler, then the plain-data entries with their helpers and the NativeActivity dispatcher (the lifecycle shells between them are not under test here)
+        menu = csrc.between(front, 'static void menu_do(int item) {', '// ---- 裸数据输入面')   # the real menu actions: Exit game's arm and exit, and the disarm on any other row
         harness = r'''
 #include <assert.h>
 #include <stdatomic.h>
@@ -126,6 +127,21 @@ static int64_t mono_ns(void) { return 1; }
 static void dm_haptics_android_device(int id) { vibration = id; }
 static void menu_open(int tab) { (void)tab; menu_opens++; }
 static void menu_close(void) {}
+static _Atomic int g_set_rumble, g_set_fps, g_set_sr, g_set_labels, g_fps_ver, g_menu_tab, g_sv_st;
+static _Atomic int g_menu_exit_armed;   // front_android.c: Exit game armed (one press; the next press on it ends the game)
+static int exits;
+void dm_overlay_redraw(void) {}
+void dm_haptics_android_set(int on) { (void)on; }
+int dm_opmode(void) { return 0; }
+void dm_set_opmode(int m) { (void)m; }
+static int pad_labels(void) { return atomic_load(&g_set_labels); }
+static int fps_opt_press(int item) { (void)item; return 0; }
+static void menu_tab(int t) { (void)t; }
+static void ed_open(void) {}
+static void sp_open(void) {}
+static void save_export(void) {}
+static void menu_audio(void) {}
+static void menu_exit(void) { exits++; }   // front_android.c: the armed Exit game's second press ends the game
 static uint64_t key_bit(int code) { return code == TEST_PAD_KEY ? DM_BTN_A : 0; }
 static int tx_key(int32_t source, int32_t device, int32_t code, int32_t action, int32_t meta) { (void)source; (void)device; (void)code; (void)action; (void)meta; return 1; }
 static void tx_changed(void) {}
@@ -144,7 +160,7 @@ void dm_input_set(uint64_t b, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
 }
 void dm_touch_set(const dm_touch *points, int n) { (void)points; touches = n; }
 static void (*dm_picture_rect)(float r[4]);
-''' + pad + zone + events + r'''
+''' + pad + zone + events + menu + r'''
 static void controls(int shown);
 static void input_handoff(int test) {
     width = layout ? 2400 : 1920; height = 1080;
@@ -383,6 +399,15 @@ static void edge_stick(void) {
 
 int main(int argc, char **argv) {
     assert(argc == 2); int test = atoi(argv[1]);
+    if (test == 12) {   // Exit game: the first press arms ("Exit game?"), the second ends the game; any other row's press takes it back to plain
+        menu_do(OVM_EXIT);
+        assert(exits == 0 && atomic_load(&g_menu_exit_armed) == 1);
+        menu_do(OVM_EXIT);
+        assert(exits == 1);
+        menu_do(OVM_SHARP);   // (the slider's row does nothing: here it only stands for "another row")
+        assert(atomic_load(&g_menu_exit_armed) == 0);
+        return 0;
+    }
     if (test == 10) { players(); return 0; }
     if (test == 11) { for (layout = 0; layout < 2; layout++) edge_stick(); return 0; }
     if (test == 9) { for (layout = 0; layout < 2; layout++) no_menu_button(); return 0; }
@@ -452,6 +477,9 @@ int main(int argc, char **argv) {
 
     def test_each_controller_is_a_player_of_its_own(self):
         self.run_case(10)
+
+    def test_exit_game_arms_then_exits_on_the_second_press(self):
+        self.run_case(12)
 
 
 if __name__ == '__main__':
