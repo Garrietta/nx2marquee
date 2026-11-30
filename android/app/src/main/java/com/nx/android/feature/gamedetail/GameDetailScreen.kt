@@ -1170,8 +1170,8 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
             },
             buttons = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // 重新配对：只弹收码通知，不跳设置（玩家已经知道码在哪）
-                    QuietButton(locale.str(R.string.lib_apk_repair), onClick = { AdbPairing.begin(context) },
+                    // 重新配对：弹收码通知，同时跳到无线调试页去拿码
+                    QuietButton(locale.str(R.string.lib_apk_repair), onClick = { startPairing() },
                         enabled = AdbPairing.state !is AdbPairing.State.Working)
                     when (apkChannel) {
                         null -> CapsuleButton(locale.str(R.string.lib_apk_check_channel), onClick = {}, enabled = false)
