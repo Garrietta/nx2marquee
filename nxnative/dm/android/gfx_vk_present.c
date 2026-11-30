@@ -541,7 +541,7 @@ static void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImage
 // With a theme in the APK (overlay_theme.c), the gamepad is its sprites instead: an atlas per layout in a texture of its own (g_tt), uploaded once, every
 // control drawn from it on each present; the procedural layer is then only the menu's panel, the dimming and the counter.
 enum { SP_DISC = OV_N, SP_BLACK, SP_WHITE, SP_ACCENT, SP_GREEN, SP_AMBER, SP_RED, SP_GREY, SP_N };   // (black, white, accent: solid blocks, the dimming and the layout editor's frames; green, amber, red, grey: the frame-time graph's bars and target line)
-#define OV_FPS_CHARS "0123456789 FPS-CBATOURNIQM.DELGV%+"   // (the temperature rows: "SOC 52C", "BAT 38C"; the battery row: "BAT 87%+" charging; the driver row: "TURNIP 27.0.0", "QCOM 512.676.53", "NVIDIA ...", "ID 1AB2 ...")
+#define OV_FPS_CHARS "0123456789 FPS-CBATOURNIQM.DELGV"   // (the temperature rows: "SOC 52C", "BAT 38C"; the driver row: "TURNIP 27.0.0", "QCOM 512.676.53", "NVIDIA ...", "ID 1AB2 ...")
 static struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkSampler samp; VkDescriptorSetLayout dsl; VkPipelineLayout layout; VkDescriptorPool pool; VkDescriptorSet set;
                 VkPipeline pipe; VkFormat pfmt; uint32_t w, h, sh, pw, ph, gh, gs, gl, cpr, pad; int fk; VkBuffer up; VkDeviceMemory upm; uint8_t *px, *map; uint64_t panel; int uploaded, lay, cver; float sp[SP_N][4];
                 VkRenderPass rp; VkFramebuffer fb[8]; VkImageView fbview[8]; VkExtent2D fbext[8]; } g_ov;
@@ -1044,8 +1044,7 @@ static void ov_fps_glyphs(int o) {   // the characters into the rows under the p
         else for (int dy = -pad; dy <= pad; dy += gs) for (int dx = -pad; dx <= pad; dx += gs) cv_text(&cv, x + dx, cy + dy, one, gs, black);   // the glyph's shape grown by pad texels every way: a glyph is a union of gs x gs blocks on the gs grid and pad a multiple of gs, so steps of gs give the same shape (7 x 7 draws for Thick, not (6 gs + 1)^2)
     }
 }
-__attribute__((weak)) void dm_counter_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (the fronts: front_android.c / front_linux.c; absent in other builds)
-__attribute__((weak)) int dm_battery_pct(int *charging) { (void)charging; return -1; }   // (the fronts: the battery's charge in percent, -1 when there is none or it is not known)
+__attribute__((weak)) void dm_android_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (front_android.c; absent in other builds)
 static float ov_fps_len(const char *s, float k) { float w = 0; for (; *s; s++) w += ov_fps_adv(*s) * k; return w; }
 static void ov_fps_text(VkCommandBuffer cb, int set, const char *s, float x, float y, float k) {   // a row's characters from the atlas' set (0 colour, 1 red, 2 black); (x, y): its top left
     int n = (int)strlen(OV_FPS_CHARS); float gy = (float)(g_ov.h + g_ov.sh + g_ov.ph), pd = (float)g_ov.pad * k;
@@ -1089,14 +1088,10 @@ static void ov_fps(VkCommandBuffer cb, int64_t now) {   // one value a row: FPS,
     int o = dm_fps_opts(), want = fpso_rows(o);
     char rows[4][32]; int nr = 0, hot[4] = {0};
     if (want & FPSO_FPS) { if (fps < 0) snprintf(rows[nr++], 32, "FPS --"); else snprintf(rows[nr++], 32, "FPS %d", fps > 999 ? 999 : fps); }
-    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_counter_temps(&soc, &bat);   // the fronts: the chip's hottest CPU / GPU zone and the battery's temperature, whole degrees C (-1000: not known)
-    int charging = 0, pct = (want & FPSO_BAT) ? dm_battery_pct(&charging) : -1;   // the fronts: the battery's charge (MHGURecomp's battery_text: SDL_GetPowerInfo on Linux, the battery intent on Android)
+    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_android_temps(&soc, &bat);   // front_android.c: the chip's hottest CPU / GPU zone and the battery, whole degrees C (-1000: not known)
     // red from where it is dangerously hot: the chip at 80 C (phones throttle hard in the high 80s), the battery at 45 C (Android's warnings and charging limits)
     if ((want & FPSO_SOC) && soc > -100 && soc < 1000) { hot[nr] = soc >= 80; snprintf(rows[nr++], 32, "SOC %dC", soc); }
-    if (want & FPSO_BAT) {
-        if (pct >= 0) snprintf(rows[nr++], 32, "BAT %d%%%s", pct, charging ? "+" : "");   // the charge, MHGU's shape ("87% +"): a percent says more than a temperature
-        else if (bat > -100 && bat < 1000) { hot[nr] = bat >= 45; snprintf(rows[nr++], 32, "BAT %dC", bat); }   // no charge known: the temperature, as before
-    }
+    if ((want & FPSO_BAT) && bat > -100 && bat < 1000) { hot[nr] = bat >= 45; snprintf(rows[nr++], 32, "BAT %dC", bat); }
     if (want & FPSO_DRV) snprintf(rows[nr++], 32, "%s", g_vk_driver);
     int gr = (want & FPSO_GRAPH) != 0;   // the frame-time graph under the rows: as wide as the block, at least 24 digits, 2.5 text lines high
     if (!nr && !gr) return;

@@ -47,10 +47,6 @@ static dm_set_t g_sets[] = {
     { "fps_colour",  0, 0, 4,   0, 0 },   // the text colour (FPSO_WHITE .. FPSO_MAGENTA)
     { "fps_outline", 0, 0, 4,   0, 0 },   // the block / outline (FPSO_BOX .. FPSO_THICK)
     { "fps_size",    1, 0, 3,   0, 0 },   // the letters' scale (FPSO_NORMAL by default)
-    { "labels",     -1, -1, 1,  0, 0 },   // a controller's face buttons: 0 by position (Nintendo: right is A),
-                                          // 1 by label (an Xbox controller's A is the game's A), -1: env decides (DM_PAD_LABEL)
-    { "menu_confirm", 0, 0, 2,  0, 0 },   // the menu's confirm button: 0 follows the face buttons row,
-                                          // 1 the bottom button confirms (Xbox menu habit), 2 the right one (Nintendo)
 };
 #define N_SETS (sizeof g_sets / sizeof *g_sets)
 

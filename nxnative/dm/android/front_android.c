@@ -612,10 +612,8 @@ static void *pad_watch(void *a) {
 // Battery: the sticky ACTION_BATTERY_CHANGED intent's "temperature" (tenths of a degree), which any app may read. Chip: the hottest of the kernel's
 // thermal zones whose type starts with "cpu" or "gpu" and whose temp file the app may read (SELinux keeps them from apps on some phones: then none).
 static _Atomic int g_temp_soc = -1000, g_temp_bat = -1000;   // whole degrees C; -1000 = not known
-static _Atomic int g_bat_pct = -1, g_bat_chg;                 // the battery's charge in percent (-1: not known) and charging
 static _Atomic int64_t g_temp_want;                           // when the counter last asked (CLOCK_MONOTONIC ns)
-void dm_counter_temps(int *soc, int *bat) { atomic_store(&g_temp_want, mono_ns()); *soc = atomic_load(&g_temp_soc); *bat = atomic_load(&g_temp_bat); }
-int dm_battery_pct(int *charging) { atomic_store(&g_temp_want, mono_ns()); *charging = atomic_load(&g_bat_chg); return atomic_load(&g_bat_pct); }
+void dm_android_temps(int *soc, int *bat) { atomic_store(&g_temp_want, mono_ns()); *soc = atomic_load(&g_temp_soc); *bat = atomic_load(&g_temp_bat); }
 static void *temp_watch(void *a) {
     JavaVM *vm = a; JNIEnv *E = NULL; pthread_setname_np(pthread_self(), "tempwatch");
     char zones[64][64]; int nz = 0;
@@ -651,16 +649,6 @@ static void *temp_watch(void *a) {
             jobject in = (*E)->CallObjectMethod(E, g_host.activity, mReg, NULL, filter); jstring k = (*E)->NewStringUTF(E, "temperature");
             jint t = in && k && !jx(E) ? (*E)->CallIntMethod(E, in, mInt, k, -10000) : -10000; if (jx(E)) t = -10000;
             atomic_store(&g_temp_bat, t > -10000 ? (t + 5) / 10 : -1000);
-            if (in) {   // the charge too (MHGURecomp's battery_text): level/scale, and charging from the status (2 CHARGING, 5 FULL)
-                jstring kl = (*E)->NewStringUTF(E, "level"), ks = (*E)->NewStringUTF(E, "scale"), kst = (*E)->NewStringUTF(E, "status");
-                jint level = kl && !jx(E) ? (*E)->CallIntMethod(E, in, mInt, kl, -1) : -1;
-                jint scale = ks && !jx(E) ? (*E)->CallIntMethod(E, in, mInt, ks, -1) : -1;
-                jint status = kst && !jx(E) ? (*E)->CallIntMethod(E, in, mInt, kst, -1) : -1;
-                if (jx(E)) level = scale = status = -1;
-                atomic_store(&g_bat_pct, level >= 0 && scale > 0 ? (int)((long)level * 100 / scale) : -1);
-                atomic_store(&g_bat_chg, status == 2 || status == 5);
-                if (kl) (*E)->DeleteLocalRef(E, kl); if (ks) (*E)->DeleteLocalRef(E, ks); if (kst) (*E)->DeleteLocalRef(E, kst);
-            }
             if (in) (*E)->DeleteLocalRef(E, in); if (k) (*E)->DeleteLocalRef(E, k);
         }
     }

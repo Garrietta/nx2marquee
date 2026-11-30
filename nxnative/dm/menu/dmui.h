@@ -22,7 +22,6 @@ enum {
     DMUI_KEY_OK, DMUI_KEY_BACK,                                  // confirm; back (top level: close the menu)
     DMUI_KEY_TAB_PREV, DMUI_KEY_TAB_NEXT,                        // the shoulders (L1/ZL, R1/ZR)
     DMUI_KEY_START, DMUI_KEY_SELECT,                             // + / − (reserved)
-    DMUI_KEY_BSPACE, DMUI_KEY_DELETE, DMUI_KEY_SELECT_ALL,       // text entry: Backspace, forward Delete, Ctrl+A
 };
 enum { DMUI_ACT_QUIT = 1 };                                      // dmui_poll_action's actions
 
@@ -64,16 +63,3 @@ void dmui_vk_invalidate(void);                   // the swapchain's format or si
 // Where the font file lives (Linux: <root>/font/ui.ttf; Android hands over its assets copy in
 // phase 2). Call before the first frame; the default reads DM_ROOT at first use.
 void dmui_set_font(const char *path);
-
-// ---- text entry (the game's software keyboard, hle_swkbd.c → front_text_input) ----------------
-// A second view of the same window (MHGURecomp's View::Keyboard): title, the text with a `|`
-// caret, the 42-char grid and the action rows. Threads: dmui_text_input runs on the GAME's
-// thread and blocks it (the game is held as by the menu); the front's event threads keep
-// feeding dmui_input_* / dmui_input_text; the context thread draws the view and finishes the
-// request. One request at a time: a concurrent call returns 0 (cancel) at once.
-// Returns 1 with the text in out on accept, 0 on cancel (out untouched), -1 on bad arguments.
-// The caller checks the window (no window: return -1 itself, as before).
-int  dmui_text_input(const char *title, const char *sub, const char *guide, const char *initial,
-                     int max_chars, char *out, int out_cap);
-int  dmui_text_active(void);                 // a request is open: the front routes all input here
-void dmui_input_text(const char *utf8);      // printable text (keyboard text events, paste); any length
