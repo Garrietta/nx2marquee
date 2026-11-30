@@ -59,6 +59,7 @@ import com.nx.android.domain.GameIdentity
 import com.nx.android.domain.GameInfo
 import com.nx.android.domain.GameProfileStatus
 import com.nx.android.domain.GAME_FILE_EXTENSIONS
+import com.nx.android.domain.GameRead
 import com.nx.android.domain.GameStatus
 import com.nx.android.domain.LibraryLogic
 import com.nx.android.domain.Ported
@@ -95,7 +96,7 @@ private fun sourceMatchesTarget(target: File, candidate: File): Boolean {
 fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 actions: AppActions, onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                 onOpenProfiles: () -> Unit, onOpenGameList: () -> Unit, onOpenAgent: () -> Unit = {},
-                agentVisible: Boolean = true) {
+                onOpenSettings: () -> Unit = {}, agentVisible: Boolean = true) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
     LaunchedEffect(uiState.running) { if (uiState.running) viewModel.buildStarted() }
@@ -113,7 +114,7 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
     }
     BuildsScreen(viewModel.library, viewModel, uiState, keys, envReady, actions, onRequest, onLog,
         onImportProfiles = onOpenProfiles, onOpenGameList = onOpenGameList,
-        onOpenAgent = onOpenAgent, agentVisible = agentVisible)
+        onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings, agentVisible = agentVisible)
 }
 
 @Composable
@@ -121,7 +122,8 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          keys: String, envReady: Boolean, actions: AppActions,
                          onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
-                         onOpenAgent: () -> Unit, agentVisible: Boolean = true) {
+                         onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
+                         agentVisible: Boolean = true) {
     val locale = LocalAppLocale.current
     val running = uiState.running
     val target = uiState.target?.let(::File) ?: uiState.gameFile.takeIf { running }?.let { File(it) }
@@ -140,7 +142,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                 onBack = { viewModel.closeBuild() },
             )
             target != null && viewModel.preparing && !running ->
-                TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest)
+                TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest, onOpenSettings)
             current != null -> TaskDetail(
                 lib, current, viewModel, actions, onLog,
                 active = running,
@@ -170,6 +172,22 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                                 modifier = Modifier.heightIn(min = 30.dp),
                             ) {
                                 Text(stringResource(R.string.builds_profiles_import),
+                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    // prod.keys：无 [标题ID] 标签的文件靠它识别，移植的解包也靠它（弱提示，不拦着选文件）
+                    if (keys.isBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.builds_keys_missing), style = MaterialTheme.typography.bodySmall,
+                                color = NxPalette.Building)
+                            TextButton(
+                                onClick = onOpenSettings,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 30.dp),
+                            ) {
+                                Text(stringResource(R.string.builds_keys_setup),
                                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -282,7 +300,8 @@ private fun CancelConfirmDialog(onCancel: () -> Unit, onDismiss: () -> Unit) {
 
 @Composable
 private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: BuildsViewModel, keys: String, envReady: Boolean,
-                       f: File, actions: AppActions, onRequest: (PickerRequest) -> Unit) {
+                       f: File, actions: AppActions, onRequest: (PickerRequest) -> Unit,
+                       onOpenSettings: () -> Unit = {}) {
     val locale = LocalAppLocale.current
     val status = lib.statusOf(f)
     var cfg by remember(f.absolutePath, viewModel.preparedConfig) {
@@ -324,29 +343,63 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
         }
 
         // 识别到的文件：移植器认出了什么、从哪认出的、这一轮打哪个版本，以及文件该怎么放
-        if (info != null || viewModel.gameInfo.reading) {
+        val readError = viewModel.gameInfo.error
+        if (info != null || viewModel.gameInfo.reading || readError != null) {
             Section(stringResource(R.string.builds_files_title)) {
-                if (info == null) {
-                    Hint(stringResource(R.string.builds_files_reading))
-                } else {
-                    if (info.base.isNotEmpty()) {
-                        FileLine(stringResource(R.string.builds_files_base), info.base,
-                            onClick = { actions.onToast(info.base) })
-                    }
-                    FileList(stringResource(R.string.builds_files_update), info.updates, actions)
-                    FileList(stringResource(R.string.builds_files_dlc), info.dlc, actions)
-                    if (info.packVersion.isNotEmpty()) {
-                        Text(stringResource(R.string.builds_info_pack, info.packVersion),
+                when {
+                    viewModel.gameInfo.reading -> Hint(stringResource(R.string.builds_files_reading))
+                    // 读取失败：原因就地给出（porter 的原文，不翻译），不弹窗、不拦着构建
+                    readError != null -> {
+                        Text(stringResource(R.string.builds_inspect_failed),
                             style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                            color = NxPalette.Danger, fontSize = 11.sp)
+                        Text(
+                            when {
+                                readError.message.isNotEmpty() -> readError.message
+                                readError.kind == GameRead.Kind.ENV_NOT_READY -> stringResource(R.string.builds_inspect_env_not_ready)
+                                readError.kind == GameRead.Kind.TIMEOUT -> stringResource(R.string.builds_inspect_timeout)
+                                else -> stringResource(R.string.builds_inspect_no_answer)
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        )
+                        // 这类失败配上（或修好）prod.keys 就能读：给指引与设置入口
+                        if (readError.mentionsKeys) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(stringResource(R.string.builds_keys_for_error), style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp, color = NxPalette.Building)
+                                TextButton(
+                                    onClick = onOpenSettings,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.heightIn(min = 30.dp),
+                                ) {
+                                    Text(stringResource(R.string.builds_keys_setup),
+                                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
-                    Hint(stringResource(R.string.builds_files_hint), size = 11.sp)
-                    // 档案包：这一版有、玩家那一份没有（提示去导入，不拦着构建）
-                    if (viewModel.packStale) Text(
-                        stringResource(R.string.builds_profiles_pack_stale),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp, color = NxPalette.Building,
-                    )
+                    info != null -> {
+                        if (info.base.isNotEmpty()) {
+                            FileLine(stringResource(R.string.builds_files_base), info.base,
+                                onClick = { actions.onToast(info.base) })
+                        }
+                        FileList(stringResource(R.string.builds_files_update), info.updates, actions)
+                        FileList(stringResource(R.string.builds_files_dlc), info.dlc, actions)
+                        if (info.packVersion.isNotEmpty()) {
+                            Text(stringResource(R.string.builds_info_pack, info.packVersion),
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        }
+                        Hint(stringResource(R.string.builds_files_hint), size = 11.sp)
+                        // 档案包：这一版有、玩家那一份没有（提示去导入，不拦着构建）
+                        if (viewModel.packStale) Text(
+                            stringResource(R.string.builds_profiles_pack_stale),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp, color = NxPalette.Building,
+                        )
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nx.android.domain.GameInfo
 import com.nx.android.domain.GameInspector
+import com.nx.android.domain.GameRead
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,6 +28,10 @@ class GameInfoReader(
     var info by mutableStateOf<GameInfo?>(null)
         private set
 
+    /** Why the read failed (null while reading, on success, and before the first read) */
+    var error by mutableStateOf<GameRead.Failed?>(null)
+        private set
+
     /** A read is running */
     var reading by mutableStateOf(false)
         private set
@@ -45,11 +50,16 @@ class GameInfoReader(
         current = path
         job?.cancel()
         info = null
+        error = null
         reading = true
         job = scope.launch {
             val result = runCatching { inspector.inspect(path, keys) }.getOrNull()
             if (path != current) return@launch   // the player picked another file: this answer is late
-            info = result
+            when (result) {
+                is GameRead.Report -> info = result.info
+                is GameRead.Failed -> error = result
+                null -> error = GameRead.Failed("", GameRead.Kind.NO_ANSWER)
+            }
             reading = false
             reads++
         }
@@ -60,6 +70,7 @@ class GameInfoReader(
         current = ""
         job?.cancel()
         info = null
+        error = null
         reading = false
     }
 }

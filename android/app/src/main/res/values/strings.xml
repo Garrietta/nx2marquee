@@ -423,6 +423,13 @@
     <string name="builds_files_folder">%1$s/</string>
     <string name="builds_files_more">%1$d more (tap for all)</string>
     <string name="builds_files_reading">Reading the game files…</string>
+    <string name="builds_inspect_failed">Could not read this game file</string>
+    <string name="builds_inspect_env_not_ready">The porting environment is not ready — finish its setup first</string>
+    <string name="builds_inspect_timeout">Reading timed out — try again</string>
+    <string name="builds_inspect_no_answer">The porter gave no answer</string>
+    <string name="builds_keys_missing">prod.keys is not set: untagged dumps cannot be read and no port can start</string>
+    <string name="builds_keys_for_error">Setting prod.keys lets this kind of file be read</string>
+    <string name="builds_keys_setup">Set up</string>
     <string name="builds_files_hint">The updates and the DLC next to the base game (a first-level subfolder works too) are packed along.</string>
     <string name="builds_info_reading">Reading the game…</string>
     <string name="builds_experimental_auto">This game has no profile yet, so the experimental port is pre-selected (it may not start).</string>

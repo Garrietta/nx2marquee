@@ -618,6 +618,7 @@ fun MainScreen(
                         // The list of the games covers the whole screen too: it is drawn here, not in the page
                         onOpenGameList = { gameListOpen = true },
                         onOpenAgent = { agentPanelOpen = true },
+                        onOpenSettings = { settingsOpen = true },
                         agentVisible = agentReady,
                     )
                 }
