@@ -94,21 +94,20 @@ static void stick_recompute(void) {
     g_kbd_ly = (k_up - k_down) * DM_STICK_MAX;   // the host reads a positive y as up (hle_hid.c: ly > thresh is LUp)
 }
 
-// ---- the pause menu (menu/dmui.c + menu/dm_menu.c, openspec overlay-menu): F8 / Insert / R3+L2
-// (same device) open the shared ImGui menu; while it is open the game is held and nothing passes
-// through. The channels below route through it, so its names sit here first. dm_menu_hold does the
-// freezing (clock, audio, movies); dm_menu_quit is the launcher-facing exit; the fps switch is the
-// one persisted setting (the pack's settings.txt, the app's KEY=VALUE format).
-static int g_menu_held;   // dmui_open() mirrored: the hold's transitions log here
+// ---- the pause menu (the overlay menu: overlay_layout.h's rows, gfx_vk_present.c's ov_panel): F8 /
+// Insert / R3+L2 (same device) open it; while it is open the game is held and nothing passes through.
+// dm_menu_hold does the freezing (clock, audio, movies); the settings ride in the pack's settings.txt
+// through menu/dm_menu.c (the app's KEY=VALUE format). The ImGui menu (menu/dmui.c) stays in the tree,
+// unused: its Turnip draw bug is unresolved (my-docs 用户问题/02).
+static _Atomic int g_menu, g_menu_hi = -1, g_menu_tab, g_menu_scroll, g_fps_ver;
 static uint64_t g_padcmd_prev, g_relay_prev;   // the injected channels' last seen state: presses are edges
 void dm_audio_suspend(int on);   // hle_audio.c (hle.h): used through dm_menu_hold
 static void menu_pad_tick(void);
 static int menu_key_event(SDL_Keycode k, int down);   // 1 = consumed by the menu (or its opening shortcut)
+static void menu_open(int hi), menu_close(void), menu_key(uint64_t bit);   // the overlay menu's entry points (the injected channels and the pad tick call them)
 static int g_guest_on;   // the guest thread is up: there is a game to hold (the test card runs without one)
-static int dmui_key_of(uint64_t bit);   // a DM_BTN bit → the UI's semantic key (defined in the menu block below)
-#include "dmui.h"       // menu/dmui.h: the shared ImGui menu (openspec overlay-menu)
 #include "dm_menu.h"    // menu/dm_menu.h: hold / quit / the persisted setting
-#include "dm_fps_opts.h"   // android/dm_fps_opts.h: the FPSO_* encoding dm_fps_opts() packs for the backend
+#include "overlay_layout.h"   // the menu's rows (OVM_*), the FPSO_* encoding, the panel's geometry
 
 static void key_apply(SDL_Keycode k, int down) {
     uint64_t b = g_kbd_btn;
@@ -181,7 +180,7 @@ static void pad_publish(int i) {
     uint64_t b = 0;
     int32_t ax[4] = {0, 0, 0, 0};
     if (!pad_raw_state(i, &b, ax)) { dm_pad_set_player(g_pad_player[i], 0, 0, 0, 0, 0); dm_pad_players(pad_mask()); return; }
-    if (dmui_open()) { b = 0; ax[0] = ax[1] = ax[2] = ax[3] = 0; }   // the menu holds the game: nothing passes through
+    if (atomic_load(&g_menu)) { b = 0; ax[0] = ax[1] = ax[2] = ax[3] = 0; }   // the menu holds the game: nothing passes through
     dm_pad_set_player(g_pad_player[i], b, ax[0], -ax[1], ax[2], -ax[3]);
     dm_pad_players(pad_mask());
 }
@@ -243,13 +242,12 @@ static void padcmd_tick(void) {
     }
     uint64_t mb = padcmd_btn;
     if ((mb & (DM_BTN_RS | DM_BTN_ZL)) == (DM_BTN_RS | DM_BTN_ZL) && (g_padcmd_prev & (DM_BTN_RS | DM_BTN_ZL)) != (DM_BTN_RS | DM_BTN_ZL)) {
-        g_padcmd_prev = mb; if (g_guest_on) dmui_toggle(); return;   // R3 + L2 opens the menu (the pair's edge: it fires once per press)
+        g_padcmd_prev = mb; if (atomic_load(&g_menu)) menu_close(); else menu_open(-1); return;   // R3 + L2 opens the menu (the pair's edge: it fires once per press)
     }
-    uint64_t presses = mb & ~g_padcmd_prev, releases = g_padcmd_prev & ~mb;
+    uint64_t presses = mb & ~g_padcmd_prev;
     g_padcmd_prev = mb;
-    if (dmui_open()) {   // the menu consumes the file's presses; the game's pad stays empty while it is open
-        for (; presses; presses &= presses - 1) { int k = dmui_key_of(presses & -presses); if (k >= 0) dmui_input_pad(k, 1); }
-        for (; releases; releases &= releases - 1) { int k = dmui_key_of(releases & -releases); if (k >= 0) dmui_input_pad(k, 0); }
+    if (atomic_load(&g_menu)) {   // the menu consumes the file's presses; the game's pad stays empty while it is open
+        for (; presses; presses &= presses - 1) menu_key(presses & -presses);
         dm_pad_set_player(0, 0, 0, 0, 0, 0); dm_pad_players(1);
         return;
     }
@@ -286,13 +284,12 @@ static void pad_relay_tick(void) {
     if (mask & 4096u) b |= DM_BTN_ZL;  if (mask & 8192u) b |= DM_BTN_ZR;
     if (mask & 256u) b |= DM_BTN_LS;   if (mask & 512u) b |= DM_BTN_RS;   // the thumbs (pad_relay.c): R3 with L2 opens the menu
     if ((b & (DM_BTN_RS | DM_BTN_ZL)) == (DM_BTN_RS | DM_BTN_ZL) && (g_relay_prev & (DM_BTN_RS | DM_BTN_ZL)) != (DM_BTN_RS | DM_BTN_ZL)) {
-        g_relay_prev = b; if (g_guest_on) dmui_toggle(); return;   // the pair's edge: once per press
+        g_relay_prev = b; if (atomic_load(&g_menu)) menu_close(); else menu_open(-1); return;   // the pair's edge: once per press
     }
-    uint64_t presses = b & ~g_relay_prev, releases = g_relay_prev & ~b;
+    uint64_t presses = b & ~g_relay_prev;
     g_relay_prev = b;
-    if (dmui_open()) {   // the menu takes the relay's presses; the game's pad stays empty
-        for (; presses; presses &= presses - 1) { int k = dmui_key_of(presses & -presses); if (k >= 0) dmui_input_pad(k, 1); }
-        for (; releases; releases &= releases - 1) { int k = dmui_key_of(releases & -releases); if (k >= 0) dmui_input_pad(k, 0); }
+    if (atomic_load(&g_menu)) {   // the menu takes the relay's presses; the game's pad stays empty
+        for (; presses; presses &= presses - 1) menu_key(presses & -presses);
         dm_pad_set_player(0, 0, 0, 0, 0, 0); dm_pad_players(1);
         return;
     }
@@ -300,10 +297,17 @@ static void pad_relay_tick(void) {
     dm_pad_players(1);
 }
 
-// ---- the pause menu's glue: the shared UI module (menu/dmui.c) driven by this front's events. The
-// menu's open state lives in the module; the hold (clock, audio, movies) and the quit run from here,
-// on this thread — the same lifecycle the window's close takes. One persisted setting (fps) rides in
-// the pack's settings.txt through menu/dm_menu.c, the app's KEY=VALUE format.
+// ---- the pause menu's glue: the overlay menu (overlay_layout.h's rows, gfx_vk_present.c's ov_panel)
+// driven by this front's events. The menu's open state lives here; the hold (clock, audio, movies) and
+// the quit run from here, on this thread — the same lifecycle the window's close takes. The settings
+// ride in the pack's settings.txt through menu/dm_menu.c, the app's KEY=VALUE format.
+int dm_menu_scroll_position(void) { return atomic_load(&g_menu_scroll); }
+int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c, ExternalActivity): the settings and the selection, packed (overlay_layout.h's bit doc)
+    if (!atomic_load(&g_menu)) return -1;
+    return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
+           (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
+           (dm_menu_setting_get("sharpness", 0) / 25) << 13;
+}
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }   // the counter's switch: the menu's persisted setting (read through the cache)
 int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // super resolution: the present pass upscales with SGSR 1.0 when the picture grows
 int dm_overlay_sharp(void) {   // its Sharpness, percent; the runtime value is a multiple of 25, as the app's
@@ -321,45 +325,136 @@ int dm_fps_opts(void) {
                      dm_menu_setting_get("fps_size", FPSO_NORMAL));
 }
 
-// a pad state's DM_BTN bit → the UI's semantic key (-1: the menu does not use it)
-static int dmui_key_of(uint64_t bit) {
-    switch (bit) {
-    case DM_BTN_A: return DMUI_KEY_OK; case DM_BTN_B: return DMUI_KEY_BACK;
-    case DM_BTN_UP: return DMUI_KEY_UP; case DM_BTN_DOWN: return DMUI_KEY_DOWN;
-    case DM_BTN_LEFT: return DMUI_KEY_LEFT; case DM_BTN_RIGHT: return DMUI_KEY_RIGHT;
-    case DM_BTN_L: case DM_BTN_ZL: return DMUI_KEY_TAB_PREV;
-    case DM_BTN_R: case DM_BTN_ZR: return DMUI_KEY_TAB_NEXT;
-    default: return -1;   // X/Y, the sticks' presses, +/−: reserved rows and panels use them later
+static void menu_tab(int t) { t = (t % OVM_TABS + OVM_TABS) % OVM_TABS; if (atomic_exchange(&g_menu_tab, t) != t) atomic_store(&g_menu_scroll, 0); dm_overlay_redraw(); }
+static void menu_sharp(int v) {   // the Sharpness slider: whole 25 percent steps, drawn at once
+    v = v < 0 ? 0 : v > 100 ? 100 : (v + 12) / 25 * 25;
+    if (dm_menu_setting_get("sharpness", 0) != v) { dm_menu_setting_set("sharpness", v); dm_overlay_redraw(); }
+}
+static int fps_opt_press(int item) {   // a menu item of the Counter or Style tab: 1 when it changed an option
+    int o = dm_fps_opts(), n = fpso_step(o, item);
+    if (n == o) return 0;
+    dm_menu_setting_set("fps_rows", fpso_rows(n)); dm_menu_setting_set("fps_pos", fpso_pos(n));
+    dm_menu_setting_set("fps_colour", fpso_colour(n)); dm_menu_setting_set("fps_outline", fpso_outline(n));
+    dm_menu_setting_set("fps_size", fpso_size(n));
+    atomic_fetch_add(&g_fps_ver, 1); return 1;
+}
+static void menu_do(int item) {
+    if (item == OVM_FPS) dm_menu_setting_set("fps", !dm_menu_setting_get("fps", 0));
+    else if (item == OVM_SR) dm_menu_setting_set("sr", !dm_menu_setting_get("sr", 0));
+    else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)
+    else if (fps_opt_press(item)) {}   // the counter's rows, corner, colour, outline and size (the store saves)
+    else if (item == OVM_TAB) { menu_tab(atomic_load(&g_menu_tab) + 1); return; }
+    else if (item == OVM_QUIT) { dm_menu_quit(); return; }
+    if (item == OVM_RESUME) menu_close(); else dm_overlay_redraw();
+}
+static void menu_key(uint64_t bit) {   // a controller key pressed while the menu is open: up and down go through the rows, left and right change the tab or the slider
+    int hi = atomic_load(&g_menu_hi), tab = atomic_load(&g_menu_tab), item = hi >= 0 ? ov_menu_item(tab, hi) : -1;
+    if (bit == DM_BTN_UP || bit == DM_BTN_DOWN) {
+        for (int k = 0; k < OVM_ROWS; k++) { hi = hi < 0 ? (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1) : (hi + (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1)) % OVM_ROWS; if (ov_menu_item(tab, hi) >= 0) break; }
+        atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(tab, ov_menu_scroll_rows(atomic_load(&g_menu_scroll)), hi) * OVM_SCROLL_UNITS)); dm_overlay_redraw();
+    } else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_SHARP) { menu_sharp(dm_menu_setting_get("sharpness", 0) + (bit == DM_BTN_LEFT ? -25 : 25)); }
+    else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_TAB) menu_tab(tab + (bit == DM_BTN_LEFT ? -1 : 1));
+    else if (bit == DM_BTN_L || bit == DM_BTN_ZL || bit == DM_BTN_R || bit == DM_BTN_ZR) {
+        menu_tab(tab + (bit == DM_BTN_L || bit == DM_BTN_ZL ? -1 : 1));
+        int next = atomic_load(&g_menu_tab);
+        if (hi > 0 && ov_menu_item(next, hi) < 0) atomic_store(&g_menu_hi, OVM_ROWS - 1);   // (the other tab has fewer rows)
+        else atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(next, 0, hi) * OVM_SCROLL_UNITS));
     }
+    else if (bit == DM_BTN_A) menu_do(hi < 0 ? OVM_RESUME : item);
+    else if (bit == DM_BTN_B || bit == DM_BTN_PLUS) menu_close();
+}
+static void menu_open(int hi) {
+    if (!g_guest_on || atomic_exchange(&g_menu, 1)) return;
+    atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, 0);
+    g_kbd_btn = 0; k_up = k_down = k_left = k_right = 0; stick_recompute();
+    dm_input_set(0, 0, 0, 0, 0);   // nothing stays pressed in the game
+    for (int i = 0; i < DM_PLAYERS; i++) dm_pad_set_player(i, 0, 0, 0, 0, 0);
+    dm_menu_hold(1);
+    dm_overlay_redraw();
+    fprintf(stderr, "[front] menu opened: the game is held (clock frozen, audio and movies suspended)\n");
+}
+static void menu_close(void) {
+    if (!atomic_exchange(&g_menu, 0)) return;
+    dm_menu_hold(0);
+    dm_overlay_redraw();
+    fprintf(stderr, "[front] menu closed: the game goes on\n");
+}
+// The touch and the mouse (the Droidspaces display's input reaches SDL): a press on a row does it when
+// it lifts there; a tap outside the panel or on the menu button closes. The panel's geometry is
+// overlay_layout.h's (the same the draw uses), so a hit and its paint agree.
+enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_MOVE, AMOTION_EVENT_ACTION_CANCEL };   // Android's values (front_android.c's menu_touch uses them)
+static int g_menu_ptr = -1, g_menu_row = -2;
+static float g_menu_down_y; static int g_menu_down_scroll, g_menu_scrolled, g_menu_can_scroll;
+static int menu_button_at(float x, float y, float W, float H) {   // the menu button (☰) under (x, y), 1 if on it — the overlay's only control on this platform (no virtual gamepad)
+    for (int i = 0; i < OV_N; i++) {
+        const ov_ctl *c = &OV_CTLS[i]; if (c->kind != OV_MENU || ov_off(c)) continue;
+        float b[4]; ov_box(c, W, H, b);
+        if (ov_sdf(c, b, x - b[0], y - b[1]) < ov_reach(c, b, H)) return 1;
+    }
+    return 0;
+}
+static void menu_touch(int action, float x, float y, float W, float H) {
+    float p[4], vr[4]; ov_menu_rect(W, H, p); ov_menu_rowrect(p, 0, vr);
+    int tab = atomic_load(&g_menu_tab); float offset = ov_menu_scroll_rows(atomic_load(&g_menu_scroll));
+    int row = menu_button_at(x, y, W, H) ? -3 : ov_menu_scroll_row_at(x, y, W, H, tab, offset);
+    float slot = ov_menu_scroll_slot(tab, offset, row);
+    int item = row >= 0 ? ov_menu_item(tab, row) : -1;
+    if (action == AMOTION_EVENT_ACTION_DOWN) {
+        g_menu_ptr = 0; g_menu_row = row;
+        g_menu_down_y = y; g_menu_down_scroll = atomic_load(&g_menu_scroll); g_menu_scrolled = 0;
+        g_menu_can_scroll = row > 0 && row < OVM_ROWS - 1 && item != OVM_SHARP && ov_menu_scroll_limit(tab) > 0;
+        if (item == OVM_TAB) menu_tab(ov_menu_tab_at(x, p));   // a tab opens as the finger touches it
+        else if (item == OVM_SHARP) menu_sharp(ov_menu_track_pct(x, p, slot));
+        if (row >= 0) { atomic_store(&g_menu_hi, item >= 0 ? row : -1); dm_overlay_redraw(); }
+    } else if (action == AMOTION_EVENT_ACTION_MOVE && g_menu_ptr >= 0 && g_menu_row >= 0) {
+        int down_item = ov_menu_item(tab, g_menu_row);
+        float down_slot = ov_menu_scroll_slot(tab, offset, g_menu_row);
+        if (down_item == OVM_SHARP) { menu_sharp(ov_menu_track_pct(x, p, down_slot)); return; }
+        if (g_menu_can_scroll && (g_menu_scrolled || fabsf(y - g_menu_down_y) > vr[3] * 0.18f)) {
+            if (!g_menu_scrolled) g_menu_down_y -= copysignf(vr[3] * 0.18f, g_menu_down_y - y);
+            int value = ov_menu_scroll_drag(tab, g_menu_down_scroll, (g_menu_down_y - y) / vr[3]);
+            g_menu_scrolled = 1; int hi = atomic_exchange(&g_menu_hi, -1), was = atomic_exchange(&g_menu_scroll, value);
+            if (was != value || hi >= 0) dm_overlay_redraw();
+            return;
+        }
+        int r = ov_menu_scroll_row_at(x, y, W, H, tab, offset), hi = r == g_menu_row && ov_menu_item(tab, r) >= 0 ? r : -1;
+        if (atomic_exchange(&g_menu_hi, hi) != hi) dm_overlay_redraw();
+    } else if (action == AMOTION_EVENT_ACTION_UP && g_menu_ptr >= 0) {
+        int down = g_menu_row; g_menu_ptr = -1; atomic_store(&g_menu_hi, -1);
+        if (g_menu_scrolled) { atomic_store(&g_menu_scroll, ov_menu_scroll_drag(tab, g_menu_down_scroll, (g_menu_down_y - y) / vr[3])); dm_overlay_redraw(); return; }
+        if (down >= 0 && ov_menu_item(tab, down) == OVM_SHARP) { dm_overlay_redraw(); }
+        else if (row == down && item >= 0 && item != OVM_TAB) menu_do(item);
+        else if (row == down && (row == -2 || row == -3)) menu_close();
+        else dm_overlay_redraw();
+    } else if (action == AMOTION_EVENT_ACTION_CANCEL) { g_menu_ptr = -1; atomic_store(&g_menu_hi, -1); dm_overlay_redraw(); }
 }
 
 // The keyboard: F8 and Insert open and close (the edge only — SDL's autorepeat is dropped in the event
 // loop); Esc closes; the game's own mapping becomes the menu's (arrows = the d-pad, J/Space/Enter = OK,
 // K = back). While the menu is open every key is consumed here: nothing reaches the game.
 static int menu_key_event(SDL_Keycode k, int down) {   // 1 = consumed
-    if (down && (k == SDLK_F8 || k == SDLK_INSERT)) { if (g_guest_on) dmui_toggle(); return 1; }
-    if (!dmui_open()) return 0;
-    int dk = -1;
+    if (down && (k == SDLK_F8 || k == SDLK_INSERT)) { if (atomic_load(&g_menu)) menu_close(); else menu_open(-1); return 1; }
+    if (!atomic_load(&g_menu)) return 0;
+    uint64_t bit = 0;
     switch (k) {
-    case SDLK_UP: case SDLK_W: dk = DMUI_KEY_UP; break;
-    case SDLK_DOWN: case SDLK_S: dk = DMUI_KEY_DOWN; break;
-    case SDLK_LEFT: case SDLK_A: dk = DMUI_KEY_LEFT; break;
-    case SDLK_RIGHT: case SDLK_D: dk = DMUI_KEY_RIGHT; break;
-    case SDLK_J: case SDLK_SPACE: case SDLK_RETURN: case SDLK_KP_ENTER: dk = DMUI_KEY_OK; break;
-    case SDLK_K: case SDLK_LSHIFT: case SDLK_BACKSPACE: dk = DMUI_KEY_BACK; break;
-    case SDLK_ESCAPE: if (down) { dmui_input_key(DMUI_KEY_BACK, 1); dmui_input_key(DMUI_KEY_BACK, 0); } return 1;
+    case SDLK_UP: case SDLK_W: bit = DM_BTN_UP; break;
+    case SDLK_DOWN: case SDLK_S: bit = DM_BTN_DOWN; break;
+    case SDLK_LEFT: case SDLK_A: bit = DM_BTN_LEFT; break;
+    case SDLK_RIGHT: case SDLK_D: bit = DM_BTN_RIGHT; break;
+    case SDLK_J: case SDLK_SPACE: case SDLK_RETURN: case SDLK_KP_ENTER: bit = DM_BTN_A; break;
+    case SDLK_K: case SDLK_LSHIFT: case SDLK_BACKSPACE: bit = DM_BTN_B; break;
+    case SDLK_ESCAPE: if (down) menu_close(); return 1;
     default: return 1;   // the rest is swallowed while the menu is open
     }
-    dmui_input_key(dk, down);
+    if (down) menu_key(bit);
     return 1;
 }
 
 // The gamepads, polled (not through the events: SDL3's Wayland gamepad events stop arriving in this
 // environment, the same reason the pad relay exists). R3+L2 opens — on one device only: the combo's
 // edge is tracked per controller (two pads pressing one button each must not make a shortcut). A
-// newly pressed key acts once while the menu is open (edges only: holding never repeats it — the UI
-// makes its own nav repeat); the left stick past half travel is the d-pad. pad_publish keeps the
-// game's own pad state at zero meanwhile.
+// newly pressed key acts once while the menu is open (edges only: holding never repeats it); the left
+// stick past half travel is the d-pad. pad_publish keeps the game's own pad state at zero meanwhile.
 static struct { uint32_t id; uint64_t prev; } g_combo[MAX_PADS];
 static int combo_slot(uint32_t id) {
     for (int i = 0; i < MAX_PADS; i++) if (g_combo[i].id == id) return i;
@@ -380,20 +475,15 @@ static void menu_pad_tick(void) {
         if (ax[0] > DM_STICK_MAX / 2) m |= 1ull << 23;
         int c = combo_slot(SDL_GetGamepadID(g_pad[i]));
         if ((m & COMBO_BITS) == COMBO_BITS && (g_combo[c].prev & COMBO_BITS) != COMBO_BITS) {
-            g_combo[c].prev = m; if (g_guest_on) dmui_toggle(); continue;   // the pair's edge: once per press
+            g_combo[c].prev = m; if (atomic_load(&g_menu)) menu_close(); else menu_open(-1); continue;   // the pair's edge: once per press
         }
-        uint64_t presses = m & ~g_combo[c].prev, releases = g_combo[c].prev & ~m;
+        uint64_t presses = m & ~g_combo[c].prev;
         g_combo[c].prev = m;
-        if (!dmui_open()) continue;
+        if (!atomic_load(&g_menu)) continue;
         for (; presses; presses &= presses - 1) {
             uint64_t bit = presses & -presses;
-            if (bit & DM_STICK_BITS) { int k = bit >> 20; int dk = k == 1 ? DMUI_KEY_UP : k == 2 ? DMUI_KEY_DOWN : k == 4 ? DMUI_KEY_LEFT : DMUI_KEY_RIGHT; dmui_input_pad(dk, 1); fprintf(stderr, "[front] menu nav %d (stick)\n", dk); }
-            else { int k = dmui_key_of(bit); if (k >= 0) { dmui_input_pad(k, 1); if (k >= DMUI_KEY_UP && k <= DMUI_KEY_RIGHT) fprintf(stderr, "[front] menu nav %d (dpad)\n", k); } }
-        }
-        for (; releases; releases &= releases - 1) {
-            uint64_t bit = releases & -releases;
-            if (bit & DM_STICK_BITS) { int k = bit >> 20; dmui_input_pad(k == 1 ? DMUI_KEY_UP : k == 2 ? DMUI_KEY_DOWN : k == 4 ? DMUI_KEY_LEFT : DMUI_KEY_RIGHT, 0); }
-            else { int k = dmui_key_of(bit); if (k >= 0) dmui_input_pad(k, 0); }
+            if (bit & DM_STICK_BITS) { int k = bit >> 20; menu_key(k == 1 ? DM_BTN_UP : k == 2 ? DM_BTN_DOWN : k == 4 ? DM_BTN_LEFT : DM_BTN_RIGHT); }
+            else menu_key(bit);
         }
     }
 }
@@ -492,17 +582,16 @@ void front_run(void (*guest)(void)) {
                 fprintf(stderr, "[front] key down %d\n", (int)ev.key.key); key_apply(ev.key.key, 1); break;
             case SDL_EVENT_KEY_UP: if (ev.key.repeat) break; if (menu_key_event(ev.key.key, 0)) break;   // a release while the menu is open: the game never saw the press
                 key_apply(ev.key.key, 0); break;
-            case SDL_EVENT_MOUSE_MOTION: if (dmui_open()) dmui_input_mouse(ev.motion.x, ev.motion.y); break;
+            case SDL_EVENT_MOUSE_MOTION: if (atomic_load(&g_menu)) { int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th); menu_touch(AMOTION_EVENT_ACTION_MOVE, ev.motion.x, ev.motion.y, (float)tw, (float)th); } break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (dmui_open()) { dmui_input_mouse(ev.button.x, ev.button.y); dmui_input_mouse_btn(0, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN); }
+                if (atomic_load(&g_menu)) { int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th); menu_touch(ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? AMOTION_EVENT_ACTION_DOWN : AMOTION_EVENT_ACTION_UP, ev.button.x, ev.button.y, (float)tw, (float)th); }
                 break;
             case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: {
-                if (!dmui_open()) break;   // the game has no touch of its own on this platform
+                if (!atomic_load(&g_menu)) break;   // the game has no touch of its own on this platform
                 int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th);
                 float x = ev.tfinger.x * tw, y = ev.tfinger.y * th;   // the finger's coordinates are normalized
                 touch_note((uint32_t)ev.tfinger.fingerID);
-                if (ev.type == SDL_EVENT_FINGER_MOTION) dmui_input_mouse(x, y);
-                else { dmui_input_mouse(x, y); dmui_input_mouse_btn(0, ev.type == SDL_EVENT_FINGER_DOWN); }
+                menu_touch(ev.type == SDL_EVENT_FINGER_DOWN ? AMOTION_EVENT_ACTION_DOWN : ev.type == SDL_EVENT_FINGER_UP ? AMOTION_EVENT_ACTION_UP : AMOTION_EVENT_ACTION_MOVE, x, y, (float)tw, (float)th);
                 break;
             }
             case SDL_EVENT_GAMEPAD_ADDED: {
@@ -539,24 +628,6 @@ void front_run(void (*guest)(void)) {
         padcmd_tick();   // the pad relay (SDL gamepad context) is unused in this environment: its state never varies here
         menu_pad_tick();   // the gamepads, polled: R3+L2 opens the shared menu, its keys go to it while it is open
         pad_publish_pub();   // and the game hears them every frame: SDL's Wayland gamepad events stop arriving after init in this environment, so the events alone leave the pad dead
-        {   // the hold follows the menu's open state; its actions (quit) run here, never on the UI thread
-            int open = dmui_open();
-            if (open != g_menu_held) {
-                g_menu_held = open;
-                if (open) {
-                    g_kbd_btn = 0; k_up = k_down = k_left = k_right = 0; stick_recompute();
-                    dm_input_set(0, 0, 0, 0, 0);   // nothing stays pressed in the game
-                    for (int i = 0; i < DM_PLAYERS; i++) dm_pad_set_player(i, 0, 0, 0, 0, 0);
-                    dm_menu_hold(1);
-                    fprintf(stderr, "[front] menu opened: the game is held (clock frozen, audio and movies suspended)\n");
-                } else {
-                    dm_menu_hold(0);
-                    fprintf(stderr, "[front] menu closed: the game goes on\n");
-                }
-                if (dm_overlay_redraw) dm_overlay_redraw();   // wake the present thread: with the queue empty and the game held it sleeps on g_pq_cv and would never re-render otherwise
-            }
-            for (int a; (a = dmui_poll_action()); ) if (a == DMUI_ACT_QUIT) dm_menu_quit();
-        }
         if (dm_front_tick) dm_front_tick();   // the surface the Vulkan backend's present thread asked for, and the ones it is done with
         if (sc != SC_DONE) {
             double el = (double)(now_ns() - t0) / 1e9, here = (double)(now_ns() - sc_since) / 1e9;

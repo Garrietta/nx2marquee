@@ -181,7 +181,7 @@ def port_files():
         out += [p for p in srcs('android/compat/*.c')
                 if p.name not in ('audiotoolbox_aaudio.c', 'audioconverter_mediacodec.c')]
         out += [DM / 'android/dm_settings.c', DM / 'android/gfx_common.c']
-        out += srcs('menu/*.c')   # the pause menu: the shared functionality (dm_menu.c) and the ImGui UI module (dmui.c)
+        out += [DM / 'menu/dm_menu.c', DM / 'menu/dm_settings_store.c']   # the pause menu's shared functionality (hold/quit, the settings store); the ImGui UI module (dmui.c) stays in the tree, unused (its Turnip draw bug is unresolved)
         if a.gfx == 'null': out.append(DM / 'android/gfx_null.c')
         else: out += srcs('android/gfx_vk*.c')   # --gfx vk: the Vulkan backend the Android app runs (the NVN HLE's mtl_* interface), on SDL3's Wayland window
         return out
@@ -274,8 +274,7 @@ def shape_files():
     return HOST + GFX + port_files() + ASM
 FILES = shape_files()
 PLAYS = srcs('android/jni_android.c')   # the app's JNI adapter: compiled always (the errors surface here too), linked only for --play
-VENDOR = srcs('third_party/cimgui/*.cpp', 'third_party/cimgui/imgui/*.cpp', 'third_party/cimgui/backends/*.cpp') if DM_LINUX else []
-# phase 1 vendors the menu UI for Linux only (the Android build adds it when the same menu lands there)
+VENDOR = []   # the menu UI's vendor C++ (third_party/cimgui) stays in the tree, unused: the Linux front drives the overlay menu now (its Turnip draw bug is unresolved)
 objs, failed = build(FILES)
 if not DM_LINUX: pobjs, pfailed = build(PLAYS)   # jni_android.c: the app's adapter, Android only (the Linux link never takes it)
 else: pobjs, pfailed = [], []
