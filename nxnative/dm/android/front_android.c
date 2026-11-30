@@ -1763,6 +1763,7 @@ int dm_front_boot(const char *root, const char *internal, int32_t dpi, int32_t s
     g_dpi = dpi;
     jclass activity_class = (*env)->GetObjectClass(env, activity);
     if (activity_class) g_audio_menu_method = (*env)->GetMethodID(env, activity_class, "openAudioMenu", "()V");
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);   // a shell without the audio menu leaves a pending exception; the next lookup would abort on it
     if (activity_class) g_exit_method = (*env)->GetMethodID(env, activity_class, "exitGame", "()V");   // the pause menu's Exit game (menu_exit); absent in the standalone shell
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
@@ -1820,6 +1821,7 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     JNIEnv *env = act->env;
     jclass activity_class = (*env)->GetObjectClass(env, act->clazz);
     if (activity_class) g_audio_menu_method = (*env)->GetMethodID(env, activity_class, "openAudioMenu", "()V");
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);   // a shell without the audio menu leaves a pending exception; the next lookup would abort on it
     if (activity_class) g_exit_method = (*env)->GetMethodID(env, activity_class, "exitGame", "()V");   // the pause menu's Exit game (menu_exit); absent in the standalone shell
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (activity_class) (*env)->DeleteLocalRef(env, activity_class);
