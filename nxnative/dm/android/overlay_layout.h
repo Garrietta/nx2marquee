@@ -246,16 +246,18 @@ enum { OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_RUMBLE, OVM_FPS, OVM_SR, OVM_SHAR
             // OVM_PAD: a controller's face buttons by their position or by their label (front_android.c pad_labels)
 #define OVM_PER_TAB 8   // (a tab's rows: as many for every tab, the panel keeps its size; Audio output sits with the gamepad's settings)
 #ifdef DM_LINUX
-// The Linux front (front_linux.c): the touch gamepad, haptics, the layout editor, the save manager and the
-// audio picker are the app's — the rows that would do nothing there are not listed, and there is no gamepad
-// tab. Three tabs; Exit game sits on the bottom row's left half, as on Android (dm_menu_quit ends the process
-// the way the window's close does, so the launcher's window comes back).
-#define OVM_TABS 3   // (ov_menu_item takes the tab modulo it)
-static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_FPS, OVM_SR, OVM_SHARP, OVM_FPS_TGT, OVM_OC, -1, -1, -1},
+// The Linux front (front_linux.c): the touch gamepad's own rows (shown, opacity, the layout editor, the
+// sticks' touch area), the save manager and the audio picker are the app's — not listed here; a physical
+// controller's rumble and face-button mapping are the Gamepad tab's rows. Four tabs, the same names as the
+// app's; Exit game sits on the bottom row's left half, as on Android (dm_menu_quit ends the process the
+// way the window's close does, so the launcher's window comes back).
+#define OVM_TABS 4   // (a power of two; ov_menu_item takes the tab modulo it)
+static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_RUMBLE, OVM_PAD, -1, -1, -1, -1, -1, -1},
+                                                          {OVM_FPS, OVM_SR, OVM_SHARP, OVM_FPS_TGT, OVM_OC, -1, -1, -1},
                                                           {OVM_ROW_FPS, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1, -1, -1},
                                                           {OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, -1, -1, -1, -1}};
-static const char *const OVM_TAB_NAMES_EN[OVM_TABS] = {"Game", "Counter", "Style"};
-static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"游戏", "计数", "样式"};
+static const char *const OVM_TAB_NAMES_EN[OVM_TABS] = {"Gamepad", "Game", "Counter", "Style"};
+static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"手柄", "游戏", "计数", "样式"};
 #else
 #define OVM_TABS 4   // (a power of two: ov_menu_item masks the tab)
 static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_ZONE, OVM_RUMBLE, OVM_PAD, OVM_AUDIO, -1},

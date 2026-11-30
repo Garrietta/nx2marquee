@@ -29,6 +29,7 @@
 #include "front.h"
 #include "dm.h"          // dm_host_shutdown: the orderly stop the window's close goes through
 #include "dm_input.h"
+#include "hle_haptics.h"   // the game's rumble: the front's sink drives the controller's motors (SDL_RumbleGamepad)
 #include <SDL3/SDL.h>
 // The Vulkan types the front names (VkInstance, VkSurfaceKHR, PFN_vkGetInstanceProcAddr): the system <vulkan/vulkan.h>, without a platform and
 // without prototypes -- the loader's entry points come to the backend by pointer (dm_front_vk_gipa), nothing here calls Vulkan itself
@@ -108,6 +109,9 @@ static void menu_open(int hi), menu_close(void), menu_key(uint64_t bit);   // th
 static int g_guest_on;   // the guest thread is up: there is a game to hold (the test card runs without one)
 #include "dm_menu.h"    // menu/dm_menu.h: hold / quit / the persisted setting
 #include "overlay_layout.h"   // the menu's rows (OVM_*), the FPSO_* encoding, the panel's geometry
+static _Atomic int g_set_rumble = 1;   // the Gamepad tab's rumble switch (the store's rumble=; while off the sink's worker drops the game's rumble)
+static _Atomic int g_set_labels;   // a controller's face buttons by their label (1: Xbox A acts as the game's A) or their position (0: the bottom button is the game's B) — seeded from the store at start-up
+static int pad_labels(void) { return atomic_load(&g_set_labels); }
 
 static void key_apply(SDL_Keycode k, int down) {
     uint64_t b = g_kbd_btn;
@@ -151,10 +155,11 @@ static int pad_raw_state(int i, uint64_t *b, int32_t ax[4]) {
     SDL_Gamepad *p = g_pad[i];
     if (!p) return 0;
     uint64_t out = 0;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= DM_BTN_A;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= DM_BTN_B;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST))              out |= DM_BTN_X;
-    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_NORTH))             out |= DM_BTN_Y;
+    int lbl = pad_labels();   // by label: Xbox A acts as the game's A; by position: the bottom button (Nintendo B) acts as the game's B — the pause menu follows it too
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH))             out |= lbl ? DM_BTN_A : DM_BTN_B;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST))              out |= lbl ? DM_BTN_B : DM_BTN_A;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST))              out |= lbl ? DM_BTN_X : DM_BTN_Y;
+    if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_NORTH))             out |= lbl ? DM_BTN_Y : DM_BTN_X;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER))     out |= DM_BTN_L;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))    out |= DM_BTN_R;
     if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_START))             out |= DM_BTN_PLUS;
@@ -185,6 +190,39 @@ static void pad_publish(int i) {
     dm_pad_players(pad_mask());
 }
 static void pad_publish_pub(void) { for (int i = 0; i < MAX_PADS; i++) if (g_pad[i]) pad_publish(i); }
+
+// The game's rumble to the controller's motors (hle_haptics): the sink copies each player's latest snapshot (no hardware on the
+// sending thread), and a worker thread applies it to that player's pad with SDL_RumbleGamepad — low and high amplitude from the
+// two motors' bands, re-armed every pass so a held rumble keeps going, zero amplitude stops it. The Gamepad tab's rumble switch
+// gates it: while off the worker rumbles nothing.
+static pthread_mutex_t g_rumble_mu = PTHREAD_MUTEX_INITIALIZER;
+static dm_haptic_state g_rumble_state; static int g_rumble_fresh;
+static void haptics_sink(dm_haptic_state s) {
+    pthread_mutex_lock(&g_rumble_mu);
+    g_rumble_state = s; g_rumble_fresh = 1;
+    pthread_mutex_unlock(&g_rumble_mu);
+}
+static void *rumble_worker(void *a) {
+    (void)a;
+    for (;;) {
+        SDL_Delay(16);   // ~60 Hz: SDL takes a duration, so each pass re-arms a held rumble
+        dm_haptic_state s; int fresh;
+        pthread_mutex_lock(&g_rumble_mu); fresh = g_rumble_fresh; if (fresh) { s = g_rumble_state; g_rumble_fresh = 0; } pthread_mutex_unlock(&g_rumble_mu);
+        if (!fresh || !atomic_load(&g_set_rumble)) continue;
+        SDL_Gamepad *p = NULL;
+        for (int i = 0; i < MAX_PADS; i++) if (g_pad[i] && g_pad_player[i] == s.player) { p = g_pad[i]; break; }
+        if (!p) continue;
+        float lo = fmaxf(s.motor[0].amplitude_low, s.motor[1].amplitude_low);
+        float hi = fmaxf(s.motor[0].amplitude_high, s.motor[1].amplitude_high);
+        SDL_RumbleGamepad(p, (Uint16)(fminf(lo, 1) * 65535.f), (Uint16)(fminf(hi, 1) * 65535.f), 30);
+    }
+    return NULL;
+}
+static void rumble_start(void) {   // the sink in, the worker out, and the pads already there are routed
+    pthread_t w; if (!pthread_create(&w, NULL, rumble_worker, NULL)) pthread_detach(w);
+    dm_haptics_init(haptics_sink, 1);
+    for (int i = 0; i < MAX_PADS; i++) if (g_pad[i]) dm_haptics_route(g_pad_player[i], 1);
+}
 
 // DM_PAD_CMD=<file>: the game's pad input as kernel-style lines appended to a file — "key <code> <v>" with the uinput button codes
 // (304 A 305 B 306 X 307 Y 310 L 311 R 312 ZL 313 ZR 314 minus 315 plus, 317 L3 318 R3, 103 up 105 left 106 right 108 down —
@@ -308,7 +346,8 @@ int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the set
     if (!atomic_load(&g_menu)) return -1;
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
-           (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27;   // (the key must change when Exit game arms, or "Exit game?" is not drawn)
+           (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27 |
+           (atomic_load(&g_set_rumble) ? 1 : 0) << 1 | (atomic_load(&g_set_labels) & 1) << 28;   // the Gamepad tab's rows (the draw reads the state)
 }
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }   // the counter's switch: the menu's persisted setting (read through the cache)
 int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // super resolution: the present pass upscales with SGSR 1.0 when the picture grows
@@ -358,6 +397,14 @@ static void menu_do(int item) {
         if (on) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO");
         atomic_fetch_add(&g_fps_ver, 1);
     }
+    else if (item == OVM_RUMBLE) {   // the game's rumble to the controller's motors, off -> on
+        int on = !dm_menu_setting_get("rumble", 1);
+        dm_menu_setting_set("rumble", on); atomic_store(&g_set_rumble, on);
+    }
+    else if (item == OVM_PAD) {   // a controller's face buttons by their label or their position (the pause menu follows it too)
+        int l = !pad_labels();
+        dm_menu_setting_set("pad_labels", l); atomic_store(&g_set_labels, l);
+    }
     else if (item == OVM_TAB) { menu_tab(atomic_load(&g_menu_tab) + 1); return; }
     else if (item == OVM_EXIT) {   // two presses: the first arms ("Exit game?"), the second ends the game — dm_menu_quit, the way the window's close ends it (the launcher's window comes back)
         if (atomic_exchange(&g_menu_exit_armed, 1)) dm_menu_quit();
@@ -388,14 +435,14 @@ static void menu_open(int hi) {
     g_kbd_btn = 0; k_up = k_down = k_left = k_right = 0; stick_recompute();
     dm_input_set(0, 0, 0, 0, 0);   // nothing stays pressed in the game
     for (int i = 0; i < DM_PLAYERS; i++) dm_pad_set_player(i, 0, 0, 0, 0, 0);
-    dm_menu_hold(1);
+    dm_menu_hold(1); dm_haptics_suspend(4, 1);   // reason 4: the menu holds the game (as on Android)
     dm_overlay_redraw();
     fprintf(stderr, "[front] menu opened: the game is held (clock frozen, audio and movies suspended)\n");
 }
 static void menu_close(void) {
     if (!atomic_exchange(&g_menu, 0)) return;
     atomic_store(&g_menu_exit_armed, 0);   // an armed Exit game goes back to plain when the menu closes any other way (a touch outside, Esc, the shortcut)
-    dm_menu_hold(0);
+    dm_menu_hold(0); dm_haptics_suspend(4, 0);
     dm_overlay_redraw();
     fprintf(stderr, "[front] menu closed: the game goes on\n");
 }
@@ -589,6 +636,9 @@ void front_run(void (*guest)(void)) {
     { int d = dm_menu_setting_get("gpu_turbo", -1);   // the menu's GPU turbo, the same way
       if (d >= 0) { if (d) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO"); }
       else { const char *e = getenv("DM_GPU_TURBO"); if (e && strcmp(e, "0") != 0) dm_menu_setting_set("gpu_turbo", 1); } }
+    atomic_store(&g_set_rumble, dm_menu_setting_get("rumble", 1));   // the Gamepad tab's switches (defaults: rumble on, face buttons by position)
+    atomic_store(&g_set_labels, dm_menu_setting_get("pad_labels", 0));
+    rumble_start();   // the game's rumble to the controller's motors (hle_haptics)
     if (!tc && pthread_create(&th, NULL, guest_trampoline, &guest)) {
         fprintf(stderr, "[front] guest thread failed — headless fallback\n");
         guest();
@@ -633,7 +683,7 @@ void front_run(void (*guest)(void)) {
                 for (int i = 0; i < MAX_PADS; i++) if (!g_pad[i]) {
                     g_pad[i] = SDL_OpenGamepad(ev.gdevice.which);
                     g_pad_player[i] = i;
-                    if (g_pad[i]) { g_pad_mask |= 1u << i; pad_publish(i);
+                    if (g_pad[i]) { g_pad_mask |= 1u << i; pad_publish(i); dm_haptics_route(g_pad_player[i], 1);   // the game's rumble has somewhere to go
                         fprintf(stderr, "[front] gamepad %d: %s\n", ev.gdevice.which, SDL_GetGamepadName(g_pad[i])); }
                     break;
                 }
@@ -641,6 +691,7 @@ void front_run(void (*guest)(void)) {
             }
             case SDL_EVENT_GAMEPAD_REMOVED: {
                 for (int i = 0; i < MAX_PADS; i++) if (g_pad[i] && SDL_GetGamepadID(g_pad[i]) == ev.gdevice.which) {
+                    dm_haptics_route(g_pad_player[i], 0);   // the game hears it at once (its rumble requests stop early)
                     SDL_CloseGamepad(g_pad[i]); g_pad[i] = NULL;
                     g_pad_mask &= ~(1u << i); pad_publish(i);
                     break;
