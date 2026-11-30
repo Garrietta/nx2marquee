@@ -641,6 +641,7 @@ fun MainScreen(
             panelFile.value?.let { f ->
                 GameDetailRoute(
                     lib, port, f, installedDrivers, actions,
+                    onExportGamespec = onExportGamespec,
                     onGoBuilds = {
                         buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
                     }, onRequest = onRequest,
@@ -755,10 +756,6 @@ fun MainScreen(
                     agentPanelOpen = false
                     settingsSection = SettingsSection.AGENT
                     settingsOpen = true
-                },
-                // 导出选中的那局的档案：那一局是页面状态里写着的那一局
-                onExportGamespec = onExportGamespec?.let { export ->
-                    { val tid = pageState.current().titleId; if (tid.isNotBlank()) export(tid) }
                 },
                 // 修好了之后「去跑一下」：按 title ID 回到游戏页
                 onRunGame = { titleId -> actions.onRunByTitleId(titleId) },

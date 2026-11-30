@@ -767,8 +767,12 @@
     <string name="agent_subagents_back">Back</string>
     <string name="agent_subagents_tool_uses">tool uses</string>
     <string name="agent_subagent_run">Sub-agent run</string>
-    <string name="agent_gamespec_export">Contribute upstream</string>
-    <string name="agent_gamespec_confirm_text">Select the game you worked on in the game library before exporting — the export always takes the currently selected game, and the wrong pick fails. It packs that game\'s case file into a zip (in Download/nx2android/gamespec/), then opens this repo\'s issue page; attach the zip to the form.</string>
+    <string name="agent_fix_package_pick">Choose AI fix package</string>
+    <string name="agent_fix_package_selected">Selected: %1$s</string>
+    <string name="agent_fix_package_failed">Could not pick the package: %1$s</string>
+    <string name="agent_fix_package_prompt">I picked an AI fix package at $NX2A_HOME/import/%1$s. Identify which files it changes and what version it was based on first, then apply the fix with the gamespec-import skill and verify it.</string>
+    <string name="lib_export_fix_package">Export AI fix package</string>
+    <string name="lib_export_fix_package_confirm">This packages a snapshot of this game\'s case file. The zip goes into Download/nx2android/gamespec/, then this repository\'s issue page opens so you can attach it. No game files or keys go into the package, and the case itself stays as it is.</string>
     <string name="agent_thinking_fold">thinking</string>
     <string name="agent_subagents_stopped">stopped</string>
     <string name="agent_subagents_interrupted">interrupted</string>
@@ -794,8 +798,8 @@
     <string name="agent_case_pending">in progress</string>
     <string name="agent_case_pending_hint">the case is still being worked on</string>
     <string name="agent_thinking_tokens">%1$s tok</string>
-    <string name="agent_gamespec_exported">Exported: %1$s</string>
-    <string name="agent_gamespec_export_failed">Export failed: %1$s</string>
+    <string name="lib_fix_package_exported">Exported: %1$s</string>
+    <string name="lib_fix_package_export_failed">Export failed: %1$s</string>
     <string name="agent_setup_title">Model settings</string>
     <string name="agent_setup_prompt">Configure a model and the chat begins.</string>
     <string name="agent_setup_intro">Bring your own key: the assistant talks to one OpenAI-compatible endpoint of your choice. The key is stored on this phone only and never leaves it.</string>

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.nx.android.data.Gamespec
 import com.nx.android.data.saves.SaveIo
 import com.nx.android.domain.GameApkExportService
 import com.nx.android.domain.saves.SaveRepository
@@ -23,6 +24,8 @@ data class GameDetailUiState(
     val titleId: String? = null,
     val runOptions: RunOptionsSnapshot? = null,
     val runOptionsFailure: Throwable? = null,
+    /** 这一局有没有攻关档案：管理下拉里的「导出AI修复包」按它显隐。 */
+    val hasFixPackage: Boolean = false,
 )
 
 @HiltViewModel
@@ -37,6 +40,8 @@ class GameDetailViewModel @Inject constructor(
     val exportState: com.nx.android.appstate.ExportState,
     /** 导出身份（包名/作者/邮箱/描述）按 titleId 存着，弹框打开自动预填 */
     val apkMetaStore: com.nx.android.domain.ApkMetaStore,
+    /** 档案有没有：只读，游戏页的下拉靠它决定给不给「导出AI修复包」。 */
+    private val fixPackages: Gamespec.Presence,
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(
         GameDetailUiState(savedStateHandle[KEY_TITLE_ID]),
@@ -49,7 +54,11 @@ class GameDetailViewModel @Inject constructor(
         val changed = mutableUiState.value.titleId != titleId
         savedStateHandle[KEY_TITLE_ID] = titleId
         activePack = pack
-        if (changed) mutableUiState.value = GameDetailUiState(titleId)
+        mutableUiState.value = if (changed) {
+            GameDetailUiState(titleId, hasFixPackage = fixPackages.has(titleId))
+        } else {
+            mutableUiState.value.copy(hasFixPackage = fixPackages.has(titleId))
+        }
         if (pack != null) {
             runOptionsJob?.cancel()
             runOptionsJob = viewModelScope.launch {

@@ -2,6 +2,8 @@ package com.nx.android.core.di
 
 import com.nx.android.core.common.Clock
 import com.nx.android.core.common.SystemClock
+import com.nx.android.core.storage.AppPaths
+import com.nx.android.data.Gamespec
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,6 +20,10 @@ object CoreModule {
     @Provides
     @Singleton
     fun provideClock(clock: SystemClock): Clock = clock
+
+    @Provides
+    @Singleton
+    fun provideGamespecPresence(paths: AppPaths): Gamespec.Presence = Gamespec.Presence(paths.nxHome)
 
     @Provides
     @IoDispatcher

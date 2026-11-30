@@ -52,6 +52,10 @@
         "a": "Share the log of that build from the build details, then open an issue in the repository and paste the log into it. The GitHub card at the top of this page is the repository."
       },
       {
+        "q": "How do I hand an AI fix package to the assistant?",
+        "a": "Tap \"Choose AI fix package\" above the assistant conversation and pick somebody else's exported zip with the system file manager (Downloads, a USB drive or a cloud drive all work). The conversation then gets a pre-filled message; nothing starts until you send it. The assistant first tells you which game it is, which files changed and what version the fix was based on, then applies the fix and re-runs the port instead of diagnosing from scratch. To export your own fix: the game's page → Manage → \"Export AI fix package\" - the entry appears only when that game already has a case file. No game files or keys go into the package."
+      },
+      {
         "q": "The port failed - how do I get the log out?",
         "a": "Open that build from \"History\" on the build page; the details have \"Share the log\" - what comes out is that build's own output, ready to paste into an issue."
       },

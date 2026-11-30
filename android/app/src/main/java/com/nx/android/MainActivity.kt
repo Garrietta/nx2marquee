@@ -626,11 +626,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             exporter.export(this@MainActivity, titleId)
                 .onSuccess { target ->
-                    toast(locale.str(R.string.agent_gamespec_exported, target.name))
+                    toast(locale.str(R.string.lib_fix_package_exported, target.name))
                     openGamespecIssue(this@MainActivity)
                 }
                 .onFailure {
-                    toast(locale.str(R.string.agent_gamespec_export_failed, it.message.orEmpty()))
+                    toast(locale.str(R.string.lib_fix_package_export_failed, it.message.orEmpty()))
                 }
         }
     }

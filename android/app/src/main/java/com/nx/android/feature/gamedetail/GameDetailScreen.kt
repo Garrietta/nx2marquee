@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Tune
@@ -237,7 +238,8 @@ private fun apkFailureText(failure: String?): String {
 fun GameDetailRoute(lib: LibraryState, port: PortState,
                     e: GameEntry, installedDrivers: List<Driver>, actions: AppActions, onGoBuilds: () -> Unit,
                     onRequest: (PickerRequest) -> Unit, onClose: () -> Unit, navActive: Boolean = false,
-                    onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true) {
+                    onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true,
+                     onExportGamespec: ((String) -> Unit)? = null) {
     val viewModel: GameDetailViewModel = hiltViewModel(key = "game-detail-${e.key}")
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(e.titleId, e.pack?.pack) { viewModel.open(e.titleId, e.pack?.pack) }
@@ -249,7 +251,8 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
         uiState, viewModel::selectLanguage, viewModel::selectDriver, viewModel::selectReplay,
         viewModel::selectMenuButton, viewModel::selectMovieFast,
         actions, onGoBuilds, onRequest, onClose,
-        navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible)
+        navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
+        onExportGamespec = onExportGamespec)
 }
 
 @Composable
@@ -265,7 +268,8 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         actions: AppActions, onGoBuilds: () -> Unit,
                         onRequest: (PickerRequest) -> Unit, onClose: () -> Unit,
                         navActive: Boolean = false, onOpenAgent: () -> Unit = {},
-                        agentVisible: Boolean = true) {
+                        agentVisible: Boolean = true,
+                        onExportGamespec: ((String) -> Unit)? = null) {
     val locale = LocalAppLocale.current
     val status = lib.statusOf(e)
     // Title ID：游戏的身份（还没构建过的还没有）
@@ -274,6 +278,29 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(DetailTab.OVERVIEW.ordinal) }
     var menuOpen by remember { mutableStateOf(false) }
+    // 导出 AI 修复包：这一局有档案才给这个条目，二次确认后才导出
+    var exportFixConfirm by remember { mutableStateOf(false) }
+    if (exportFixConfirm) {
+        AlertDialog(
+            onDismissRequest = { exportFixConfirm = false },
+            title = { Text(locale.str(R.string.lib_export_fix_package)) },
+            text = {
+                Text(locale.str(R.string.lib_export_fix_package_confirm),
+                    style = MaterialTheme.typography.bodyMedium)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    exportFixConfirm = false
+                    if (titleId.isNotBlank()) onExportGamespec?.invoke(titleId)
+                }) { Text(locale.str(R.string.common_export)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportFixConfirm = false }) {
+                    Text(locale.str(R.string.common_cancel))
+                }
+            },
+        )
+    }
     // 分页各自保留滚动位置：切回去时不从头开始
     val overviewScroll = rememberPageScroll()
     val runScroll = rememberPageScroll()
@@ -745,6 +772,13 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                         text = { Text(locale.str(R.string.lib_apk_export_action)) },
                                         leadingIcon = { Icon(Icons.Filled.Android, null, Modifier.size(18.dp)) },
                                         onClick = { menuOpen = false; askExportApk() },
+                                    )
+                                }
+                                if (detailState.hasFixPackage && onExportGamespec != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(locale.str(R.string.lib_export_fix_package)) },
+                                        leadingIcon = { Icon(Icons.Filled.IosShare, null, Modifier.size(18.dp)) },
+                                        onClick = { menuOpen = false; exportFixConfirm = true },
                                     )
                                 }
                                 DropdownMenuItem(

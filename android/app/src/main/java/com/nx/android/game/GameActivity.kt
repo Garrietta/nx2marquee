@@ -65,8 +65,6 @@ import com.nx.android.R
 import com.nx.android.appstate.PageFacts
 import com.nx.android.appstate.PageState
 import com.nx.android.appstate.PageStateStore
-import com.nx.android.agent.runtime.GamespecExporter
-import com.nx.android.agent.runtime.openGamespecIssue
 import com.nx.android.agent.ui.AgentConversationState
 import com.nx.android.agent.ui.AgentDrawerHost
 import com.nx.android.agent.ui.AgentEdgeBadge
@@ -163,7 +161,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Inject lateinit var compiler: RuntimeCompiler
     @Inject lateinit var runtimeStorage: RuntimeStorage
     /** 攻关档案的导出：打包器在环境里跑 */
-    @Inject lateinit var exporter: GamespecExporter
     /** 玩家的 nx2android 文件夹：攻关档案（gamespec/）落在里面 */
     @Inject lateinit var paths: AppPaths
     /** 助手的会话：整个 App 一份——首页的抽屉与这里的抽屉看的都是它 */
@@ -536,7 +533,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     onCollapse = { closeAgentDrawer() },
                     onExpand = {},
                     onOpenSettings = {},
-                    onExportGamespec = { packTitleId?.let { exportGamespec(it) } },
                 )
             }
             // 宿主菜单的「声音输出」叫出来的对话框：列系统给的设备，选了经 JNI 送回宿主（立刻切换）
@@ -588,23 +584,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun applyDefaultDriver(pack: File) {
         val builtIn = Drivers.list(this).firstOrNull { it.shipped } ?: return
         PackEnvStore.ensureDriverDefault(pack, builtIn.library.absolutePath)
-    }
-
-    /**
-     * 导出这局的攻关档案：在环境里跑打包器，把 zip 放进下载目录，再把玩家送到提 issue 的页面。
-     *
-     * 玩家拿去提 issue 用的是这个包（表单里自己附上）。档案本身不动——导出是快照，导出完了还能继续往里记。
-     */
-    private fun exportGamespec(titleId: String) {
-        lifecycleScope.launch {
-            val result = exporter.export(this@GameActivity, titleId)
-            result.onSuccess { target ->
-                toast(locale.str(R.string.agent_gamespec_exported, target.name))
-                openGamespecIssue(this@GameActivity)
-            }.onFailure {
-                toast(locale.str(R.string.agent_gamespec_export_failed, it.message.orEmpty()))
-            }
-        }
     }
 
     /** The phone's language changed (configChanges holds it): the app's words are read again */
