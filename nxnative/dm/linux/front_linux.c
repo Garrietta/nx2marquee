@@ -302,11 +302,13 @@ static void pad_relay_tick(void) {
 // the quit run from here, on this thread — the same lifecycle the window's close takes. The settings
 // ride in the pack's settings.txt through menu/dm_menu.c, the app's KEY=VALUE format.
 int dm_menu_scroll_position(void) { return atomic_load(&g_menu_scroll); }
-int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c, ExternalActivity): the settings and the selection, packed (overlay_layout.h's bit doc)
+static _Atomic int g_menu_exit_armed;   // Exit game asked once (the bottom row's left half): the draw shows "Exit game?" and the next press on it ends the game
+int dm_menu_exit_armed(void) { return atomic_load(&g_menu_exit_armed); }
+int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the settings and the selection, packed (overlay_layout.h's bit doc)
     if (!atomic_load(&g_menu)) return -1;
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
-           (dm_menu_setting_get("sharpness", 0) / 25) << 13;
+           (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27;   // (the key must change when Exit game arms, or "Exit game?" is not drawn)
 }
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }   // the counter's switch: the menu's persisted setting (read through the cache)
 int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // super resolution: the present pass upscales with SGSR 1.0 when the picture grows
@@ -339,15 +341,20 @@ static int fps_opt_press(int item) {   // a menu item of the Counter or Style ta
     atomic_fetch_add(&g_fps_ver, 1); return 1;
 }
 static void menu_do(int item) {
+    if (item != OVM_EXIT) atomic_store(&g_menu_exit_armed, 0);   // any other row's press takes an armed Exit game back to plain
     if (item == OVM_FPS) dm_menu_setting_set("fps", !dm_menu_setting_get("fps", 0));
     else if (item == OVM_SR) dm_menu_setting_set("sr", !dm_menu_setting_get("sr", 0));
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)
     else if (fps_opt_press(item)) {}   // the counter's rows, corner, colour, outline and size (the store saves)
     else if (item == OVM_TAB) { menu_tab(atomic_load(&g_menu_tab) + 1); return; }
-    else if (item == OVM_QUIT) { dm_menu_quit(); return; }
+    else if (item == OVM_EXIT) {   // two presses: the first arms ("Exit game?"), the second ends the game — dm_menu_quit, the way the window's close ends it (the launcher's window comes back)
+        if (atomic_exchange(&g_menu_exit_armed, 1)) dm_menu_quit();
+        dm_overlay_redraw(); return;
+    }
     if (item == OVM_RESUME) menu_close(); else dm_overlay_redraw();
 }
 static void menu_key(uint64_t bit) {   // a controller key pressed while the menu is open: up and down go through the rows, left and right change the tab or the slider
+    atomic_store(&g_menu_exit_armed, 0);   // any key takes an armed Exit game back to plain (up/down/L/R never reach menu_do)
     int hi = atomic_load(&g_menu_hi), tab = atomic_load(&g_menu_tab), item = hi >= 0 ? ov_menu_item(tab, hi) : -1;
     if (bit == DM_BTN_UP || bit == DM_BTN_DOWN) {
         for (int k = 0; k < OVM_ROWS; k++) { hi = hi < 0 ? (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1) : (hi + (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1)) % OVM_ROWS; if (ov_menu_item(tab, hi) >= 0) break; }
@@ -375,6 +382,7 @@ static void menu_open(int hi) {
 }
 static void menu_close(void) {
     if (!atomic_exchange(&g_menu, 0)) return;
+    atomic_store(&g_menu_exit_armed, 0);   // an armed Exit game goes back to plain when the menu closes any other way (a touch outside, Esc, the shortcut)
     dm_menu_hold(0);
     dm_overlay_redraw();
     fprintf(stderr, "[front] menu closed: the game goes on\n");
@@ -400,6 +408,11 @@ static void menu_touch(int action, float x, float y, float W, float H) {
     float slot = ov_menu_scroll_slot(tab, offset, row);
     int item = row >= 0 ? ov_menu_item(tab, row) : -1;
     if (action == AMOTION_EVENT_ACTION_DOWN) {
+        {   // an armed Exit game goes back to plain on a press anywhere but its own half of the bottom row (a tab, a slider, a scroll, another row)
+            int on_exit = 0;
+            if (item == OVM_RESUME) { float rr[4]; ov_menu_scroll_rowrect(p, tab, offset, row, rr); on_exit = x < rr[0] + rr[2] / 2; }
+            if (!on_exit) atomic_store(&g_menu_exit_armed, 0);
+        }
         g_menu_ptr = 0; g_menu_row = row;
         g_menu_down_y = y; g_menu_down_scroll = atomic_load(&g_menu_scroll); g_menu_scrolled = 0;
         g_menu_can_scroll = row > 0 && row < OVM_ROWS - 1 && item != OVM_SHARP && ov_menu_scroll_limit(tab) > 0;
@@ -423,6 +436,10 @@ static void menu_touch(int action, float x, float y, float W, float H) {
         int down = g_menu_row; g_menu_ptr = -1; atomic_store(&g_menu_hi, -1);
         if (g_menu_scrolled) { atomic_store(&g_menu_scroll, ov_menu_scroll_drag(tab, g_menu_down_scroll, (g_menu_down_y - y) / vr[3])); dm_overlay_redraw(); return; }
         if (down >= 0 && ov_menu_item(tab, down) == OVM_SHARP) { dm_overlay_redraw(); }
+        else if (row == down && item == OVM_RESUME) {   // the bottom row: Exit game on its left half, Resume on its right — split at the same midline the draw centres its labels on
+            float rr[4]; ov_menu_scroll_rowrect(p, tab, offset, row, rr);
+            menu_do(x < rr[0] + rr[2] / 2 ? OVM_EXIT : OVM_RESUME);
+        }
         else if (row == down && item >= 0 && item != OVM_TAB) menu_do(item);
         else if (row == down && (row == -2 || row == -3)) menu_close();
         else dm_overlay_redraw();

@@ -741,7 +741,6 @@ static const char *ovm_label(int it) {
     case OVM_SIZE: return TR("Size", "大小");
     case OVM_RESUME: return TR("Resume", "继续游戏");
     case OVM_EXIT: return TR("Exit game", "退出游戏");
-    case OVM_QUIT: return TR("Quit to the launcher", "退出到启动器");
     default: return "";
     }
 }
@@ -817,7 +816,6 @@ static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
             cv_text(target, r[0] + rw * 3 / 4 - cv_text_w(w, is) / 2, cy, w, is, C_ACCENT);
             continue;
         }
-        if (it == OVM_QUIT) { const char *w = ovm_label(OVM_QUIT); cv_text(target, r[0] + (rw - cv_text_w(w, is)) / 2, cy, w, is, C_HOT); continue; }   // the Linux front's row: centred, in the too-hot red (it ends the process)
         const char *lbl = ovm_label(it), *btn = ovm_button(it);
         cv_text(target, r[0] + rh * 0.15f, cy, lbl, is, row == sel ? C_WHITE : C_DIM);
         if (it == OVM_OPACITY || it == OVM_SHARP) {   // a slider: its track, filled to the value, the knob and the percent
