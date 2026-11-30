@@ -445,13 +445,11 @@ void dmui_frame(void *cmd, float w, float h) {
     vk_ensure_frame();
     if (!g_vk_ready) { atomic_store(&g_frame_wanted, 0); return; }
     static int said; if (!said++) fprintf(stderr, "[dmui] first frame %.0fx%.0f (the menu draws)\n", w, h);
-    // Android only (the front reports DMUI_CAP_GAMEPAD): scale the UI with the window's height —
-    // a phone's high-density screen otherwise gets a panel too small to touch (MHGURecomp's
-    // frame_setup). Linux keeps the base size: its window is mouse-driven. imgui 1.92 bakes the
-    // glyphs at the scaled size on demand, so the atlas stays crisp; every row's height and the
-    // panel's width follow igGetFontSize(), which is already scaled.
-    float scale = 1.0f;
-    if (g_caps & DMUI_CAP_GAMEPAD) { scale = h / 600.0f; if (scale < 1.0f) scale = 1.0f; }
+    // The base style is for the console's 720p screen (MHGURecomp frame_setup): scale the whole UI
+    // by the window's height, or a phone's high-density screen gets a panel too small to touch.
+    // imgui 1.92 bakes the glyphs at the scaled size on demand, so the atlas stays crisp; every
+    // row's height and the panel's width follow igGetFontSize(), which is already scaled.
+    float scale = h / 600.0f; if (scale < 1.0f) scale = 1.0f;
     if (scale != g_scale) { igGetStyle()->FontScaleDpi = scale; g_scale = scale; }
     uint64_t now = now_ns();
     float dt = g_last_ns ? (float)((double)(now - g_last_ns) / 1e9) : 1.0f / 60.0f;
