@@ -55,13 +55,7 @@ int dm_menu_setting_get(const char *key, int def) {   // the shared menu's setti
 int dm_overlay_custom(int l, int c, float *x, float *y, float *s) {
     (void)l; (void)c; (void)x; (void)y; *s = 1; return 0;
 }
-static void cust_save(void) {}
 static void dm_haptics_android_tap(void) {}
-static void ed_key(uint64_t bit) { (void)bit; }
-static int dmui_key_of(uint64_t bit) { (void)bit; return -1; }   // the shared menu's pad keys: no test here opens it
-static void dmui_input_pad(int key, int down) { (void)key; (void)down; }
-static void dmui_input_mouse(float x, float y) { (void)x; (void)y; }
-static void dmui_input_mouse_btn(int btn, int down) { (void)btn; (void)down; }
 ''' + struct_in + visible + hidden + hit + r'''
 // Synthetic Android events. The production dispatch and touch handlers below consume them.
 enum { AINPUT_SOURCE_TOUCHSCREEN = 1, AINPUT_SOURCE_GAMEPAD = 2, AINPUT_SOURCE_JOYSTICK = 4, AINPUT_SOURCE_KEYBOARD = 8 };
@@ -122,6 +116,11 @@ static int g_tx_mu;
 #define menu_drag(ctl, x, y, W, H) ((void)(ctl), (void)(x), (void)(y), (void)(W), (void)(H))
 #define ed_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
 #define tx_touch(e, W, H) ((void)(e), (void)(W), (void)(H))
+static _Atomic int g_sp_on;   // the save picker (the old menu's; the dispatch references it)
+static void sp_touch(const struct dm_front_input *in, float W, float H) { (void)in; (void)W; (void)H; }
+static void menu_touch(const struct dm_front_input *in, float W, float H) { (void)in; (void)W; (void)H; }
+static void menu_key(uint64_t bit) { (void)bit; }
+static void settings_save(void) {}
 static ANativeWindow *phone_window(void) { return &window; }
 static int64_t mono_ns(void) { return 1; }
 static void dm_haptics_android_device(int id) { vibration = id; }
