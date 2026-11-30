@@ -72,11 +72,6 @@ def ndk_parts(zip_path, out):
     def keep(name):
         if name.startswith(f'{prebuilt}/sysroot/usr/include/'): return True
         if name.startswith(f'{prebuilt}/sysroot/usr/lib/aarch64-linux-android/{API}/'): return True
-        # the static C++ runtime at the top level (the pause menu's vendor C++, openspec overlay-menu
-        # D9): 31/libc++.a is only the linker script INPUT(-lc++_static -lc++abi) — without these two
-        # the phone's link of the menu UI fails
-        if name in (f'{prebuilt}/sysroot/usr/lib/aarch64-linux-android/libc++_static.a',
-                    f'{prebuilt}/sysroot/usr/lib/aarch64-linux-android/libc++abi.a'): return True
         if name.startswith(f'{prebuilt}/lib/clang/18/include/'): return True
         if name.startswith(f'{prebuilt}/lib/clang/18/lib/linux/'):
             rest = name[len(f'{prebuilt}/lib/clang/18/lib/linux/'):]

@@ -24,15 +24,7 @@ enum {
     DMUI_KEY_START, DMUI_KEY_SELECT,                             // + / − (reserved)
     DMUI_KEY_BSPACE, DMUI_KEY_DELETE, DMUI_KEY_SELECT_ALL,       // text entry: Backspace, forward Delete, Ctrl+A
 };
-enum { DMUI_ACT_QUIT = 1, DMUI_ACT_EDIT_LAYOUT = 2, DMUI_ACT_AUDIO = 3 };   // dmui_poll_action's actions
-
-// Platform capabilities (dmui_set_caps): what the front can do decides which tabs and rows exist —
-// a capability the platform lacks is hidden, never a row that does nothing (openspec overlay-menu).
-enum {
-    DMUI_CAP_GAMEPAD = 1,   // the platform has a virtual gamepad (Android): the Gamepad tab
-    DMUI_CAP_AUDIO = 2,     // the platform can pick an audio output (Android's app menu): the audio row
-};
-void dmui_set_caps(int caps);   // the front's capabilities, once at boot (0 = none: Linux today)
+enum { DMUI_ACT_QUIT = 1 };                                      // dmui_poll_action's actions
 
 // Events (front thread; queued, consumed on the context thread at the next frame)
 void dmui_input_key(int key, int down);          // keyboard-shaped
