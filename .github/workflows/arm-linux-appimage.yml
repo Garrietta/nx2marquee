@@ -63,7 +63,7 @@ jobs:
         # the package needs glibc >= 2.43 on the machine it runs on (DroidDeck and the tablet
         # are 26.04).
         run: |
-          docker run --rm -e GITHUB_WORKSPACE -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+          docker run --rm --network host -e GITHUB_WORKSPACE -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined \
             ubuntu:26.04 \
             bash -euxo pipefail -c '
@@ -83,7 +83,7 @@ jobs:
         # bundled Python and the engine, and prints what the machine has (no window). In the
         # same 26.04 container: the bundle's libraries need glibc >= 2.43, the runner has 2.39.
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" ubuntu:26.04 \
+          docker run --rm --network host -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" ubuntu:26.04 \
             bash -euxo pipefail -c '
               appimage=$(ls dist/*.AppImage | head -1)
               "$appimage" --appimage-extract >/dev/null
