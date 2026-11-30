@@ -2248,7 +2248,7 @@ def scan_file(args):
         for nm, m in gfpak_members(read_whole(path), '/' + rel): scan_blob(m, f'/{rel}{nm}', found)
         return rel, uniq_keys(found), var_pairs(found), trees
     if head[:8] == b'UnityFS\0':   # a UnityFS bundle: mapped, not read, and unpacked one node at a time (unityfs.bundle_nodes); Ori and the Will of the Wisps' 822 MB data_1.unity3d, read and unpacked whole, ran a 6 GB phone out of memory
-        import mmap, unityfs
+        import unityfs   # mmap stays the module's: a local import here would shadow it for all of scan_file, and a size-prefixed frame file reaching the isinstance check below without taking this branch raised UnboundLocalError (TotK's split, 8 of 8 workers)
         with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
             try: unity_shaders(d, '/' + rel, found, trees if not TREES else dict(TREES))
             except unityfs.NoTree: return rel, {}, set(), 'defer'
