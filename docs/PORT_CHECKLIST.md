@@ -13,7 +13,7 @@ with — the game is not missing on Android.
 
 These have an official Android release too, and are ported here anyway: Unpacking.
 
-**92 / 202 ported**
+**93 / 203 ported**
 
 This file is generated: `python3 docs/gen_tables.py` reads the profiles and writes it. The facts
 in a row are the profile's own — the name and the version from `game.tsv`, the status, the note
@@ -155,13 +155,14 @@ the author of the commit that introduced them.
 - [ ] ROMANCE OF THE THREE KINGDOMS 8 REMAKE · `0100C2A01A730000` · 1.1.3
 - [x] ROMANCE OF THE THREE KINGDOMS XIV · `0100CD4012DCA000` · playable · v786432 Xiaomi 2410DPN6CC haotian (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @shirai91
 - [ ] ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack · `0100ED7012DB2000` · 1.0.10
+- [x] Romancing SaGa 2: Revenge of the Seven · `010045301B86C000` · experimental · v196608 AYN Odin 2 (Snapdragon 8 Gen 2 QCS8550, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
 - [x] Rune Factory 3 Special · `0100E000191B4000` · experimental · ported by @rospec14
 - [x] Rune Factory 5 · `01002F7013224000` · experimental · v131072 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13) · ported by @rospec14
 - [x] Rune Factory: Guardians of Azuma · `01003AF0200B0000` · experimental · v589824 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13, Turnip) · ported by @rospec14
 - [ ] SHIN MEGAMI TENSEI V: Vengeance · `010069C01AB82000` · 1.0.3 · 60 fps
 - [ ] Sid Meier's Civilization VI · `010044500C182000` · 1.2.19
 - [ ] Sid Meier's Civilization VII · `0100C3601518C000` · 1.5.0.1
-- [x] Silver Pines · `0100D5B026844000` · playable · v65536 Xiaomi 23117RK66C (Redmi K70 Pro, Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @zfitness
+- [x] Silver Pines · `0100D5B026844000` · playable · v131072 POCO X3 Pro (Snapdragon 860, Adreno 640, Android 13), community test · ported by @zfitness
 - [ ] Sonic Superstars · `01008F701C074000` · 1.1.8
 - [x] South Park: The Stick of Truth · `010043600B6A6000` · playable · base game 1.0.0 · 30 fps · a Vulkan 1.3 driver is needed (Turnip packed on the Adreno 640) · ported by @Absenti
 - [x] STAR OCEAN First Departure R · `0100EBF00E702000` · experimental · v0 AYN Odin 2 (Snapdragon 8 Gen 2 QCS8550, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
