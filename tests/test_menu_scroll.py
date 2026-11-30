@@ -140,7 +140,7 @@ int main(void) {
         float W=screens[n][0], H=screens[n][1], p[4], r[4]; ov_menu_rect(W,H,p);
         assert(p[0]>=0 && p[1]>=0 && p[2]<=W && p[3]<=H);
         atomic_store(&g_menu_tab,1); atomic_store(&g_menu_scroll,0); g_menu_ptr=-1; actions=0;
-        assert(ov_menu_body_count(1)==6 && ov_menu_scroll_limit(1)==1);
+        assert(ov_menu_body_count(1)==8 && ov_menu_scroll_limit(1)==3);   // Game: Frame rate and GPU turbo joined it (8 rows, 3 to scroll)
         assert(ov_menu_body_count(0)==6 && ov_menu_scroll_limit(0)==1);   // Gamepad: Stick area makes six without the audio action (issue #589)
         for (int offset=0;offset<=1;offset++) for (int slot=0;slot<OVM_VIEW_ROWS;slot++) {
             ov_menu_rowrect(p,slot,r);
@@ -181,8 +181,8 @@ int main(void) {
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H);
         touch(AMOTION_EVENT_ACTION_MOVE,x,y-3.3f*rh,W,H);
         touch(AMOTION_EVENT_ACTION_UP,x,y-3.3f*rh,W,H);
-        assert(atomic_load(&g_menu_scroll)==OVM_SCROLL_UNITS && actions==0); // no accidental export on swipe
-        ov_menu_rowrect(p,5,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;
+        assert(atomic_load(&g_menu_scroll)==3*OVM_SCROLL_UNITS && actions==0); // clamps at the limit and does not close outside
+        ov_menu_rowrect(p,3,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;   // (scrolled three rows: Import sits in slot 3 now)
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(last_action==OVM_IMPORT && actions==1);
         ov_menu_rowrect(p,4,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;
@@ -198,7 +198,7 @@ int main(void) {
             if(hi>0 && hi<OVM_ROWS-1) {float slot=ov_menu_scroll_slot(1,offset,hi);assert(slot>=1 && slot+1<=OVM_VIEW_ROWS-1);}
         }
         atomic_store(&g_menu_scroll,OVM_SCROLL_UNITS); atomic_store(&g_menu_hi,ov_menu_body_row(1,ov_menu_body_count(1)-1)); menu_key(DM_BTN_A);   // (the Game tab's last item: its last rows can be empty)
-        assert(last_action==OVM_IMPORT);
+        assert(last_action==OVM_OC);
         menu_tab(0); assert(atomic_load(&g_menu_scroll)==0);
         ov_menu_rowrect(p,2,r); float track[3]; ov_menu_track(p,2,track);
         x=track[0]; y=track[1];

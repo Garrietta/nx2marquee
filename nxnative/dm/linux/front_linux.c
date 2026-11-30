@@ -346,6 +346,18 @@ static void menu_do(int item) {
     else if (item == OVM_SR) dm_menu_setting_set("sr", !dm_menu_setting_get("sr", 0));
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)
     else if (fps_opt_press(item)) {}   // the counter's rows, corner, colour, outline and size (the store saves)
+    else if (item == OVM_FPS_TGT) {   // the game's frame-rate limit: the game's own -> 60 -> 30 -> the game's own (DM_FPS_TARGET, live; kept in the pack's settings)
+        int v = dm_menu_setting_get("fps_target", 0), n = v == 0 ? 60 : v == 60 ? 30 : 0;
+        dm_menu_setting_set("fps_target", n);
+        if (n) setenv("DM_FPS_TARGET", n == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET");
+        atomic_fetch_add(&g_fps_ver, 1);   // (no bit of dm_menu_state is free: the change count draws the panel again)
+    }
+    else if (item == OVM_OC) {   // the GPU's turbo clock, off -> on (DM_GPU_TURBO, live)
+        int on = !dm_menu_setting_get("gpu_turbo", 0);
+        dm_menu_setting_set("gpu_turbo", on);
+        if (on) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO");
+        atomic_fetch_add(&g_fps_ver, 1);
+    }
     else if (item == OVM_TAB) { menu_tab(atomic_load(&g_menu_tab) + 1); return; }
     else if (item == OVM_EXIT) {   // two presses: the first arms ("Exit game?"), the second ends the game — dm_menu_quit, the way the window's close ends it (the launcher's window comes back)
         if (atomic_exchange(&g_menu_exit_armed, 1)) dm_menu_quit();
@@ -571,6 +583,12 @@ void front_run(void (*guest)(void)) {
     // the persisted operation mode (the menu's Handheld/Docked): dm_opmode reads DM_OPMODE once, at the
     // host's first query, so it must be set before the guest thread starts. Unset (-1) leaves the profile's.
     { int d = dm_menu_setting_get("docked", -1); if (d >= 0) setenv("DM_OPMODE", d ? "1" : "0", 1); }
+    { int d = dm_menu_setting_get("fps_target", -1);   // the menu's frame-rate limit: the store's over the launcher's env; unset, the env's value seeds the row
+      if (d >= 0) { if (d) setenv("DM_FPS_TARGET", d == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET"); }
+      else { const char *e = getenv("DM_FPS_TARGET"); int v = e ? atoi(e) : 0; if (v == 60 || v == 30) dm_menu_setting_set("fps_target", v); } }
+    { int d = dm_menu_setting_get("gpu_turbo", -1);   // the menu's GPU turbo, the same way
+      if (d >= 0) { if (d) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO"); }
+      else { const char *e = getenv("DM_GPU_TURBO"); if (e && strcmp(e, "0") != 0) dm_menu_setting_set("gpu_turbo", 1); } }
     if (!tc && pthread_create(&th, NULL, guest_trampoline, &guest)) {
         fprintf(stderr, "[front] guest thread failed — headless fallback\n");
         guest();

@@ -128,6 +128,7 @@ static void dm_haptics_android_device(int id) { vibration = id; }
 static void menu_open(int tab) { (void)tab; menu_opens++; }
 static void menu_close(void) {}
 static _Atomic int g_set_rumble, g_set_fps, g_set_sr, g_set_labels, g_fps_ver, g_menu_tab, g_sv_st;
+static _Atomic int g_set_fps_tgt, g_set_gpu_turbo;   // front_android.c: the menu's frame-rate limit (0/60/30) and GPU turbo
 static _Atomic int g_menu_exit_armed;   // front_android.c: Exit game armed (one press; the next press on it ends the game)
 static int exits;
 void dm_overlay_redraw(void) {}
@@ -408,6 +409,21 @@ int main(int argc, char **argv) {
         assert(atomic_load(&g_menu_exit_armed) == 0);
         return 0;
     }
+    if (test == 13) {   // the frame-rate limit cycles the game's own -> 60 -> 30 and reaches the environment; the GPU turbo toggles the same way
+        assert(atomic_load(&g_set_fps_tgt) == 0 && !getenv("DM_FPS_TARGET"));
+        menu_do(OVM_FPS_TGT);
+        assert(atomic_load(&g_set_fps_tgt) == 60 && getenv("DM_FPS_TARGET") && !strcmp(getenv("DM_FPS_TARGET"), "60"));
+        menu_do(OVM_FPS_TGT);
+        assert(atomic_load(&g_set_fps_tgt) == 30 && !strcmp(getenv("DM_FPS_TARGET"), "30"));
+        menu_do(OVM_FPS_TGT);
+        assert(atomic_load(&g_set_fps_tgt) == 0 && !getenv("DM_FPS_TARGET"));
+        assert(atomic_load(&g_set_gpu_turbo) == 0 && !getenv("DM_GPU_TURBO"));
+        menu_do(OVM_OC);
+        assert(atomic_load(&g_set_gpu_turbo) == 1 && getenv("DM_GPU_TURBO") && !strcmp(getenv("DM_GPU_TURBO"), "1"));
+        menu_do(OVM_OC);
+        assert(atomic_load(&g_set_gpu_turbo) == 0 && !getenv("DM_GPU_TURBO"));
+        return 0;
+    }
     if (test == 10) { players(); return 0; }
     if (test == 11) { for (layout = 0; layout < 2; layout++) edge_stick(); return 0; }
     if (test == 9) { for (layout = 0; layout < 2; layout++) no_menu_button(); return 0; }
@@ -480,6 +496,9 @@ int main(int argc, char **argv) {
 
     def test_exit_game_arms_then_exits_on_the_second_press(self):
         self.run_case(12)
+
+    def test_frame_rate_limit_and_gpu_turbo_cycle_and_reach_the_environment(self):
+        self.run_case(13)
 
 
 if __name__ == '__main__':
