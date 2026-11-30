@@ -620,10 +620,9 @@ void dmui_frame(void *cmd, float w, float h) {
     icon_draw(dl, (ImVec2){tabs_start.x, tabs_start.y + (tabh - fw) * .5f}, fw, IC_LEFT, 0);
     icon_draw(dl, (ImVec2){tabs_start.x + avail - fw * 1.5f, tabs_start.y + (tabh - fw) * .5f}, fw, IC_RIGHT, 0);
     igSetCursorScreenPos((ImVec2){tabs_start.x + gutter, tabs_start.y});
-    int drawn = 0;   // (the SameLine decision counts the DRAWN tabs: a platform-skipped tab must not offset the first one — Linux's L glyph was overlapped)
     for (int t = 0; t < TAB_N; t++) {
         if (!tab_visible(t)) continue;
-        if (drawn++) igSameLine(0.0f, igGetStyle()->ItemSpacing.x);
+        if (t) igSameLine(0.0f, igGetStyle()->ItemSpacing.x);
         char id[24]; snprintf(id, sizeof id, "##t%d", t);
         igPushStyleColor_U32(ImGuiCol_Button, t == g_tab ? THEME.tab_active : THEME.tab);
         igPushStyleColor_U32(ImGuiCol_ButtonHovered, THEME.row_hover);
