@@ -105,7 +105,6 @@ object LibraryFileScanner {
                       icon = File(pack, "icon.png").takeIf { it.isFile },
                       titleId = id, name = man.optString("name"),
                       status = profile.status,
-                      playerApiRevision = (man.opt("player_api_revision") as? Int)?.takeIf { it > 0 } ?: 0,
                       display = man.optString("display"),
                       romfsAt = marker?.romfs?.takeIf { it.isNotEmpty() } ?: man.optString("romfs_at"),
                       graphics = profile.graphics,
@@ -127,7 +126,6 @@ object LibraryFileScanner {
     fun readMarker(dir: File): RuntimeBuildMarker? = try {
         val o = JSONObject(File(dir, "build.json").readText())
         RuntimeBuildMarker(
-            playerApiRevision = o.optInt("player_api_revision", 0),
             profileH = o.optString("profile_h"),
             romfs = o.optString("romfs"),
         )

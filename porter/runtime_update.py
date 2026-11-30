@@ -15,7 +15,6 @@ from pathlib import Path
 
 from porter import config, profiles_layer, toolchain
 from porter.paths import DM
-from porter.revision import PLAYER_API_REVISION
 
 HOOKS = ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so')
 
@@ -50,11 +49,12 @@ def runtimes_root():
 
 
 def build_marker(profile_h, romfs=''):
-    """The build fingerprint the runtime was made with: the player interface it speaks, the profile it was
-    built from (the game_profile.h's hash — the alias headroom is in there) and where the game's files live (the
-    RomFS is not in the pack: the host reads it from there). The app compares this against what it expects before
-    it loads the runtime, and checks the folder before it starts the game."""
-    return {'player_api_revision': PLAYER_API_REVISION, 'profile_h': profile_h or '', 'romfs': romfs or ''}
+    """The build fingerprint the runtime was made with: the profile it was built from (the game_profile.h's
+    hash — the alias headroom is in there) and where the game's files live (the RomFS is not in the pack: the
+    host reads it from there). The marker goes in last, so its presence says the runtime is whole; the app
+    loads a runtime that has one and never rebuilds it for a version difference (an app update leaves every
+    pack's runtime alone: a rebuild happens only when the runtime is missing or the player asks for it)."""
+    return {'profile_h': profile_h or '', 'romfs': romfs or ''}
 
 
 def embed_profile(pack: Path, title_id: str, profile_dir: Path) -> bool:
@@ -201,9 +201,6 @@ def stage_profile(profile: Path, staged: Path, title_id: str, pack: Path, emit) 
 
 def rebuild(pack, *, jobs=None, emit=print):
     pack = Path(pack).resolve()
-    expected = os.environ.get('NX2A_PLAYER_API_REVISION')
-    if expected is not None and expected != str(PLAYER_API_REVISION):
-        raise ValueError('The runtime tools do not match this app. Refresh the environment and retry.')
     manifest_path = pack / 'nx2a-data.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     title_id = manifest.get('title_id', '')
@@ -275,7 +272,6 @@ def rebuild(pack, *, jobs=None, emit=print):
                 write_marker(target / 'build.json', build_marker(chosen, romfs))
                 manifest.pop('host', None)
                 manifest.pop('host_front', None)
-                manifest['player_api_revision'] = PLAYER_API_REVISION
                 manifest['profile_h'] = chosen
                 embed_profile(pack, title_id, staged_profile)
             elif android:
@@ -287,7 +283,6 @@ def rebuild(pack, *, jobs=None, emit=print):
                     install(stage / name, pack / HOOK_DIR / name)
                 install(stage / 'libdmhost.so', pack / HOST)
                 manifest['host'] = HOST
-                manifest['player_api_revision'] = PLAYER_API_REVISION
                 manifest['profile_h'] = chosen   # the profile this runtime was built from (a pack without one gets it now)
                 manifest.pop('host_front', None)
                 embed_profile(pack, title_id, staged_profile)
@@ -302,7 +297,6 @@ def rebuild(pack, *, jobs=None, emit=print):
                 manifest.pop('host', None)
                 manifest.pop('host_front', None)
                 manifest['exe'] = 'host/dmhost'
-                manifest['player_api_revision'] = PLAYER_API_REVISION
                 manifest['profile_h'] = chosen
                 embed_profile(pack, title_id, staged_profile)
             pending = stage / 'manifest.json'

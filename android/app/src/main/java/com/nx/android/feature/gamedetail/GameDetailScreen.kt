@@ -586,7 +586,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
     fun shareGameLog(target: Ported) {
         if (!actions.storageOk()) { actions.onToast(locale.str(R.string.lib_log_needs_storage)); return }
         val game = e.label
-        val facts = GameLog.facts(game, target.titleId, target.display, target.status, target.playerApiRevision)
+        val facts = GameLog.facts(game, target.titleId, target.display, target.status)
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {

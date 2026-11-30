@@ -14,7 +14,6 @@ from pathlib import Path
 from porter import pipeline
 from porter import config, datapack, dumps, fpslocker, install, memory, paths, product_cache, profiles, profiles_layer, romfs_pack, toolchain
 from porter.pipeline import *   # the shared helpers and constants; the app mode's own constants shadow theirs below
-from porter.revision import PLAYER_API_REVISION
 from porter.adb import NO_ADB, Adb, AdbError
 from porter.paths import DM, NXNATIVE
 from porter.upstream import BuildError, PROG, android_profile, game, nacp, nsp, profile_guess, say, trinity, uepak
@@ -468,9 +467,6 @@ class PhonePort(pipeline.Port):
 
     def _run(self):
         o = self.o
-        expected = os.environ.get('NX2A_PLAYER_API_REVISION')
-        if expected is not None and expected != str(PLAYER_API_REVISION):
-            raise BuildError('The porting environment does not match this app. Refresh the environment before porting.')
         o.folder = Path(o.folder).expanduser().resolve()
         o.game = None
         if o.folder.is_file():    # the game file that was picked: its folder holds the updates and the DLC
