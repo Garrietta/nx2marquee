@@ -558,6 +558,7 @@
     <string name="lib_apk_export_data">%1$s of pack + %2$s of game files, into the game\'s own directory; your storage gains nothing.</string>
     <string name="lib_apk_export_confirm">Install</string>
     <string name="lib_apk_pair_first">Pair first</string>
+    <string name="lib_apk_repair">Pair again</string>
     <string name="lib_apk_check_channel">Checking the channel…</string>
     <string name="lib_apk_export_stage_build">Building…</string>
     <string name="lib_apk_export_stage_install">Installing…</string>
@@ -772,7 +773,7 @@
     <string name="agent_fix_package_failed">Could not pick the package: %1$s</string>
     <string name="agent_fix_package_prompt">I picked an AI fix package at $NX2A_HOME/import/%1$s. Identify which files it changes and what version it was based on first, then apply the fix with the gamespec-import skill and verify it.</string>
     <string name="lib_export_fix_package">Export AI fix package</string>
-    <string name="lib_export_fix_package_confirm">This packages a snapshot of this game\'s case file. The zip goes into Download/nx2android/gamespec/, then this repository\'s issue page opens so you can attach it. No game files or keys go into the package, and the case itself stays as it is.</string>
+    <string name="lib_export_fix_package_confirm">This packages a snapshot of the case file for this game. The zip goes into Download/nx2android/gamespec/, then the issue page of this repository opens so you can attach it. No game files or keys go into the package, and the case itself stays as it is.</string>
     <string name="agent_thinking_fold">thinking</string>
     <string name="agent_subagents_stopped">stopped</string>
     <string name="agent_subagents_interrupted">interrupted</string>

@@ -1140,6 +1140,13 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(st.step, style = MaterialTheme.typography.bodySmall)
                         }
+                        is AdbPairing.State.Waiting -> Text(
+                            locale.str(if (st.pairPort != null) R.string.phantom_waiting_port else R.string.phantom_waiting,
+                                st.pairPort ?: 0),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is AdbPairing.State.Failed -> Text(st.message,
+                            style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
                         else -> when (apkChannel) {
                             ChannelState.OFF -> Text(locale.str(R.string.lib_apk_channel_off),
                                 style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
@@ -1154,44 +1161,26 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                     }
                     QuietButton(locale.str(R.string.lib_apk_refresh), onClick = { apkProbe++ })
                 }
-                if (apkChannel == ChannelState.UNPAIRED) when (val st = AdbPairing.state) {
-                    is AdbPairing.State.Waiting, is AdbPairing.State.Failed -> {
-                        if (st is AdbPairing.State.Failed) {
-                            Text(st.message, style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
-                        }
-                        val port = (st as? AdbPairing.State.Waiting)?.pairPort
-                        Text(locale.str(if (port != null) R.string.phantom_waiting_port else R.string.phantom_waiting, port ?: 0),
-                             style = MaterialTheme.typography.bodySmall,
-                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!remember { AdbPairing.prepareNotifications(context) }) {
-                            Text(locale.str(R.string.phantom_notifications_off),
-                                 style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
-                        }
-                        // 手输（分屏或通知没开时）：跟通知是同一次配对
-                        var code by remember { mutableStateOf("") }
-                        var portText by remember { mutableStateOf("") }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, Modifier.weight(1f),
-                                singleLine = true, label = { Text(locale.str(R.string.phantom_code_label)) })
-                            OutlinedTextField(portText, { portText = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f),
-                                singleLine = true, label = { Text(locale.str(R.string.phantom_port_label)) })
-                        }
-                        TextButton(onClick = { AdbPairing.submit(context, code, portText.toIntOrNull()) },
-                                   enabled = code.length == 6) {
-                            Text(locale.str(R.string.phantom_pair_button))
-                        }
-                    }
-                    else -> {}
+                // 重新配对只弹收码通知（码输进通知里）：这里不再摆手输表单，只提醒通知权限
+                if (AdbPairing.state is AdbPairing.State.Waiting &&
+                    !remember { AdbPairing.prepareNotifications(context) }) {
+                    Text(locale.str(R.string.phantom_notifications_off),
+                         style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
                 }
             },
             buttons = {
-                when (apkChannel) {
-                    null -> CapsuleButton(locale.str(R.string.lib_apk_check_channel), onClick = {}, enabled = false)
-                    ChannelState.OFF -> CapsuleButton(locale.str(R.string.lib_apk_open_wireless),
-                        onClick = { AdbPairing.openDeveloperOptions(context) })
-                    ChannelState.UNPAIRED -> CapsuleButton(locale.str(R.string.lib_apk_pair_first),
-                        onClick = { startPairing() })
-                    else -> CapsuleButton(locale.str(R.string.lib_apk_next), onClick = { apkStep = 1 })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // 重新配对：只弹收码通知，不跳设置（玩家已经知道码在哪）
+                    QuietButton(locale.str(R.string.lib_apk_repair), onClick = { AdbPairing.begin(context) },
+                        enabled = AdbPairing.state !is AdbPairing.State.Working)
+                    when (apkChannel) {
+                        null -> CapsuleButton(locale.str(R.string.lib_apk_check_channel), onClick = {}, enabled = false)
+                        ChannelState.OFF -> CapsuleButton(locale.str(R.string.lib_apk_open_wireless),
+                            onClick = { AdbPairing.openDeveloperOptions(context) })
+                        ChannelState.UNPAIRED -> CapsuleButton(locale.str(R.string.lib_apk_pair_first),
+                            onClick = { startPairing() })
+                        else -> CapsuleButton(locale.str(R.string.lib_apk_next), onClick = { apkStep = 1 })
+                    }
                 }
             },
         )
