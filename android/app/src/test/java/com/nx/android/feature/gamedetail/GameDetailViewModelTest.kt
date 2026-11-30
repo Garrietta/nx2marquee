@@ -8,6 +8,7 @@ import com.nx.android.domain.GameApkExport
 import com.nx.android.domain.GameApkExportService
 import com.nx.android.domain.GameRef
 import com.nx.android.domain.GameEntry
+import com.nx.android.domain.playback.EnvSwitchChoice
 import com.nx.android.domain.playback.RunOptionsRepository
 import com.nx.android.domain.playback.RunOptionsSnapshot
 import com.nx.android.domain.saves.SaveRepository
@@ -71,8 +72,12 @@ class GameDetailViewModelTest {
             readPacks += pack
             return values.getOrPut(pack.path) { RunOptionsSnapshot(language = null, driver = null) }
         }
-        override suspend fun update(pack: File, language: String?, driver: String?): RunOptionsSnapshot =
-            RunOptionsSnapshot(language = language, driver = driver).also { values[pack.path] = it }
+        override suspend fun update(
+            pack: File, language: String?, driver: String?,
+            replay: EnvSwitchChoice, menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice,
+        ): RunOptionsSnapshot =
+            RunOptionsSnapshot(language = language, driver = driver, replay = replay,
+                menuButton = menuButton, movieFast = movieFast).also { values[pack.path] = it }
     }
 
     private class FakeSaveRepository : SaveRepository {

@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import com.nx.android.data.saves.SaveIo
 import com.nx.android.domain.GameApkExportService
 import com.nx.android.domain.saves.SaveRepository
+import com.nx.android.domain.playback.EnvSwitchChoice
 import com.nx.android.domain.playback.RunOptionsRepository
 import com.nx.android.domain.playback.RunOptionsSnapshot
 import javax.inject.Inject
@@ -67,16 +68,27 @@ class GameDetailViewModel @Inject constructor(
         }
     }
 
-    fun selectLanguage(language: String?) = updateRunOptions(language, mutableUiState.value.runOptions?.driver)
+    private val replay: EnvSwitchChoice get() = mutableUiState.value.runOptions?.replay ?: EnvSwitchChoice.FOLLOW
+    private val menuButton: EnvSwitchChoice get() = mutableUiState.value.runOptions?.menuButton ?: EnvSwitchChoice.FOLLOW
+    private val movieFast: EnvSwitchChoice get() = mutableUiState.value.runOptions?.movieFast ?: EnvSwitchChoice.FOLLOW
 
-    fun selectDriver(driver: String?) = updateRunOptions(mutableUiState.value.runOptions?.language, driver)
+    fun selectLanguage(language: String?) = updateRunOptions(language, mutableUiState.value.runOptions?.driver, replay, menuButton, movieFast)
 
-    private fun updateRunOptions(language: String?, driver: String?) {
+    fun selectDriver(driver: String?) = updateRunOptions(mutableUiState.value.runOptions?.language, driver, replay, menuButton, movieFast)
+
+    fun selectReplay(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, value, menuButton, movieFast)
+
+    fun selectMenuButton(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, value, movieFast)
+
+    fun selectMovieFast(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, menuButton, value)
+
+    private fun updateRunOptions(language: String?, driver: String?, replay: EnvSwitchChoice,
+                                  menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice) {
         val pack = activePack ?: return
         val titleId = mutableUiState.value.titleId ?: return
         runOptionsJob?.cancel()
         runOptionsJob = viewModelScope.launch {
-            runCatching { runOptionsRepository.update(pack, language, driver) }.fold(
+            runCatching { runOptionsRepository.update(pack, language, driver, replay, menuButton, movieFast) }.fold(
                 onSuccess = { snapshot ->
                     if (mutableUiState.value.titleId == titleId) mutableUiState.value =
                         mutableUiState.value.copy(runOptions = snapshot, runOptionsFailure = null)
