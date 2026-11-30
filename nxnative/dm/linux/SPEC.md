@@ -109,7 +109,11 @@ SDK 不只经改写站点用槽，还把 TLS 基址**缓存进自己的全局**�
    覆盖 Horizon 全部固定偏移槽）；`create_keys` 算 `slot_off`（实测 72）不变
 2. `patch_nso.py`：`emit_tp`（linux）= `MRS tpidr_el0; ADDI t,t,#0`——imm12=0 占位，
    每个 TLS 站点的 ADDI 偏移写进 fixups.tsv（`# TPBASE_N`（**十六进制**，header
-   解析器按 %lx 读）/ `# TPBASE_OFF` 逐条）；main 9875 / subsdk0 10209 / sdk 12969 处
+   解析器按 %lx 读）/ `# TPBASE_OFF` 逐条）；main 9875 / subsdk0 10209 / sdk 12969 处。
+   **TPBASE_OFF 可正可负**：FAR 模块（镜像 >112MB，patch 区在 base 前 32MB，
+   PATCH_OFF=-0x2000000）的站点偏移为负，loader 侧必须按 int32_t 保符号——
+   曾按 uint32_t 截断，TMNT（0100BB8017F24000，main 镜像 145MB）首站点
+   -0x1fffff8 变成 base+0xFE000008，宿主加载即 SIGSEGV（2026-11-30 修复）
 3. `loader.c install_tpbase`：映射后（text 仍 RW）把每条 ADDI 的 imm12 烤成
    `slot_off` → 所有站点基址 = `tpidr_el0 + slot_off = &dm_slots[0]`；
    `install_key_page` 回归 android 形（`key*8`）——key 槽（dm_slots[1..4]）与

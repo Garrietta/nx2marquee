@@ -285,8 +285,8 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "DATA_OFF")) m->data_off = v;
         else if (!strcmp(key, "FPS_STATE_OFF")) m->fps_state_off = v;
         else if (!strcmp(key, "BUILD_ID")) sscanf(line, "# %*s %32s", m->build_id);
-        else if (!strcmp(key, "TPBASE_N")) { m->ntpbase = v; m->tpbase = malloc(sizeof(uint32_t) * (v ? v : 1)); }
-        else if (!strcmp(key, "TPBASE_OFF")) { if (m->tpbase && ntb < m->ntpbase) m->tpbase[ntb++] = v; }
+        else if (!strcmp(key, "TPBASE_N")) { m->ntpbase = v; m->tpbase = malloc(sizeof *m->tpbase * (v ? v : 1)); }
+        else if (!strcmp(key, "TPBASE_OFF")) { if (m->tpbase && ntb < m->ntpbase) m->tpbase[ntb++] = (int32_t)v; }   // negative for a FAR module (patch area before the base): keep the sign
         else for (int k = 0; k < KEY_N; k++) {
             size_t n = strlen(kn[k]);
             if (!strncmp(key, "KEY_", 4) && !strncmp(key + 4, kn[k], n) && !strcmp(key + 4 + n, "_IDX")) {

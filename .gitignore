@@ -58,3 +58,4 @@ android/gradle/gradle-daemon-jvm.properties
 /packaging/arm-linux/.cache/
 /packaging/arm-linux/dist/
 /packaging/arm-linux/dist-*/
+browse/
