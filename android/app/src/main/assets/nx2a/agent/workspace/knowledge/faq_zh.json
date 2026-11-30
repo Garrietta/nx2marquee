@@ -52,8 +52,8 @@
         "a": "先在构建详情里分享那一次构建的日志，再到仓库开一个 issue，把日志贴进去。页面顶部那张 GitHub 卡片就是仓库。"
       },
       {
-        "q": "怎么把 AI 修复包交给助手用？",
-        "a": "在助手对话框上方点「选择AI修复包」，用系统文件管理器挑别人导出的 zip（下载目录、U 盘、网盘都行）。选完对话里会预填一句话，你自己点发送助手才开工：它会先说清是哪局游戏、改了哪些文件、基于什么版本，再按包里的修复改代码、重打验证，不会从头诊断一遍。要导出自己这局的修复包：游戏页 → 管理 → 导出AI修复包；只有这局已有攻关档案时才有这一项。包里不含游戏文件和密钥。"
+        "q": "How do I hand an AI fix package to the assistant?",
+        "a": "Tap \"Choose AI fix package\" above the assistant conversation and pick somebody else's exported zip with the system file manager (Downloads, a USB drive or a cloud drive all work). The conversation then gets a pre-filled message; nothing starts until you send it. To export your own fix: the game's page → Manage → \"Export AI fix package\" - the entry appears only when that game already has a case file. No game files or keys go into the package."
       },
       {
         "q": "构建（移植）报错了，日志怎么导出来？",
