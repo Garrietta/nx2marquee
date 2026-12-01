@@ -95,21 +95,23 @@ int main(void) {
     assert(ov_drag_pos(1100, 600, 1013, 50) == 506.5f);
     assert(ov_drag_pos(1100, 505, 1013, 50) == 508);
 
-    // 每页签的第八行：手柄页的音频Picker（设备可能没有），游戏页的存档导入，以及本线新增的帧率上限与 GPU 提频
+    // 五页：手柄、游戏、画面、计数、样式；超分/锐度/插帧都集中在画面页
     assert(ov_menu_item(0, OVM_ROWS - 1) == OVM_RESUME);
-    assert(ov_menu_item(1, 1) == OVM_FPS && ov_menu_item(1, 2) == OVM_SR && ov_menu_item(1, 3) == OVM_SHARP && ov_menu_item(1, 5) == OVM_FPS_TGT && ov_menu_item(1, 6) == OVM_OC && ov_menu_item(1, 8) == OVM_IMPORT);
+    assert(OVM_TABS == 5);
+    assert(ov_menu_item(1, 1) == OVM_FPS && ov_menu_item(1, 2) == OVM_MODE && ov_menu_item(1, 3) == OVM_FPS_TGT && ov_menu_item(1, 4) == OVM_OC && ov_menu_item(1, 6) == OVM_IMPORT);
+    assert(ov_menu_item(2, 1) == OVM_SR && ov_menu_item(2, 2) == OVM_SHARP && ov_menu_item(2, 3) == OVM_FRAMEGEN && ov_menu_item(2, 4) == OVM_FG_TARGET);
     assert(ov_menu_item(0, 3) == OVM_EDIT && ov_menu_item(0, 4) == OVM_ZONE && ov_menu_item(0, 5) == OVM_RUMBLE);
     audio_available = 0;
     assert(ov_menu_item(0, 7) == -1);
     audio_available = 1;
     assert(ov_menu_item(0, 7) == OVM_AUDIO && ov_menu_item(0, 6) == OVM_PAD);
-    assert(ov_menu_item(1, 9) == OVM_FRAMEGEN && ov_menu_item(1, 10) == OVM_FG_TARGET);
-    assert(ov_menu_item(1, OVM_ROWS - 2) == -1);
+    assert(ov_menu_item(2, OVM_ROWS - 2) == -1);
     import_available = 1;
-    assert(ov_menu_item(1, OVM_ROWS - 2) == OVM_FG_IMPORT);
-    assert(ov_menu_item(1, OVM_ROWS - 1) == OVM_RESUME);
+    assert(ov_menu_item(2, 5) == OVM_FG_IMPORT);
+    assert(ov_menu_item(2, OVM_ROWS - 1) == OVM_RESUME);
     ui_zh = 0;
-    assert(!strcmp(OVM_TAB_NAMES[0], "Gamepad") && !strcmp(OVM_TAB_NAMES[1], "Game"));   // the pause menu has two tabs here: the counter's own tabs are upstream's (the app draws the counter)
+    assert(!strcmp(OVM_TAB_NAMES[0], "Gamepad") && !strcmp(OVM_TAB_NAMES[1], "Game") && !strcmp(OVM_TAB_NAMES[2], "Picture")
+           && !strcmp(OVM_TAB_NAMES[3], "Counter") && !strcmp(OVM_TAB_NAMES[4], "Style"));
     assert(!strcmp(TR("Resume", "继续游戏"), "Resume"));
     ui_zh = 1;
     assert(!strcmp(TR("Resume", "继续游戏"), "继续游戏"));
@@ -122,9 +124,9 @@ int main(void) {
             float r[4]; ov_menu_rowrect(p, slot, r);
             assert(ov_menu_row_at(r[0] + r[2] / 2, r[1] + r[3] / 2, W, H) == slot);
         }
-        const int target = 10;
-        float slot = ov_menu_scroll_slot(1, ov_menu_scroll_limit(1), target), r[4];
-        assert(ov_menu_fg_choice(ov_menu_item(1, target)));
+        const int target = 4;
+        float slot = ov_menu_scroll_slot(2, ov_menu_scroll_limit(2), target), r[4];
+        assert(ov_menu_fg_choice(ov_menu_item(2, target)));
         ov_menu_rowrect(p, slot, r);
         float end = r[0] + r[2] - r[3] * 0.15f, width = ov_menu_fg_choice_width(r);
         assert(ov_menu_fg_choice_at(end - 1.5f * width, p, slot) == 0);
