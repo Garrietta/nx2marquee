@@ -216,8 +216,7 @@ static void settings_save(void) {
     }
     fclose(f); rename(tmp, p);
 }
-void dm_lan_android_start(ANativeActivity *act);   // lan_android.c: the Wi-Fi multicast lock for local play over the LAN (DM_LAN=1)
-void dm_haptics_android_start(ANativeActivity *act, int on); void dm_haptics_android_tap(void); void dm_haptics_android_device(int id); void dm_haptics_android_set(int on);
+void dm_haptics_android_tap(void); void dm_haptics_android_device(int id); void dm_haptics_android_set(int on);   // the backends' starts are in front_input.h (the shell calls them)
 void dm_haptics_suspend(unsigned reason, int suspended);
 __attribute__((weak)) void dm_overlay_redraw(void) {}   // the backend presents the last frame again (the pause menu changed while the game is held)
 
@@ -1937,6 +1936,6 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         if (named && named[0]) root = named;
     }
     if (dm_front_boot(root, act->internalDataPath, dpi, sdk, act->vm, env, act->clazz, act->assetManager)) return;
-    dm_haptics_android_start(act, atomic_load(&g_set_rumble)); dm_lan_android_start(act);
+    dm_haptics_android_start(act->vm, act->env, act->clazz, atomic_load(&g_set_rumble)); dm_lan_android_start(act->vm, act->env, act->clazz);
     pthread_t t; pthread_create(&t, NULL, input_thread, NULL); pthread_detach(t);
 }

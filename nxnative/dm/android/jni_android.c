@@ -67,6 +67,9 @@ Java_com_nx_android_game_Native_start(JNIEnv *E, jclass c, jstring pack, jstring
         jfieldID f = v ? (*E)->GetStaticFieldID(E, v, "SDK_INT", "I") : NULL;
         if (f && !jx(E)) sdk = (*E)->GetStaticIntField(E, v, f); if (v) (*E)->DeleteLocalRef(E, v); }
     int rc = dm_front_boot(p, i, dpi, sdk, vm, E, ctx, assets);
+    // 壳自己的后端在引导成功后启动（front_input.h）：震动（触屏按键的 tick 与游戏的 rumble）和 LAN 的组播锁。
+    // 漏了它们 g_vm 永远是 NULL，dm_haptics_android_tap 直接返回——触屏按键完全没有振动（issue #205）。
+    if (rc == 0) { dm_haptics_android_start(vm, E, ctx, dm_front_rumble_on()); dm_lan_android_start(vm, E, ctx); }
     if (p) (*E)->ReleaseStringUTFChars(E, pack, p);
     if (i) (*E)->ReleaseStringUTFChars(E, internal, i);
     return rc == 0 ? JNI_TRUE : JNI_FALSE;   // non-zero: the save import asked to end — Java finishes without starting

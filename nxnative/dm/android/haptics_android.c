@@ -8,7 +8,6 @@
 #include "dm.h"
 #include "hle_haptics.h"
 #include <jni.h>
-#include <android/native_activity.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -125,8 +124,10 @@ static void *haptics_thread(void *a) {
     }
     return NULL;
 }
-void dm_haptics_android_start(ANativeActivity *act, int on) {
-    g_vm = act->vm; g_actobj = act->clazz;   // the NativeActivity object: a global reference the framework keeps
+void dm_haptics_android_start(JavaVM *vm, JNIEnv *env, jobject ctx, int on) {   // the shell's activity (front_input.h): NativeActivity or the app's
+    g_vm = vm;
+    g_actobj = ctx ? (*env)->NewGlobalRef(env, ctx) : NULL;   // the haptics thread reaches it after this call returns: keep a global reference
+    if (ctx && !g_actobj && (*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); LOG("[RED] [haptics] cannot keep the context: no vibration"); }
     atomic_store(&g_on, on != 0);
     dm_haptics_init(sink, 1);
     pthread_t t; if (!pthread_create(&t, NULL, haptics_thread, NULL)) pthread_detach(t);

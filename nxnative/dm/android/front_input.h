@@ -45,3 +45,10 @@ void dm_front_window_destroyed(void);
 
 // 引导后的查询：宿主菜单的「震动」开关当前是什么（壳用它启动自己的震动后端）。
 int dm_front_rumble_on(void);
+
+// 壳自己的后端，引导成功后由壳启动（NativeActivity 的 onCreate、App 的 JNI 适配层）：震动
+// （haptics_android.c：触屏按键的 tick 与游戏的 rumble，on 是 dm_front_rumble_on()）和 LAN 本地
+// 联机的 Wi-Fi 组播锁（lan_android.c，DM_LAN=1 时才做事）。ctx 是壳的 Activity：局部引用即可，
+// 函数自己转全局引用（后端线程在调用返回后才用它）。
+void dm_haptics_android_start(JavaVM *vm, JNIEnv *env, jobject ctx, int on);
+void dm_lan_android_start(JavaVM *vm, JNIEnv *env, jobject ctx);
