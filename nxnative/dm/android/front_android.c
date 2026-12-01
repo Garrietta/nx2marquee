@@ -101,6 +101,7 @@ const char *dm_front_root(void) { return g_root; }   // overlay_theme.c: the pac
 static _Atomic int g_set_overlay = 1, g_set_rumble = 1, g_set_fps;   // the gamepad shown; rumble and tap vibration; the frame rate counter (top left)
 static _Atomic int g_set_opacity = 60;   // the gamepad's opacity, percent (OV_OPACITY_MIN..MAX: the menu's Opacity slider)
 static _Atomic int g_set_sr;   // Super resolution: the game's picture upscaled into a larger window by the present pass (gfx_vk_present.c sr_ready)
+static _Atomic int g_set_stretch;   // Fill screen: the present stretches the picture over the whole window, aspect ignored (gfx_vk_present.c); the menu row persists stretch= in the pack's settings.txt once pressed (it then shadows env.txt's DM_VK_STRETCH, as sr= does)
 static _Atomic int g_set_sharp;   // its Sharpness, percent by 25 (the menu's slider, settings.txt sharpness=)
 static _Atomic int g_set_fps_tgt;   // the game's frame-rate limit from the menu: 0 the game's own, 60 or 30 (DM_FPS_TARGET, applied over env.txt's once chosen; settings.txt fps_target=)
 static _Atomic int g_set_gpu_turbo;   // the GPU's turbo clock from the menu (DM_GPU_TURBO=1; settings.txt gpu_turbo=)
@@ -147,11 +148,13 @@ int dm_fps_opts(void) { return atomic_load(&g_fps_opts); }   // gfx_vk_present.c
 static void settings_load(void) {
     char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r"); char line[128]; int seen_overlay = 0;
     { const char *e = getenv("DM_FPS_TARGET"); int v = e ? atoi(e) : 0; atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
+    { const char *e = getenv("DM_VK_STRETCH"); atomic_store(&g_set_stretch, e && strcmp(e, "0") != 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
     { const char *e = getenv("DM_GPU_TURBO"); atomic_store(&g_set_gpu_turbo, e && strcmp(e, "0") != 0); }
     while (f && fgets(line, sizeof line, f)) { int v; if (sscanf(line, "overlay=%d", &v) == 1) { atomic_store(&g_set_overlay, v != 0); seen_overlay = 1; } else if (sscanf(line, "rumble=%d", &v) == 1) atomic_store(&g_set_rumble, v != 0);
         else if (sscanf(line, "fps=%d", &v) == 1) atomic_store(&g_set_fps, v != 0);
         else if (fps_opt_parse(line)) {}
         else if (sscanf(line, "sr=%d", &v) == 1) atomic_store(&g_set_sr, v != 0);
+        else if (sscanf(line, "stretch=%d", &v) == 1) atomic_store(&g_set_stretch, v != 0);
         else if (sscanf(line, "sharpness=%d", &v) == 1) atomic_store(&g_set_sharp, v < 0 ? 0 : v > 100 ? 100 : v / 25 * 25);
         else if (sscanf(line, "docked=%d", &v) == 1) setenv("DM_OPMODE", v ? "1" : "0", 1);   // over env.txt's: the host reads it once, at its first query
         else if (sscanf(line, "fps_target=%d", &v) == 1) { atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); if (v) setenv("DM_FPS_TARGET", v == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET"); }   // over env.txt's, as docked
@@ -179,8 +182,8 @@ static void settings_load(void) {
 static void settings_save(void) {
     char p[600], tmp[610]; snprintf(p, sizeof p, "%s/settings.txt", g_root); snprintf(tmp, sizeof tmp, "%s.new", p);
     FILE *f = fopen(tmp, "w"); if (!f) { LOG("[RED] cannot write %s", tmp); return; }
-    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\ngpu_turbo=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
-            atomic_load(&g_set_fps), atomic_load(&g_set_sr), atomic_load(&g_set_sharp), atomic_load(&g_set_opacity), atomic_load(&g_set_grid), atomic_load(&g_set_zone),
+    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nstretch=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\ngpu_turbo=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
+            atomic_load(&g_set_fps), atomic_load(&g_set_sr), atomic_load(&g_set_stretch), atomic_load(&g_set_sharp), atomic_load(&g_set_opacity), atomic_load(&g_set_grid), atomic_load(&g_set_zone),
             atomic_load(&g_set_fps_tgt), atomic_load(&g_set_gpu_turbo));
     fps_opt_write(f);
     if (atomic_load(&g_set_labels) >= 0) fprintf(f, "labels=%d\n", atomic_load(&g_set_labels));   // (only once the player chose: until then env.txt decides)
@@ -714,6 +717,7 @@ int dm_ui_zh(void) {
 // gfx_vk_present.c draws the counter: not while the menu holds the game, except under the pause menu's Counter and Style tabs, where it shows what they change
 int dm_overlay_fps(void) { return atomic_load(&g_menu) ? atomic_load(&g_menu_tab) >= 2 && !atomic_load(&g_edit) && !atomic_load(&g_sp_on) && !atomic_load(&g_tx_on) : atomic_load(&g_set_fps); }
 int dm_overlay_sr(void) { return atomic_load(&g_set_sr); }   // gfx_vk_present.c: the present pass upscales with SGSR 1.0 when the picture grows
+int dm_overlay_stretch(void) { return atomic_load(&g_set_stretch); }   // gfx_vk_present.c: the present fills the whole window, aspect ignored
 int dm_overlay_sharp(void) { return atomic_load(&g_set_sharp); }   // its Sharpness, percent
 static void menu_open(int hi) {
     if (!atomic_load(&g_running) || atomic_exchange(&g_menu, 1)) return;
@@ -796,6 +800,7 @@ static void menu_do(int item) {
     else if (item == OVM_FPS) { atomic_store(&g_set_fps, !atomic_load(&g_set_fps)); settings_save(); }
     else if (fps_opt_press(item)) settings_save();   // the counter's rows, corner, colour, outline and size
     else if (item == OVM_SR) { atomic_store(&g_set_sr, !atomic_load(&g_set_sr)); settings_save(); }   // the next present draws the frame again through it
+    else if (item == OVM_STRETCH) { atomic_store(&g_set_stretch, !atomic_load(&g_set_stretch)); atomic_fetch_add(&g_fps_ver, 1); settings_save(); }   // (no bit of dm_menu_state is free: the change count draws the panel again) the next present fills the window (or fits it again)
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right, as the opacity's)
     else if (item == OVM_MODE) { dm_set_opmode(dm_opmode() ? 0 : 1); settings_save(); }   // the game takes it when it goes on
     else if (item == OVM_PAD) { atomic_store(&g_set_labels, !pad_labels()); settings_save(); }   // at once (pad_labels)

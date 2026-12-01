@@ -22,6 +22,7 @@ DM_DBG	str		debug	?	main.c
 DM_DBG_AU_FRAMES	int		debug	?	hle_audio.c	diagnostic: on the Mac, make the sound card callback ask N frames each time (1024 = the iOS default, reproduces the crackling)
 DM_DETCLOCK	str		debug	?	hle_nvn.c hle_os.c	
 DM_DETCLOCK_PACE	bool		debug	?	hle_nvn.c	
+DM_DISPLAY_SIZE	str		profile	start	hle_oe.c	the screen's real shape <w>x<h>, 64..16384 and 64..8640 (env.txt row): nn::oe::GetDefaultDisplayResolution reports this aspect at the operation mode's height (a 2400x1080 phone: 2400x1080 docked, 1600x720 handheld), so a game that builds its views from the query fills the screen with no black bars; unset or a 16:9 row = the game as shipped
 DM_DYN_SCALE	str		profile	live	hle_nvn.c	the host's dynamic resolution: a level for a profile's env row, `low` (lowest scale 0.85 against 90% of the frame time), `medium` (0.70, 85%) or `high` (0.50, 80%), or a number, the lowest scale (0.5 to 0.95, 85% budget); 0 or unset = off. In a game with a render-scale stub: every 30 frames held at the cap, GPU p90 over the budget lowers the scale 0.05, under 70% of it raises it (Tears of the Kingdom's pond: 1.0 -> 0.6 saved only 2.6 ms of GPU p90). In a game without one (no state page) it steers the engine's own dynamic resolution: the GPU clock the game reads (nvnDeviceGetTimestampInNanoseconds, GetCurrentTimestampInNanoseconds) runs k times as fast, k between 1 and 1 / (lowest scale)², raised 15% while GPU p90 is over the budget and lowered under 70% of it, the budget taken at 30 fps under a 30 fps ceiling (hle_nvn.c engine_dyn_tick). Only for engines whose resolution controller reads NVN counter timestamps (Pokémon Scarlet / Violet); a game that paces frames on them would be thrown off
 DM_ENV_FILE_KEYS	str		app,ios	start	main.m	the iOS launcher: the keys an env file set (Launcher.swift keeps them)
 DM_FD_LOG	int		debug	?	hle_fdstat.c	
@@ -133,6 +134,7 @@ DM_NVN_SHDUMP	str		debug	?	gfx_vk_exec.c hle_nvn.c nvn_mtl.m
 DM_NVN_SHMAP	str		debug,ios	?	nvn_mtl.m	
 DM_NVN_SHOT	str		debug,ios	?	nvn_mtl.m	
 DM_NVN_SHOT_OUT	str		debug,ios	?	nvn_mtl.m	
+DM_NVN_SIZE_TRACE	bool		debug	live	hle_nvn.c	wide-screen hunt's probe: the draw-size texture builders (widths 1280/1600/1920/2400, heights 720/1080) and the window's textures/crop each log their caller in main
 DM_NVN_SKIP_FS	str		debug,ios	?	nvn_mtl.m	
 DM_NVN_SKIP_SMALL	int		debug,ios	?	nvn_mtl.m	
 DM_NVN_SNAPRAW	str		debug,ios	?	nvn_mtl.m	Also save the raw bytes (converting an HDR target to an 8-bit image truncates; first-line text header: width height format bytes-per-row)
@@ -353,6 +355,7 @@ DM_VK_SPV_ALT	bool		debug	?	gfx_vk_exec.c	pipelines made while `ALT` is on use `
 DM_VK_SPV_DIR	str		debug	?	gfx_vk_shader.c	pipelines made while `ALT` is on use `<dir>/<key>.spv` in place of the bundle's code where the file exists (same bindings), so two compilations of a shader compare in one run (e.g. the translator's GLSL through `glslc`, or a patched module)
 DM_VK_SR	bool		debug	start	gfx_vk_present.c	the present pass's super resolution (settings.txt `sr=`, the pause menu's Game tab); 0/1 overrides it for a device run
 DM_VK_SR_SHARP	int		debug	live	gfx_vk_present.c	the Sharpness slider for a run: percent, 0 to 100 (settings.txt `sharpness=`)
+DM_VK_STRETCH	bool		profile	start	gfx_vk_present.c	the present fills the whole window with the picture, ignoring the aspect (env.txt row; the pause menu's Game tab "Fill screen" row, settings.txt `stretch=`, overrides it live; on a 20:9 phone that stretches a 16:9 game about 25% wider); unset or 0 = aspect-kept fit with black borders
 DM_VK_SUBGROUP_ONE_LANE	bool		debug	start	gfx_vk_shader.c	no shader module is rewritten as subgroups of one invocation (`gfx_vk_subgroup.c`): modules whose stage lacks subgroup operations keep them, as before the rewrite, which Vulkan leaves undefined (VUID-RuntimeSpirv-None-06343). For A/B tests on a driver where a rewritten shader draws wrong. Qualcomm's
 DM_VK_SUBGROUP_PIN	int		debug	start	gfx_vk_core.c	game pipelines' fragment and compute stages run at that subgroup size (`VkPipelineShaderStageRequiredSubgroupSizeCreateInfo`), where the device's `requiredSubgroupSizeStages` allows it; a compute workgroup larger than `maxComputeWorkgroupSubgroups` such subgroups keeps the driver's size. Off by defa
 DM_VK_SUBMIT_SPLIT	bool		debug	live	gfx_vk_core.c	don't submit the pieces early

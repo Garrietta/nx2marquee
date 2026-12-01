@@ -134,8 +134,32 @@ HLE_FORCE("_ZN2nn2oe18GetPerformanceModeEv", "performance mode query; same as th
 static unsigned char g_cpu_oc;
 HLE_FORCE("_ZN2nn2oe21IsCpuOverclockEnabledEv", "CPU overclock state (through apm): what SetCpuOverclockEnabled set, off at start", unsigned, h_oe_CpuOc, void) { return g_cpu_oc; }
 HLE_FORCE("_ZN2nn2oe22SetCpuOverclockEnabledEb", "CPU overclock switch (through apm); the host does not scale clocks", void, h_oe_SetCpuOc, unsigned on) { g_cpu_oc = on & 0xff; }
-HLE_FORCE("_ZN2nn2oe27GetDefaultDisplayResolutionEPiS1_", "default display resolution: 1920x1080 docked, 1280x720 handheld", void, h_oe_DefRes, int *w, int *h) {
-    int con = opmode() == 1; if (w) *w = con ? 1920 : 1280; if (h) *h = con ? 1080 : 720;
+// The default display resolution is the TV's (1080p docked) or the panel's (720p handheld) and only changes with the operation mode.
+// DM_DISPLAY_SIZE=<w>x<h> (env.txt row) reshapes it to the device's real aspect at the mode's height (a 2400x1080 phone:
+// 2400x1080 docked, 1600x720 handheld), so a game that builds its views from this query draws at the screen's shape and
+// fills it with no black bars. unset or a 16:9 row: the game as shipped. The game reads the resolution at its start; a
+// malformed row is refused with a [RED] line and the console's size is kept.
+static void oe_default_display_size(int con, int *w, int *h) {
+    int mh = con ? 1080 : 720;
+    if (w) *w = con ? 1920 : 1280;
+    if (h) *h = mh;
+    const char *e = getenv("DM_DISPLAY_SIZE");
+    if (!e || !*e) return;
+    int ew = 0, eh = 0; char tail = 0;
+    int n = sscanf(e, "%dx%d %c", &ew, &eh, &tail);
+    if ((n != 2 && !(n == 3 && (tail == ' ' || tail == '\t' || tail == '\r' || tail == '\n'))) || ew < 64 || ew > 16384 || eh < 64 || eh > 8640) {
+        LOG("[RED] DM_DISPLAY_SIZE=%s: want <w>x<h> (64..16384, 64..8640); the game keeps the console's size", e);
+        return;
+    }
+    if ((long long)ew * 9 == (long long)eh * 16) return;   // 16:9: the game as shipped
+    int mw = (int)(((long long)mh * ew + eh / 2) / eh);    // the mode's height at the row's aspect, rounded
+    if (w) *w = mw;
+    static int said;
+    if (!said) { said = 1; LOG("oe::GetDefaultDisplayResolution reports %dx%d (%s, shape %.4f of DM_DISPLAY_SIZE=%s)", mw, mh,
+        con ? "docked" : "handheld", (double)ew / eh, e); }
+}
+HLE_FORCE("_ZN2nn2oe27GetDefaultDisplayResolutionEPiS1_", "default display resolution: 1920x1080 docked, 1280x720 handheld; DM_DISPLAY_SIZE=<w>x<h> reshapes it to the screen's aspect", void, h_oe_DefRes, int *w, int *h) {
+    oe_default_display_size(opmode() == 1, w, h);
 }
 HLE_FORCE("_ZN2nn2oe38GetDefaultDisplayResolutionChangeEventEPNS_2os11SystemEventE", "default display resolution change event: bound, never signaled (the operation mode notification carries the change)",
           void, h_oe_DefResEv, void *ev) { hle_bind_system_event(ev, 0); }
