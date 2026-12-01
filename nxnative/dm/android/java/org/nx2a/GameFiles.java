@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** User-supplied frame-generation shaders, copied from the system document picker. */
+/** User-supplied frame-generation shaders, copied from the system document picker.
+ *  The app shell carries its own copy at android/app/src/main/java/org/nx2a/GameFiles.java
+ *  (public, takes the host's data dir, no static load) — keep the import logic in sync. */
 final class GameFiles {
     // NativeActivity's dlopen alone does not register JNI methods with this class loader.
     static { System.loadLibrary("dmhost"); }

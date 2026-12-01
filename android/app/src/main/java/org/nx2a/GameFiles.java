@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** 玩家自备的插帧着色器 DLL：系统文件选择器导入，校验后发布到宿主的数据目录。 */
+/** 玩家自备的插帧着色器 DLL：系统文件选择器导入，校验后发布到宿主的数据目录。
+ *  与 nxnative/dm/android/java/org/nx2a/GameFiles.java（上游同步副本）的导入逻辑保持一致；
+ *  差异只有三处：public、构造参数传入宿主数据目录、不按名加载宿主库。 */
 public final class GameFiles {
     private static final int LOSSLESS_REQUEST = 0x4c53;
     private static final int MAX_DLL_BYTES = 32 * 1024 * 1024;

@@ -717,7 +717,7 @@ static float g_menu_down_y; static int g_menu_down_scroll, g_menu_scrolled, g_me
 static _Atomic int g_tx_ver;   // the text entry's edit count: the panel is drawn again when it changes
 static _Atomic int g_ed_st;    // the layout editor's state for dm_menu_state (overlay_layout.h OVE_ST)
 static _Atomic int g_sp_on, g_sp_hi = -1, g_sp_ver;   // the save picker (below): open, its highlighted row, its edit count
-static _Atomic int g_sv_st, g_sv_n;                   // Export save: its outcome (overlay_layout.h OVX_*), the exports made
+static _Atomic int g_sv_st;                           // Export save: its outcome (overlay_layout.h OVX_*); the export count no longer feeds dm_menu_state (bit 24 is the tab's third bit), the change toggle redraws the row
 int dm_menu_state(void) {
     if (atomic_load(&g_tx_on)) return OVT_ST | (atomic_load(&g_tx_ver) & 0xffff);   // the text entry's panel (gfx_vk_present.c ov_text_panel)
     if (!atomic_load(&g_menu)) return -1;
@@ -731,8 +731,9 @@ int dm_menu_state(void) {
            (lossless && atomic_load(&g_set_framegen)) << OVM_FRAMEGEN_BIT | lossless << OVM_FG_AVAILABLE_BIT |
            (dm_framegen_target() == 0) << OVM_FG_UNCAPPED_BIT |
            atomic_load(&g_menu_exit_armed) << 29 | (atomic_load(&g_fps_ver) & 1) << 30;
-           // sv_n's export counter is down to parity, and the change counter to one toggle bit: the Exit game's armed state needs
-           // a bit of its own in dm_menu_state, or the panel's cache key does not change and "Exit game?" is not drawn.
+           // The change counter is one toggle bit: two changes inside one raster interval (~33 ms) cancel out and the panel
+           // shows the older value until the next change — accepted, a human press pair is slower than that. The Exit game's
+           // armed state needs a bit of its own in dm_menu_state, or the panel's cache key does not change and "Exit game?" is not drawn.
 }
 int dm_ui_zh(void) {
     const char *e = getenv("DM_UI_LANG");
@@ -1000,7 +1001,7 @@ int dm_save_note(char *out, int cap) { pthread_mutex_lock(&g_sp_mu); snprintf(ou
 static void *export_run(void *a) {
     (void)a; char name[64], err[600]; int r = dm_saves_export("", name, sizeof name, err, sizeof err);
     pthread_mutex_lock(&g_sp_mu); snprintf(g_sv_note, sizeof g_sv_note, "%s", r ? err : name); pthread_mutex_unlock(&g_sp_mu);
-    atomic_store(&g_sv_st, !r ? OVX_DONE : r == -ENOENT ? OVX_NOSAVE : OVX_FAILED); atomic_fetch_add(&g_sv_n, 1);
+    atomic_store(&g_sv_st, !r ? OVX_DONE : r == -ENOENT ? OVX_NOSAVE : OVX_FAILED);
     atomic_fetch_add(&g_fps_ver, 1);   // the export's name changes while its outcome stays DONE: flip the cache-key toggle so the row is redrawn
     dm_overlay_redraw();
     return NULL;

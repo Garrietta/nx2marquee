@@ -345,6 +345,7 @@ int dm_menu_exit_armed(void) { return atomic_load(&g_menu_exit_armed); }
 int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the settings and the selection, packed (overlay_layout.h's bit doc)
     if (!atomic_load(&g_menu)) return -1;
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
+           ((atomic_load(&g_menu_tab) >> 2 & 1) << 24) |   // the tab's third bit: five tabs, or the panel's cache key misses a tab switch
            (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
            (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27 |
            dm_menu_setting_get("stretch", 0) << 25 |   // bit 24 is the tab's third bit on both fronts (gfx_vk_present.c decodes it)
