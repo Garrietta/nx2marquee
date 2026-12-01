@@ -147,7 +147,7 @@ int main(void) {
         float W=screens[n][0], H=screens[n][1], p[4], r[4]; ov_menu_rect(W,H,p);
         assert(p[0]>=0 && p[1]>=0 && p[2]<=W && p[3]<=H);
         atomic_store(&g_menu_tab,1); atomic_store(&g_menu_scroll,0); g_menu_ptr=-1; actions=0;
-        assert(ov_menu_body_count(1)==7 && ov_menu_scroll_limit(1)==2);   // Game: mode, saves, frame-rate limit, GPU turbo and Motion aiming (7 rows, 2 to scroll)
+        assert(ov_menu_body_count(1)==7 && ov_menu_scroll_limit(1)==2);   // Game: mode, frame-rate pin, GPU turbo, Motion aiming and saves (7 rows, 2 to scroll)
         assert(ov_menu_body_count(0)==6 && ov_menu_scroll_limit(0)==1);   // Gamepad: Stick area makes six without the audio action (issue #589)
         for (int offset=0;offset<=ov_menu_scroll_limit(1);offset++) for (int slot=0;slot<OVM_VIEW_ROWS;slot++) {
             ov_menu_rowrect(p,slot,r);

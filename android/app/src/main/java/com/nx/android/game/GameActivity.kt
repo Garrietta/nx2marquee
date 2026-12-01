@@ -78,7 +78,7 @@ import com.nx.android.data.GameLog
 import com.nx.android.data.Gamespec
 import com.nx.android.data.MotionSettings
 import com.nx.android.data.PrefsStore
-import com.nx.android.data.RateSettings
+import com.nx.android.data.FpsPinSettings
 import com.nx.android.data.RuntimeCompiler
 import com.nx.android.data.RuntimeStorage
 import com.nx.android.data.RuntimeLibraries
@@ -477,12 +477,15 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         installGameUi()
         val pack = packPath ?: return endProcess()
         val titleId = packTitleId
-        // 玩家在详情页预设的运行参数，经环境行进宿主：帧率档位（DM_FPS_PIN，0/未设 = 跟随游戏）、
-        // 体感的两行（开不开、保留甩动方向）。这些是启动时读的默认值——游戏内不再改它们。
-        val rate = RateSettings(PrefsStore(this), titleId.orEmpty()).load()
-        val motion = MotionSettings(PrefsStore(this), titleId.orEmpty()).load(hasGyroscope(this))
-        val env = (rate?.takeIf { it.fps != 0 }?.let { arrayOf("DM_FPS_PIN=${it.fps}") } ?: emptyArray()) +
-            motion.envLines()
+        // 玩家在详情页预设的运行参数，经环境行进宿主：体感的两行（开不开、保留甩动方向）。
+        // 帧率档位已搬进数据包的 settings.txt（fps_pin=，与游戏内菜单同一份存储），宿主的 settings_load
+        // 自己读——这里只把旧 prefs 存储（抽屉行时代的 RateSettings）一次性搬过去并清掉旧键。
+        val prefs = PrefsStore(this)
+        val oldRateKey = FpsPinSettings.oldPrefsKey(titleId.orEmpty())
+        FpsPinSettings.migrateFromPrefs(File(pack), prefs.str(oldRateKey))
+        prefs.put(oldRateKey, null)
+        val motion = MotionSettings(prefs, titleId.orEmpty()).load(hasGyroscope(this))
+        val env = motion.envLines()
         if (!Native.start(pack, filesDir.path, titleId, resources.displayMetrics.densityDpi, env, this)) {
             endProcess()   // the save import asked to end: it happens at the next start
             return

@@ -601,6 +601,9 @@
     <string name="lib_menu_button_hint">隐藏屏幕上的菜单按钮，让那块触摸交给游戏；返回键或手柄 Home/Menu 仍能打开暂停菜单。下次启动游戏生效。</string>
     <string name="lib_movie_fast">影片快解码</string>
     <string name="lib_movie_fast_hint">给游戏影片用更快的 NEON 颜色转换和整块拷贝。下次启动游戏生效。</string>
+    <string name="lib_fps_target">帧率限制</string>
+    <string name="lib_fps_target_game">游戏自身</string>
+    <string name="lib_fps_target_hint">把游戏自身的帧率上限改为 60 或 30，下次启动游戏生效。只有部分游戏支持（不支持的游戏改了无效）。</string>
     <string name="lib_no_saves">这个游戏还没有存档</string>
     <string name="lib_exported">已导出</string>
     <string name="lib_export_failed">导出失败：%1$s</string>

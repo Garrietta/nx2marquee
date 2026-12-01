@@ -234,11 +234,12 @@ static inline int fpso_scale(int base, int size) { return size == FPSO_SMALL ? (
 // ---- the pause menu: a panel in the middle of the window: a row of tabs, the open tab's rows, and Resume. Everything is placed in a panel rectangle p
 // (x, y, width, height: the window's for touches, the raster's for drawing), so the touches and the drawing agree ----
 enum { OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_RUMBLE, OVM_FPS, OVM_SR, OVM_STRETCH, OVM_SHARP, OVM_MODE, OVM_EXPORT, OVM_IMPORT, OVM_PAD, OVM_AUDIO,
-       OVM_FPS_TGT, OVM_OC, OVM_FRAMEGEN, OVM_FG_TARGET, OVM_FG_IMPORT, OVM_MOTION,
+       OVM_PIN, OVM_OC, OVM_FRAMEGEN, OVM_FG_TARGET, OVM_FG_IMPORT, OVM_MOTION,
        OVM_ROW_FPS, OVM_ROW_SOC, OVM_ROW_BAT, OVM_ROW_DRV, OVM_ROW_GRAPH, OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, OVM_ZONE, OVM_RESUME, OVM_EXIT, OVM_TAB, OVM_N };   // OVM_TAB: the tabs' row;
             // OVM_EXIT: the bottom row's Exit game half — the row keeps OVM_RESUME as its item, the draw and menu_touch split it at one midline
-            // OVM_FPS_TGT: the game's frame-rate limit, one value on with each press (the game's own, 60, 30 — DM_FPS_TARGET, live);
+            // OVM_PIN: the frame-rate pin, one value on with each press (follow, 60, 40, 30 — DM_FPS_PIN, live: the governor re-reads it every 30 frames);
             // OVM_OC: the GPU's turbo clock, on or off (DM_GPU_TURBO, live); neither has a bit of its own in dm_menu_state — a press bumps the change toggle (bit 30), as the stick area's row does
+            // (the game's frame-rate limit, DM_FPS_TARGET, is the game page's "Frame rate limit" row: it is read once at the game's start, so it is a run-up setting, not a menu row)
             // OVM_MOTION: the device's gyroscope moves player 1's six-axis sensor (DM_MOTION, live; front_android.c motion_set) — Android only, the Linux front has no sensors
             // OVM_FRAMEGEN, OVM_FG_TARGET, OVM_FG_IMPORT: the Android frame-generation switch, target and DLL import (not listed in the Linux tab table)
             // OVM_ZONE: the sticks' touch area, their circles or half the screen each (dm_overlay_stick_zone);
@@ -256,7 +257,7 @@ enum { OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_RUMBLE, OVM_FPS, OVM_SR, OVM_STRE
 // app's; Exit game sits on the bottom row's left half, as on Android (dm_menu_quit ends the process the
 // way the window's close does, so the launcher's window comes back). Frame generation is Android-only.
 static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_RUMBLE, OVM_PAD, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-                                                          {OVM_FPS, OVM_FPS_TGT, OVM_OC, -1, -1, -1, -1, -1, -1, -1, -1},
+                                                          {OVM_FPS, OVM_OC, -1, -1, -1, -1, -1, -1, -1, -1, -1},
                                                           {OVM_SR, OVM_STRETCH, OVM_SHARP, -1, -1, -1, -1, -1, -1, -1, -1},
                                                           {OVM_ROW_FPS, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1, -1, -1, -1, -1, -1},
                                                           {OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, -1, -1, -1, -1, -1, -1, -1}};
@@ -264,7 +265,7 @@ static const char *const OVM_TAB_NAMES_EN[OVM_TABS] = {"Gamepad", "Game", "Pictu
 static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"手柄", "游戏", "画面", "计数", "样式"};
 #else
 static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_ZONE, OVM_RUMBLE, OVM_PAD, OVM_AUDIO, -1, -1, -1, -1},
-                                                         {OVM_FPS, OVM_MODE, OVM_FPS_TGT, OVM_OC, OVM_MOTION, OVM_EXPORT, OVM_IMPORT, -1, -1, -1, -1},
+                                                         {OVM_FPS, OVM_MODE, OVM_PIN, OVM_OC, OVM_MOTION, OVM_EXPORT, OVM_IMPORT, -1, -1, -1, -1},
                                                          {OVM_SR, OVM_STRETCH, OVM_SHARP, OVM_FRAMEGEN, OVM_FG_TARGET, OVM_FG_IMPORT, -1, -1, -1, -1, -1},
                                                          {OVM_ROW_FPS, OVM_ROW_SOC, OVM_ROW_BAT, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1, -1, -1, -1},
                                                          {OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, -1, -1, -1, -1, -1, -1, -1}};
