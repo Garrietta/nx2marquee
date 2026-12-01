@@ -344,7 +344,11 @@ QueuePresentTexture=1`。
 3. **链接缺失符号（F3）**：`dm_perf_frame/cost/window`（perf_android.c，非 weak）与
    `dm_overlay_font/theme`（overlay_theme.c，含 AAssetManager）不在 linux 文件集 →
    链接失败。补 `linux/perf_stub.c`（三个空实现）+ overlay_theme 的 DM_LINUX 读取
-   路径（`dm_front_root()` 由 front_linux 提供，asset() 的文件分支现成）
+   路径（`dm_front_root()` 由 front_linux 提供，asset() 的文件分支现成）；
+   Lossless 帧生成合并（上游 #482）后同型复发：`lsfg_dll_shaders`
+   （lossless_dll.c）与 `dm_perf_framegen_rate`（perf_android.c）同样不在 linux
+   文件集 → 补 `linux/lossless_dll_null.c`（返回 0，帧生成保持关闭）+
+   perf_stub.c 第四个空实现
 4. **surface 创建线程（H1）**：窗口在主线程创建，swap_make 在 present 专用线程——
    SDL/wayland 的线程亲和坑。surface 只依赖 VkInstance → 由 front 线程在 vk_init 后
    代建，`VkSurfaceKHR` 存全局交 present 线程用
