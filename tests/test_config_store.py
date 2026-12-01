@@ -141,6 +141,20 @@ class ConfigStoreTest(unittest.TestCase):
         self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
         self.assertEqual((stage / 'porter/pipeline.py').read_text(), '# patched\n')
 
+    def test_stage_skips_docs_and_the_other_platforms_front_ends(self):
+        # docs/ 不是构建输入，dm/ios 与 dm/linux 是别的平台的前端：Android 构建永远不编译它们
+        for rel in ('nxnative/docs/guide.md', 'nxnative/dm/ios/main.m', 'nxnative/dm/linux/front.c'):
+            path = self.tool / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('x\n')
+        folder = self.make_config()
+        stage = cs.stage_for_build(folder, self.tool, self.tmp)
+        self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
+        self.assertFalse((stage / 'nxnative/docs').exists())
+        self.assertFalse((stage / 'nxnative/dm/ios').exists())
+        self.assertFalse((stage / 'nxnative/dm/linux').exists())
+        self.assertEqual((stage / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx;\n')
+
     def test_stage_build_write_does_not_reach_the_tool_tree(self):
         folder = self.make_config()
         stage = cs.stage_for_build(folder, self.tool, self.tmp)

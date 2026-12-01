@@ -200,7 +200,9 @@ def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:
     The caller removes the staging folder when the build is done."""
     folder, tool = Path(folder), Path(tool)
     stage = Path(tempfile.mkdtemp(prefix='nx2a-build-', dir=staging_parent))
-    ignore = shutil.ignore_patterns('__pycache__', '.nx2a-imported')
+    # docs/ is not a build input (and is absent from the payload's tool tree already); dm/ios and dm/linux
+    # are the other platforms' front ends, which an Android build never compiles.
+    ignore = shutil.ignore_patterns('__pycache__', '.nx2a-imported', 'docs', 'ios', 'linux')
     shutil.copytree(tool / 'nxnative', stage / 'nxnative', ignore=ignore)
     if (tool / 'porter').is_dir():
         shutil.copytree(tool / 'porter', stage / 'porter', ignore=ignore)
