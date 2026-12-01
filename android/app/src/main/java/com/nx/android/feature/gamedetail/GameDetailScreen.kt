@@ -134,6 +134,7 @@ import com.nx.android.core.ui.components.Hint
 import com.nx.android.feature.filepicker.PickerMode
 import com.nx.android.feature.filepicker.PickerRequest
 import com.nx.android.core.ui.components.PickRow
+import com.nx.android.core.ui.components.SwitchRow
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.components.StatusDot
 import com.nx.android.core.ui.components.rememberPageScroll
@@ -250,6 +251,7 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
         viewModel.exportService, viewModel.exportState, viewModel.apkMetaStore,
         uiState, viewModel::selectLanguage, viewModel::selectDriver, viewModel::selectReplay,
         viewModel::selectFpsTarget, viewModel::selectMenuButton, viewModel::selectMovieFast,
+        viewModel::selectExternalDisplay,
         viewModel::selectMod, viewModel::importMod, viewModel::deleteMod,
         actions, onGoBuilds, onRequest, onClose,
         navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
@@ -267,6 +269,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         onSelectFpsTarget: (Int) -> Unit,
                         onSelectMenuButton: (EnvSwitchChoice) -> Unit,
                         onSelectMovieFast: (EnvSwitchChoice) -> Unit,
+                        onSelectExternalDisplay: (Boolean) -> Unit,
                         onSelectMod: (String?) -> Unit, onImportMod: (File) -> Unit,
                         onDeleteMod: (String) -> Unit,
                         actions: AppActions, onGoBuilds: () -> Unit,
@@ -923,7 +926,8 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                 RunOptions(installedDrivers, detailState.runOptions, detailState.runOptionsFailure,
                                     detailState.fpsTarget,
                                     onSelectLanguage, onSelectDriver, onSelectFpsTarget, onSelectReplay,
-                                    onSelectMenuButton, onSelectMovieFast)
+                                    onSelectMenuButton, onSelectMovieFast,
+                                    detailState.runOptions?.externalDisplay ?: false, onSelectExternalDisplay)
                             } else {
                                 Hint(locale.str(R.string.lib_run_options_unavailable), size = 11.sp)
                             }
@@ -1421,6 +1425,8 @@ private fun RunOptions(
     onSelectReplay: (EnvSwitchChoice) -> Unit,
     onSelectMenuButton: (EnvSwitchChoice) -> Unit,
     onSelectMovieFast: (EnvSwitchChoice) -> Unit,
+    externalDisplay: Boolean,
+    onSelectExternalDisplay: (Boolean) -> Unit,
 ) {
     val systemDriver = stringResource(R.string.driver_system_default)
     val follow = stringResource(R.string.lib_replay_follow)
@@ -1464,6 +1470,11 @@ private fun RunOptions(
         PickRow(stringResource(R.string.lib_movie_fast), switchChoices, valueOf(options.movieFast),
             onSelect = { onSelectMovieFast(choiceOf(it)) }, fallback = follow,
             hint = stringResource(R.string.lib_movie_fast_hint))
+        // 外接屏：两态开关（它没有档案值可跟随）。开了之后游戏画上插着的显示器，本机变手柄；
+        // 旧运行库的游戏要先「重新构建」一次（游戏页），运行库不支持时开了也只是不开。
+        SwitchRow(stringResource(R.string.drawer_external_display), options.externalDisplay,
+            note = stringResource(R.string.lib_external_display_hint),
+            onChange = onSelectExternalDisplay)
     } else {
         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
     }

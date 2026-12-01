@@ -43,6 +43,17 @@ int  dm_front_quit_pending(void);   // 引导时被要求结束（存档管理�
 void dm_front_window_created(ANativeWindow *w);
 void dm_front_window_destroyed(void);
 
+// 外接屏的窗口（App 的外接屏模式：Presentation 的 SurfaceView 交过来）：游戏的画面走到那块屏上，
+// 手机自己的窗口只剩手柄；NULL = 屏没了，画面放回手机。引用所有权随指针移交：调用方 fromSurface
+// 拿到的那一份就是核心的（两个壳同此约定），核心在换屏/拔屏时 release old；调用方不再放。
+void dm_front_external_window(ANativeWindow *w);
+
+// 引导后的查询：壳支持哪些可选能力（DM_FRONT_CAPS_* 的按位或）。这是 Java 侧的探测口——每个游戏的
+// 运行库是自己的 libdmhost.so，旧运行库没有新符号，Java 用 runCatching 包住（UnsatisfiedLinkError =
+// 这个运行库是在外接屏之前构建的）。
+enum { DM_FRONT_CAPS_EXTERNAL = 4 };   // bit 2: 外接屏（dm_front_external_window）
+int dm_front_caps(void);
+
 // 引导后的查询：宿主菜单的「震动」开关当前是什么（壳用它启动自己的震动后端）。
 int dm_front_rumble_on(void);
 

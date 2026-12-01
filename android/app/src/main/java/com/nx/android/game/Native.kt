@@ -16,6 +16,15 @@ object Native {
     /** 游戏的呈现目标（SurfaceView 的 surface；null = 它没了，交换链先销毁再返回） */
     @JvmStatic external fun setSurface(surface: Surface?)
 
+    /** 外接屏的画面（ExternalDisplay 的 Presentation；null = 屏没了，游戏放回手机）。旧运行库没有这个符号：调用方 runCatching */
+    @JvmStatic external fun externalSurface(surface: Surface?)
+
+    /** 这个包的运行库支持哪些可选能力（FRONT_CAPS_* 的按位或；旧运行库没有这个符号：调用方 runCatching） */
+    @JvmStatic external fun frontCaps(): Int
+
+    /** [frontCaps] 的能力位 bit 2：外接屏（dm_front_external_window） */
+    const val FRONT_CAPS_EXTERNAL = 4
+
     /** 游戏性能模式（系统的游戏档位推给宿主，宿主据此换节奏策略） */
     @JvmStatic external fun perfGameMode(mode: Int)
 

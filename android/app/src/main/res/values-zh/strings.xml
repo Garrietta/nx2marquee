@@ -614,6 +614,8 @@
     <string name="lib_menu_button_hint">隐藏屏幕上的菜单按钮，让那块触摸交给游戏；返回键或手柄 Home/Menu 仍能打开暂停菜单。下次启动游戏生效。</string>
     <string name="lib_movie_fast">影片快解码</string>
     <string name="lib_movie_fast_hint">给游戏影片用更快的 NEON 颜色转换和整块拷贝。下次启动游戏生效。</string>
+    <string name="lib_external_display_hint">打开后，游戏的画面走插上的显示器，本机变成手柄。旧运行库的游戏先在游戏页「重新构建」一次再开。</string>
+    <string name="game_external_active_hint">游戏在外接屏上 · 本机触摸即手柄</string>
     <string name="lib_fps_target">帧率限制</string>
     <string name="lib_fps_target_game">游戏自身</string>
     <string name="lib_fps_target_hint">把游戏自身的帧率上限改为 60 或 30，下次启动游戏生效。只有部分游戏支持（不支持的游戏改了无效）。</string>

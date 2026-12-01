@@ -7,7 +7,8 @@
 // come from the pack's own folder (overlay_theme.c's file fallback). The app's own Compose layer over the
 // surface is the assistant only — the core draws the gamepad and every panel itself.
 //
-// The JNI surface is small on purpose: start / setSurface / motion / key / lifecycle / the audio routing.
+// The JNI surface is small on purpose: start / setSurface / motion / key / lifecycle / the audio routing,
+// plus the external screen's window and the caps probe (the app's own way in; the pack's runtime decides).
 // The game's settings are files (the app writes settings.txt and env.txt rows before the start); the
 // in-game panels are the core's own.
 #include "dm.h"
@@ -88,6 +89,28 @@ Java_com_nx_android_game_Native_setSurface(JNIEnv *E, jclass c, jobject surface)
     if (!w) { if ((*E)->ExceptionCheck(E)) (*E)->ExceptionClear(E); dm_front_window_destroyed(); return; }
     g_held = w;
     dm_front_window_created(w);
+}
+
+// The external display's picture (ExternalDisplay.kt's Presentation): the game draws onto that screen;
+// null = the screen is gone, the game goes back to the phone. Ownership moves with the pointer (the same
+// contract as org.nx2a.ExternalActivity): the fromSurface reference is the core's, released when the core
+// replaces or drops the window — not here. Each game's runtime is its own libdmhost.so: an older runtime
+// has neither this symbol nor frontCaps, so Java wraps the calls in runCatching.
+JNIEXPORT void JNICALL
+Java_com_nx_android_game_Native_externalSurface(JNIEnv *E, jclass c, jobject surface) {
+    (void)c;
+    if (!surface) { dm_front_external_window(NULL); return; }
+    ANativeWindow *w = ANativeWindow_fromSurface(E, surface);
+    if (!w) { if ((*E)->ExceptionCheck(E)) (*E)->ExceptionClear(E); dm_front_external_window(NULL); return; }
+    dm_front_external_window(w);   // ownership moves with the pointer; the core releases it
+}
+
+// Which optional capabilities the runtime has (front_input.h's DM_FRONT_CAPS_*): Java probes it before
+// turning the external display on.
+JNIEXPORT jint JNICALL
+Java_com_nx_android_game_Native_frontCaps(JNIEnv *E, jclass c) {
+    (void)E; (void)c;
+    return dm_front_caps();
 }
 
 JNIEXPORT jboolean JNICALL

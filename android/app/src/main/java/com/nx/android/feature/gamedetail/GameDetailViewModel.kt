@@ -112,16 +112,19 @@ class GameDetailViewModel @Inject constructor(
     private val replay: EnvSwitchChoice get() = mutableUiState.value.runOptions?.replay ?: EnvSwitchChoice.FOLLOW
     private val menuButton: EnvSwitchChoice get() = mutableUiState.value.runOptions?.menuButton ?: EnvSwitchChoice.FOLLOW
     private val movieFast: EnvSwitchChoice get() = mutableUiState.value.runOptions?.movieFast ?: EnvSwitchChoice.FOLLOW
+    private val externalDisplay: Boolean get() = mutableUiState.value.runOptions?.externalDisplay ?: false
 
-    fun selectLanguage(language: String?) = updateRunOptions(language, mutableUiState.value.runOptions?.driver, replay, menuButton, movieFast)
+    fun selectLanguage(language: String?) = updateRunOptions(language, mutableUiState.value.runOptions?.driver, replay, menuButton, movieFast, externalDisplay)
 
-    fun selectDriver(driver: String?) = updateRunOptions(mutableUiState.value.runOptions?.language, driver, replay, menuButton, movieFast)
+    fun selectDriver(driver: String?) = updateRunOptions(mutableUiState.value.runOptions?.language, driver, replay, menuButton, movieFast, externalDisplay)
 
-    fun selectReplay(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, value, menuButton, movieFast)
+    fun selectReplay(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, value, menuButton, movieFast, externalDisplay)
 
-    fun selectMenuButton(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, value, movieFast)
+    fun selectMenuButton(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, value, movieFast, externalDisplay)
 
-    fun selectMovieFast(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, menuButton, value)
+    fun selectMovieFast(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, menuButton, value, externalDisplay)
+
+    fun selectExternalDisplay(value: Boolean) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, menuButton, movieFast, value)
 
     /** 帧率限制：写数据包 settings.txt 的 fps_target=，下次启动游戏生效（宿主只在启动时读一次） */
     fun selectFpsTarget(target: Int) {
@@ -135,12 +138,12 @@ class GameDetailViewModel @Inject constructor(
     }
 
     private fun updateRunOptions(language: String?, driver: String?, replay: EnvSwitchChoice,
-                                  menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice) {
+                                  menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice, externalDisplay: Boolean) {
         val pack = activePack ?: return
         val titleId = mutableUiState.value.titleId ?: return
         runOptionsJob?.cancel()
         runOptionsJob = viewModelScope.launch {
-            runCatching { runOptionsRepository.update(pack, language, driver, replay, menuButton, movieFast) }.fold(
+            runCatching { runOptionsRepository.update(pack, language, driver, replay, menuButton, movieFast, externalDisplay) }.fold(
                 onSuccess = { snapshot ->
                     if (mutableUiState.value.titleId == titleId) mutableUiState.value =
                         mutableUiState.value.copy(runOptions = snapshot, runOptionsFailure = null)

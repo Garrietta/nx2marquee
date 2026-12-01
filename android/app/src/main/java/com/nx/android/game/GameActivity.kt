@@ -207,6 +207,45 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** 宿主菜单的「声音输出」弹出的 App 对话框（列系统给的设备，选了经 JNI 送回宿主） */
     private var audioMenuOpen by mutableStateOf(false)
 
+    /** 外接屏：详情页运行选项开了这个模式、运行库也支持时，游戏画上插着的显示器，本机变手柄 */
+    private var external: ExternalDisplay? = null
+
+    /** 外接屏正接着吗（助手层按它盖住冻结的手机画面，给出"画面在外接屏"的提示） */
+    private var externalActive by mutableStateOf(false)
+
+    /**
+     * 外接屏：包的 env.txt 里 NX2A_EXTERNAL_DISPLAY=1 且运行库有这个能力（frontCaps 探测，旧运行库
+     * 没有该符号——runCatching 探到 0 就当作不支持）才开。先读开关再探测：没开这个模式的游戏
+     * 不必白付一次 JNI（旧运行库还要吞一个 UnsatisfiedLinkError）。Presentation 属于这个 Activity，
+     * 页面被系统重建时这里会再走一遍，新实例把外接屏接回来。
+     */
+    private fun setupExternalDisplay() {
+        if (external != null || packPath.isNullOrEmpty()) return
+        if (!PackEnvStore.externalDisplay(File(packPath!!))) return
+        val supported = runCatching { Native.frontCaps() }.getOrDefault(0) and Native.FRONT_CAPS_EXTERNAL != 0
+        if (!supported) {
+            AppLog.line("external display requested but this runtime predates it; rebuild the game's runtime to enable it")
+            return
+        }
+        external = ExternalDisplay(this, object : ExternalDisplay.Listener {
+            // 重建的窄窗口：旧实例 onDestroy 的 stop 可能落在新实例 attach 之后——不是当前实例就不碰
+            // 宿主的窗口（旧的 null 会把新实例刚送上去的外接屏摘掉，且无人再接回）
+            private fun mine(): Boolean = currentInstance.get() === this@GameActivity
+            override fun surfaceChanged(surface: Surface, width: Int, height: Int) {
+                if (!mine()) return
+                externalActive = true
+                runCatching { Native.externalSurface(surface) }   // 游戏画到那块屏上
+                    .onFailure { AppLog.line("[RED] external surface rejected by the host: ${it.message}") }
+            }
+            override fun surfaceLost() {
+                if (!mine()) return
+                externalActive = false
+                runCatching { Native.externalSurface(null) }      // 屏没了：游戏回到手机
+                    .onFailure { AppLog.line("[RED] external surface release failed: ${it.message}") }
+            }
+        }).also { it.start() }
+    }
+
     private val inputManager: InputManager get() = getSystemService(InputManager::class.java)
 
     private fun isGamepad(deviceId: Int): Boolean {
@@ -259,7 +298,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         forceRebuild = intent.getBooleanExtra(EXTRA_REBUILD, false)
         immersive()
         drawOverCutout()
-        if (hostRunning) { installGameUi(); return }   // a recreation (the system rebuilt the activity): the running game takes the new window in surfaceCreated
+        if (hostRunning) { installGameUi(); setupExternalDisplay(); return }   // a recreation (the system rebuilt the activity): the running game takes the new window in surfaceCreated
         // 没带包的一条（resume 的自愈）：这个进程里没有正在跑的游戏，也没有准备在进行——
         // 它是「从不杀」模型下的清道夫，把幽灵进程收掉。
         if (packPath.isNullOrEmpty()) {
@@ -505,6 +544,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
             return
         }
         hostRunning = true
+        setupExternalDisplay()
         // the default driver: a game whose driver was never picked runs on the app's built-in one (the row goes
         // into the pack's env.txt, which the host reads). A driver the player picked is left alone.
         applyDefaultDriver(File(pack))
@@ -533,6 +573,21 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     @Composable
     private fun GameOverlayRoot() {
         Box(Modifier.fillMaxSize()) {
+            // 外接屏接着时的手机画面：宿主的所有帧都去了外接屏，SurfaceView 留着的是冻结的旧帧——
+            // 盖住它给出说明（不拦触摸：外接激活时本机的触摸就是手柄，走 Activity 的输入路径）
+            if (externalActive) {
+                Box(
+                    Modifier.fillMaxSize().background(Color(15, 18, 22)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.game_external_active_hint),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             // 助手的徽标：左边缘垂直居中的一条小把手，点它就滑出助手抽屉（抽屉仍从右缘滑出）。
             // 玩家可以在设置里收走它（那条把手是画面上的东西，游戏画面该是游戏的）。
             if (agentBadge && !agentDrawerOpen) {
@@ -629,6 +684,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         gameFiles.close()
+        external?.stop()   // 外接屏：把它收起来，宿主那边也放回手机
         // 这一局没了：助手看到的页面状态回到主界面那一页
         pageState.setGame(null)
         super.onDestroy()

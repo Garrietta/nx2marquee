@@ -148,6 +148,32 @@ class PackEnvTest {
     }
 
     @Test
+    fun `the external display is a plain boolean row, off by absence`() {
+        val p = pack()
+        File(p, "env.txt").writeText("# Written by nx2android's porter\nDM_ROOT=/sdcard/x\n")
+        assertEquals(false, PackEnvStore.externalDisplay(p))
+        // on writes its own row; the other rows keep their places
+        PackEnvStore.set(p, null, null, ReplayChoice.FOLLOW, ReplayChoice.FOLLOW, ReplayChoice.FOLLOW, true)
+        assertEquals(true, PackEnvStore.externalDisplay(p))
+        val body = File(p, "env.txt").readText()
+        assertTrue(body.contains("NX2A_EXTERNAL_DISPLAY=1"))
+        assertTrue(body.contains("DM_ROOT=/sdcard/x"))
+        assertTrue(body.contains("# Written by nx2android's porter"))
+        // another switch's edit keeps the boolean (the shorter overloads preserve it; only an explicit off drops the row)
+        PackEnvStore.set(p, null, null, ReplayChoice.ON, ReplayChoice.FOLLOW, ReplayChoice.FOLLOW)
+        assertEquals(true, PackEnvStore.externalDisplay(p))
+        assertEquals(ReplayChoice.ON, PackEnvStore.mtReplay(p))
+        // an explicit off drops the row: absence is off
+        PackEnvStore.set(p, null, null, ReplayChoice.FOLLOW, ReplayChoice.FOLLOW, ReplayChoice.FOLLOW, false)
+        assertEquals(false, PackEnvStore.externalDisplay(p))
+        assertTrue(!File(p, "env.txt").readText().contains("NX2A_EXTERNAL_DISPLAY"))
+        // a stray value reads as off
+        File(p, "env.txt").writeText("NX2A_EXTERNAL_DISPLAY=yes\n")
+        assertEquals(false, PackEnvStore.externalDisplay(p))
+        p.deleteRecursively()
+    }
+
+    @Test
     fun `an installed driver and a pack's own may carry the same name and stay two choices`() {
         val p = pack()
         File(p, "drivers.txt").writeText("libvulkan_freedreno.so\n")

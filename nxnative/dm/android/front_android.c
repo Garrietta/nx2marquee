@@ -106,12 +106,22 @@ static void on_window_created(ANativeActivity *a, ANativeWindow *w) { (void)a; p
 static void on_window_destroyed(ANativeActivity *a, ANativeWindow *w) { (void)a; (void)w; pthread_mutex_lock(&g_win_mu); g_win = NULL; pthread_mutex_unlock(&g_win_mu); vk_window_lost(); }
 JNIEXPORT void JNICALL Java_org_nx2a_ExternalActivity_externalSurface(JNIEnv *env, jclass cls, jobject surface) {
     (void)cls;
-    ANativeWindow *next = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+    ANativeWindow *w = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+    if (!w && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);   // fromSurface failed: leave no pending exception behind
+    dm_front_external_window(w);
+}
+
+// The external display's window (front_input.h): both shells arrive here (the upstream ExternalActivity JNI
+// and the app's adapter). Ownership moves with the pointer: the fromSurface reference the caller holds is
+// the core's, and the core releases old when the window is replaced or lost.
+void dm_front_external_window(ANativeWindow *next) {
     pthread_mutex_lock(&g_win_mu); ANativeWindow *old = g_external_win; g_external_win = next; atomic_fetch_add(&g_external_epoch, 1); atomic_store(&g_external_active, next != NULL); pthread_mutex_unlock(&g_win_mu);
     vk_window_lost();
     if (old) ANativeWindow_release(old);
     if (!next) { atomic_store(&g_ext_buttons, 0); atomic_store(&g_ext_presses, 0); atomic_store(&g_ext_menu, 0); dm_input_set(0, 0, 0, 0, 0); }
 }
+
+int dm_front_caps(void) { return DM_FRONT_CAPS_EXTERNAL; }
 
 void dm_focus_set(int st); void dm_audio_suspend(int on); void guest_clock_freeze_for(int reason, int on); void dm_gfx_suspend(int on);
 // ---- settings (the pause menu's), kept in the files folder as KEY=VALUE lines ----

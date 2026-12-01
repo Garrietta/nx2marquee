@@ -66,6 +66,36 @@ class GameDetailViewModelTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `the external display switch round-trips and other selectors keep it`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val options = FakeRunOptionsRepository()
+        val vm = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options,
+            FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(),
+            Gamespec.Presence(File("/nx2a_no_case_here")), { _ -> null })
+        try {
+            vm.open(TITLE_ONE, File("/games/one"))
+            advanceUntilIdle()
+
+            vm.selectExternalDisplay(true)
+            advanceUntilIdle()
+            assertEquals(true, vm.uiState.value.runOptions?.externalDisplay)
+            // another switch's edit threads the boolean back: forgetting it would drop the env row
+            vm.selectReplay(EnvSwitchChoice.ON)
+            advanceUntilIdle()
+            assertEquals(EnvSwitchChoice.ON, vm.uiState.value.runOptions?.replay)
+            assertEquals(true, vm.uiState.value.runOptions?.externalDisplay)
+            vm.selectExternalDisplay(false)
+            advanceUntilIdle()
+            assertEquals(false, vm.uiState.value.runOptions?.externalDisplay)
+        } finally {
+            vm.close(TITLE_ONE)
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun `the fix package flag follows this game's case file`() {
         val home = File(System.getProperty("java.io.tmpdir"), "nx2a_detail_${System.nanoTime()}")
@@ -100,9 +130,10 @@ class GameDetailViewModelTest {
         override suspend fun update(
             pack: File, language: String?, driver: String?,
             replay: EnvSwitchChoice, menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice,
+            externalDisplay: Boolean,
         ): RunOptionsSnapshot =
             RunOptionsSnapshot(language = language, driver = driver, replay = replay,
-                menuButton = menuButton, movieFast = movieFast).also { values[pack.path] = it }
+                menuButton = menuButton, movieFast = movieFast, externalDisplay = externalDisplay).also { values[pack.path] = it }
     }
 
     private class FakeSaveRepository : SaveRepository {
