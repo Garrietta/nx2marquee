@@ -348,7 +348,9 @@ QueuePresentTexture=1`。
    Lossless 帧生成合并（上游 #482）后同型复发：`lsfg_dll_shaders`
    （lossless_dll.c）与 `dm_perf_framegen_rate`（perf_android.c）同样不在 linux
    文件集 → 补 `linux/lossless_dll_null.c`（返回 0，帧生成保持关闭）+
-   perf_stub.c 第四个空实现
+   perf_stub.c 第四个空实现；暂停菜单接入后同型复发：`front_linux.c` 的覆盖层/菜单
+   接口默认只在 `gfx_vk_present.c`，null host 不链接 `gfx_vk*.c` → 补
+   `linux/overlay_null.c`（空覆盖层语义，GLSLC capture 与解码工具 host 可链接）
 4. **surface 创建线程（H1）**：窗口在主线程创建，swap_make 在 present 专用线程——
    SDL/wayland 的线程亲和坑。surface 只依赖 VkInstance → 由 front 线程在 vk_init 后
    代建，`VkSurfaceKHR` 存全局交 present 线程用

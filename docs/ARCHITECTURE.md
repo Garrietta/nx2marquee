@@ -359,7 +359,9 @@ a row), draws its own window chrome, and holds a single instance by flock.
 
 The **runtime** is `nxnative/dm/linux/` (`front_linux.c`): an SDL3 window and input front end
 over the same host core Android uses, built as a Linux ELF by `build.py --os linux` with the
-machine's own compiler; the data pack carries it as `host/dmhost`. On the device it has run
+machine's own compiler; the data pack carries it as `host/dmhost`. The same build's `--gfx null`
+tool host links the Linux stand-ins in `overlay_null.c` for the overlay hooks whose defaults live
+in the Vulkan presenter, so GLSLC capture and decoder stages can run headless. On the device it has run
 Mario vs. Donkey Kong and 13 Sentinels at 60 fps on the v2 dma-buf host (Droidspaces
 container, Nov 2026) — those two are the proven games; the broader catalogue and the virtual
 gamepad are not verified. The in-game pause menu is the Android app's own pixel_font overlay
