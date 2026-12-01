@@ -123,6 +123,16 @@ def nuget_packages(target: Path, cache: Path = None):
     return target
 
 
+def strip_bytecode(target: Path):
+    """No __pycache__ / *.pyc in what ships: the build machine's bytecode is for its own interpreter
+    (a Mac's 3.14 is dead weight on the phone's 3.13), and the phone regenerates what it needs on
+    first import. The rootfs's own bytecode is its own affair (it matches its interpreter)."""
+    for p in sorted(target.rglob('__pycache__'), reverse=True):
+        if p.is_dir(): shutil.rmtree(p, ignore_errors=True)
+    for p in target.rglob('*.pyc'):
+        p.unlink(missing_ok=True)
+
+
 def wheels(target: Path, cache: Path = None):
     """The Python modules, as the aarch64 wheels for the rootfs's Python (3.13).
     A copy in the cache is used when there is one: the download needs the network."""
@@ -130,6 +140,7 @@ def wheels(target: Path, cache: Path = None):
     if cache and cache.exists():
         print(f'>> the Python modules (from {cache})')
         shutil.copytree(cache, target)
+        strip_bytecode(target)
         return target
     print('>> the Python modules (aarch64 wheels for Python 3.13)')
     tmp = Path(str(target) + '.tmp')
@@ -146,13 +157,14 @@ def wheels(target: Path, cache: Path = None):
         with zipfile.ZipFile(wheel) as z: z.extractall(target)
         print(f'   {wheel.name}')
     shutil.rmtree(tmp, ignore_errors=True)
+    strip_bytecode(target)
     return target
 
 
 # The programs outside the rootfs that the closure needs: the build tools and the C# tools. They are Linux
 # binaries too, and the libraries they want are the rootfs's.
 ROOTFS_EXT = ['toolchain/clang/bin/clang', 'toolchain/clang/bin/ld.lld', 'toolchain/clang/bin/llvm-strip',
-              'toolchain/bin/glslc', 'tool/nxnative/dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate',
+              'toolchain/bin/glslc',
               'tool/tools/nx_extract/nx_extract', 'tool/tools/dmsh_xlate/dmsh_xlate']
 
 
