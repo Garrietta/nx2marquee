@@ -172,8 +172,8 @@ ZSTD = srcs('third_party/zstd/zstddeclib.c')   # zstd's decompressor: the shader
 # One front (front_android.c: the upstream's, abstracted into a neutral core and an Android shell — a shell's
 FF_LIBS, FF_CFLAGS = [], []   # linux only, filled by port_files() when libavcodec is there: the movie decoder's libraries and headers
 # entry is what a NativeActivity APK runs; the app's :play process drives the core's plain-data inputs through
-# the adapter jni_android.c instead). frame generation and the player's own front are gone with this line's
-# convergence: the host has no lsfg/ or vka/ code, and front_player.c is deleted.
+# the adapter jni_android.c instead). The player's own front is gone with this line's convergence, along with
+# its lsfg/ chain; the frame-generation pass now comes from the shared dm/android sources (gfx_vk_lsfg.c).
 def port_files():
     if DM_LINUX:
         # The Linux front (dm/linux/: the headless front, the audio and movie stand-ins),
@@ -285,8 +285,8 @@ def build(files):
             elif err.strip() and '--verbose' in sys.argv: print(err, file=sys.stderr)
     return objs, failed
 
-# the sources of every shape: the host, the graphics, the one front. Frame generation is gone (the
-# convergence: the fork's own lsfg/ chain deleted), so there is no --no-lsfg and no NX_LSFG define.
+# the sources of every shape: the host, the graphics, the one front. The old fork-owned lsfg/ chain is gone;
+# the shared gfx_vk_lsfg.c needs no build flag and stays disabled without a player-supplied DLL.
 def shape_files():
     """The sources of one shape: the host, the graphics, the front."""
     return HOST + GFX + port_files() + ASM

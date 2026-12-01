@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The LSFG 3.1 Performance pass graph is adapted from lsfg-vk (Copyright 2025 lsfg-vk).
 // Source: https://github.com/PancakeTAS/lsfg-vk/tree/v1.0.0/framegen
-// License: apk/lsfg-vk-LICENSE.txt
+// License: gfx_vk_lsfg-LICENSE.txt
 #include "gfx_vk_lsfg.h"
 #include "lossless_dll.h"
 #include <errno.h>

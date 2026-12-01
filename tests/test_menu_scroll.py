@@ -186,7 +186,7 @@ int main(void) {
         touch(AMOTION_EVENT_ACTION_UP,x,y-6.3f*rh,W,H);
         assert(atomic_load(&g_menu_scroll)==6*OVM_SCROLL_UNITS && actions==0); // no accidental row activation on swipe
         int goal_row = ov_menu_body_row(1, 9);
-        assert(ov_menu_item(1,goal_row)==OVM_FG_TARGET && ov_menu_scroll_rowrect(p,1,4,goal_row,r));
+        assert(ov_menu_item(1,goal_row)==OVM_FG_TARGET && ov_menu_scroll_rowrect(p,1,6,goal_row,r));
         x=r[0]+r[2]-r[3]*.15f-ov_menu_fg_choice_width(r)*.5f; y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(atomic_load(&g_set_fg_target)==0 && actions==0);

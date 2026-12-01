@@ -1,4 +1,4 @@
-"""Exercise the production DLL importer with a real JVM/JNI bridge and fake document-provider APIs."""
+"""Exercise the production DLL importers with a real JVM/JNI bridge and fake document-provider APIs."""
 import os
 from pathlib import Path
 import re
@@ -49,26 +49,31 @@ public class Os {public static void rename(String a,String b)throws IOException{
 public class Toast {public static final int LENGTH_LONG=1; public static Toast makeText(Activity a,String s,int n){a.toast=s;return new Toast();} public void show(){}}''',
             'android/util/Log.java': '''package android.util; public class Log {public static int w(String tag,String text,Throwable e){return 0;}}''',
             'org/nx2a/FilesTest.java': '''package org.nx2a;
-import android.app.Activity; import android.content.Intent; import android.net.Uri; import java.nio.file.*; import java.util.Arrays;
+import android.app.Activity; import android.content.Intent; import android.net.Uri; import java.io.File; import java.nio.file.*; import java.util.Arrays;
 public class FilesTest {
  static void check(boolean ok){if(!ok)throw new AssertionError();}
- static void copy(GameFiles f,Activity a,Path input,String expected)throws Exception{
+ static void copy(GameFiles f,Activity a,Path input,String expected,Path dir)throws Exception{
   a.toast=null; f.openLossless(); check(f.result(a.request,Activity.RESULT_OK,new Intent("result").setData(new Uri(input.toString()))));
   long end=System.nanoTime()+5_000_000_000L; while(a.toast==null && System.nanoTime()<end)Thread.sleep(5);
   check(a.toast!=null && a.toast.contains(expected));
-  try(java.util.stream.Stream<Path> s=Files.list(a.dir.toPath())){check(s.noneMatch(p->p.getFileName().toString().startsWith(".lossless-")));}
+  try(java.util.stream.Stream<Path> s=Files.list(dir)){check(s.noneMatch(p->p.getFileName().toString().startsWith(".lossless-")));}
  }
  public static void main(String[] args)throws Exception{
-  boolean zh=args[1].equals("zh");
-  Activity a=new Activity(); a.dir=Files.createDirectory(Paths.get(args[0],"files-"+args[1])).toFile(); GameFiles f=new GameFiles(a);
-  Path input=Paths.get(args[0],"input.dll"), target=a.dir.toPath().resolve("Lossless.dll");
+  System.loadLibrary("dmhost");   // the app loads the host by path before the menu can import
+  boolean zh=args[1].equals("zh"), app=args.length>2;
+  Activity a=new Activity(); a.dir=Files.createDirectory(Paths.get(args[0],"files-"+args[1])).toFile();
+  Path dir=a.dir.toPath();
+  GameFiles f=__CTOR__;
+  __DIR_INIT__
+  Path input=Paths.get(args[0],"input.dll"), target=dir.resolve("Lossless.dll");
   byte[] valid={'M','Z','o','k'};
   try{
-   Files.write(input,valid); copy(f,a,input,zh?"已导入":"imported"); check(Arrays.equals(Files.readAllBytes(target),valid));
-   Files.write(input,new byte[]{1,2,3}); copy(f,a,input,zh?"不是受支持":"not a supported"); check(Arrays.equals(Files.readAllBytes(target),valid));
-   a.resolver.denied=true; copy(f,a,input,zh?"无法读取":"Cannot read"); check(Arrays.equals(Files.readAllBytes(target),valid));
+   Files.write(input,valid); copy(f,a,input,zh?"已导入":"imported",dir); check(Arrays.equals(Files.readAllBytes(target),valid));
+   __DIR_CHECK__
+   Files.write(input,new byte[]{1,2,3}); copy(f,a,input,zh?"不是受支持":"not a supported",dir); check(Arrays.equals(Files.readAllBytes(target),valid));
+   a.resolver.denied=true; copy(f,a,input,zh?"无法读取":"Cannot read",dir); check(Arrays.equals(Files.readAllBytes(target),valid));
    a.resolver.denied=false; f.openLossless(); check(f.result(a.request,0,null));
-   Files.write(input,valid); copy(f,a,input,zh?"已导入":"imported");
+   Files.write(input,valid); copy(f,a,input,zh?"已导入":"imported",dir);
   }finally{f.close();}
  }
 }''',
@@ -89,10 +94,23 @@ JNIEXPORT void JNICALL Java_org_nx2a_GameFiles_losslessImported(JNIEnv *e,jclass
 ''')
             platform, ext = ('darwin', 'dylib') if sys.platform == 'darwin' else ('linux', 'so')
             subprocess.run([cc, '-shared', '-fPIC', '-I'+str(jdk/'include'), '-I'+str(jdk/'include'/platform), str(native), '-o', str(tmp/f'libdmhost.{ext}')], capture_output=True, text=True, check=True)
-            production = ROOT / 'nxnative/dm/android/java/org/nx2a/GameFiles.java'
-            subprocess.run([javac, '-d', str(tmp), str(production), *map(str, tmp.rglob('*.java'))], capture_output=True, text=True, check=True)
-            for language in ('en', 'zh'):
-                with self.subTest(language=language):
-                    result = subprocess.run([java, '-Djava.library.path='+str(tmp), '-cp', str(tmp), 'org.nx2a.FilesTest', str(tmp), language],
-                                            env={**os.environ, 'DM_UI_LANG': language}, capture_output=True, text=True, timeout=20)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            copies = [
+                (ROOT / 'nxnative/dm/android/java/org/nx2a/GameFiles.java', False),
+                (ROOT / 'android/app/src/main/java/org/nx2a/GameFiles.java', True),
+            ]
+            for production, is_app in copies:
+                base = tmp / ('app' if is_app else 'sync'); base.mkdir(exist_ok=True)
+                app_dir = str(base / 'game-files') if is_app else None
+                probe = tmp / 'org/nx2a/FilesTest.java'
+                probe.write_text(sources['org/nx2a/FilesTest.java']
+                                 .replace('__CTOR__', 'new GameFiles(a,new File(args[2]))' if app_dir else 'new GameFiles(a)')
+                                 .replace('__DIR_INIT__', 'dir=Paths.get(args[2]); check(!dir.toFile().exists()); Files.createDirectory(dir);' if app_dir else '')
+                                 .replace('__DIR_CHECK__', 'check(!Files.exists(a.dir.toPath().resolve("Lossless.dll")));' if app_dir else ''))
+                compiled = subprocess.run([javac, '-d', str(tmp), str(production), *map(str, tmp.rglob('*.java'))], capture_output=True, text=True)
+                self.assertEqual(compiled.returncode, 0, compiled.stderr)
+                for language in ('en', 'zh'):
+                    with self.subTest(copy='app' if is_app else 'sync', language=language):
+                        args = [java, '-Djava.library.path='+str(tmp), '-cp', str(tmp), 'org.nx2a.FilesTest', str(base), language]
+                        if app_dir: args.append(f'{app_dir}-{language}')
+                        result = subprocess.run(args, env={**os.environ, 'DM_UI_LANG': language}, capture_output=True, text=True, timeout=20)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

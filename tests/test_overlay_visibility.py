@@ -63,20 +63,9 @@ int dm_overlay_custom(int l, int c, float *x, float *y, float *s) {
     (void)l; (void)c; (void)x; (void)y; *s = 1; return 0;
 }
 static void dm_haptics_android_tap(void) {}
-static int dm_opmode(void) { return 0; }
-static void dm_set_opmode(int mode) { (void)mode; }
-static int pad_labels(void) { return 0; }
-static void menu_tab(int tab) { (void)tab; }
-static int fps_opt_press(int item) { (void)item; return 0; }
-static void ed_open(void) {}
-static void sp_open(void) {}
-static void save_export(void) {}
-static void menu_audio(void) {}
 static int dll_imports;
 static void menu_lossless_import(void) { ++dll_imports; }
-static void menu_close(void) {}
-static void dm_overlay_redraw(void) {}
-''' + struct_in + visible + hidden + hit + menu + r'''
+''' + struct_in + visible + hidden + hit + r'''
 // Synthetic Android events. The production dispatch and touch handlers below consume them.
 enum { AINPUT_SOURCE_TOUCHSCREEN = 1, AINPUT_SOURCE_GAMEPAD = 2, AINPUT_SOURCE_JOYSTICK = 4, AINPUT_SOURCE_KEYBOARD = 8 };
 enum { AINPUT_EVENT_TYPE_KEY = 1, AINPUT_EVENT_TYPE_MOTION };

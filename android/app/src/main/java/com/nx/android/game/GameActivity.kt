@@ -239,6 +239,13 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         WindowCompat.setDecorFitsSystemWindows(window, false)   // 内容铺满整块屏幕，inset 自己处理
     }
 
+    // 宿主菜单的「导入 Lossless.dll」：App 只提供系统文件选择器，落点是宿主的数据包目录——
+    // Native.start 把 pack 当 DM_ROOT 交给宿主，settings.txt 与 DLL 都在那里，不是 App 的 filesDir。
+    private val gameFiles by lazy { org.nx2a.GameFiles(this, packPath?.let { File(it) } ?: filesDir) }
+
+    /** 宿主从输入线程经 JNI 调来：只负责弹选择器，UI 的活交给 GameFiles 自己切回主线程。 */
+    fun importLosslessDll() = gameFiles.openLossless()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 游戏进程自己的日志（App 的日志只在主进程里开过，这里也开一份：游戏出问题时看得到）
@@ -599,7 +606,12 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         if (gameUiReady) Native.lifecycle(if (hasFocus) 2 else 3)
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!gameFiles.result(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
+        gameFiles.close()
         // 这一局没了：助手看到的页面状态回到主界面那一页
         pageState.setGame(null)
         super.onDestroy()

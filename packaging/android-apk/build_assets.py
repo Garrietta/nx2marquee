@@ -609,7 +609,8 @@ def main():
     # NOTICE.md says what it covers and who holds the copyright), the index of the third-party components, and the
     # notice of the app's own license. The third-party licenses of the vendored code travel with it, in their own
     # directories.
-    for src, dst in (('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'), ('android/NOTICE.md', 'android/NOTICE.md')):
+    for src, dst in (('LICENSE', 'LICENSE'), ('NOTICE.md', 'NOTICE.md'), ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'), ('android/NOTICE.md', 'android/NOTICE.md'),
+                     ('nxnative/dm/android/gfx_vk_lsfg-LICENSE.txt', 'nxnative/dm/android/gfx_vk_lsfg-LICENSE.txt')):
         d = tool / dst; d.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(REPO / src, d)
     # the C# tools are built on the phone: the NuGet packages they restore have to be there (no network)
     nuget_packages(tool / 'nxnative' / 'dm' / 'tools' / 'nx_extract', cache / 'nuget')

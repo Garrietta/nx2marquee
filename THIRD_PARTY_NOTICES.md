@@ -38,12 +38,13 @@ describes what every one of them is, which version it is and where it is used.
 | OpenSans-Regular | Apache-2.0 | `nxnative/dm/tools/OpenSans-Regular.ttf` | `nxnative/dm/tools/OpenSans-Regular.NOTICE` |
 | The shared font the app ships (`shared_cjk.ttf`, built from the two above by `dm/tools/cjk_font.py`) | Apache-2.0 | `nxnative/dm/tools/shared_cjk.ttf` | the two NOTICE files above |
 | The SGSR upscaler (the host's super resolution pass, from Qualcomm) | BSD-3-Clause | `nxnative/dm/android/shaders/` | `nxnative/dm/android/shaders/sgsr1.LICENSE` |
+| The Lossless Scaling frame-generation pass graph, adapted from lsfg-vk v1.0.0 | MIT | `nxnative/dm/android/gfx_vk_lsfg.c` | `nxnative/dm/android/gfx_vk_lsfg-LICENSE.txt` |
 
-The frame generation is not in this build: the port of the Eden emulator's
-frame generation is gone, and with it the copyleft component the phone APK used
-to link. The APK as a whole is still distributed under GPL-3.0-or-later, because
-that is the license of the repository's own code. See
-[android/NOTICE.md](android/NOTICE.md).
+The frame generation in this build is the MIT-licensed pass graph above; the
+player supplies the commercial DLL separately, and no copyleft component beyond
+the repository's own code is linked into the host. The APK as a whole is still
+distributed under GPL-3.0-or-later, because that is the license of the
+repository's own code. See [android/NOTICE.md](android/NOTICE.md).
 
 ## Shipped as binaries
 
