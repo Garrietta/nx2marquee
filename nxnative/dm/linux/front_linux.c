@@ -347,10 +347,12 @@ int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the set
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
            (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27 |
+           dm_menu_setting_get("stretch", 0) << 24 |
            (atomic_load(&g_set_rumble) ? 1 : 0) << 1 | (atomic_load(&g_set_labels) & 1) << 28;   // the Gamepad tab's rows (the draw reads the state)
 }
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }   // the counter's switch: the menu's persisted setting (read through the cache)
 int dm_overlay_sr(void) { return dm_menu_setting_get("sr", 0); }   // super resolution: the present pass upscales with SGSR 1.0 when the picture grows
+int dm_overlay_stretch(void) { return dm_menu_setting_get("stretch", 0); }   // fill screen: the present stretches the picture over the whole window, aspect ignored
 int dm_overlay_sharp(void) {   // its Sharpness, percent; the runtime value is a multiple of 25, as the app's
     int v = dm_menu_setting_get("sharpness", 0);
     return (v + 12) / 25 * 25;
@@ -383,6 +385,7 @@ static void menu_do(int item) {
     if (item != OVM_EXIT) atomic_store(&g_menu_exit_armed, 0);   // any other row's press takes an armed Exit game back to plain
     if (item == OVM_FPS) dm_menu_setting_set("fps", !dm_menu_setting_get("fps", 0));
     else if (item == OVM_SR) dm_menu_setting_set("sr", !dm_menu_setting_get("sr", 0));
+    else if (item == OVM_STRETCH) dm_menu_setting_set("stretch", !dm_menu_setting_get("stretch", 0));
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)
     else if (fps_opt_press(item)) {}   // the counter's rows, corner, colour, outline and size (the store saves)
     else if (item == OVM_FPS_TGT) {   // the game's frame-rate limit: the game's own -> 60 -> 30 -> the game's own (DM_FPS_TARGET, live; kept in the pack's settings)

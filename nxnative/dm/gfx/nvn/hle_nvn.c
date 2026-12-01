@@ -306,8 +306,26 @@ NVN(nvnTextureBuilderSetDefaults, void, NVNtextureBuilder *b) {
 NVN(nvnTextureBuilderSetDevice, void, NVNtextureBuilder *b, NVNdevice *d) { TB(b)->dev = d; }
 NVN(nvnTextureBuilderSetFlags, void, NVNtextureBuilder *b, int f) { TB(b)->d.flags = f; }
 NVN(nvnTextureBuilderSetTarget, void, NVNtextureBuilder *b, NVNtextureTarget t) { TB(b)->d.target = t; }
-NVN(nvnTextureBuilderSetWidth, void, NVNtextureBuilder *b, int v) { TB(b)->d.width = v; }
-NVN(nvnTextureBuilderSetHeight, void, NVNtextureBuilder *b, int v) { TB(b)->d.height = v; }
+static int nvn_size_trace(void) {   // DM_NVN_SIZE_TRACE=1 (debug, settings.tsv): the draw-size texture and window callers — a wide-screen hunt's probe
+    static _Atomic int v = -1;
+    int c = atomic_load_explicit(&v, memory_order_relaxed);
+    if (c < 0) { const char *e = getenv("DM_NVN_SIZE_TRACE"); c = e && *e == '1' ? 1 : 0; atomic_store_explicit(&v, c, memory_order_relaxed); }
+    return c;
+}
+NVN(nvnTextureBuilderSetWidth, void, NVNtextureBuilder *b, int v) {
+    TB(b)->d.width = v;
+    if (nvn_size_trace() && (v == 1920 || v == 1280 || v == 2400 || v == 1600)) {   // who computes a draw-size width
+        char at[96]; crash_addr_str(at, sizeof at, (uint64_t)__builtin_return_address(0));
+        LOG("[nvn] TextureBuilder width %d (from %s)", v, at);
+    }
+}
+NVN(nvnTextureBuilderSetHeight, void, NVNtextureBuilder *b, int v) {
+    TB(b)->d.height = v;
+    if (nvn_size_trace() && (v == 1080 || v == 720)) {   // the matching height
+        char at[96]; crash_addr_str(at, sizeof at, (uint64_t)__builtin_return_address(0));
+        LOG("[nvn] TextureBuilder height %d (from %s)", v, at);
+    }
+}
 NVN(nvnTextureBuilderSetDepth, void, NVNtextureBuilder *b, int v) { TB(b)->d.depth = v; }
 NVN(nvnTextureBuilderSetSize1D, void, NVNtextureBuilder *b, int w) { TB(b)->d.width = w; TB(b)->d.height = TB(b)->d.depth = 1; }
 NVN(nvnTextureBuilderSetLevels, void, NVNtextureBuilder *b, int v) { TB(b)->d.levels = v; }
@@ -1522,6 +1540,8 @@ NVN(nvnWindowBuilderSetDevice, void, NVNwindowBuilder *b, NVNdevice *d) { WB(b)-
 NVN(nvnWindowBuilderSetNativeWindow, void, NVNwindowBuilder *b, NVNnativeWindow w) { WB(b)->native = w; }
 NVN(nvnWindowBuilderSetTextures, void, NVNwindowBuilder *b, int n, NVNtexture *const *t) {
     if (n < 0 || n > 4) { LOG("[RED] WindowBuilderSetTextures count %d", n); n = n < 0 ? 0 : 4; }
+    if (nvn_size_trace()) { char at[96]; crash_addr_str(at, sizeof at, (uint64_t)__builtin_return_address(0)); LOG("[nvn] WindowBuilderSetTextures %d textures (first %dx%d, from %s)", n, n && t && t[0] ? (int)CTX(t[0])->d.width : 0,
+        n && t && t[0] ? (int)CTX(t[0])->d.height : 0, at); }
     WB(b)->ntex = n; for (int i = 0; i < n; i++) WB(b)->tex[i] = t[i];
 }
 NVN(nvnWindowBuilderSetPresentInterval, void, NVNwindowBuilder *b, int v) {
@@ -1532,8 +1552,8 @@ NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
     memset(o, 0, sizeof *o); o->magic = MAGIC('W', 'I', 'N', 'D'); o->native = s->native; o->ntex = s->ntex; o->interval = s->interval;
     memcpy(o->tex, s->tex, sizeof o->tex);
     for (int i = 0; i < o->ntex; i++) if (o->tex[i]) mtl_xv_window_tex(CTX(o->tex[i])->serial);
-    LOG("[nvn] WindowInitialize swap chain %d textures, interval %d, first %dx%d format %#x", o->ntex, o->interval,
-        o->ntex ? (int)CTX(o->tex[0])->d.width : 0, o->ntex ? (int)CTX(o->tex[0])->d.height : 0, o->ntex ? CTX(o->tex[0])->d.format : 0);
+    if (nvn_size_trace()) { char at[96]; crash_addr_str(at, sizeof at, (uint64_t)__builtin_return_address(0)); LOG("[nvn] WindowInitialize swap chain %d textures, interval %d, first %dx%d format %#x (from %s)", o->ntex, o->interval,
+        o->ntex ? (int)CTX(o->tex[0])->d.width : 0, o->ntex ? (int)CTX(o->tex[0])->d.height : 0, o->ntex ? CTX(o->tex[0])->d.format : 0, at); }
     return 1;
 }
 NVN(nvnWindowGetPresentInterval, int, const NVNwindow *w) { return ((const win_t *)w)->interval; }   // Link's Awakening reads it back every frame
@@ -1543,7 +1563,7 @@ NVN(nvnWindowSetPresentInterval, void, NVNwindow *w, int v) {   // the caller in
 }
 NVN(nvnWindowSetCrop, void, NVNwindow *w, int x, int y, int ww, int hh) {
     win_t *o = (win_t *)w; int v[4] = {x, y, ww, hh};
-    if (memcmp(o->crop, v, sizeof v)) LOG("[nvn] WindowCrop %d,%d %dx%d", x, y, ww, hh);
+    if (memcmp(o->crop, v, sizeof v) && nvn_size_trace()) { char at[96]; crash_addr_str(at, sizeof at, (uint64_t)__builtin_return_address(0)); LOG("[nvn] WindowCrop %d,%d %dx%d (from %s)", x, y, ww, hh, at); }
     memcpy(o->crop, v, sizeof v);
 }
 NVN(nvnWindowGetCrop, void, const NVNwindow *w, NVNrectangle *r) {   // Bayonetta 3 reads it back every few frames; before any SetCrop it is the whole first texture, as NVN starts it
