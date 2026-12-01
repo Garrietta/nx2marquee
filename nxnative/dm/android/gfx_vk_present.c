@@ -1125,7 +1125,7 @@ static void ov_fps_glyphs(int o) {   // the characters into the rows under the p
         else for (int dy = -pad; dy <= pad; dy += gs) for (int dx = -pad; dx <= pad; dx += gs) cv_text(&cv, x + dx, cy + dy, one, gs, black);   // the glyph's shape grown by pad texels every way: a glyph is a union of gs x gs blocks on the gs grid and pad a multiple of gs, so steps of gs give the same shape (7 x 7 draws for Thick, not (6 gs + 1)^2)
     }
 }
-__attribute__((weak)) void dm_android_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (front_android.c; absent in other builds)
+__attribute__((weak)) void dm_counter_temps(int *soc, int *bat) { (void)soc; (void)bat; }   // (front_android.c / front_linux.c; absent in other builds)
 static float ov_fps_len(const char *s, float k) { float w = 0; while (*s) w += ov_fps_adv(ov_fps_index(pf_next(&s))) * k; return w; }
 static void ov_fps_text(VkCommandBuffer cb, int set, const char *s, float x, float y, float k) {   // a row's characters from the atlas' set (0 colour, 1 red, 2 black); (x, y): its top left
     int n = fps_glyph_count; float gy = (float)(g_ov.h + g_ov.sh + g_ov.ph), pd = (float)g_ov.pad * k;
@@ -1194,7 +1194,7 @@ static void ov_fps(VkCommandBuffer cb, int64_t now) {   // one value a row: FPS,
         } else if (fps < 0) snprintf(rows[nr++], 32, "FPS --");
         else snprintf(rows[nr++], 32, "FPS %d", fps > 999 ? 999 : fps);
     }
-    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_android_temps(&soc, &bat);   // front_android.c: the chip's hottest CPU / GPU zone and the battery, whole degrees C (-1000: not known)
+    int soc = -1000, bat = -1000; if (want & (FPSO_SOC | FPSO_BAT)) dm_counter_temps(&soc, &bat);   // the fronts: the chip's hottest CPU / GPU zone and the battery, whole degrees C (-1000: not known)
     // red from where it is dangerously hot: the chip at 80 C (phones throttle hard in the high 80s), the battery at 45 C (Android's warnings and charging limits)
     if ((want & FPSO_SOC) && soc > -100 && soc < 1000) { hot[nr] = soc >= 80; snprintf(rows[nr++], 32, "SOC %dC", soc); }
     if ((want & FPSO_BAT) && bat > -100 && bat < 1000) { hot[nr] = bat >= 45; snprintf(rows[nr++], 32, "BAT %dC", bat); }

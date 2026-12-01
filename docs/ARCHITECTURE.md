@@ -361,9 +361,12 @@ The **runtime** is `nxnative/dm/linux/` (`front_linux.c`): an SDL3 window and in
 over the same host core Android uses, built as a Linux ELF by `build.py --os linux` with the
 machine's own compiler; the data pack carries it as `host/dmhost`. On the device it has run
 Mario vs. Donkey Kong and 13 Sentinels at 60 fps on the v2 dma-buf host (Droidspaces
-container, Nov 2026) — those two are the proven games; the broader catalogue, the virtual
-gamepad and the shared ImGui pause menu's finishing work are not verified (see
-`openspec/changes/imgui-overlay-menu`). The library's Run decides runnability by the pack's
+container, Nov 2026) — those two are the proven games; the broader catalogue and the virtual
+gamepad are not verified. The in-game pause menu is the Android app's own pixel_font overlay
+menu with a Linux capability table (`overlay_layout.h`'s `DM_LINUX` branch: rumble, face-button
+mapping, FPS counter, the operation mode, GPU turbo, SR / fill-screen / sharpness, the counter
+and style rows); the shared ImGui menu was reverted on 2026-11-30 after an unresolved Turnip
+draw bug and stays dormant (see `openspec/changes/imgui-overlay-menu`). The library's Run decides runnability by the pack's
 referenced resources (`launcher/library.py` `romfs_ready`, below), not by the pack's presence
 alone.
 

@@ -43,6 +43,8 @@ uint64_t now_ns(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#include <errno.h>
 
 // gfx_vk_present（DM_LINUX）把窗口当 opaque 的 ANativeWindow 用：同一 opaque 类型对接
 typedef struct SDL_Window ANativeWindow;
@@ -103,6 +105,8 @@ static void stick_recompute(void) {
 static _Atomic int g_menu, g_menu_hi = -1, g_menu_tab, g_menu_scroll, g_fps_ver;
 static uint64_t g_padcmd_prev, g_relay_prev;   // the injected channels' last seen state: presses are edges
 void dm_audio_suspend(int on);   // hle_audio.c (hle.h): used through dm_menu_hold
+int dm_opmode(void);             // hle_oe.c (hle.h): 0 handheld, 1 docked — the Game tab's mode row
+void dm_set_opmode(int m);       // hle_oe.c (hle.h): switch it live (pushes the game's notifications when it listens)
 static void menu_pad_tick(void);
 static int menu_key_event(SDL_Keycode k, int down);   // 1 = consumed by the menu (or its opening shortcut)
 static void menu_open(int hi), menu_close(void), menu_key(uint64_t bit);   // the overlay menu's entry points (the injected channels and the pad tick call them)
@@ -346,7 +350,7 @@ int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the set
     if (!atomic_load(&g_menu)) return -1;
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            ((atomic_load(&g_menu_tab) >> 2 & 1) << OVM_TAB_BIT2) |   // the tab's third bit: five tabs, or the panel's cache key misses a tab switch
-           (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
+           (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | (dm_opmode() != 0) << 2 | dm_menu_setting_get("sr", 0) << 23 |
            (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27 |
            dm_menu_setting_get("stretch", 0) << 25 |   // bit 24 is the tab's third bit (OVM_TAB_BIT2, decoded by gfx_vk_present.c)
            (atomic_load(&g_set_rumble) ? 1 : 0) << 1 | (atomic_load(&g_set_labels) & 1) << 28;   // the Gamepad tab's rows (the draw reads the state)
@@ -368,6 +372,47 @@ int dm_fps_opts(void) {
                      dm_menu_setting_get("fps_outline", FPSO_BOX),
                      dm_menu_setting_get("fps_size", FPSO_NORMAL));
 }
+// The counter's SOC / BAT rows (gfx_vk_present.c ov_fps): the hottest of the kernel's cpu/gpu thermal
+// zones and the battery's temperature, whole degrees C, -1000 when not known (a desktop draws neither
+// row). Re-read at most every 2 s — the counter asks on every frame it is drawn, and the present thread
+// is the only caller, so the cache needs no lock.
+void dm_counter_temps(int *soc, int *bat) {
+    static int64_t last; static int s_soc = -1000, s_bat = -1000;
+    int64_t now = (int64_t)(now_ns() / 1000000000ull);
+    if (now - last >= 2) {
+        last = now; s_soc = s_bat = -1000;
+        for (int i = 0; i < 200; i++) {   // the chip's zones, picked as the Android front's temp_watch picks them
+            char p[96], t[48] = {0}; snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/type", i);
+            FILE *f = fopen(p, "r"); if (!f) { if (errno == ENOENT) break; continue; }
+            if (!fgets(t, sizeof t, f)) t[0] = 0; fclose(f);
+            if (strncmp(t, "cpu", 3) && strncmp(t, "gpu", 3)) continue;
+            if (strstr(t, "trip")) continue;   // a trip point's limit, not a sensor
+            snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/mode", i); f = fopen(p, "r");
+            if (f) { char m[16] = {0}; if (!fgets(m, sizeof m, f)) m[0] = 0; fclose(f); if (!strncmp(m, "disabled", 8)) continue; }   // a zone the kernel does not poll
+            snprintf(p, sizeof p, "/sys/class/thermal/thermal_zone%d/temp", i); f = fopen(p, "r"); if (!f) continue;
+            long v; if (fscanf(f, "%ld", &v) == 1 && (int)(v / 1000) > s_soc) s_soc = (int)(v / 1000);   // millidegrees
+            fclose(f);
+        }
+        DIR *d = opendir("/sys/class/power_supply");
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d))) {
+                if (e->d_name[0] == '.') continue;
+                char p[160], t[32] = {0};
+                snprintf(p, sizeof p, "/sys/class/power_supply/%s/type", e->d_name);
+                FILE *f = fopen(p, "r"); if (!f) continue;
+                if (!fgets(t, sizeof t, f)) t[0] = 0; fclose(f);
+                if (strncmp(t, "Battery", 7)) continue;
+                snprintf(p, sizeof p, "/sys/class/power_supply/%s/temp", e->d_name);
+                f = fopen(p, "r"); if (!f) continue;
+                long v; if (fscanf(f, "%ld", &v) == 1) s_bat = (int)(v / 10);   // tenths of a degree (the power_supply ABI)
+                fclose(f); break;
+            }
+            closedir(d);
+        }
+    }
+    *soc = s_soc; *bat = s_bat;
+}
 
 static void menu_tab(int t) { t = (t % OVM_TABS + OVM_TABS) % OVM_TABS; if (atomic_exchange(&g_menu_tab, t) != t) atomic_store(&g_menu_scroll, 0); dm_overlay_redraw(); }
 static void menu_sharp(int v) {   // the Sharpness slider: whole 25 percent steps, drawn at once
@@ -385,6 +430,9 @@ static int fps_opt_press(int item) {   // a menu item of the Counter or Style ta
 static void menu_do(int item) {
     if (item != OVM_EXIT) atomic_store(&g_menu_exit_armed, 0);   // any other row's press takes an armed Exit game back to plain
     if (item == OVM_FPS) dm_menu_setting_set("fps", !dm_menu_setting_get("fps", 0));
+    else if (item == OVM_MODE) {   // handheld (performance) or docked (resolution): live when the game listens, else the next launch (the store's docked=, applied at start-up)
+        int m = !dm_opmode(); dm_set_opmode(m); dm_menu_setting_set("docked", m);
+    }
     else if (item == OVM_SR) dm_menu_setting_set("sr", !dm_menu_setting_get("sr", 0));
     else if (item == OVM_STRETCH) dm_menu_setting_set("stretch", !dm_menu_setting_get("stretch", 0));
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)

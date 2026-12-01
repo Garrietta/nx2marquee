@@ -256,10 +256,13 @@ enum { OVM_OVERLAY, OVM_OPACITY, OVM_EDIT, OVM_RUMBLE, OVM_FPS, OVM_SR, OVM_STRE
 // controller's rumble and face-button mapping are the Gamepad tab's rows. Five tabs, the same names as the
 // app's; Exit game sits on the bottom row's left half, as on Android (dm_menu_quit ends the process the
 // way the window's close does, so the launcher's window comes back). Frame generation is Android-only.
+// The Game tab's mode row rides the shared dm_opmode / dm_set_opmode (hle_oe.c), persisted as docked=;
+// the Counter tab's SOC / BAT rows read the kernel's thermal zones and the battery's power_supply sysfs
+// (dm_counter_temps, front_linux.c) — a machine without them simply draws neither row.
 static const int OVM_TAB_ITEMS[OVM_TABS][OVM_PER_TAB] = {{OVM_RUMBLE, OVM_PAD, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-                                                          {OVM_FPS, OVM_OC, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+                                                          {OVM_FPS, OVM_MODE, OVM_OC, -1, -1, -1, -1, -1, -1, -1, -1},
                                                           {OVM_SR, OVM_STRETCH, OVM_SHARP, -1, -1, -1, -1, -1, -1, -1, -1},
-                                                          {OVM_ROW_FPS, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1, -1, -1, -1, -1, -1},
+                                                          {OVM_ROW_FPS, OVM_ROW_SOC, OVM_ROW_BAT, OVM_ROW_DRV, OVM_ROW_GRAPH, -1, -1, -1, -1, -1, -1},
                                                           {OVM_POS, OVM_COLOUR, OVM_OUTLINE, OVM_SIZE, -1, -1, -1, -1, -1, -1, -1}};
 static const char *const OVM_TAB_NAMES_EN[OVM_TABS] = {"Gamepad", "Game", "Picture", "Counter", "Style"};
 static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"手柄", "游戏", "画面", "计数", "样式"};
