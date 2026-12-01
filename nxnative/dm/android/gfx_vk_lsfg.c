@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 enum {
@@ -19,6 +20,19 @@ enum {
 };
 enum { BASE, MIDPOINT, FIRST_GAMMA, FIRST_DELTA, CONSTANTS };
 enum { BLACK_BORDER, WHITE_BORDER, EDGE, SAMPLERS };
+
+// A transient resource-build failure (memory pressure, a device-lost blip) waits out a backoff and retries on
+// its own; clearing `available` here would leave frame generation off until the DLL was imported again.
+static uint64_t retry_at_ns; static unsigned retry_ms = 1000;
+static uint64_t mono_ns(void) {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
+static int retry_later(void) {   // schedules the next attempt; the present path keeps showing real frames meanwhile
+    retry_at_ns = mono_ns() + (uint64_t)retry_ms * 1000000ull;
+    unsigned next = retry_ms * 2; retry_ms = next > 10000 ? 10000 : next;
+    return 0;
+}
 typedef struct {
     VkDescriptorSetLayout set_layout;
     VkPipelineLayout layout;
@@ -252,6 +266,7 @@ int vk_lsfg_poll(uint64_t now_ns) {
         VKLOG("Lossless.dll is no longer readable");
     }
     vk_lsfg_forget();
+    retry_at_ns = 0; retry_ms = 1000;   // a changed DLL always gets an immediate attempt
     atomic_store(&available, valid);
     return before != valid;
 }
@@ -639,6 +654,10 @@ static VkResult wait_queue(void) {
 
 int vk_lsfg_prepare(VkExtent2D size, const VkOffset3D offsets[2]) {
     if (!vk_lsfg_available() || size.width < 256 || size.height < 256) return 0;
+    if (retry_at_ns) {   // inside the backoff: present the real frame, and retry once the wait elapses
+        if (mono_ns() < retry_at_ns) return 0;
+        retry_at_ns = 0;
+    }
     if (fg.epoch == file_epoch && fg.size.width == size.width && fg.size.height == size.height) {
         if (memcmp(fg.offsets, offsets, sizeof fg.offsets)) {
             vk_lsfg_forget();
@@ -654,16 +673,15 @@ int vk_lsfg_prepare(VkExtent2D size, const VkOffset3D offsets[2]) {
         destroy_programs();
         VkResult result = create_programs();
         if (result) {
-            VKLOG("[RED] Lossless Scaling pipelines failed (%d); frame generation unavailable", result);
-            atomic_store(&available, 0);
-            return 0;
+            VKLOG("[RED] Lossless Scaling pipelines failed (%d); frame generation retries in %u ms", result, retry_ms);
+            return retry_later();
         }
     }
     fg.size = size;
     VkResult result = create_graph();
     if (result) {
-        VKLOG("[RED] Lossless Scaling resources failed at %ux%u (%d); frame generation unavailable",
-              size.width, size.height, result);
+        VKLOG("[RED] Lossless Scaling resources failed at %ux%u (%d); frame generation retries in %u ms",
+              size.width, size.height, result, retry_ms);
         vk_lsfg_destroy();
     }
     fg.size = size;
@@ -672,8 +690,9 @@ int vk_lsfg_prepare(VkExtent2D size, const VkOffset3D offsets[2]) {
     fg.ready = result == VK_SUCCESS;
     if (fg.ready) {
         VKLOG("Lossless Scaling frame generation: %ux%u, LSFG 3.1 Performance", size.width, size.height);
+        retry_at_ns = 0; retry_ms = 1000;
     } else {
-        atomic_store(&available, 0);
+        retry_later();
     }
     return fg.ready;
 }
