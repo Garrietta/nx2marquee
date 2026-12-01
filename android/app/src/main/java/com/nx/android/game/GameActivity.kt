@@ -76,6 +76,7 @@ import com.nx.android.data.AppLocale
 import com.nx.android.data.AppLog
 import com.nx.android.data.GameLog
 import com.nx.android.data.Gamespec
+import com.nx.android.data.ModStore
 import com.nx.android.data.MotionSettings
 import com.nx.android.data.PrefsStore
 import com.nx.android.data.RateSettings
@@ -481,8 +482,21 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         // 体感的两行（开不开、保留甩动方向）。这些是启动时读的默认值——游戏内不再改它们。
         val rate = RateSettings(PrefsStore(this), titleId.orEmpty()).load()
         val motion = MotionSettings(PrefsStore(this), titleId.orEmpty()).load(hasGyroscope(this))
+        // 模组：玩家在这个游戏上选中的 RomFS 模组，经 DM_ROMFS_OVERLAY 交给宿主（启动 env 行先进、
+        // 包 env.txt 的行后读且赢——jni_android.c 的顺序如此——所以包自带 overlay 的包明确不套）。
+        // 只认 RomFS 文件替换：改选后重启游戏才生效，这些都写进 AppLog 留证据。
+        val overlay = titleId?.takeIf { it.isNotBlank() }?.let { tid ->
+            ModStore(PrefsStore(this), tid, paths.mods).launchOverlay(File(pack, "env.txt"))
+        }
+        when {
+            overlay == null || overlay.reason == "off" -> {}
+            overlay.ok -> AppLog.line("[mod] overlay ${overlay.romfs?.absolutePath}")
+            overlay.reason == "conflict" -> AppLog.line("[RED] [mod] the pack already sets DM_ROMFS_OVERLAY; the selected mod is not applied")
+            else -> AppLog.line("[RED] [mod] the selected mod is gone; not applied")
+        }
         val env = (rate?.takeIf { it.fps != 0 }?.let { arrayOf("DM_FPS_PIN=${it.fps}") } ?: emptyArray()) +
-            motion.envLines()
+            motion.envLines() +
+            (overlay?.romfs?.let { arrayOf("DM_ROMFS_OVERLAY=${it.absolutePath}") } ?: emptyArray())
         if (!Native.start(pack, filesDir.path, titleId, resources.displayMetrics.densityDpi, env, this)) {
             endProcess()   // the save import asked to end: it happens at the next start
             return

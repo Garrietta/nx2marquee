@@ -25,6 +25,12 @@ object CoreModule {
     @Singleton
     fun provideGamespecPresence(paths: AppPaths): Gamespec.Presence = Gamespec.Presence(paths.nxHome)
 
+    /** 模组库的工厂：prefs 是壳，mods 目录按 title ID 分家（data/Mods.kt） */
+    @Provides
+    @Singleton
+    fun provideModStoreFactory(prefs: com.nx.android.data.PrefsStore, paths: AppPaths): (@JvmSuppressWildcards (String) -> com.nx.android.data.ModStore?) =
+        { titleId -> com.nx.android.data.ModStore(prefs, titleId, paths.mods) }
+
     @Provides
     @IoDispatcher
     fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
