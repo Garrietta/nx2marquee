@@ -782,6 +782,7 @@ static const char *ovm_label(int it) {
     case OVM_EXIT: return TR("Exit game", "退出游戏");
     case OVM_PIN: return TR("Frame rate step", "帧率档位");
     case OVM_OC: return TR("GPU turbo", "GPU 超频");
+    case OVM_MOTION: return TR("Motion aiming", "体感瞄准");
     default: return "";
     }
 }
@@ -802,6 +803,7 @@ static const char *ovm_zone(int i) { return i ? TR("Half", "半屏") : TR("Circl
 static const char *ovm_seg(int it, int i) { return it == OVM_MODE ? ovm_mode(i) : it == OVM_PAD ? ovm_pad(i) : it == OVM_FG_TARGET ? ovm_target(i) : ovm_zone(i); }   // a two-segment row's names
 static int ov_fps_pin_cur(void) { const char *e = getenv("DM_FPS_PIN"); int v = e ? atoi(e) : 0; return v == 60 ? 1 : v == 40 ? 2 : v == 30 ? 3 : 0; }   // the frame-rate pin row's live value (the menu sets the switch)
 static int ov_gpu_turbo_cur(void) { const char *e = getenv("DM_GPU_TURBO"); return e && strcmp(e, "0") != 0; }   // the GPU turbo row's live value (on for any setting but 0: auto and need turbo too)
+static int ov_motion_cur(void) { const char *e = getenv("DM_MOTION"); return !(e && !atoi(e)); }   // the Motion aiming row's live value (off only at DM_MOTION=0; unset is on, as the front's shake_start reads it)
 static int ov_val_n(int it) { return it == OVM_POS ? FPSO_POS_N : it == OVM_COLOUR ? FPSO_COLOUR_N : it == OVM_OUTLINE ? FPSO_OUTLINE_N : it == OVM_SIZE ? FPSO_SIZE_N : it == OVM_PIN ? 4 : 0; }   // the choice rows' values
 static const char *ov_val_name(int it, int v) {
     if (it == OVM_PIN) return v == 1 ? "60" : v == 2 ? "40" : v == 3 ? "30" : TR("Follow", "跟随");
@@ -897,7 +899,7 @@ static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
             for (int k = 0; k < 2; k++) cv_text(target, x0 + k * segw + (segw - cv_text_w(seg[k], ts)) / 2, cy, seg[k], ts, k == cur ? C_WHITE : C_DIM);
         } else {   // a switch
             int disabled = it == OVM_FRAMEGEN && !(st >> OVM_FG_AVAILABLE_BIT & 1);
-            int on = it >= OVM_ROW_FPS && it <= OVM_ROW_GRAPH ? fpso_rows(fo) >> (it - OVM_ROW_FPS) & 1 : it == OVM_OC ? ov_gpu_turbo_cur() : it == OVM_STRETCH ? dm_overlay_stretch() : !disabled && (st >> ovm_bit(it) & 1); float sx0 = x1 - sw;
+            int on = it >= OVM_ROW_FPS && it <= OVM_ROW_GRAPH ? fpso_rows(fo) >> (it - OVM_ROW_FPS) & 1 : it == OVM_OC ? ov_gpu_turbo_cur() : it == OVM_STRETCH ? dm_overlay_stretch() : it == OVM_MOTION ? ov_motion_cur() : !disabled && (st >> ovm_bit(it) & 1); float sx0 = x1 - sw;
             cv_rrect(target, sx0, cy - sh / 2, x1, cy + sh / 2, sh / 2, on ? C_ACCENT : C_OFF);
             cv_disc(target, on ? x1 - sh / 2 : sx0 + sh / 2, cy, sh / 2 - fmaxf(2, sh * 0.1f), on ? C_WHITE : disabled ? C_DIM : C_KNOB_OFF);
             const char *word = disabled ? TR("Unavailable", "不可用") : on ? TR("ON", "开") : TR("OFF", "关");

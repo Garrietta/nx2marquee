@@ -147,7 +147,7 @@ int main(void) {
         float W=screens[n][0], H=screens[n][1], p[4], r[4]; ov_menu_rect(W,H,p);
         assert(p[0]>=0 && p[1]>=0 && p[2]<=W && p[3]<=H);
         atomic_store(&g_menu_tab,1); atomic_store(&g_menu_scroll,0); g_menu_ptr=-1; actions=0;
-        assert(ov_menu_body_count(1)==6 && ov_menu_scroll_limit(1)==1);   // Game: mode, frame-rate pin, GPU turbo and saves (6 rows, 1 to scroll)
+        assert(ov_menu_body_count(1)==7 && ov_menu_scroll_limit(1)==2);   // Game: mode, frame-rate pin, GPU turbo, Motion aiming and saves (7 rows, 2 to scroll)
         assert(ov_menu_body_count(0)==6 && ov_menu_scroll_limit(0)==1);   // Gamepad: Stick area makes six without the audio action (issue #589)
         for (int offset=0;offset<=ov_menu_scroll_limit(1);offset++) for (int slot=0;slot<OVM_VIEW_ROWS;slot++) {
             ov_menu_rowrect(p,slot,r);
@@ -171,13 +171,13 @@ int main(void) {
         assert(ov_menu_scroll_rowrect(p,1,fraction,5,r));
         x=r[0]+r[2]*.2f;y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H);touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
-        assert(last_action==OVM_EXPORT && actions==1); // hit test follows a fractionally shifted row
+        assert(last_action==OVM_MOTION && actions==1); // hit test follows a fractionally shifted row (the Game tab's fifth body row)
         atomic_store(&g_menu_scroll,0);actions=0;
         ov_menu_rowrect(p,5,r);x=r[0]+r[2]*.2f;y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H);
-        touch(AMOTION_EVENT_ACTION_MOVE,x,y-1.3f*rh,W,H);
-        touch(AMOTION_EVENT_ACTION_UP,x,y-1.3f*rh,W,H);
-        assert(atomic_load(&g_menu_scroll)==OVM_SCROLL_UNITS && actions==0); // clamps at the tab's one-row limit and does not activate on swipe
+        touch(AMOTION_EVENT_ACTION_MOVE,x,y-2.3f*rh,W,H);
+        touch(AMOTION_EVENT_ACTION_UP,x,y-2.3f*rh,W,H);
+        assert(atomic_load(&g_menu_scroll)==2*OVM_SCROLL_UNITS && actions==0); // no accidental row activation on swipe (the Game tab scrolls two rows now)
         atomic_store(&g_menu_tab,2); atomic_store(&g_menu_scroll,0);   // Picture tab: the frame-generation rows live here now
         int goal_row = ov_menu_body_row(2, 4);
         assert(ov_menu_item(2,goal_row)==OVM_FG_TARGET && ov_menu_scroll_rowrect(p,2,0,goal_row,r));

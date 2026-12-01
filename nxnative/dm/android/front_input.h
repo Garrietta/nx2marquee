@@ -52,3 +52,9 @@ int dm_front_rumble_on(void);
 // 函数自己转全局引用（后端线程在调用返回后才用它）。
 void dm_haptics_android_start(JavaVM *vm, JNIEnv *env, jobject ctx, int on);
 void dm_lan_android_start(JavaVM *vm, JNIEnv *env, jobject ctx);
+
+// 输入与传感器线程（front_android.c 的 input_thread）：加速度计与陀螺仪（体感、甩动）、显示屏的旋转与
+// 刷新率轮询、外接屏手柄。两个壳都在引导成功后启动它（NativeActivity 的 onCreate、App 的 JNI 适配层）；
+// 幂等。漏了它体感整个不存在——v0.4.1-alpha04 的 App 形态从没启动过它，dumpsys sensorservice 里 App 的
+// uid 零注册，王国之泪按 R 瞄准不动。
+void dm_front_input_start(void);

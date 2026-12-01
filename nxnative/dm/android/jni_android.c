@@ -69,7 +69,8 @@ Java_com_nx_android_game_Native_start(JNIEnv *E, jclass c, jstring pack, jstring
     int rc = dm_front_boot(p, i, dpi, sdk, vm, E, ctx, assets);
     // 壳自己的后端在引导成功后启动（front_input.h）：震动（触屏按键的 tick 与游戏的 rumble）和 LAN 的组播锁。
     // 漏了它们 g_vm 永远是 NULL，dm_haptics_android_tap 直接返回——触屏按键完全没有振动（issue #205）。
-    if (rc == 0) { dm_haptics_android_start(vm, E, ctx, dm_front_rumble_on()); dm_lan_android_start(vm, E, ctx); }
+    // 输入与传感器线程同在此列：换中立核心后这里漏了它，陀螺仪从未注册（sensorservice 零连接），体感瞄准失效。
+    if (rc == 0) { dm_haptics_android_start(vm, E, ctx, dm_front_rumble_on()); dm_lan_android_start(vm, E, ctx); dm_front_input_start(); }
     if (p) (*E)->ReleaseStringUTFChars(E, pack, p);
     if (i) (*E)->ReleaseStringUTFChars(E, internal, i);
     return rc == 0 ? JNI_TRUE : JNI_FALSE;   // non-zero: the save import asked to end — Java finishes without starting
