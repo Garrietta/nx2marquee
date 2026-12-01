@@ -98,7 +98,7 @@ int main(void) {
     // 五页：手柄、游戏、画面、计数、样式；超分/锐度/插帧都集中在画面页
     assert(ov_menu_item(0, OVM_ROWS - 1) == OVM_RESUME);
     assert(OVM_TABS == 5);
-    assert(ov_menu_item(1, 1) == OVM_FPS && ov_menu_item(1, 2) == OVM_MODE && ov_menu_item(1, 3) == OVM_FPS_TGT && ov_menu_item(1, 4) == OVM_OC && ov_menu_item(1, 6) == OVM_IMPORT);
+    assert(ov_menu_item(1, 1) == OVM_FPS && ov_menu_item(1, 2) == OVM_MODE && ov_menu_item(1, 3) == OVM_FPS_TGT && ov_menu_item(1, 4) == OVM_OC && ov_menu_item(1, 5) == OVM_MOTION && ov_menu_item(1, 6) == OVM_EXPORT && ov_menu_item(1, 7) == OVM_IMPORT);
     assert(ov_menu_item(2, 1) == OVM_SR && ov_menu_item(2, 2) == OVM_STRETCH && ov_menu_item(2, 3) == OVM_SHARP && ov_menu_item(2, 4) == OVM_FRAMEGEN && ov_menu_item(2, 5) == OVM_FG_TARGET);
     assert(ov_menu_item(0, 3) == OVM_EDIT && ov_menu_item(0, 4) == OVM_ZONE && ov_menu_item(0, 5) == OVM_RUMBLE);
     audio_available = 0;

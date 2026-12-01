@@ -138,6 +138,8 @@ static void menu_close(void) {}
 static _Atomic int g_set_rumble, g_set_fps, g_set_sr, g_set_labels, g_fps_ver, g_menu_tab, g_sv_st;
 static _Atomic int g_set_fps_tgt, g_set_gpu_turbo;   // front_android.c: the menu's frame-rate limit (0/60/30) and GPU turbo
 static _Atomic int g_set_stretch;   // front_android.c: the Fill screen switch (DM_VK_STRETCH / settings.txt stretch=)
+static _Atomic int g_motion_on = 1;   // front_android.c: the Motion aiming row's live switch
+static void motion_set(int on) { atomic_store(&g_motion_on, on); }   // front_android.c: the gyroscope's live registration (the sensor side is not in this slice)
 static _Atomic int g_menu_exit_armed;   // front_android.c: Exit game armed (one press; the next press on it ends the game)
 static int exits;
 void dm_overlay_redraw(void) {}
