@@ -40,6 +40,7 @@ int dm_overlay_custom(int l,int c,float*x,float*y,float*s) {(void)l;(void)c;(voi
 int dm_menu_audio_available(void) { return 0; }
 int dm_menu_exit_armed(void) { return 0; }
 int dm_menu_lossless_import_available(void) { return 1; }
+int dm_overlay_stretch(void) { return 0; }   // (the Fill screen row's live value)
 int dm_overlay_stick_zone(void) { return 0; }   // (the Stick area row's segments)
 int dm_save_note(char *s,int n) { if(n)s[0]=0;return OVX_IDLE; }
 ''' + draw + menu + r'''
@@ -68,14 +69,14 @@ int main(int argc,char **argv) {
             assert(actual==want); ink+=want;
         }
         assert(ink>0);free(expected);
-        state=(1<<19)|(((60-OV_OPACITY_MIN)/5)<<9)|(3<<13);   // Picture tab: the Sharpness slider is row 2 there
+        state=(1<<19)|(((60-OV_OPACITY_MIN)/5)<<9)|(3<<13);   // Picture tab: the Sharpness slider is row 3 there
         memset(pixels,0,(size_t)w*h*4); ov_menu_panel(&cv,state,0);
         uint8_t *fixed=malloc((size_t)w*h*4);assert(fixed);memcpy(fixed,pixels,(size_t)w*h*4);
         float first[4],last[4];ov_menu_rowrect((float[4]){0,0,w,h},1,first);ov_menu_rowrect((float[4]){0,0,w,h},OVM_VIEW_ROWS-1,last);
         unsigned top=(unsigned)ceilf(first[1]),bottom=(unsigned)floorf(last[1]);
         for(int position=0;position<=ov_menu_scroll_limit(2)*OVM_SCROLL_UNITS;position+=137) {
             memset(pixels,0,(size_t)w*h*4);ov_menu_panel(&cv,state,position);
-            float slot=ov_menu_scroll_slot(2,ov_menu_scroll_rows(position),2);
+            float slot=ov_menu_scroll_slot(2,ov_menu_scroll_rows(position),3);
             if (slot >= 1 && slot <= OVM_VISIBLE) {
                 float track[3]; ov_menu_track((float[4]){0,0,w,h},slot,track);
                 size_t knob=(size_t)(track[1])*w+(unsigned)(track[0]+.75f*track[2]);
@@ -117,6 +118,7 @@ int dm_overlay_layout(void) { return 0; }
 int dm_overlay_custom(int l, int c, float *x, float *y, float *s) { (void)l; (void)c; (void)x; (void)y; *s=1; return 0; }
 int dm_menu_audio_available(void) { return 0; }
 int dm_menu_lossless_import_available(void) { return 1; }
+int dm_overlay_stretch(void) { return 0; }   // (the Fill screen row's live value)
 enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_MOVE,
        AMOTION_EVENT_ACTION_CANCEL, AMOTION_EVENT_ACTION_POINTER_DOWN, AMOTION_EVENT_ACTION_POINTER_UP };
 #define AMOTION_EVENT_ACTION_MASK 255
@@ -177,17 +179,18 @@ int main(void) {
         touch(AMOTION_EVENT_ACTION_UP,x,y-1.3f*rh,W,H);
         assert(atomic_load(&g_menu_scroll)==OVM_SCROLL_UNITS && actions==0); // no accidental row activation on swipe
         atomic_store(&g_menu_tab,2); atomic_store(&g_menu_scroll,0);   // Picture tab: the frame-generation rows live here now
-        int goal_row = ov_menu_body_row(2, 3);
+        int goal_row = ov_menu_body_row(2, 4);
         assert(ov_menu_item(2,goal_row)==OVM_FG_TARGET && ov_menu_scroll_rowrect(p,2,0,goal_row,r));
         x=r[0]+r[2]-r[3]*.15f-ov_menu_fg_choice_width(r)*.5f; y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(atomic_load(&g_set_fg_target)==0 && actions==0);
         atomic_store(&g_menu_hi,goal_row); menu_key(DM_BTN_LEFT);
         assert(atomic_load(&g_set_fg_target)==60);
-        ov_menu_rowrect(p,5,r); x=r[0]+r[2]*.8f; y=r[1]+r[3]/2;
+        atomic_store(&g_menu_scroll,OVM_SCROLL_UNITS);   // FG_IMPORT is the 6th body row: one row of scroll reveals it
+        assert(ov_menu_scroll_rowrect(p,2,1,6,r)); x=r[0]+r[2]*.8f; y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H); touch(AMOTION_EVENT_ACTION_UP,x,y,W,H);
         assert(last_action==OVM_FG_IMPORT && actions==1);
-        ov_menu_rowrect(p,4,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;
+        ov_menu_rowrect(p,5,r); x=r[0]+r[2]*.2f; y=r[1]+r[3]/2;
         touch(AMOTION_EVENT_ACTION_DOWN,x,y,W,H);
         touch(AMOTION_EVENT_ACTION_MOVE,x,y+20*rh,W,H);
         touch(AMOTION_EVENT_ACTION_UP,x,y+20*rh,W,H);
@@ -199,7 +202,7 @@ int main(void) {
             assert(ov_menu_item(2,hi)>=0 && ov_menu_scroll_rowrect(p,2,offset,hi,r));
             if(hi>0 && hi<OVM_ROWS-1) {float slot=ov_menu_scroll_slot(2,offset,hi);assert(slot>=1 && slot+1<=OVM_VIEW_ROWS-1);}
         }
-        atomic_store(&g_menu_scroll,0); atomic_store(&g_menu_hi,5); menu_key(DM_BTN_A);
+        atomic_store(&g_menu_scroll,OVM_SCROLL_UNITS); atomic_store(&g_menu_hi,6); menu_key(DM_BTN_A);
         assert(last_action==OVM_FG_IMPORT);
         menu_tab(0); assert(atomic_load(&g_menu_scroll)==0);
         ov_menu_rowrect(p,2,r); float track[3]; ov_menu_track(p,2,track);

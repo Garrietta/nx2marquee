@@ -347,7 +347,7 @@ int dm_menu_state(void) {   // the panel's cache key (gfx_vk_present.c): the set
     return (atomic_load(&g_menu_hi) + 1) << 4 | (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_fps_ver) & 3) << 29 | dm_menu_setting_get("fps", 0) << 3 | dm_menu_setting_get("sr", 0) << 23 |
            (dm_menu_setting_get("sharpness", 0) / 25) << 13 | atomic_load(&g_menu_exit_armed) << 27 |
-           dm_menu_setting_get("stretch", 0) << 24 |
+           dm_menu_setting_get("stretch", 0) << 25 |   // bit 24 is the tab's third bit on both fronts (gfx_vk_present.c decodes it)
            (atomic_load(&g_set_rumble) ? 1 : 0) << 1 | (atomic_load(&g_set_labels) & 1) << 28;   // the Gamepad tab's rows (the draw reads the state)
 }
 int dm_overlay_fps(void) { return dm_menu_setting_get("fps", 0); }   // the counter's switch: the menu's persisted setting (read through the cache)

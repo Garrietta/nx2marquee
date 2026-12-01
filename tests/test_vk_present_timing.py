@@ -44,7 +44,7 @@ static void present(int generated, int bottom_up) {
     int cx = 32, cy = 40, cw = 400, ch = 200, dw = 800, dh = 400, dx = 0, dy = 0;
     VkOffset3D offsets[2] = {{cx, bottom_up ? cy + ch : cy, 0}, {cx+cw, bottom_up ? cy : cy+ch, 1}};
     int capture = generated, cb = 0, k = 0, ticket = 1; double period = 1.0/30;
-''' + csrc.between(src, '    VkImage source = im->img;', '    double s = fmin(') + csrc.between(
+''' + csrc.between(src, '    VkImage source = im->img;', '    int stretch = dm_overlay_stretch() != 0;') + csrc.between(
             src, '    int sr = ', '    VkImageLayout lay;') + r'''
     assert(sr && selected == (generated ? 2 : 1));
     assert(source == (generated ? 3 : 1)); (void)period; (void)ticket;

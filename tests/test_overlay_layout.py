@@ -99,7 +99,7 @@ int main(void) {
     assert(ov_menu_item(0, OVM_ROWS - 1) == OVM_RESUME);
     assert(OVM_TABS == 5);
     assert(ov_menu_item(1, 1) == OVM_FPS && ov_menu_item(1, 2) == OVM_MODE && ov_menu_item(1, 3) == OVM_FPS_TGT && ov_menu_item(1, 4) == OVM_OC && ov_menu_item(1, 6) == OVM_IMPORT);
-    assert(ov_menu_item(2, 1) == OVM_SR && ov_menu_item(2, 2) == OVM_SHARP && ov_menu_item(2, 3) == OVM_FRAMEGEN && ov_menu_item(2, 4) == OVM_FG_TARGET);
+    assert(ov_menu_item(2, 1) == OVM_SR && ov_menu_item(2, 2) == OVM_STRETCH && ov_menu_item(2, 3) == OVM_SHARP && ov_menu_item(2, 4) == OVM_FRAMEGEN && ov_menu_item(2, 5) == OVM_FG_TARGET);
     assert(ov_menu_item(0, 3) == OVM_EDIT && ov_menu_item(0, 4) == OVM_ZONE && ov_menu_item(0, 5) == OVM_RUMBLE);
     audio_available = 0;
     assert(ov_menu_item(0, 7) == -1);
@@ -107,7 +107,7 @@ int main(void) {
     assert(ov_menu_item(0, 7) == OVM_AUDIO && ov_menu_item(0, 6) == OVM_PAD);
     assert(ov_menu_item(2, OVM_ROWS - 2) == -1);
     import_available = 1;
-    assert(ov_menu_item(2, 5) == OVM_FG_IMPORT);
+    assert(ov_menu_item(2, 6) == OVM_FG_IMPORT);
     assert(ov_menu_item(2, OVM_ROWS - 1) == OVM_RESUME);
     ui_zh = 0;
     assert(!strcmp(OVM_TAB_NAMES[0], "Gamepad") && !strcmp(OVM_TAB_NAMES[1], "Game") && !strcmp(OVM_TAB_NAMES[2], "Picture")
@@ -124,7 +124,7 @@ int main(void) {
             float r[4]; ov_menu_rowrect(p, slot, r);
             assert(ov_menu_row_at(r[0] + r[2] / 2, r[1] + r[3] / 2, W, H) == slot);
         }
-        const int target = 4;
+        const int target = 5;
         float slot = ov_menu_scroll_slot(2, ov_menu_scroll_limit(2), target), r[4];
         assert(ov_menu_fg_choice(ov_menu_item(2, target)));
         ov_menu_rowrect(p, slot, r);
