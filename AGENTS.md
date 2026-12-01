@@ -43,11 +43,10 @@ Lineage: `shirai91/nx2android` desktop porting tool → this fork moves porting 
 | `nxnative/dm/games/<title ID>/` | Game profiles; `android.tsv` is the Android key |
 | `porter/` | Shared port pipeline |
 | `phone_tools/` | Small tools shipped with the phone payload |
-| `gui/` | Player desktop shell, not the development focus |
 | `launcher/` | ARM Linux graphical launcher (PySide6/Qt), calling `porter.phone_cli` rather than duplicating the pipeline |
 | `nxnative/dm/linux/` | ARM Linux SDL3/Vulkan front end sharing the host core with Android |
 | `nxnative/dm/menu/` | Own shared pause menu; see the corresponding openspec change for Android migration state |
-| `packaging/` | Player desktop package, `android-apk/` APK, `arm-linux/` AppImage |
+| `packaging/` | APK package (`android-apk/`), ARM Linux AppImage line (`arm-linux/`), the upstream desktop app's player guide (`INSTALL.md`) |
 | `nxnative/dm/ios/` and other upstream material | Upstream heritage; this fork does not develop it |
 
 ## 2. Common build and validation entry points
@@ -62,7 +61,6 @@ python -m porter tools --download                        # missing toolchains, a
 - Rebuild the host/shaders: `nxnative/dm/android/build.py`.
 - The device is in `devtools/device.json`; prefer `tools/platform-tools/adb`, or `~/Library/Android/sdk/platform-tools/adb` when present.
 - CI `.github/workflows/android-apk.yml` is triggered only by tags or manually; pushing a branch builds nothing.
-- Do not treat `packaging/build_bundle.py` (the player desktop zip) as this fork's Android package/release.
 
 ### Tablet Droidspaces: ARM Linux
 
@@ -101,7 +99,7 @@ Step-by-step commands, checks and incident history are in the `nx2android-releas
 - Every `gh` command uses `--repo zFitness/nx2androidX`; `.claude/hooks/release_guard.py` blocks invalid release operations.
 - Pre-releases use GitHub pre-release. Making an alpha current requires removing the pre-release mark and may also require explicit `make_latest=true`; verify the result instead of relying on memory.
 - When returning a release to draft and publishing again, explicitly keep `--prerelease=true` in both steps, or formal-release players receive the alpha.
-- Release assets are the APK, the game profiles package and the ARM64 AppImage (built by `arm-linux-appimage.yml` on the same tag, non-blocking); the desktop bundle workflows were removed, and the desktop zip is a local manual build (`packaging/build_bundle.py`).
+- Release assets are the APK, the game profiles package and the ARM64 AppImage (built by `arm-linux-appimage.yml` on the same tag, non-blocking); this fork builds no desktop bundle (the desktop player is the upstream project's).
 - Notes are bilingual and include `Community ports`; generate the list from `devtools/release_contributors.py` and the profile credits.
 - A release tests only games it adds or fixes; new problems in older games go to later patch releases.
 - The QQ announcement is optional, tolerant per group and never decides release success; netdisk publishing is triggered by a release or manually by the maintainer, not by pushing the tag. See the workflow and `devtools/netdisk/`.

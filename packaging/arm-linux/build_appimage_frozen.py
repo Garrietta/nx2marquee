@@ -140,7 +140,7 @@ def stage_entry(appdir: Path, version: str) -> None:
     apprun.chmod(0o755)
     (appdir / 'VERSION').write_text(version + '\n')
     shutil.copy2(HERE / 'nx2Arm.desktop', appdir / 'nx2Arm.desktop')
-    icon = ROOT / 'gui' / 'icon.png'
+    icon = ROOT / 'packaging/arm-linux' / 'icon.png'
     if icon.is_file():
         shutil.copy2(icon, appdir / 'nx2Arm.png')
         link = appdir / '.DirIcon'

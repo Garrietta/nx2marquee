@@ -121,7 +121,7 @@ def _settings_names():
     if not p.exists() or p.read_text(encoding='utf-8') != text: p.write_text(text, encoding='utf-8', newline='\n')
 _settings_names()
 # which nx2android built this library, for the first line of log.txt (front_android.c log_build_line): porter's version and `git describe --always --dirty` of
-# the checkout, or, in a player's bundle (no .git), the VERSION file packaging/build_bundle.py wrote from the same command. A header of its own, written only
+# the checkout, or, in a packaged tree (no .git), the VERSION file the packaging wrote from the same command. A header of its own, written only
 # when it changes: a new commit recompiles front_android.c alone (in CFLAGS it would change flags.stamp and rebuild every object)
 def _build_info():
     root = DM.parent.parent

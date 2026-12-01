@@ -51,7 +51,7 @@ gh release create v0.3.0-alpha07 --verify-tag --prerelease \
 - **A pre-release is published with `--prerelease`** so it does not become the repository's "Latest" release; the app's update check reads "Latest".
 - **The release carries the APK and the game profiles package**: the app does not carry the profiles (half a gigabyte of shader tables), so the player imports the package into their own folder (the app's environment check has the button). The same build cuts it (`devtools/profiles_zip.py`) and attaches `nx2a-profiles-r<revision>-<commit>.zip` to the release; the Quark Drive folder holds it beside the APK.
 - **The ARM64 AppImage is the second asset**: `arm-linux-appimage.yml` builds it on the same tag (GitHub's ARM64 runner) and attaches `nx2android-<version>-linux-arm64-with-profiles.AppImage` and its manifest to the same release. It is `continue-on-error`: a failed AppImage build does not block the APK's release — check the run and re-attach by hand if it failed.
-- **No desktop bundle**: the desktop bundle workflows were removed; the zip is a local manual build (`packaging/build_bundle.py`) when one is wanted.
+- **No desktop bundle**: this fork builds no desktop bundle; the desktop player is the upstream project's (its Releases carry the desktop zips).
 - Every `gh` command takes `--repo zFitness/nx2androidX`: `gh` in this checkout defaults to another repository.
 
 ## The QQ group's announcement
