@@ -10,6 +10,7 @@ from porter.upstream import android_profile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import csrc
+from cc_cache import compile_cached
 
 ROOT = Path(__file__).resolve().parents[1]
 DM = ROOT / 'nxnative/dm'
@@ -96,7 +97,7 @@ int main(int argc,char **argv) {
             (tmp/'android_profile.h').write_text(android_profile.header(None))
             src, exe = tmp/'raster.c', tmp/'raster'
             src.write_text(code, encoding='utf-8')
-            build = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host'), str(src), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            build = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
             self.assertEqual(build.returncode, 0, build.stderr)
             font = DM/'third_party/fusion-pixel-font/fusion-pixel-12px-proportional-zh_tw.nxpf'
             result = subprocess.run([str(exe), str(font)], capture_output=True, text=True)
@@ -236,7 +237,7 @@ int main(void) {
             (tmp / 'android_profile.h').write_text(android_profile.header(None))
             src, exe = tmp / 'check.c', tmp / 'check'
             src.write_text(code, encoding='utf-8')
-            build = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host'), str(src), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            build = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-I'+str(tmp), '-I'+str(DM/'android'), '-I'+str(DM/'host')], src, exe, post=('-lm',))
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)

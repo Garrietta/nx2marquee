@@ -1,8 +1,10 @@
 """Exercise the actual SPIR-V input rewrite, including component pointer types."""
-import shutil, subprocess, tempfile, unittest
+import shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+from cc_cache import compile_cached
 SOURCE = r'''
 #include <assert.h>
 #include "vk_spv_vertex.h"
@@ -87,5 +89,6 @@ class VertexSignedness(unittest.TestCase):
     def test_fetch_bits_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp); (p/'test.c').write_text(SOURCE,encoding='utf-8')
-            subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-I'+str(ROOT/'nxnative/dm/android'),str(p/'test.c'),'-o',str(p/'test')],check=True)
+            build=compile_cached('cc',['-std=c11','-Wall','-Wextra','-Werror','-I'+str(ROOT/'nxnative/dm/android')],p/'test.c',p/'test')
+            assert build.returncode==0, build.stderr
             subprocess.run([str(p/'test')],check=True)

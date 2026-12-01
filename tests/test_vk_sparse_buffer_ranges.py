@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import csrc  # noqa: E402
+from cc_cache import compile_cached  # noqa: E402
 import shutil
 import subprocess
 import tempfile
@@ -117,7 +118,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-sparse-buffer-ranges-') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=c11', '-Wall', '-Wextra', '-Werror'], c, exe)
+            assert build.returncode == 0, build.stderr
             subprocess.run([str(exe)], check=True, timeout=15)
 
 

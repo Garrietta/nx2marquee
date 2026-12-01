@@ -4,11 +4,14 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / 'tests'))
+from cc_cache import compile_cached
 HARNESS = REPO / 'tests' / 'menu_settings_harness.c'
 
 
@@ -17,8 +20,7 @@ def compile_harness(tmp: Path) -> str | None:
     for cc in ('clang', 'gcc', 'cc'):
         if shutil.which(cc):
             out = tmp / 'harness'
-            r = subprocess.run([cc, '-std=gnu11', '-O2', '-D_DEFAULT_SOURCE', str(HARNESS), '-o', str(out)],
-                               capture_output=True, text=True)
+            r = compile_cached(cc, ['-std=gnu11', '-O2', '-D_DEFAULT_SOURCE'], HARNESS, out)
             if r.returncode == 0:
                 return out
             raise AssertionError(f'{cc} failed: {r.stderr[:2000]}')

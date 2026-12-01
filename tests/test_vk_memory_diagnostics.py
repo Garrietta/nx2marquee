@@ -10,6 +10,7 @@ from porter.toolchain import find_ndk
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_cc   # noqa: E402
 import csrc  # noqa: E402
+from cc_cache import compile_cached  # noqa: E402
 
 
 class MemoryDiagnostics(unittest.TestCase):
@@ -58,7 +59,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-pool-types-') as tmp:
             c, exe = Path(tmp)/'check.c', Path(tmp)/'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers), str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers)], c, exe)
+            assert build.returncode == 0, build.stderr
             subprocess.run([str(exe)], check=True, timeout=15)
 
     @unittest.skipUnless(host_cc.posix(), 'a POSIX host C compiler is required (<sys/mman.h>, pthread, setenv)')
@@ -264,7 +266,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-memdiag-test-') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', '-Wno-misleading-indentation',
-                            '-idirafter', str(headers), str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', '-Wno-misleading-indentation',
+                            '-idirafter', str(headers)], c, exe)
+            assert build.returncode == 0, build.stderr
             for enabled in ('0', '1'):
                 subprocess.run([str(exe)], env=dict(os.environ, DM_VK_MEM_DIAG=enabled), check=True)

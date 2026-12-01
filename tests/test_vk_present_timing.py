@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import csrc  # noqa: E402
+from cc_cache import compile_cached  # noqa: E402
 
 
 SOURCE = Path(__file__).resolve().parents[1] / 'nxnative/dm/android/gfx_vk_present.c'
@@ -66,8 +67,9 @@ int main(void) {
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            subprocess.run([cc, '-std=c11', str(c), '-o', str(exe)], check=True)
-            subprocess.run([str(exe)], check=True)
+            result = compile_cached(cc, ['-std=c11'], c, exe)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run([str(exe)], check=True)
 
     def test_frame_pairs_without_driver_display_times(self):
         cc = shutil.which('cc') or shutil.which('clang')
@@ -206,7 +208,7 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a_fg_no_timing_') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', str(c), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror'], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -311,7 +313,7 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a_framegen_cadence_') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Werror', str(c), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=c11', '-Wall', '-Wextra', '-Werror'], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -355,7 +357,7 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a_present_resize_') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Werror', str(c), '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=c11', '-Wall', '-Wextra', '-Werror'], c, exe)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -434,7 +436,7 @@ int main(void) {
             c = Path(tmp) / 'check.c'
             exe = Path(tmp) / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-pthread', str(c), '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-pthread'], c, exe)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

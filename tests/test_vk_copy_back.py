@@ -9,6 +9,7 @@ from porter.toolchain import find_ndk
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_cc   # noqa: E402
 import csrc  # noqa: E402
+from cc_cache import compile_cached  # noqa: E402
 
 
 class CopyBack(unittest.TestCase):
@@ -46,7 +47,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-readback-') as tmp:
             c, exe = Path(tmp)/'check.c', Path(tmp)/'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers), str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers)], c, exe)
+            assert build.returncode == 0, build.stderr
             subprocess.run([str(exe)], check=True, timeout=15)
 
     @unittest.skipUnless(host_cc.posix(), 'a POSIX host C compiler is required (<sys/mman.h>, pthread, setenv)')
@@ -450,8 +452,9 @@ int main(int argc, char **argv) {
         with tempfile.TemporaryDirectory(prefix='nx2a-copyback-') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-pthread', '-Wall', '-Wextra', '-Werror',
-                            '-Wno-misleading-indentation', str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-pthread', '-Wall', '-Wextra', '-Werror',
+                            '-Wno-misleading-indentation'], c, exe)
+            assert build.returncode == 0, build.stderr
             subprocess.run([str(exe)], check=True, timeout=15)
             for case in ('4', '5', '6', '7', '8', '9', '10', '11', '12', '15', '16', '17', '18', '19', '20'):
                 subprocess.run([str(exe), case], check=True, timeout=15)

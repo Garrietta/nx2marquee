@@ -3,10 +3,14 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 from porter.upstream import android_profile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cc_cache import compile_cached
 
 
 DM = Path(__file__).resolve().parents[1] / 'nxnative/dm'
@@ -156,8 +160,8 @@ int main(void) {
             (tmp / 'android_profile.h').write_text(android_profile.header(None), encoding='utf-8')
             c, exe = tmp / 'check.c', tmp / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', f'-I{tmp}',
-                                     f'-I{DM / "android"}', f'-I{DM / "host"}', str(c), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', f'-I{tmp}',
+                                     f'-I{DM / "android"}', f'-I{DM / "host"}'], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -225,8 +229,8 @@ int main(void) {
             (tmp / 'android_profile.h').write_text(android_profile.header(None), encoding='utf-8')
             c, exe = tmp / 'check.c', tmp / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', f'-I{tmp}',
-                                     f'-I{DM / "android"}', f'-I{DM / "host"}', str(c), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', f'-I{tmp}',
+                                     f'-I{DM / "android"}', f'-I{DM / "host"}'], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -302,8 +306,8 @@ int main(int argc, char **argv) {
             (tmp / 'android_profile.h').write_text(android_profile.header(None), encoding='utf-8')
             c, exe = tmp / 'check.c', tmp / 'check'
             c.write_text(harness, encoding='utf-8')
-            result = subprocess.run([cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', f'-I{tmp}',
-                                     f'-I{DM / "android"}', f'-I{DM / "host"}', str(c), '-lm', '-o', str(exe)], capture_output=True, text=True)
+            result = compile_cached(cc, ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', f'-I{tmp}',
+                                     f'-I{DM / "android"}', f'-I{DM / "host"}'], c, exe, post=('-lm',))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             env = {k: v for k, v in os.environ.items() if k != 'DM_OVERLAY_SPLIT'}
             result = subprocess.run([str(exe)], capture_output=True, text=True, env={**env, 'DM_OVERLAY_SPLIT': '1'})

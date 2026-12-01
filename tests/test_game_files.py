@@ -9,6 +9,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+from cc_cache import compile_cached
 
 
 class GameFiles(unittest.TestCase):
@@ -93,7 +95,8 @@ JNIEXPORT jboolean JNICALL Java_org_nx2a_GameFiles_validLossless(JNIEnv *e,jclas
 JNIEXPORT void JNICALL Java_org_nx2a_GameFiles_losslessImported(JNIEnv *e,jclass c){(void)e;(void)c;}
 ''')
             platform, ext = ('darwin', 'dylib') if sys.platform == 'darwin' else ('linux', 'so')
-            subprocess.run([cc, '-shared', '-fPIC', '-I'+str(jdk/'include'), '-I'+str(jdk/'include'/platform), str(native), '-o', str(tmp/f'libdmhost.{ext}')], capture_output=True, text=True, check=True)
+            build = compile_cached(cc, ['-shared', '-fPIC', '-I'+str(jdk/'include'), '-I'+str(jdk/'include'/platform)], native, tmp/f'libdmhost.{ext}')
+            assert build.returncode == 0, build.stderr
             copies = [
                 (ROOT / 'nxnative/dm/android/java/org/nx2a/GameFiles.java', False),
                 (ROOT / 'android/app/src/main/java/org/nx2a/GameFiles.java', True),

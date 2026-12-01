@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy   # noqa: E402
-from PySide6.QtCore import QEvent, QPointF, Qt   # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt   # noqa: E402
 from PySide6.QtGui import QMouseEvent   # noqa: E402
 
 from launcher import firmware, packenv, runner, scale, settings      # noqa: E402
@@ -82,7 +82,11 @@ class Window(unittest.TestCase):
                                  else os.environ.__setitem__('NX2A_LIBRARY', original_library)))
         self.app = LauncherApp()
         self.app.show()
-        self.addCleanup(self.app.close)
+        # close() alone leaves the shown top-level windows alive forever (Qt owns them
+        # once shown, and a bare processEvents() never runs DeferredDelete): every test
+        # then paid for every window before it, and the class slowed test by test.
+        self.addCleanup(lambda: (self.app.close(), self.app.deleteLater(),
+                                 QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)))
 
     def test_the_way_out_is_the_bars_last_control(self):
         """The window draws its own chrome: the two circles sit at the bar's right

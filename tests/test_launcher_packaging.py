@@ -3,6 +3,7 @@ import importlib.util
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -313,12 +314,27 @@ class TheFonts(unittest.TestCase):
 class TheToolchainBundle(unittest.TestCase):
     """--with-toolchain: the phone payload's clang and glslc, the .NET runtime with the
     prebuilt C# tools, the porter's Python modules, and a Debian glibc prefix -- staged
-    into usr/, so a machine with no compiler builds anyway."""
+    into usr/, so a machine with no compiler builds anyway.
+
+    The staging logic is exercised here on a miniature synthetic layout (kilobytes), so
+    the default suite pays no hundred-MB copies and no network. The real-payload staging
+    smoke, and the pylibs staging that downloads Debian packages, stay behind
+    NX2A_HEAVY_STAGING=1 (the AppImage build chain exercises the real path end to end).
+    """
 
     ASSETS = REPO / 'packaging/android-apk/.cache/assets'
     DEBS = REPO / 'packaging/arm-linux/.cache/debs'
 
     def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.appdir = self.root / 'AppDir'
+
+    def heavy(self):
+        """The opt-in tier: the real payload cache, and real Debian downloads."""
+        if os.environ.get('NX2A_HEAVY_STAGING') != '1':
+            self.skipTest('real-payload staging is opt-in: set NX2A_HEAVY_STAGING=1')
         # The whole android-apk payload cache is the fixture; a partial one (the AppImage
         # workflow's stage_payload.py leaves only the Linux payload's pieces) is no fixture.
         need = ('toolchain/clang/bin/clang', 'toolchain/bin/glslc', 'dotnet.pkg',
@@ -327,31 +343,73 @@ class TheToolchainBundle(unittest.TestCase):
         if not all((self.ASSETS / n).is_file() for n in need):
             self.skipTest('no complete android-apk payload cache on this machine')
 
+    def mini_payload(self):
+        """A kilobyte-scale stand-in for the payload with every path stage_toolchain requires."""
+        src = self.root / 'assets'
+        for n in ('toolchain/clang/bin/clang', 'toolchain/bin/glslc', 'toolchain/lib/libshaderc.so.1',
+                  'tool/pylibs/lz4/__init__.py', 'tool/tools/nx_extract/nx_extract',
+                  'tool/tools/dmsh_xlate/dmsh_xlate.dll'):
+            f = src / n
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('x', encoding='utf-8')
+        with tarfile.open(src / 'dotnet.pkg', 'w') as t:
+            data = src / 'dotnet'
+            data.write_text('x', encoding='utf-8')
+            t.add(data, arcname='dotnet')
+        debs = self.root / 'debs'
+        for n in ('usr/include/stdio.h', 'usr/include/SDL3/SDL.h',
+                  'usr/lib/gcc/aarch64-linux-gnu/14/crtbegin.o',
+                  'usr/lib/aarch64-linux-gnu/libvulkan.so',
+                  'usr/lib/aarch64-linux-gnu/libSDL3.so'):
+            f = debs / n
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('x', encoding='utf-8')
+        return src, debs
+
     def test_staging_is_complete(self):
-        with tempfile.TemporaryDirectory() as root:
-            appdir = Path(root)
-            debs = self.DEBS if self.DEBS.is_dir() else self.ASSETS.parent / 'debs'
-            if not debs.is_dir():
-                self.skipTest('no fetched glibc debs on this machine')
-            build.stage_toolchain(appdir, self.ASSETS, debs)
-            usr = appdir / 'usr'
-            for want in (usr / 'toolchain/clang/bin/clang', usr / 'toolchain/bin/glslc',
-                         usr / 'toolchain/lib/libshaderc.so.1',
-                         usr / 'toolchain/glibc/usr/include/stdio.h',
-                         usr / 'toolchain/glibc/usr/lib/llvm-18/lib/clang/18/include/stdarg.h',
-                         usr / 'dotnet/dotnet',
-                         usr / 'cs-tools/nx_extract/nx_extract',
-                         usr / 'cs-tools/dmsh_xlate/dmsh_xlate.dll'):
-                self.assertTrue(want.is_file(), f'{want} missing')
-            self.assertFalse((usr / 'toolchain/ndk').exists(), 'the bionic NDK does not travel')
+        src, debs = self.mini_payload()
+        build.stage_toolchain(self.appdir, src, debs)
+        usr = self.appdir / 'usr'
+        for want in (usr / 'toolchain/clang/bin/clang', usr / 'toolchain/bin/glslc',
+                     usr / 'toolchain/lib/libshaderc.so.1',
+                     usr / 'toolchain/glibc/usr/include/stdio.h',
+                     usr / 'toolchain/glibc/usr/lib/gcc/aarch64-linux-gnu/14/crtbegin.o',
+                     usr / 'toolchain/glibc/usr/lib/aarch64-linux-gnu/libvulkan.so',
+                     usr / 'toolchain/glibc/usr/include/SDL3/SDL.h',
+                     usr / 'toolchain/glibc/usr/lib/aarch64-linux-gnu/libSDL3.so',
+                     usr / 'toolchain/glibc/lib',   # the usrmerge symlink
+                     usr / 'dotnet/dotnet',
+                     usr / 'cs-tools/nx_extract/nx_extract',
+                     usr / 'cs-tools/dmsh_xlate/dmsh_xlate.dll'):
+            self.assertTrue(want.exists(), f'{want} missing')
+        self.assertFalse((usr / 'toolchain/ndk').exists(), 'the bionic NDK does not travel')
+
+    def test_real_staging_smoke(self):
+        """The real payload through the real staging: the opt-in tier's end-to-end check."""
+        self.heavy()
+        debs = self.DEBS if self.DEBS.is_dir() else self.ASSETS.parent / 'debs'
+        if not debs.is_dir():
+            self.skipTest('no fetched glibc debs on this machine')
+        build.stage_toolchain(self.appdir, self.ASSETS, debs)
+        usr = self.appdir / 'usr'
+        for want in (usr / 'toolchain/clang/bin/clang', usr / 'toolchain/bin/glslc',
+                     usr / 'toolchain/lib/libshaderc.so.1',
+                     usr / 'toolchain/glibc/usr/include/stdio.h',
+                     usr / 'toolchain/glibc/usr/lib/llvm-18/lib/clang/18/include/stdarg.h',
+                     usr / 'dotnet/dotnet',
+                     usr / 'cs-tools/nx_extract/nx_extract',
+                     usr / 'cs-tools/dmsh_xlate/dmsh_xlate.dll'):
+            self.assertTrue(want.is_file(), f'{want} missing')
+        self.assertFalse((usr / 'toolchain/ndk').exists(), 'the bionic NDK does not travel')
 
     def test_pylibs_carry_the_target_abi(self):
         """lz4 and friends must exist in the tablet's own CPython ABI (cpython-314): the
-        payload's copies are cpython-313 and a python ignores those."""
-        with tempfile.TemporaryDirectory() as root:
-            appdir = Path(root)
-            build.stage_pylibs(appdir, self.ASSETS, Path(root))
-            pylibs = appdir / 'usr' / 'pylibs'
+        payload's copies are cpython-313 and a python ignores those. Real payload and
+        real Debian downloads: opt-in."""
+        self.heavy()
+        with tempfile.TemporaryDirectory() as work:
+            build.stage_pylibs(self.appdir, self.ASSETS, Path(work))
+            pylibs = self.appdir / 'usr' / 'pylibs'
             exts = list(pylibs.rglob('*.so'))
             self.assertTrue(any('cpython-314' in f.name for f in exts),
                             'no cpython-314 extension module in the staged pylibs')
@@ -360,11 +418,10 @@ class TheToolchainBundle(unittest.TestCase):
             self.assertTrue(list(pylibs.glob('libcapstone.so.*')), 'libcapstone is not staged')
 
     def test_staging_rejects_an_incomplete_payload(self):
-        with tempfile.TemporaryDirectory() as root:
-            empty = Path(root) / 'assets'
-            (empty / 'toolchain').mkdir(parents=True)
-            with self.assertRaises(SystemExit):
-                build.stage_toolchain(appdir=Path(root), src=empty, debs=empty)
+        empty = self.root / 'assets'
+        (empty / 'toolchain').mkdir(parents=True)
+        with self.assertRaises(SystemExit):
+            build.stage_toolchain(appdir=self.root, src=empty, debs=empty)
 
     def test_apprun_exports_the_toolchain(self):
         apprun = (REPO / 'packaging/arm-linux/AppRun').read_text(encoding='utf-8')
