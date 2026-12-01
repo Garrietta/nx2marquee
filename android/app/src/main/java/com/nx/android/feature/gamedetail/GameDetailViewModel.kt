@@ -18,6 +18,7 @@ import com.nx.android.domain.playback.RunOptionsSnapshot
 import javax.inject.Inject
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -174,45 +175,42 @@ class GameDetailViewModel @Inject constructor(
     fun importMod(zip: File) {
         val store = modStore ?: return
         if (mutableUiState.value.mods?.importing == true) return
-        setMods(importing = true, failure = null)
+        updateMods { it.copy(importing = true, failure = null) }
         modJob?.cancel()
         modJob = viewModelScope.launch {
             val titleId = mutableUiState.value.titleId
             val outcome = runCatching { withContext(Dispatchers.IO) { ModImport().import(zip, store.gameDir) } }
-            outcome.fold(
-                onSuccess = { imported -> store.add(imported.id, zip.name, imported.rel) },
-                onFailure = { failure ->
-                    if (failure is CancellationException) throw failure
-                },
-            )
-            if (mutableUiState.value.titleId == titleId) {
-                setMods(importing = false, failure = outcome.exceptionOrNull()?.message)
-                refreshMods()
+            // 收尾段不可取消：导入可能已经把目录发布出去了，元数据（名字与 romfs 路径）必须跟上，
+            // 不然下次打开就是一个「已缺失」的幽灵条目（outcome 里的取消在 NonCancellable 里照常抛）
+            withContext(NonCancellable) {
+                outcome.fold(
+                    onSuccess = { imported -> store.add(imported.id, zip.name, imported.rel) },
+                    onFailure = { failure ->
+                        if (failure is CancellationException) throw failure
+                    },
+                )
+                if (mutableUiState.value.titleId == titleId) {
+                    updateMods { it.copy(importing = false, failure = outcome.exceptionOrNull()?.message) }
+                    refreshMods()
+                }
             }
         }
     }
 
-    /** 只动 mods 那一块的放法（runOptions 与别的字段不动） */
-    private fun setMods(importing: Boolean? = null, failure: String? = null) {
-        val current = mutableUiState.value.mods ?: ModsState()
-        mutableUiState.value = mutableUiState.value.copy(mods = current.copy(
-            importing = importing ?: current.importing,
-            failure = failure ?: current.failure,
-        ))
+    /** 只动 mods 那一块的放法（runOptions 与别的字段不动）；字段要不要清由调用方的 copy 写明 */
+    private fun updateMods(transform: (ModsState) -> ModsState) {
+        mutableUiState.value = mutableUiState.value.copy(mods = transform(mutableUiState.value.mods ?: ModsState()))
     }
 
     /** 重读模组列表、选中与包自带 overlay 的冲突（列表是几条目录项，主线程上读不碍事） */
     private fun refreshMods() {
         val store = modStore ?: return
         val env = activePack?.let { File(it, "env.txt") }
-        val current = mutableUiState.value.mods ?: ModsState()
-        mutableUiState.value = mutableUiState.value.copy(mods = ModsState(
+        updateMods { it.copy(
             mods = store.list(),
             selected = store.selected(),
             conflict = store.packOverlayConflict(env),
-            importing = current.importing,
-            failure = current.failure,
-        ))
+        ) }
     }
 
     fun close(titleId: String) {

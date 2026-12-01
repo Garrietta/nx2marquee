@@ -1,6 +1,7 @@
 package com.nx.android.data
 
 import java.io.File
+import java.util.UUID
 
 /**
  * 一个游戏的 RomFS 模组库：导入的模组按 title ID 各住一个目录（mods/<titleId>/<uuid>/，解开的 ZIP，
@@ -26,17 +27,16 @@ data class OverlayChoice(val romfs: File? = null, val reason: String? = null) {
 class ModStore(private val prefs: PrefsStore, private val titleId: String, modsRoot: File) {
 
     private val base = "mods.${titleId.lowercase()}"
-    /** 这个游戏的模组目录：mods/<titleId>/<uuid>/ */
-    val gameDir = File(modsRoot, titleId.lowercase())
+    /** 这个游戏的模组目录：mods/<titleId>/<uuid>/（规范化，与导入侧同一约定，防 /var 类符号链接路径） */
+    val gameDir = File(modsRoot, titleId.lowercase()).canonicalFile
 
     /** 已导入的模组（按名字排；romfs 没了的条目还在，界面上标成不可用） */
     fun list(): List<ModEntry> {
-        val ids = gameDir.listFiles()?.filter { it.isDirectory }?.map { it.name } ?: emptyList()
+        val ids = gameDir.listFiles()?.filter { it.isDirectory && isModId(it.name) }?.map { it.name } ?: emptyList()
         return ids.map { id ->
             val dir = File(gameDir, id)
             val rel = prefs.str("$base.$id.path")
-            val romfs = if (rel.isNotEmpty()) File(dir, rel).takeIf { it.isDirectory } else null
-            ModEntry(id, prefs.str("$base.$id.name").ifEmpty { "Mod ${id.take(8)}" }, dir, romfs)
+            ModEntry(id, prefs.str("$base.$id.name").ifEmpty { "Mod ${id.take(8)}" }, dir, safeRomfs(dir, rel))
         }.sortedBy { it.name.lowercase() }
     }
 
@@ -72,6 +72,28 @@ class ModStore(private val prefs: PrefsStore, private val titleId: String, modsR
         selected() != null && packEnvTxt != null && envRow(packEnvTxt, "DM_ROMFS_OVERLAY") != null
 
     companion object {
+        /**
+         * 模组目录名必须是规范的 UUID 字符串：staging（`.<uuid>.part`）、进程中途被杀留下的半截
+         * 目录、玩家的杂物，都进不了列表（上游 ModManager 的同一条门）。
+         */
+        fun isModId(name: String): Boolean =
+            try { UUID.fromString(name).toString() == name } catch (e: IllegalArgumentException) { false }
+
+        /**
+         * prefs 里存的 romfs 相对路径落到真目录才算数：名字就叫 romfs、规范路径含在模组目录里、
+         * 不是符号链接。prefs 被写坏或外部篡改时这里返回 null（条目标「已缺失」，启动 reason=missing），
+         * 绝不把 app 私有目录下的任意目录交给 DM_ROMFS_OVERLAY。
+         */
+        fun safeRomfs(dir: File, rel: String): File? {
+            if (rel.isEmpty()) return null
+            val romfs = File(dir, rel)
+            return romfs.takeIf {
+                it.isDirectory && it.name == "romfs" &&
+                    it.canonicalPath == it.absolutePath &&
+                    it.canonicalPath.startsWith(dir.canonicalPath + File.separator)
+            }
+        }
+
         /**
          * 启动时的决定（纯 JVM，测试直接打这里）：选中为空 = off；包自带 overlay = conflict；
          * 选中的模组找不到 romfs = missing；其余给出 romfs 路径。

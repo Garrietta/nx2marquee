@@ -32,7 +32,7 @@ class ModImport(
      * 把 [zip] 导进 [gameDir]（mods/<titleId>/）。返回 (id, romfs 相对路径)；显示名用压缩包的
      * 文件名。id 是随机的 UUID，发布后 staging 改名成它。
      */
-    fun import(zip: File, gameDir0: File, displayName: String? = null): ImportedMod {
+    fun import(zip: File, gameDir0: File): ImportedMod {
         // 一律落在规范化路径下：macOS 的 /var/folders、Android 的 FUSE 路径都可能带着符号链接，
         // 而 staging 的防逃逸与 romfs 的找法都按「绝对路径 == 规范路径」把关（上游也先 getCanonicalFile）
         val gameDir = gameDir0.canonicalFile

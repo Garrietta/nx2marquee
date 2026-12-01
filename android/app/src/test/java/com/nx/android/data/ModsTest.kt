@@ -254,4 +254,34 @@ class ModsTest {
     fun `a missing env file reads as no rows`() {
         assertNull(ModStore.envRow(File(tmp.root, "not-there.txt"), "DM_ROMFS_OVERLAY"))
     }
+
+    // ---- 模组目录名与 romfs 解析的门（staging、杂物、写坏的 prefs 都进不来） ----
+
+    @Test
+    fun `a staging or junk folder name is not a mod id`() {
+        assertFalse(ModStore.isModId(".f9eab4c6-b99f-439b-89e6-e7f862219247.part"))
+        assertFalse(ModStore.isModId("not-a-uuid"))
+        assertFalse(ModStore.isModId("F9EAB4C6-B99F-439B-89E6-E7F862219247"))   // 大写不是规范形
+        assertTrue(ModStore.isModId("f9eab4c6-b99f-439b-89e6-e7f862219247"))
+    }
+
+    @Test
+    fun `safeRomfs accepts only a canonical romfs inside the mod folder`() {
+        val mod = File(tmp.newFolder("modstore"), "010015100b514000").apply { mkdirs() }.canonicalFile
+        val romfs = File(mod, "romfs").apply { mkdirs() }
+        assertEquals(romfs, ModStore.safeRomfs(mod, "romfs"))
+        assertNull(ModStore.safeRomfs(mod, ""))                  // 没写路径
+        assertNull(ModStore.safeRomfs(mod, "data"))              // 名字不是 romfs
+        assertNull(ModStore.safeRomfs(mod, "../romfs"))          // 逃出模组目录
+        assertNull(ModStore.safeRomfs(mod, "not-there/romfs"))   // 目录不存在
+    }
+
+    // ---- 导入的补充拒绝（64 层、NUL） ----
+
+    @Test
+    fun `a path deeper than 64 levels is rejected`() =
+        rejected(zipOf((1..65).joinToString("/") { "d" } + "/romfs/f.bin" to "x".toByteArray()), "deeper than 64")
+
+    @Test
+    fun `a NUL in an entry name is rejected`() = rejected(zipOf("romfs/a\u0000b" to "x".toByteArray()), "unsafe path")
 }

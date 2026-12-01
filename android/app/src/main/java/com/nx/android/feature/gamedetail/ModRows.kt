@@ -57,7 +57,7 @@ internal fun ModRows(state: ModsState, onSelect: (String?) -> Unit, onImport: ()
         if (state.conflict) {
             WarningLine(locale.str(R.string.lib_mods_conflict))
         }
-        state.failure?.let {
+        state.failure?.takeIf { it.isNotEmpty() }?.let {
             WarningLine(locale.str(R.string.lib_mods_import_failed, it))
         }
 
