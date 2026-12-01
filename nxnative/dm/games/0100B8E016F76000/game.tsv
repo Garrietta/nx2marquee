@@ -40,6 +40,8 @@ fps_target	60
 tex_flush_upload	on
 # Some title backgrounds are filled after initialization without an NVN flush.
 tex_dirty_upload	on
+# Perf overlays read the GPU start / end of the segment holding the report, not one time per submission.
+gpu_timestamps	segment
 
 # ---- Shader split ----
 shader_groups	/Enlighten/=enlighten /movie/=movie /sound/=sound /movie_logo/=movielogo

@@ -40,8 +40,11 @@ mem_map_limit	on
 depth_mode	gl
 
 # The engine's native interval controls its wait and elapsed-time simulation step.
+# This fork has no rule that rewrites that interval, so the game keeps its own 30 fps step; the key still sets the host's pacing target (DM_FPS_TARGET overrides).
 fps_target	60
 
 # ---- Shader split ----
 shader_groups	/movie/=movie /sound/=sound
 shader_note	Xenoblade Chronicles X: Definitive Edition shaders
+# Stage 5 of an SLCT program with no code-area header (sts.ard) is read as compute.
+shader_stage5_compute	on
