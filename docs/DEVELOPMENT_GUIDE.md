@@ -177,11 +177,19 @@ before enabling the opt-in in a profile. Host sensor tests verify routing and
 axis preservation, not game recognition or device behavior.
 
 The phone app keeps the two switches per game and hands them to the host as env rows when the
-game starts (`DM_MOTION`, `DM_MOTION_RAW`); the host reads them live. The in-game drawer that
-carried them is gone, so there is no switch to reach at the moment: the values come from the
-app's own preferences for that game. The display's rotation comes from the app's Activity
-through JNI (`Display.getRotation()`): the app's player front end has no Activity of its own, so
-it asks for it.
+game starts (`DM_MOTION`, `DM_MOTION_RAW`). The pause menu's Game tab carries **Motion aiming**
+(`OVM_MOTION`): it flips `DM_MOTION` live (the gyroscope registers or unregisters at once) and
+persists `motion=` in the pack's `settings.txt`, which shadows the env rows from the first press
+— the same rule as `fps_target`. `DM_MOTION_RAW` stays an env/profile setting. The display's
+rotation comes from the app's Activity through JNI (`Display.getRotation()`): the app's player
+front end has no Activity of its own, so it asks for it.
+
+The sensors live on the front end's input thread (`input_thread`: the accelerometer and
+gyroscope, the display's rotation and refresh polling). Both shells start it through
+`dm_front_input_start()` (`front_input.h`) — the NativeActivity's `onCreate` and the app's JNI
+adapter alike. The adapter missed it when the neutral core replaced the player front end, so
+v0.4.1-alpha03/04 never registered a sensor (`dumpsys sensorservice` shows no connection from
+the app's uid) and motion aiming was dead; the fix is the one call in `Native_start`.
 
 ## Tests
 
