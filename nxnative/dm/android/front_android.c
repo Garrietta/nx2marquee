@@ -124,6 +124,7 @@ static _Atomic int g_set_sr;   // Super resolution: the game's picture upscaled 
 static _Atomic int g_set_stretch;   // Fill screen: the present stretches the picture over the whole window, aspect ignored (gfx_vk_present.c); the menu row persists stretch= in the pack's settings.txt once pressed (it then shadows env.txt's DM_VK_STRETCH, as sr= does)
 static _Atomic int g_set_sharp;   // its Sharpness, percent by 25 (the menu's slider, settings.txt sharpness=)
 static _Atomic int g_set_fps_tgt;   // the game's frame-rate limit from the menu: 0 the game's own, 60 or 30 (DM_FPS_TARGET, applied over env.txt's once chosen; settings.txt fps_target=)
+static _Atomic int g_set_fps_pin;   // the frame-rate pin from the menu: 0 follows the governor, 60, 40 or 30 pins it (DM_FPS_PIN, live; settings.txt fps_pin=)
 static _Atomic int g_set_gpu_turbo;   // the GPU's turbo clock from the menu (DM_GPU_TURBO=1; settings.txt gpu_turbo=)
 static _Atomic int g_set_grid;   // the layout editor's Snap to grid
 static _Atomic int g_set_zone;   // the sticks' touch area: 0 their circles, 1 half the screen each (overlay_layout.h dm_overlay_stick_zone)
@@ -168,6 +169,7 @@ int dm_fps_opts(void) { return atomic_load(&g_fps_opts); }   // gfx_vk_present.c
 static void settings_load(void) {
     char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r"); char line[128]; int seen_overlay = 0;
     { const char *e = getenv("DM_FPS_TARGET"); int v = e ? atoi(e) : 0; atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
+    { const char *e = getenv("DM_FPS_PIN"); int v = e ? atoi(e) : 0; atomic_store(&g_set_fps_pin, v == 60 || v == 40 || v == 30 ? v : 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
     { const char *e = getenv("DM_VK_STRETCH"); atomic_store(&g_set_stretch, e && strcmp(e, "0") != 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
     { const char *e = getenv("DM_GPU_TURBO"); atomic_store(&g_set_gpu_turbo, e && strcmp(e, "0") != 0); }
     while (f && fgets(line, sizeof line, f)) { int v; if (sscanf(line, "overlay=%d", &v) == 1) { atomic_store(&g_set_overlay, v != 0); seen_overlay = 1; } else if (sscanf(line, "rumble=%d", &v) == 1) atomic_store(&g_set_rumble, v != 0);
@@ -180,6 +182,7 @@ static void settings_load(void) {
         else if (sscanf(line, "sharpness=%d", &v) == 1) atomic_store(&g_set_sharp, v < 0 ? 0 : v > 100 ? 100 : v / 25 * 25);
         else if (sscanf(line, "docked=%d", &v) == 1) setenv("DM_OPMODE", v ? "1" : "0", 1);   // over env.txt's: the host reads it once, at its first query
         else if (sscanf(line, "fps_target=%d", &v) == 1) { atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); if (v) setenv("DM_FPS_TARGET", v == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET"); }   // over env.txt's, as docked
+        else if (sscanf(line, "fps_pin=%d", &v) == 1) { int n = v == 60 || v == 40 || v == 30 ? v : 0; atomic_store(&g_set_fps_pin, n); if (n) setenv("DM_FPS_PIN", n == 60 ? "60" : n == 40 ? "40" : "30", 1); else unsetenv("DM_FPS_PIN"); }   // over env.txt's, as fps_target
         else if (sscanf(line, "gpu_turbo=%d", &v) == 1) { atomic_store(&g_set_gpu_turbo, v != 0); if (v) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO"); }   // over env.txt's
         else if (sscanf(line, "opacity=%d", &v) == 1) atomic_store(&g_set_opacity, v < OV_OPACITY_MIN ? OV_OPACITY_MIN : v > OV_OPACITY_MAX ? OV_OPACITY_MAX : v);
         else if (sscanf(line, "grid=%d", &v) == 1) atomic_store(&g_set_grid, v != 0);
@@ -204,9 +207,9 @@ static void settings_load(void) {
 static void settings_save(void) {
     char p[600], tmp[610]; snprintf(p, sizeof p, "%s/settings.txt", g_root); snprintf(tmp, sizeof tmp, "%s.new", p);
     FILE *f = fopen(tmp, "w"); if (!f) { LOG("[RED] cannot write %s", tmp); return; }
-    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nstretch=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\ngpu_turbo=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
+    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nstretch=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\nfps_pin=%d\ngpu_turbo=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
             atomic_load(&g_set_fps), atomic_load(&g_set_sr), atomic_load(&g_set_stretch), atomic_load(&g_set_sharp), atomic_load(&g_set_opacity), atomic_load(&g_set_grid), atomic_load(&g_set_zone),
-            atomic_load(&g_set_fps_tgt), atomic_load(&g_set_gpu_turbo));
+            atomic_load(&g_set_fps_tgt), atomic_load(&g_set_fps_pin), atomic_load(&g_set_gpu_turbo));
     fps_opt_write(f);
     if (atomic_load(&g_set_labels) >= 0) fprintf(f, "labels=%d\n", atomic_load(&g_set_labels));   // (only once the player chose: until then env.txt decides)
     fprintf(f, "framegen=%d\nframegen_target=%d\n", atomic_load(&g_set_framegen), atomic_load(&g_set_fg_target));
@@ -875,10 +878,10 @@ static void menu_do(int item) {
     else if (item == OVM_EXPORT) { if (atomic_load(&g_sv_st) == OVX_BUSY) return; save_export(); }
     else if (item == OVM_IMPORT) { dm_haptics_android_tap(); sp_open(); return; }
     else if (item == OVM_AUDIO) { menu_audio(); }
-    else if (item == OVM_FPS_TGT) {   // the game's frame-rate limit: the game's own -> 60 -> 30 -> the game's own (DM_FPS_TARGET, live; over env.txt's once chosen, as docked)
-        int v = atomic_load(&g_set_fps_tgt), n = v == 0 ? 60 : v == 60 ? 30 : 0;
-        atomic_store(&g_set_fps_tgt, n);
-        if (n) setenv("DM_FPS_TARGET", n == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET");
+    else if (item == OVM_PIN) {   // the frame-rate pin: follow -> 60 -> 40 -> 30 -> follow (DM_FPS_PIN, live: the governor re-reads it every 30 frames; over env.txt's once chosen)
+        int v = atomic_load(&g_set_fps_pin), n = v == 0 ? 60 : v == 60 ? 40 : v == 40 ? 30 : 0;
+        atomic_store(&g_set_fps_pin, n);
+        if (n) setenv("DM_FPS_PIN", n == 60 ? "60" : n == 40 ? "40" : "30", 1); else unsetenv("DM_FPS_PIN");
         atomic_fetch_add(&g_fps_ver, 1); settings_save();   // (no bit of dm_menu_state is free: the change count draws the panel again, as the stick area's row does)
     }
     else if (item == OVM_OC) {   // the GPU's turbo clock, off -> on (DM_GPU_TURBO, live; auto and need stay env.txt's)
