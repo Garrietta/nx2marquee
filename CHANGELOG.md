@@ -8,6 +8,123 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha05 - 2026-12-01
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) Frame generation is optional and off by default. To use it you supply
+  your own `Lossless.dll` (LSFG 3.1 Performance shaders, exported from the
+  Steam copy of Lossless Scaling): the app imports it through the document
+  picker and validates it before use. The switch lives in the pause menu's
+  Picture tab and stays unavailable until a usable DLL is imported. The DLL
+  is never shipped with the app.
+- (中文) 插帧默认关闭,也不是必须用。想用要自备 `Lossless.dll`(LSFG 3.1
+  Performance 着色器,从 Steam 版 Lossless Scaling 导出):应用内通过文件
+  选择器导入,校验通过才会启用。开关在暂停菜单的「画面」页,没导入可用的
+  DLL 之前该开关不可用。应用和安装包都不附带这个 DLL。
+
+#### New
+
+- Frame generation (Android): an optional 2× interpolation pass adapted
+  from lsfg-vk. 60 FPS target or no limit, the frame counter reports the
+  game's render rate, the display-measured rate and the submission estimate
+  separately, and super resolution and sharpness apply to generated frames
+  too.
+- Wide screen: a **Fill screen** switch in the pause menu stretches the
+  picture over the whole window on 20:9 phones, live; Tears of the Kingdom
+  carries a 20:9 wide-screen candidate patch in its profile (untested, and
+  it does nothing until turned on).
+- GPU Turbo: when the game is GPU-bound the host asks the GPU for its high
+  clocks - `auto` (whenever GPU-bound) or `need` (only while pinned below
+  the target frame rate), working together with the new frame-rate pin.
+- The external display returns: run a game onto the external screen from
+  the game detail's options.
+- Per-game RomFS mods in the game detail drawer (#214).
+- Frame rate where you look for it: the pause menu pins the rate
+  (follow / 60 / 40 / 30, live), the game page sets the frame-rate limit,
+  and picture and frame settings are grouped on a fifth tab in the game
+  drawer (#213).
+- Upstream came in whole (38 commits): their fixes below, five new game
+  profiles, and the pipeline seed with `DM_DYN_FPS` for profiles that pace
+  themselves at 30 fps.
+
+#### Fixed
+
+- Pokémon Sword and Shield: lakes and rivers rendered flat black - the
+  water's reflection sampled a cube probe through a view narrowed to one
+  face and was refused; such views widen to the whole cube now (upstream
+  #530, @rospec14).
+- The Legend of Zelda: Echoes of Wisdom: a save load hung because the
+  program-active-time call left out the time the app was held (upstream
+  #667, @novasound6945).
+- Dying Light: Platinum Edition: the account-ID GetFriendList, purchase
+  notifications without a shop, and movies whose decoder writes a whole
+  frame into a smaller buffer (upstream #714/#715/#716, @Kolia2044).
+- Webbed: graphics memory statistics without a driver object (upstream
+  #712, @Kolia2044).
+- Fire Emblem: Three Houses: a handheld/docked switch restarts the
+  frame-rate governor from the top step, so it climbs back to 60 instead
+  of staying at 40 (upstream #702, @rospec14).
+- PowerVR: zero-copy buffers map uncached instead of relying on cache
+  cleaning (upstream #685, @DevPrice).
+- Performance: `DM_PIN_REPLAY=need` keeps the prime cores longer after a
+  quick exit and return (upstream #656, @StepwiseCord804).
+- Frame generation: a transient failure building the LSFG resources retries
+  itself instead of asking for a re-import; the frame-gen credit survives
+  full frame pairs, an old `framegen_target=90` reads as No limit, and the
+  Lossless UI is localized.
+- The pause menu keeps its labels readable and scrolls overflowing tabs.
+
+### The game profiles (the package the player imports)
+
+New on Android - import the package to play them (experimental: turn on
+the experimental toggle on the game's page):
+
+- Yu-Gi-Oh! Legacy of the Duelist: Link Evolution - experimental (tested on
+  an AYN Odin 2, by @rospec14)
+- Fate/Samurai Remnant - experimental (tested on an AYN Odin 2, by
+  @rospec14, upstream #675)
+- NieR:Automata The End of YoRHa Edition (Asia) - experimental (upstream
+  #647, @AlanConstantino); the profile carries this line's 1.0.3 patch rows
+  too, so both updates of the release play
+- DRAGON QUEST I & II HD-2D Remake - experimental (tested on a Xiaomi 15,
+  by @erpei)
+- Xenoblade Chronicles X: Definitive Edition - experimental (tested on a
+  Lenovo Legion Y700, by @mijuu); the profile also carries this line's 1.0.2
+  allocator cuts and the Android alias headroom
+
+Changed:
+
+- Pokémon Sword and Shield - the water fix ships in the profiles
+  (`DM_VK_CUBE_WIDEN=1`)
+- Fire Emblem: Three Houses - the governor restart on a handheld/docked
+  switch ships in the profile (`DM_ADAPT_OPMODE_RESET=1`)
+- Tears of the Kingdom - 20:9 wide-screen candidate CUTS (untested, no
+  effect until enabled)
+- Yu-Gi-Oh LotD LE holds 30 fps with `DM_GL_SWAP_INTERVAL`; Fate/Samurai
+  Remnant packs Turnip by default and drops the pipeline seed
+
+### Community ports
+
+- **@zFitness** - #212: the Motion aiming menu row and the sensor thread
+  from the app shell; #213: the frame-rate pin and the frame-rate limit;
+  #214: per-game RomFS mods.
+
+With the upstream sync:
+
+- **@rospec14** - Fate/Samurai Remnant (#675), Three Houses' governor
+  restart (#702), Pokémon Sword and Shield's water (#530)
+- **@novasound6945** - Echoes of Wisdom's save load (#667)
+- **@Kolia2044** - Dying Light: Platinum Edition (#714/#715/#716), Webbed
+  (#712)
+- **@DevPrice** - PowerVR's uncached zero-copy (#685)
+- **@AlanConstantino** - NieR:Automata Asia (#647)
+- **@StepwiseCord804** - the prime cores after a quick return (#656)
+- **@erpei** - DRAGON QUEST I & II HD-2D Remake
+- **@mijuu** - Xenoblade Chronicles X: Definitive Edition
+
 ## v0.4.1-alpha04 - 2026-11-30
 
 ### The app (the APK)
