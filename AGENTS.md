@@ -41,8 +41,8 @@ Lineage: `shirai91/nx2android` desktop porting tool → this fork moves porting 
 | `android/` | Gradle + Kotlin phone app, product body |
 | `nxnative/dm/android/` | Android Vulkan/Horizon/input/overlay, product body |
 | `nxnative/dm/games/<title ID>/` | Game profiles; `android.tsv` is the Android key |
-| `porter/` | Shared port pipeline |
-| `phone_tools/` | Small tools shipped with the phone payload |
+| `porter/` | Shared port pipeline (on the phone it runs from the payload's `files/tool/`, read-only locally: a game's fixes live in `files/configs/<title ID>--<label>/` build-config folders) |
+| `phone_tools/` | Small tools shipped with the phone payload (they land in the tool tree's `tools/` on the phone) |
 | `launcher/` | ARM Linux graphical launcher (PySide6/Qt), calling `porter.phone_cli` rather than duplicating the pipeline |
 | `nxnative/dm/linux/` | ARM Linux SDL3/Vulkan front end sharing the host core with Android |
 | `nxnative/dm/menu/` | Own shared pause menu; see the corresponding openspec change for Android migration state |

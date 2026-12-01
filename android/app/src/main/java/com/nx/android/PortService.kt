@@ -57,6 +57,7 @@ class PortService : Service() {
         const val FIRMWARE = "firmware";
         const val MT = "mt";
         const val LOW_MEM = "lowmem"
+        const val BUILD_CORE = "buildcore"
         const val PACK_DIR = "packDir"
         // The Intent's extras: the port's parameters, handed over from the UI to the service
         // Intent 的 extra：移植的参数，从界面交到服务手里
@@ -71,6 +72,7 @@ class PortService : Service() {
             sharedFont: String = "", firmware: String = "", mtReplay: Boolean = false,
             packDir: String? = null,
             lowMem: Boolean = false,
+            buildCore: String = "",
         ) {
             val i = Intent(ctx, PortService::class.java)
                 .setAction(ACTION_START)
@@ -81,6 +83,7 @@ class PortService : Service() {
             if (firmware.isNotBlank()) i.putExtra(FIRMWARE, firmware)
             if (mtReplay) i.putExtra(MT, true)
             if (lowMem) i.putExtra(LOW_MEM, true)
+            if (buildCore.isNotBlank()) i.putExtra(BUILD_CORE, buildCore)
             if (!packDir.isNullOrBlank()) i.putExtra(PACK_DIR, packDir)
             ContextCompat.startForegroundService(ctx, i)
         }
@@ -189,7 +192,7 @@ class PortService : Service() {
                 intent.getIntExtra(ALIAS, ALIAS_AUTO),
                 intent.getStringExtra(FONT) ?: "", intent.getStringExtra(FIRMWARE) ?: "",
                 intent.getBooleanExtra(MT, false), intent.getStringExtra(PACK_DIR),
-                intent.getBooleanExtra(LOW_MEM, false),
+                intent.getBooleanExtra(LOW_MEM, false), intent.getStringExtra(BUILD_CORE) ?: "",
             ) {
                 handler.post {
                     if (runner === taskRunner) {

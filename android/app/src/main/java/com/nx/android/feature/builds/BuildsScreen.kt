@@ -406,6 +406,32 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
         // 构建选项：选项（可收起）与开始按钮
         OptionsCard(open = configOpen, onToggle = { configOpen = !configOpen }) {
             if (configOpen) {
+                // 构建核心：这局有配置才出现这一行（新游戏没有配置不添乱）；
+                // 选中的配置被删了（下拉里有、列表里没有）就回落 main
+                if (viewModel.buildCores.isNotEmpty()) {
+                    if (cfg.buildCore.isNotEmpty() && viewModel.buildCores.none { it.name == cfg.buildCore }) {
+                        cfg = cfg.copy(buildCore = ""); lib.setConfig(f, cfg)
+                    }
+                    PickRow(
+                        label = stringResource(R.string.builds_core_label),
+                        options = listOf("" to stringResource(R.string.build_core_main)) +
+                            viewModel.buildCores.map { c ->
+                                val label = if (c.description.isNotEmpty()) "${c.title} · ${c.description}" else c.title
+                                c.name to (if (c.porter) "$label（${stringResource(R.string.build_core_porter)}）" else label)
+                            },
+                        current = cfg.buildCore,
+                        onSelect = { cfg = cfg.copy(buildCore = it); lib.setConfig(f, cfg) },
+                        fallback = stringResource(R.string.build_core_main),
+                        hint = stringResource(R.string.builds_core_hint),
+                    )
+                    if (cfg.buildCore in viewModel.coreDrift) {
+                        Text(
+                            stringResource(R.string.build_core_drift),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error, fontSize = 11.sp,
+                        )
+                    }
+                }
                 ConfigRow(stringResource(R.string.builds_touch_game), cfg.touch) { cfg = cfg.copy(touch = it); lib.setConfig(f, cfg) }
                 ConfigRow(stringResource(R.string.builds_60fps), cfg.fps60) { cfg = cfg.copy(fps60 = it); lib.setConfig(f, cfg) }
                 ConfigRow(stringResource(R.string.builds_experimental), cfg.experimental) { cfg = cfg.copy(experimental = it); lib.setConfig(f, cfg) }

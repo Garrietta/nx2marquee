@@ -57,12 +57,15 @@ object Gamespec {
         kind: String,
         detail: String = "",
         at: Long = System.currentTimeMillis(),
+        config: String = "",
     ) {
         if (titleId.isBlank()) return
         val line = JSONObject().apply {
             put("ts", at)
             put("kind", kind)
             if (detail.isNotBlank()) put("detail", detail.take(300))
+            // 重建与启动类事件记下当时所用的构建配置（标题，或 main）：「这局是用哪份代码跑的」查得到
+            if (config.isNotBlank()) put("config", config.take(120))
         }.toString()
         runCatching {
             val dir = dir(nxHome, titleId)

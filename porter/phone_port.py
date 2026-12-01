@@ -1022,6 +1022,8 @@ class PhonePort(pipeline.Port):
         if not self.so.is_file(): raise BuildError(f'build.py made no {self.so}')
         ph = out / 'gen' / self.g.id / 'game_profile.h'   # the profile the host was built from, for the data pack (porter host compares it with its checkout's)
         self.profile_h = hashlib.sha256(ph.read_bytes()).hexdigest() if ph.is_file() else None
+        from porter.runtime_update import built_from_record
+        self.built_from = built_from_record()   # the build config the pack binds to (a config folder, or main)
         PROG.end(f'{self.so.stat().st_size / 2**20:.1f} MB')
 
     def apk(self):
@@ -1127,6 +1129,7 @@ class PhonePort(pipeline.Port):
                              aoc=self.aoc, sysdata=self.sysdata, language=self.lang, languages=getattr(self, 'languages', ()), package=self.package, env=self.fps_env + font_env + zenv + (['DM_VK_MT_REPLAY=1'] if self.o.mt_replay else [])                             + (['DM_MENU_BUTTON=0'] if self.o.no_menu_button else [])
                              + ([f'DM_VK_DRIVER={driver_lib_name(self.o.vulkan_driver)}'] if self.o.vulkan_driver else []), settings=TOUCH_SETTINGS if self.o.touch else None,
                              files=files, text=self.lists(), icon=icon, drivers=drivers, profile_h=getattr(self, 'profile_h', None),
+                             built_from=getattr(self, 'built_from', None),
                              exe=host if on_linux() else None,   # the launcher's line: the manifest names the ELF the launcher runs
                              pack_base=str(dst) if self.o.app else None,   # the app's mode: the pack lives in the app's own folder, not in the app's files folder
                              progress=lambda what, done, total: PROG.set(step=f'linking {what}', done=done, total=total, unit='B'))

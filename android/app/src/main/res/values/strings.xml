@@ -470,6 +470,16 @@
     <string name="lib_remove_what_failed">This game will leave the library, and its build cache (the work folder, the half-made pack) goes with it. The game\'s own files are not touched.</string>
     <string name="lib_remove_what_empty">This game has no build data here; it only leaves the library. The game\'s own files are not touched.</string>
     <string name="lib_rebuild_runtime_action">Rebuild the runtime</string>
+    <string name="lib_export_build_core">Export build core</string>
+    <string name="lib_export_build_core_confirm">Export the build core this game was built with? The archive lands in Downloads and can be imported on another phone as a sibling config.</string>
+    <string name="build_core_title">Choose the build core</string>
+    <string name="build_core_main">main (no config)</string>
+    <string name="build_core_drift">may not fit the updated code</string>
+    <string name="build_core_porter">patches the porter</string>
+    <string name="build_core_deleted">deleted</string>
+    <string name="build_core_delete_confirm">Delete this build core? The next build of this game falls back to main.</string>
+    <string name="builds_core_label">Build core</string>
+    <string name="builds_core_hint">Which code the host is compiled from: main, or one of this game\'s configs.</string>
     <string name="lib_remove_cache_action">Clear the build cache</string>
     <string name="lib_remove_cache_confirm_title">Clear the build cache?</string>
     <string name="lib_remove_cache_what_done">The build cache goes (the work folder, the half-made pack). The data pack is not touched, the game keeps working; the next build unpacks the game again and takes longer.</string>

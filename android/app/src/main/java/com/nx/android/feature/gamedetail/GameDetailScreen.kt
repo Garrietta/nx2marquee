@@ -240,12 +240,25 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
                     e: GameEntry, installedDrivers: List<Driver>, actions: AppActions, onGoBuilds: () -> Unit,
                     onRequest: (PickerRequest) -> Unit, onClose: () -> Unit, navActive: Boolean = false,
                     onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true,
-                     onExportGamespec: ((String) -> Unit)? = null) {
+                     onExportGamespec: ((String) -> Unit)? = null,
+                     onExportBuildCore: ((String, String) -> Unit)? = null) {
     val viewModel: GameDetailViewModel = hiltViewModel(key = "game-detail-${e.key}")
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(e.titleId, e.pack?.pack) { viewModel.open(e.titleId, e.pack?.pack) }
     DisposableEffect(viewModel, e.titleId) {
         onDispose { viewModel.close(e.titleId) }
+    }
+    // 「重建运行库」先弹构建核心选择（main 与这局的全部配置），选完才走重建那扇门
+    var rebuildCoreFor by remember { mutableStateOf<Pair<File, String>?>(null) }
+    rebuildCoreFor?.let { (pack, label) ->
+        BuildCoreDialog(
+            viewModel = viewModel, pack = pack, titleId = e.titleId,
+            onConfirm = { config ->
+                rebuildCoreFor = null
+                actions.onRunRebuild(pack, label, config)
+            },
+            onDismiss = { rebuildCoreFor = null },
+        )
     }
     GameDetailScreen(lib, port, e, installedDrivers, viewModel.saveRepository, viewModel.saveIo,
         viewModel.exportService, viewModel.exportState, viewModel.apkMetaStore,
@@ -255,7 +268,9 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
         viewModel::selectMod, viewModel::importMod, viewModel::deleteMod,
         actions, onGoBuilds, onRequest, onClose,
         navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
-        onExportGamespec = onExportGamespec)
+        onExportGamespec = onExportGamespec,
+        onExportBuildCore = onExportBuildCore,
+        onRebuildRequest = { pack, label -> rebuildCoreFor = pack to label })
 }
 
 @Composable
@@ -276,7 +291,9 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         onRequest: (PickerRequest) -> Unit, onClose: () -> Unit,
                         navActive: Boolean = false, onOpenAgent: () -> Unit = {},
                         agentVisible: Boolean = true,
-                        onExportGamespec: ((String) -> Unit)? = null) {
+                        onExportGamespec: ((String) -> Unit)? = null,
+                        onExportBuildCore: ((String, String) -> Unit)? = null,
+                        onRebuildRequest: (File, String) -> Unit = { _, _ -> }) {
     val locale = LocalAppLocale.current
     val status = lib.statusOf(e)
     // Title ID：游戏的身份（还没构建过的还没有）
@@ -303,6 +320,29 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
             },
             dismissButton = {
                 TextButton(onClick = { exportFixConfirm = false }) {
+                    Text(locale.str(R.string.common_cancel))
+                }
+            },
+        )
+    }
+    // 导出构建核心：这局不是 main 构建的才给这个条目，二次确认后导出配置档案包
+    var exportCoreConfirm by remember { mutableStateOf(false) }
+    if (exportCoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { exportCoreConfirm = false },
+            title = { Text(locale.str(R.string.lib_export_build_core)) },
+            text = {
+                Text(locale.str(R.string.lib_export_build_core_confirm),
+                    style = MaterialTheme.typography.bodyMedium)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    exportCoreConfirm = false
+                    if (titleId.isNotBlank()) onExportBuildCore?.invoke(titleId, detailState.builtCoreFolder)
+                }) { Text(locale.str(R.string.common_export)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportCoreConfirm = false }) {
                     Text(locale.str(R.string.common_cancel))
                 }
             },
@@ -789,6 +829,14 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                         onClick = { menuOpen = false; exportFixConfirm = true },
                                     )
                                 }
+                                // 这局不是 main 构建的：把它用的构建核心导成配置档案包
+                                if (detailState.builtCoreFolder.isNotEmpty() && onExportBuildCore != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(locale.str(R.string.lib_export_build_core)) },
+                                        leadingIcon = { Icon(Icons.Filled.IosShare, null, Modifier.size(18.dp)) },
+                                        onClick = { menuOpen = false; exportCoreConfirm = true },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(locale.str(R.string.lib_rebuild_runtime_action)) },
                                     leadingIcon = { Icon(Icons.Filled.Build, null, Modifier.size(18.dp)) },
@@ -796,7 +844,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                         menuOpen = false
                                         val p = ported
                                         if (p == null) actions.onToast(locale.str(R.string.lib_artifact_missing))
-                                        else actions.onRunRebuild(p.pack, e.label)
+                                        else onRebuildRequest(p.pack, e.label)
                                     },
                                 )
                                 if (!cacheLocked && !e.isImported) {
