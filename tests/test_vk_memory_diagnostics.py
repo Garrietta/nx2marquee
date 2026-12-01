@@ -10,6 +10,7 @@ from porter.toolchain import find_ndk
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host_cc   # noqa: E402
 import csrc  # noqa: E402
+from cc_cache import compile_cached  # noqa: E402
 
 
 class MemoryDiagnostics(unittest.TestCase):
@@ -58,7 +59,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-pool-types-') as tmp:
             c, exe = Path(tmp)/'check.c', Path(tmp)/'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers), str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-idirafter', str(headers)], c, exe)
+            assert build.returncode == 0, build.stderr
             subprocess.run([str(exe)], check=True, timeout=15)
 
     @unittest.skipUnless(host_cc.posix(), 'a POSIX host C compiler is required (<sys/mman.h>, pthread, setenv)')
@@ -101,6 +103,7 @@ typedef struct { uint32_t width, height, layers, format; uint64_t usage; uint32_
 #define AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN 3
 #define AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN 48
 #define AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER 16777216
+static uint64_t zc_cpu_usage(void) { return AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN; }   // outside the copied range; the usage without zc_uncached
 #define POOL_USAGE VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
 typedef struct { VkBuffer buf; VkDeviceMemory mem; AHardwareBuffer *ahb; int zero_copy; uint64_t boff; void *slab; uint32_t slot; uint64_t left; } vkpool_t;
 static struct { VkDevice dev; } V;
@@ -133,6 +136,7 @@ static void log_message(const char *fmt, ...) {
     snprintf(last, sizeof last, "%s", buf);
 }
 #define VKLOG(...) log_message(__VA_ARGS__)
+int64_t dm_alias_unmapped(uint64_t a, size_t n) { (void)a; (void)n; return 0; }   // hle_svc.c: these guest pages are all mapped (gfx_vk_core.c copy_guest)
 static void nvn_dirty_stats(uint64_t *f, uint64_t *p) { *f = 7; *p = 3; }
 static int AHardwareBuffer_allocate(const AHardwareBuffer_Desc *d, AHardwareBuffer **out) {
     assert(d->format == AHARDWAREBUFFER_FORMAT_BLOB && d->width == 64);
@@ -264,7 +268,8 @@ int main(void) {
         with tempfile.TemporaryDirectory(prefix='nx2a-memdiag-test-') as tmp:
             c, exe = Path(tmp) / 'check.c', Path(tmp) / 'check'
             c.write_text(harness)
-            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', '-Wno-misleading-indentation',
-                            '-idirafter', str(headers), str(c), '-o', str(exe)], check=True)
+            build = compile_cached('cc', ['-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-missing-field-initializers', '-Wno-misleading-indentation',
+                            '-idirafter', str(headers)], c, exe)
+            assert build.returncode == 0, build.stderr
             for enabled in ('0', '1'):
                 subprocess.run([str(exe)], env=dict(os.environ, DM_VK_MEM_DIAG=enabled), check=True)

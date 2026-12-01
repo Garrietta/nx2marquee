@@ -1,7 +1,9 @@
 """Exercise the real initial-content decision with synthetic texture storage."""
-import shutil, subprocess, tempfile, unittest
+import shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+from cc_cache import compile_cached
 
 def source():
     text=(ROOT/'nxnative/dm/android/gfx_vk_tex.c').read_text(encoding='utf-8')
@@ -91,6 +93,7 @@ class CpuTexture(unittest.TestCase):
                 for uncached in (0,1):
                     for image in (0,1):
                         exe=p/f'test{on}_{uncached}_{image}'
-                        subprocess.run(['cc','-std=c11',f'-DTEX2D_ON={on}',f'-DIMAGE_ON={image}',
-                                        f'-DDM_GAME_TEX_CPU_UNCACHED={uncached}',str(p/'test.c'),'-o',str(exe)],check=True)
+                        build=compile_cached('cc',['-std=c11',f'-DTEX2D_ON={on}',f'-DIMAGE_ON={image}',
+                                        f'-DDM_GAME_TEX_CPU_UNCACHED={uncached}'],p/'test.c',exe)
+                        assert build.returncode==0, build.stderr
                         subprocess.run([str(exe)],check=True)

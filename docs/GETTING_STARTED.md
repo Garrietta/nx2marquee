@@ -116,8 +116,7 @@ A release carries **only the APK** — no zip. The pre-release flag keeps it off
 players on the released version are not pushed onto an alpha; the app's update check reads "Latest". Every
 `gh` command needs `--repo zFitness/nx2androidX`, and the `release_guard` hook (`.claude/hooks/`,
 `.claude/settings.json`) refuses release commands that break these rules. A release re-tests only the games it
-adds or fixes, not the older ones. The desktop bundles are not released and have no workflow: build the zip
-locally with `packaging/build_bundle.py` when one is wanted.
+adds or fixes, not the older ones. The desktop player is the upstream project's: this fork builds no desktop bundle.
 
 ## Where to read next
 

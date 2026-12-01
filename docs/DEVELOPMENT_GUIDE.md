@@ -1,6 +1,6 @@
 # Development guide
 
-How to run nx2android from the repository, build the player's bundle and send changes. Players need none of this: the [README](../README.md) and [packaging/INSTALL.md](../packaging/INSTALL.md) cover the app. How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md). A new machine starts at [GETTING_STARTED.md](GETTING_STARTED.md). Pitfalls and debugging recipes from real sessions: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+How to run nx2android from the repository and send changes. Players need none of this: the [README](../README.md) and [packaging/INSTALL.md](../packaging/INSTALL.md) cover the app. How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md). A new machine starts at [GETTING_STARTED.md](GETTING_STARTED.md). Pitfalls and debugging recipes from real sessions: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Setup from the repository
 
@@ -87,9 +87,8 @@ It refuses when the game's code on the device was rewritten with other rewriter 
 ## Layout
 
 - `porter/`: the port pipeline (`python -m porter`).
-- `gui/`: the desktop app (`python -m gui`).
 - `nxnative/`: our fork of nxnative (see [nxnative](#nxnative)), with the Android runtime in `nxnative/dm/android/` and the game profiles in `nxnative/dm/games/`.
-- `packaging/`: the player's bundle (`python packaging/build_bundle.py`).
+- `packaging/`: the phone APK (`android-apk/`) and the ARM64 AppImage line (`arm-linux/`).
 - `devtools/`: scripts for bringing up a game on a connected device (`devtools/device.json` names the device: `{"serial": "...", "package": "..."}`).
 - `phone_tools/`: the tools that travel with the app into the player's tool tree (`tool/tools/`), run on the phone with the guest python: `memory_search.py` searches what this phone knows (the upstream's cases, the knowledge documents, the closed issues, the player's own case files), `memory_embed.py` reads the static embedding model.
 - `probes/`, `RESEARCH.md`: the feasibility study and the first on-device probes.
@@ -147,17 +146,14 @@ Every netdisk is a target of its own — its own credentials, its own tool, its 
 
 The Quark target puts them into `我的/nx2AndroidX` (the folder the share link points at) and moves the older versions into `我的/旧版本`: the folder the players see holds the current version, and the history stays.
 
-## Building the bundle
+## Packaging
 
 ```
-python -m pip install -r requirements.txt pyinstaller
-python packaging/build_bootloader.py      (Windows only)
-python packaging/build_bundle.py
+bash packaging/android-apk/build_apk.sh          # the payload and a debug APK
+bash packaging/android-apk/build_apk.sh release  # a release APK
 ```
 
-On Windows, `build_bootloader.py` compiles PyInstaller's launcher on this PC (it needs the Microsoft C++ Build Tools), because a few antivirus engines flag the prebuilt one every PyInstaller app shares. Run it again after installing or upgrading PyInstaller.
-
-`dist/nx2android/` and `dist/nx2android-<version>-<os>-<cpu>.zip` (`windows-x64`, `macos-arm64`, `linux-x64`, `linux-arm64`): the app, the committed `nxnative/` and the install guide; no toolchains, keys or game files. The desktop bundles are not released and have no GitHub workflow (the upstream `release-windows.yml` / `release-macos.yml` / `release-linux.yml` were removed): build the zip locally with `packaging/build_bundle.py` when one is wanted. `packaging/build_appimage.py` packs a Linux bundle as an AppImage the same way (it downloads appimagetool and the AppImage runtime at pinned versions). An AppImage is a read-only mount at a new path each launch, so the app copies `nxnative/` to the user folder once for each AppImage and runs the engine from there (`porter/paths.py` `engine_copy`). The launcher's own ARM64 AppImage is a different package with its own workflow (`.github/workflows/arm-linux-appimage.yml`, `packaging/arm-linux/build_appimage_frozen.py`).
+The ARM64 Linux AppImage (the launcher the tablet runs) has its own chain and README: `packaging/arm-linux/` (`build_appimage_frozen.py`, with the older `build_appimage.py` AppDir chain beside it). An AppImage is a read-only mount at a new path each launch, so the engine it runs is copied to the user folder once per package (`porter/paths.py` `engine_copy`, `launcher/appimage.py`). This fork builds no desktop bundle: the desktop player is the upstream project's.
 
 ## Android motion
 

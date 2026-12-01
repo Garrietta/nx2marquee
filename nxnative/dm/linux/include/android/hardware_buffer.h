@@ -10,6 +10,8 @@ extern "C" {
 typedef struct AHardwareBuffer AHardwareBuffer;
 enum { AHARDWAREBUFFER_FORMAT_BLOB = 0x21 };
 enum { AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN = 3, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN = 0x30, AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER = 0x100 };
+// the rare-CPU-access bits (NDK bit positions): gfx_vk_core.c zc_cpu_usage takes them for the zc_uncached quirk
+enum { AHARDWAREBUFFER_USAGE_CPU_READ_RARELY = 1u << 2, AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY = 1u << 5 };
 typedef struct AHardwareBuffer_Desc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; } AHardwareBuffer_Desc;
 static inline int AHardwareBuffer_allocate(const AHardwareBuffer_Desc *desc, AHardwareBuffer **out) { (void)desc; *out = NULL; return -1; }
 static inline void AHardwareBuffer_release(AHardwareBuffer *buf) { (void)buf; }

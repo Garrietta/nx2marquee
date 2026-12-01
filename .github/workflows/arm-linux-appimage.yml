@@ -51,9 +51,11 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt pyinstaller
       - name: the tests
+        # A targeted subset: the pieces this build touches. The full suite is `tests.yml`'s
+        # job (every push, this tag's push included). The UI tests are on `tests.yml` too.
         run: |
-          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libglib2.0-0 libdbus-1-3   # Qt's system libraries (the launcher UI tests run offscreen)
-          .venv/bin/python -m unittest discover tests
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libglib2.0-0 libdbus-1-3   # Qt's system libraries (test_launcher_deps_ui runs offscreen)
+          .venv/bin/python -m unittest tests.test_launcher_packaging tests.test_launcher_launch tests.test_launcher_runner tests.test_launcher_library tests.test_launcher_settings tests.test_launcher_saves tests.test_launcher_hostdeps tests.test_launcher_firmware tests.test_launcher_scale tests.test_launcher_deps_ui
       - name: the AppImage
         # In an Ubuntu 26.04 container: the AppImage bundles the build machine's libraries,
         # and the runner's own (Ubuntu 24.04) are too old — its libxkbcommon 1.6.0 segfaults

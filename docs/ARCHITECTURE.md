@@ -3,10 +3,7 @@
 nx2android turns a player's own Switch game files into a data pack the phone app runs. The player picks the game's file, clicks **Port**, and gets the pack; the app runs the game from it, with no per-game app of its own. Every game the tool supports is a **game profile**; everything all games share is the **core**.
 
 ```
-gui/  (PySide6 desktop app)
-  │  runs `python -m porter port … --progress json`, draws the JSON events
-  ▼
-porter/  (headless port pipeline, also a CLI)
+porter/  (headless port pipeline: a CLI, and the engine the phone app and the launcher both run)
   │  inputs → extract → rewrite → shaders → host → data pack   (the legacy --game-apk adds the apk stage)
   │  reuses nxnative/scripts/build_ipa_from_nsp.py's steps (imported, not copied)
   ▼
@@ -23,10 +20,9 @@ nxnative/  (our fork of seedds/nxnative + the Android port)
 | **Core, shared** | `nxnative/dm/{host,gfx,tools,third_party}` | What every game and both platforms need. Android differences behind `DM_ANDROID` / `__APPLE__` / `DM_TARGET`. | Game-specific branches. |
 | **Core, Android runtime** | `nxnative/dm/android/` | Vulkan replay backend (`gfx_vk_*`), the OpenGL ES layer for GL games (`gl_android.c`: the device's EGL and GLES driver), one front end for both shapes (`front_android.c`: the upstream front converged onto a neutral core with the machine parts behind plain-data inputs (`front_input.h`: `dm_front_boot`, `dm_front_key/pointers/axes`, the lifecycle); the app's `:play` process loads `libdmhost.so` built with `--play` — the JNI adapter (`jni_android.c`) feeds the core, the front draws the gamepad and the menus itself, and the app draws only the assistant layer; an exported APK (`--lib`) runs the same front as a standalone NativeActivity and reads the game from its own external directory), the NDK build (`build.py`), the APK writer (`apk/mkapk.py`), the Vulkan shader bundle (`tools/shader_vk.py` makes it; `tools/dmsv.py` holds its format, writes it with each shader's SPIR-V zstd-compressed, and converts a bundle between version 1 and 2; `gfx_vk_shader.c` decompresses a shader when it is first made, with zstd's decompressor in `dm/third_party/zstd`), the profile's Android header (`tools/android_profile.py`), the gamepad's layouts (`overlay_default.tsv`: tablet and phone) and its themes (`themes/`: a sprite pack per design, and `themes.tsv`, the table of which game wears which; `themes/README.md`). | Code that depends on a game: no title IDs, game names or per-game branches in code (comments may name the game a rule was found with, as upstream's do). A game that needs something different gets a profile key. |
 | **Game profile** | `nxnative/dm/games/<title ID>/` | Data only: `game.tsv` (upstream keys), shader tables, `patches.py` (per-build rewriter cuts), per-build host rows (`fps_locks.tsv`: engine frame limits in game memory, `hle_fpslock.c`; `ue_malloc.tsv`: Unreal's allocator on a host zone, `hle_uemalloc.c`; `dm/games/game.py` writes them into the profile header), and `android.tsv` (Android keys, below). | Code paths; and the core holds no per-build rows (`tests/arch_rules.py`: no main build ID in core code). |
-| **Port pipeline** | `porter/` | The stages that turn game files into the data pack; the toolchain check; the profile registry. Runs headless. | UI. |
-| **GUI** | `gui/` | Screens over `porter`: setup check, game file, profile status, options, progress. | Pipeline logic: everything it does, the CLI does too. |
+| **Port pipeline** | `porter/` | The stages that turn game files into the data pack; the toolchain check; the profile registry. Runs headless: the CLI, the phone app and the launcher all run the same pipeline. | UI. |
 | **ARM Linux launcher + runtime** | `launcher/`, `nxnative/dm/linux/` | The desktop shell of a machine that runs the games itself: the library of the ported games, the build page over `porter.phone_cli`, the settings, and the entries that put a game in Steam's library. The launcher is Python with PySide6 (Qt) on the system python3 (the early GTK 3 build is retired). The build page's first card is the machine's own side of a build (`launcher/hostdeps.py`): only the pieces the package does not carry, with the install command. The Linux runtime front end (`front_linux.c`: SDL3 window and input, audio, movie decode paths) builds with `build.py --os linux` and shares the host core with Android. | Pipeline logic (it calls the pipeline). The launcher draws no game picture and replays no shaders — the runtime front end does that. |
-| **Distribution** | `packaging/` | The player's bundle (`build_bundle.py`, PyInstaller): one executable that is the GUI and the Python the pipeline runs the engine's tools with (`nx2android.py`), the committed `nxnative/` beside it, the install guide (`INSTALL.md`). The ARM64 Linux AppImage line lives in `packaging/arm-linux/` (its own README). | Pipeline logic or toolchains. |
+| **Distribution** | `packaging/` | The phone APK line (`android-apk/`), the ARM64 Linux AppImage line (`packaging/arm-linux/`, its own README), and the player guide for the upstream desktop app (`INSTALL.md`). | Pipeline logic or toolchains. |
 | **Dev tools** | `devtools/` | Scripts for bringing up a game on a connected device (pushing files, screen recording, soak tests, pass traces), a merged system font for Chinese or Korean text (`make_shared_font.py`), the shader corpus (`shader_corpus.py`: which games' shaders a translator change touches), and the pipeline that publishes a release to the netdisks (`devtools/netdisk/`: one target per netdisk, each with its own credentials and its own thread, so one netdisk that is down does not hold the others back). The device comes from `devtools/device.json` or `NX2A_DEVICE`. | Anything the port needs. |
 
 The game profile is compiled into the host (`game_profile.h` and `android_profile.h`, generated by `build.py`), as upstream does: porting a game builds its host with the player's NDK, which takes seconds.
@@ -155,7 +151,13 @@ PPE3 invalidates older prewarm records. The effects shader writes PointSize, and
 discarded pipelines invalidate cached stencil state before the next raster draw.
 The split is off unless a profile sets `env DM_VK_GS_SPLIT=1` (NieR:Automata), and runs only on
 Adreno (vendor 0x5143, Qualcomm's driver or Turnip); `DM_VK_GS_SPLIT=0` restores the original path live
-for diagnosis. The first-use upload of CPU-filled uncompressed 2D textures in CPU-accessible pools
+for diagnosis. When consecutive split draws have no range hazard with pending GS writes or active
+render targets (`gfx_vk_gs_batch.h`, `gfx_vk_exec_xfb.inc`) and use only snapshotted VS/GS buffer
+bindings (UBOs, SSBOs, c0/c1/support), rasterization halves stay in one render pass and the discarded
+effects halves are batched into an attachment-less `1x1` pass (restarted with a barrier between queued
+entries on any plain RAW/WAW/WAR overlap classified by `spv_gs_buf_access` in `gfx_vk_gs_split.c`,
+while atomic-only and disjoint accesses stay in one pass) followed by a memory barrier on flush
+(`DM_VK_GS_SPLIT_BATCH=0` restores per-draw passes live for an A/B). The first-use upload of CPU-filled uncompressed 2D textures in CPU-accessible pools
 needs `env DM_NVN_CPU_TEX2D_FIRST_USE=1`. With `env DM_NVN_CPU_NO_ACCESS_IMAGE_FIRST_USE=1`, an
 uncompressed 2D colour `IMAGE` can upload initial data from `CPU_NO_ACCESS` storage once without
 CPU write tracking. Both paths check for GPU-written aliases.
@@ -385,8 +387,8 @@ alone.
   and its referenced resources (the porter work folder, the saves, the settings) intact.
 - **The build page** runs `python -m porter.phone_cli` — the pipeline the phone app runs,
   this machine being the device — and reads its JSON event stream: the stages, the
-  progress, the log. Its layout follows the desktop tool's build tab (`gui/app.py`):
-  the game file and the card that says what it holds, the same options (the phone's
+  progress, the log. Its layout mirrors the port flow: the game file and the card that
+  says what it holds, the same options (the phone's
   install, device, SD card and package fields and the Vulkan driver are not needed
   here), the stage list with the time each stage took, and the log.
 - **Running a game** starts the pack's own `run.sh` (written by the launcher) with the

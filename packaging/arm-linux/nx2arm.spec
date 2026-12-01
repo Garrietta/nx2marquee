@@ -3,9 +3,6 @@
 # launcher and the Python the pipeline runs the engine's tools with. The engine tools
 # themselves are not frozen (they run from nxnative/ beside the executable), so the
 # bundle carries the whole standard library and the modules the porter/tools import.
-#
-# This is a variant spec: packaging/nx2android.py and packaging/nx2android.spec remain
-# the desktop-bundle entry/spec and are not modified.
 import sys
 from pathlib import Path
 
@@ -32,8 +29,8 @@ for pkg in ('capstone', 'lz4', 'PIL', 'yaml', 'fontTools', 'Crypto') + (('backpo
     binaries += b
     hidden += h
 
-# The launcher/GUI icon. Keep it optional so a build does not fail on a missing asset.
-icon = ROOT / 'gui/icon.png'
+# The launcher's icon. Keep it optional so a build does not fail on a missing asset.
+icon = ROOT / 'packaging/arm-linux/icon.png'
 if icon.is_file():
     datas.append((str(icon), 'gui'))
 

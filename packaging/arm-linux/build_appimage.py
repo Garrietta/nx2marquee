@@ -436,7 +436,7 @@ def stage(appdir: Path, repo: Path, with_profiles: bool, fonts: dict[str, Path])
     shutil.copy2(HERE / 'AppRun', appdir / 'AppRun')
     (appdir / 'AppRun').chmod(0o755)
     shutil.copy2(HERE / 'nx2Arm.desktop', appdir / 'nx2Arm.desktop')
-    icon = repo / 'gui' / 'icon.png'
+    icon = repo / 'packaging/arm-linux' / 'icon.png'
     if icon.is_file():
         shutil.copy2(icon, appdir / 'nx2Arm.png')
         link = appdir / '.DirIcon'

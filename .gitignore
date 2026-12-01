@@ -27,7 +27,7 @@ title.keys
 # Python environment (python -m venv .venv)
 /.venv/
 
-# The player bundle (python packaging/build_bundle.py)
+# Local build output (the packaging chains' dist/)
 /dist/
 
 # The tools' local caches (the credits the checklist generator resolved, and the like)
