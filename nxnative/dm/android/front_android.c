@@ -124,7 +124,9 @@ static _Atomic int g_set_sr;   // Super resolution: the game's picture upscaled 
 static _Atomic int g_set_stretch;   // Fill screen: the present stretches the picture over the whole window, aspect ignored (gfx_vk_present.c); the menu row persists stretch= in the pack's settings.txt once pressed (it then shadows env.txt's DM_VK_STRETCH, as sr= does)
 static _Atomic int g_set_sharp;   // its Sharpness, percent by 25 (the menu's slider, settings.txt sharpness=)
 static _Atomic int g_set_fps_tgt;   // the game's frame-rate limit from the menu: 0 the game's own, 60 or 30 (DM_FPS_TARGET, applied over env.txt's once chosen; settings.txt fps_target=)
+static _Atomic int g_set_fps_pin;   // the frame-rate pin from the menu: 0 follows the governor, 60, 40 or 30 pins it (DM_FPS_PIN, live; settings.txt fps_pin=)
 static _Atomic int g_set_gpu_turbo;   // the GPU's turbo clock from the menu (DM_GPU_TURBO=1; settings.txt gpu_turbo=)
+static _Atomic int g_motion_on = 1;   // the pause menu's Motion aiming row (motion_set): the gyroscope feeds player 1's six-axis sensor; shake_start reads DM_MOTION once, settings.txt's motion= shadows it from the first press
 static _Atomic int g_set_grid;   // the layout editor's Snap to grid
 static _Atomic int g_set_zone;   // the sticks' touch area: 0 their circles, 1 half the screen each (overlay_layout.h dm_overlay_stick_zone)
 // the menu button in play (issue #397): env.txt's DM_MENU_BUTTON=0 (porter port --no-menu-button) leaves it out, as a control the player hid (dm_overlay_hidden):
@@ -168,6 +170,7 @@ int dm_fps_opts(void) { return atomic_load(&g_fps_opts); }   // gfx_vk_present.c
 static void settings_load(void) {
     char p[600]; snprintf(p, sizeof p, "%s/settings.txt", g_root); FILE *f = fopen(p, "r"); char line[128]; int seen_overlay = 0;
     { const char *e = getenv("DM_FPS_TARGET"); int v = e ? atoi(e) : 0; atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
+    { const char *e = getenv("DM_FPS_PIN"); int v = e ? atoi(e) : 0; atomic_store(&g_set_fps_pin, v == 60 || v == 40 || v == 30 ? v : 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
     { const char *e = getenv("DM_VK_STRETCH"); atomic_store(&g_set_stretch, e && strcmp(e, "0") != 0); }   // the row shows what is in effect (env.txt's, until the player chooses)
     { const char *e = getenv("DM_GPU_TURBO"); atomic_store(&g_set_gpu_turbo, e && strcmp(e, "0") != 0); }
     while (f && fgets(line, sizeof line, f)) { int v; if (sscanf(line, "overlay=%d", &v) == 1) { atomic_store(&g_set_overlay, v != 0); seen_overlay = 1; } else if (sscanf(line, "rumble=%d", &v) == 1) atomic_store(&g_set_rumble, v != 0);
@@ -180,7 +183,9 @@ static void settings_load(void) {
         else if (sscanf(line, "sharpness=%d", &v) == 1) atomic_store(&g_set_sharp, v < 0 ? 0 : v > 100 ? 100 : v / 25 * 25);
         else if (sscanf(line, "docked=%d", &v) == 1) setenv("DM_OPMODE", v ? "1" : "0", 1);   // over env.txt's: the host reads it once, at its first query
         else if (sscanf(line, "fps_target=%d", &v) == 1) { atomic_store(&g_set_fps_tgt, v == 60 || v == 30 ? v : 0); if (v) setenv("DM_FPS_TARGET", v == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET"); }   // over env.txt's, as docked
+        else if (sscanf(line, "fps_pin=%d", &v) == 1) { int n = v == 60 || v == 40 || v == 30 ? v : 0; atomic_store(&g_set_fps_pin, n); if (n) setenv("DM_FPS_PIN", n == 60 ? "60" : n == 40 ? "40" : "30", 1); else unsetenv("DM_FPS_PIN"); }   // over env.txt's, as fps_target
         else if (sscanf(line, "gpu_turbo=%d", &v) == 1) { atomic_store(&g_set_gpu_turbo, v != 0); if (v) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO"); }   // over env.txt's
+        else if (sscanf(line, "motion=%d", &v) == 1) { atomic_store(&g_motion_on, v != 0); setenv("DM_MOTION", v ? "1" : "0", 1); }   // over env.txt's and the app's per-game setting (shake_start reads it at the input thread's start)
         else if (sscanf(line, "opacity=%d", &v) == 1) atomic_store(&g_set_opacity, v < OV_OPACITY_MIN ? OV_OPACITY_MIN : v > OV_OPACITY_MAX ? OV_OPACITY_MAX : v);
         else if (sscanf(line, "grid=%d", &v) == 1) atomic_store(&g_set_grid, v != 0);
         else if (sscanf(line, "stick_zone=%d", &v) == 1) atomic_store(&g_set_zone, v != 0);
@@ -204,9 +209,9 @@ static void settings_load(void) {
 static void settings_save(void) {
     char p[600], tmp[610]; snprintf(p, sizeof p, "%s/settings.txt", g_root); snprintf(tmp, sizeof tmp, "%s.new", p);
     FILE *f = fopen(tmp, "w"); if (!f) { LOG("[RED] cannot write %s", tmp); return; }
-    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nstretch=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\ngpu_turbo=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
+    fprintf(f, "overlay=%d\nrumble=%d\ndocked=%d\nfps=%d\nsr=%d\nstretch=%d\nsharpness=%d\nopacity=%d\ngrid=%d\nstick_zone=%d\nfps_target=%d\nfps_pin=%d\ngpu_turbo=%d\nmotion=%d\n", atomic_load(&g_set_overlay), atomic_load(&g_set_rumble), dm_opmode() != 0,
             atomic_load(&g_set_fps), atomic_load(&g_set_sr), atomic_load(&g_set_stretch), atomic_load(&g_set_sharp), atomic_load(&g_set_opacity), atomic_load(&g_set_grid), atomic_load(&g_set_zone),
-            atomic_load(&g_set_fps_tgt), atomic_load(&g_set_gpu_turbo));
+            atomic_load(&g_set_fps_tgt), atomic_load(&g_set_fps_pin), atomic_load(&g_set_gpu_turbo), atomic_load(&g_motion_on));
     fps_opt_write(f);
     if (atomic_load(&g_set_labels) >= 0) fprintf(f, "labels=%d\n", atomic_load(&g_set_labels));   // (only once the player chose: until then env.txt decides)
     fprintf(f, "framegen=%d\nframegen_target=%d\n", atomic_load(&g_set_framegen), atomic_load(&g_set_fg_target));
@@ -238,6 +243,7 @@ static void hold_sync(void) {
     pthread_mutex_unlock(&g_hold_mu);
 }
 static void shake_sensor(int on);   // the accelerometer, off in the background (input, below)
+static void motion_set(int on);     // the pause menu's Motion aiming row: the gyroscope on or off, live (input, below)
 static void go_background(void) { if (!atomic_load(&g_running) || atomic_exchange(&g_bg, 1)) return; dm_focus_set(2); dm_focus_set(3);   // through OutOfFocus, as a game sees HOME and then the suspension (front_mac.m does the same)
     hold_sync(); dm_gfx_suspend(1); shake_sensor(0); }
 static void go_foreground(void) { if (!atomic_load(&g_running) || !atomic_exchange(&g_bg, 0)) return; dm_gfx_suspend(0); hold_sync(); dm_focus_set(2); shake_sensor(1); }
@@ -875,10 +881,10 @@ static void menu_do(int item) {
     else if (item == OVM_EXPORT) { if (atomic_load(&g_sv_st) == OVX_BUSY) return; save_export(); }
     else if (item == OVM_IMPORT) { dm_haptics_android_tap(); sp_open(); return; }
     else if (item == OVM_AUDIO) { menu_audio(); }
-    else if (item == OVM_FPS_TGT) {   // the game's frame-rate limit: the game's own -> 60 -> 30 -> the game's own (DM_FPS_TARGET, live; over env.txt's once chosen, as docked)
-        int v = atomic_load(&g_set_fps_tgt), n = v == 0 ? 60 : v == 60 ? 30 : 0;
-        atomic_store(&g_set_fps_tgt, n);
-        if (n) setenv("DM_FPS_TARGET", n == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET");
+    else if (item == OVM_PIN) {   // the frame-rate pin: follow -> 60 -> 40 -> 30 -> follow (DM_FPS_PIN, live: the governor re-reads it every 30 frames; over env.txt's once chosen)
+        int v = atomic_load(&g_set_fps_pin), n = v == 0 ? 60 : v == 60 ? 40 : v == 40 ? 30 : 0;
+        atomic_store(&g_set_fps_pin, n);
+        if (n) setenv("DM_FPS_PIN", n == 60 ? "60" : n == 40 ? "40" : "30", 1); else unsetenv("DM_FPS_PIN");
         atomic_fetch_add(&g_fps_ver, 1); settings_save();   // (no bit of dm_menu_state is free: the change count draws the panel again, as the stick area's row does)
     }
     else if (item == OVM_OC) {   // the GPU's turbo clock, off -> on (DM_GPU_TURBO, live; auto and need stay env.txt's)
@@ -886,6 +892,7 @@ static void menu_do(int item) {
         if (on) setenv("DM_GPU_TURBO", "1", 1); else unsetenv("DM_GPU_TURBO");
         atomic_fetch_add(&g_fps_ver, 1); settings_save();
     }
+    else if (item == OVM_MOTION) { motion_set(!atomic_load(&g_motion_on)); settings_save(); }   // the device's gyroscope moves player 1's six-axis sensor (live; motion_set)
     else if (item == OVM_EXIT) {   // two presses: the first arms ("Exit game?"), the second ends the game (menu_exit)
         if (atomic_exchange(&g_menu_exit_armed, 1)) menu_exit();
         dm_haptics_android_tap(); dm_overlay_redraw(); return;
@@ -1550,8 +1557,9 @@ static void shake_sensor(int on) {
     if (!g_sq || !g_accel) return;
     // the rate goes with the registration: enableSensor + setEventRate left it at the default 200 ms on the Y700 (dumpsys sensorservice), too slow for a flick.
     // 200 Hz with the gyroscope (its samples carry the latest acceleration), 60 Hz for shaking alone
-    if (on) ASensorEventQueue_registerSensor(g_sq, g_accel, g_gyro ? 5000 : 16667, 0); else ASensorEventQueue_disableSensor(g_sq, g_accel);
-    if (g_gyro) { if (on) ASensorEventQueue_registerSensor(g_sq, g_gyro, 5000, 0); else ASensorEventQueue_disableSensor(g_sq, g_gyro); }
+    int gyro = on && g_gyro && atomic_load(&g_motion_on);   // the accelerometer's rate follows the gyroscope's registration (its samples carry the latest acceleration)
+    if (on) ASensorEventQueue_registerSensor(g_sq, g_accel, gyro ? 5000 : 16667, 0); else ASensorEventQueue_disableSensor(g_sq, g_accel);
+    if (g_gyro) { if (gyro) ASensorEventQueue_registerSensor(g_sq, g_gyro, 5000, 0); else ASensorEventQueue_disableSensor(g_sq, g_gyro); }
 }
 static JNIEnv *g_ienv; static jobject g_display; static jmethodID g_mRotation, g_mRefreshRate;   // the input thread's JNI: Display rotation and refresh
 static _Atomic uint64_t g_display_refresh_ns;
@@ -1597,6 +1605,7 @@ static void rotation_poll(int64_t now) {
 }
 static void motion_feed(const ASensorEvent *e, const double acc[3]) {   // a gyroscope sample with the latest acceleration (device frame, m/s^2) → the host
     static int log = -1; static int64_t logged;
+    if (!atomic_load(&g_motion_on)) return;   // the menu's row was switched off: in-flight samples after the unregister go nowhere
     if (log < 0) { const char *v = getenv("DM_MOTION_LOG"); log = v && atoi(v) > 0; }
     rotation_poll(e->timestamp);
     double g[3] = {e->vector.x, e->vector.y, e->vector.z}, a[3] = {acc[0], acc[1], acc[2]};
@@ -1648,7 +1657,8 @@ static void shake_start(void) {
     if (!g_accel) { LOG("front end: no accelerometer, shaking the device does nothing"); return; }
     g_sq = ASensorManager_createEventQueue(m, g_ilooper, 2, on_sensor, NULL);
     const char *e = getenv("DM_SHAKE_G"), *mo = getenv("DM_MOTION");
-    if (!(mo && !atoi(mo))) {
+    atomic_store(&g_motion_on, !(mo && !atoi(mo)));   // DM_MOTION=0 (env.txt, the app's per-game setting, settings.txt's motion=) starts it off; the menu's row flips it live
+    if (atomic_load(&g_motion_on)) {
         g_gyro = ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_GYROSCOPE);
         if (g_gyro) LOG("front end: the device's gyroscope (%s) moves the controller's six-axis sensor", ASensor_getName(g_gyro));
         else LOG("front end: no gyroscope: using accelerometer-only shake");
@@ -1656,6 +1666,23 @@ static void shake_start(void) {
     if (g_gyro && motion_raw()) LOG("front end: DM_MOTION_RAW=1: raw device motion without automatic shake override");
     else LOG("front end: shaking the device shakes the controller (threshold %.2f G)", e && atof(e) > 0 ? atof(e) : 1.5);
     shake_sensor(!atomic_load(&g_bg));
+}
+// The pause menu's Motion aiming row (OVM_MOTION): live, and settings.txt's motion= shadows env.txt's DM_MOTION
+// from the first press (as fps_target does). The gyroscope's registration follows at once — shake_sensor re-rates
+// the accelerometer with it (200 Hz with the gyroscope, 60 Hz alone) — and a still sample settles the sensor, so
+// the game reads a resting controller rather than a turn frozen mid-aim.
+static void motion_set(int on) {
+    atomic_store(&g_motion_on, on);
+    setenv("DM_MOTION", on ? "1" : "0", 1);
+    if (on && !g_gyro) {   // booted with DM_MOTION=0: the lookup happens on the first switch-on
+        ASensorManager *m = ASensorManager_getInstanceForPackage(NULL);
+        g_gyro = m ? ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_GYROSCOPE) : NULL;
+        if (g_gyro) LOG("front end: the device's gyroscope (%s) moves the controller's six-axis sensor", ASensor_getName(g_gyro));
+        else LOG("front end: no gyroscope: using accelerometer-only shake");
+    }
+    shake_sensor(!atomic_load(&g_bg));
+    if (!on) { const float rest[3] = {0, 0, -1}, still[3] = {0, 0, 0}; dm_motion_set(rest, still, mono_ns()); }
+    atomic_fetch_add(&g_fps_ver, 1);   // (no bit of dm_menu_state is free: the change count draws the panel again, as the GPU turbo's row does)
 }
 static void *input_thread(void *a) {
     (void)a; JNIEnv *E;
@@ -1694,6 +1721,14 @@ static void *input_thread(void *a) {
         prev = b;
     }
     return NULL;
+}
+// Both shells start it (front_input.h): the accelerometer/gyroscope (shake_start), the display's rotation and
+// refresh polling (rotation_start) and the external screen's controller live on this thread. The app's JNI
+// adapter missed it after the neutral-core switch — the gyroscope was never registered (dumpsys sensorservice:
+// no connection from the app's uid) and motion aiming was dead (Tears of the Kingdom's bow, v0.4.1-alpha04).
+void dm_front_input_start(void) {
+    static int started; if (started++) return;
+    pthread_t t; pthread_create(&t, NULL, input_thread, NULL); pthread_detach(t);
 }
 static void on_queue_created(ANativeActivity *a, AInputQueue *q) { (void)a; g_queue = q; while (!g_ilooper) usleep(1000); AInputQueue_attachLooper(q, g_ilooper, 1, on_input, NULL); }
 static void on_queue_destroyed(ANativeActivity *a, AInputQueue *q) { (void)a; AInputQueue_detachLooper(q); g_queue = NULL; }
@@ -1937,5 +1972,5 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     }
     if (dm_front_boot(root, act->internalDataPath, dpi, sdk, act->vm, env, act->clazz, act->assetManager)) return;
     dm_haptics_android_start(act->vm, act->env, act->clazz, atomic_load(&g_set_rumble)); dm_lan_android_start(act->vm, act->env, act->clazz);
-    pthread_t t; pthread_create(&t, NULL, input_thread, NULL); pthread_detach(t);
+    dm_front_input_start();
 }

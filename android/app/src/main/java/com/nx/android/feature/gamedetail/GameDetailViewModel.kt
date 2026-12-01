@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.nx.android.data.Gamespec
+import com.nx.android.data.FpsTargetSettings
 import com.nx.android.data.ModEntry
 import com.nx.android.data.ModImport
 import com.nx.android.data.ModStore
@@ -29,6 +30,8 @@ data class GameDetailUiState(
     val titleId: String? = null,
     val runOptions: RunOptionsSnapshot? = null,
     val runOptionsFailure: Throwable? = null,
+    /** 帧率限制（数据包 settings.txt 的 fps_target=）：0 游戏自己的，60/30。始终显示该行 */
+    val fpsTarget: Int = 0,
     /** 这一局有没有攻关档案：管理下拉里的「导出AI修复包」按它显隐。 */
     val hasFixPackage: Boolean = false,
     /** 模组页的状态（titleId 还没有时是 null：模组按 title ID 分目录，没有身份就没有模组） */
@@ -87,6 +90,9 @@ class GameDetailViewModel @Inject constructor(
         if (pack != null) {
             runOptionsJob?.cancel()
             runOptionsJob = viewModelScope.launch {
+                val target = FpsTargetSettings.read(pack)   // 几百字节的 settings.txt，直接在调用处读（ViewModel 测试的可控调度器不覆盖真实 IO 线程）
+                if (mutableUiState.value.titleId == titleId) mutableUiState.value =
+                    mutableUiState.value.copy(fpsTarget = target)
                 runCatching { runOptionsRepository.read(pack) }.fold(
                     onSuccess = { snapshot ->
                         if (mutableUiState.value.titleId == titleId) mutableUiState.value =
@@ -115,6 +121,17 @@ class GameDetailViewModel @Inject constructor(
     fun selectMenuButton(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, value, movieFast)
 
     fun selectMovieFast(value: EnvSwitchChoice) = updateRunOptions(mutableUiState.value.runOptions?.language, mutableUiState.value.runOptions?.driver, replay, menuButton, value)
+
+    /** 帧率限制：写数据包 settings.txt 的 fps_target=，下次启动游戏生效（宿主只在启动时读一次） */
+    fun selectFpsTarget(target: Int) {
+        val pack = activePack ?: return
+        val titleId = mutableUiState.value.titleId ?: return
+        viewModelScope.launch {
+            FpsTargetSettings.write(pack, target)   // 几百字节的 settings.txt，直接在调用处写（同上）
+            if (mutableUiState.value.titleId == titleId) mutableUiState.value =
+                mutableUiState.value.copy(fpsTarget = target)
+        }
+    }
 
     private fun updateRunOptions(language: String?, driver: String?, replay: EnvSwitchChoice,
                                   menuButton: EnvSwitchChoice, movieFast: EnvSwitchChoice) {

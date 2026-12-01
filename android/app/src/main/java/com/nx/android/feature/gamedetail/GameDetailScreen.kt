@@ -249,7 +249,7 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
     GameDetailScreen(lib, port, e, installedDrivers, viewModel.saveRepository, viewModel.saveIo,
         viewModel.exportService, viewModel.exportState, viewModel.apkMetaStore,
         uiState, viewModel::selectLanguage, viewModel::selectDriver, viewModel::selectReplay,
-        viewModel::selectMenuButton, viewModel::selectMovieFast,
+        viewModel::selectFpsTarget, viewModel::selectMenuButton, viewModel::selectMovieFast,
         viewModel::selectMod, viewModel::importMod, viewModel::deleteMod,
         actions, onGoBuilds, onRequest, onClose,
         navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
@@ -264,6 +264,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         detailState: GameDetailUiState,
                         onSelectLanguage: (String?) -> Unit, onSelectDriver: (String?) -> Unit,
                         onSelectReplay: (EnvSwitchChoice) -> Unit,
+                        onSelectFpsTarget: (Int) -> Unit,
                         onSelectMenuButton: (EnvSwitchChoice) -> Unit,
                         onSelectMovieFast: (EnvSwitchChoice) -> Unit,
                         onSelectMod: (String?) -> Unit, onImportMod: (File) -> Unit,
@@ -920,7 +921,8 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         DetailTab.RUN -> {
                             if (status == GameStatus.DONE && ported != null) {
                                 RunOptions(installedDrivers, detailState.runOptions, detailState.runOptionsFailure,
-                                    onSelectLanguage, onSelectDriver, onSelectReplay,
+                                    detailState.fpsTarget,
+                                    onSelectLanguage, onSelectDriver, onSelectFpsTarget, onSelectReplay,
                                     onSelectMenuButton, onSelectMovieFast)
                             } else {
                                 Hint(locale.str(R.string.lib_run_options_unavailable), size = 11.sp)
@@ -1412,8 +1414,10 @@ private fun RunOptions(
     installed: List<Driver>,
     options: RunOptionsSnapshot?,
     failure: Throwable?,
+    fpsTarget: Int,
     onSelectLanguage: (String?) -> Unit,
     onSelectDriver: (String?) -> Unit,
+    onSelectFpsTarget: (Int) -> Unit,
     onSelectReplay: (EnvSwitchChoice) -> Unit,
     onSelectMenuButton: (EnvSwitchChoice) -> Unit,
     onSelectMovieFast: (EnvSwitchChoice) -> Unit,
@@ -1445,6 +1449,12 @@ private fun RunOptions(
             // (an absent row is where the default driver goes)
             onSelect = { value -> onSelectDriver(value) }, fallback = systemDriver,
             hint = stringResource(R.string.driver_pick_hint))
+        // 帧率限制：写数据包 settings.txt 的 fps_target=，下次启动生效。只有部分游戏支持（描述里说明）
+        PickRow(stringResource(R.string.lib_fps_target),
+            listOf("0" to stringResource(R.string.lib_fps_target_game), "60" to "60", "30" to "30"),
+            fpsTarget.toString(),
+            onSelect = { onSelectFpsTarget(it.toIntOrNull() ?: 0) }, fallback = stringResource(R.string.lib_fps_target_game),
+            hint = stringResource(R.string.lib_fps_target_hint))
         PickRow(stringResource(R.string.lib_mt_replay), switchChoices, valueOf(options.replay),
             onSelect = { onSelectReplay(choiceOf(it)) }, fallback = follow,
             hint = stringResource(R.string.lib_mt_replay_hint))

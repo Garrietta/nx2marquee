@@ -389,12 +389,6 @@ static void menu_do(int item) {
     else if (item == OVM_STRETCH) dm_menu_setting_set("stretch", !dm_menu_setting_get("stretch", 0));
     else if (item == OVM_SHARP) return;   // (the slider is dragged, or stepped with left and right)
     else if (fps_opt_press(item)) {}   // the counter's rows, corner, colour, outline and size (the store saves)
-    else if (item == OVM_FPS_TGT) {   // the game's frame-rate limit: the game's own -> 60 -> 30 -> the game's own (DM_FPS_TARGET, live; kept in the pack's settings)
-        int v = dm_menu_setting_get("fps_target", 0), n = v == 0 ? 60 : v == 60 ? 30 : 0;
-        dm_menu_setting_set("fps_target", n);
-        if (n) setenv("DM_FPS_TARGET", n == 60 ? "60" : "30", 1); else unsetenv("DM_FPS_TARGET");
-        atomic_fetch_add(&g_fps_ver, 1);   // (no bit of dm_menu_state is free: the change count draws the panel again)
-    }
     else if (item == OVM_OC) {   // the GPU's turbo clock, off -> on (DM_GPU_TURBO, live)
         int on = !dm_menu_setting_get("gpu_turbo", 0);
         dm_menu_setting_set("gpu_turbo", on);

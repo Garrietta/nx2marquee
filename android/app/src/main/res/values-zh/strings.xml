@@ -179,11 +179,6 @@
     <string name="set_section_storage">存储</string>
     <string name="set_section_display">画面</string>
     <string name="set_section_agent">Agent</string>
-    <string name="motion_on">体感瞄准</string>
-    <string name="motion_on_note">设备的转动带动游戏里的六轴传感器（王国之泪的弓）。</string>
-    <string name="motion_no_gyro">这台设备没有陀螺仪。</string>
-    <string name="motion_raw">保留甩动方向</string>
-    <string name="motion_raw_note">游戏读实测的方向，不用宿主生成的波形。</string>
     <string name="set_section_about">关于</string>
     <string name="set_version">版本</string>
     <string name="set_file_provider_title">文件管理器访问</string>
@@ -246,7 +241,6 @@
     <string name="drawer_rate_hint">游戏帧率常在 30–60 之间来回跳时，试试钉在 60；觉得游戏跑得太快时，改用 30。游戏自身限 30 的仍是 30。</string>
     <string name="drawer_docked_hint">开启后按电视的分辨率渲染，画面更清晰，也更耗电；关闭后帧率更高。</string>
     <string name="drawer_group_pad">手柄</string>
-    <string name="drawer_group_motion">体感</string>
     <string name="drawer_group_display">画面</string>
     <string name="drawer_external_display">外接屏</string>
     <string name="drawer_external_hint">游戏画到接上的显示器上，手机当手柄。</string>
@@ -620,6 +614,9 @@
     <string name="lib_menu_button_hint">隐藏屏幕上的菜单按钮，让那块触摸交给游戏；返回键或手柄 Home/Menu 仍能打开暂停菜单。下次启动游戏生效。</string>
     <string name="lib_movie_fast">影片快解码</string>
     <string name="lib_movie_fast_hint">给游戏影片用更快的 NEON 颜色转换和整块拷贝。下次启动游戏生效。</string>
+    <string name="lib_fps_target">帧率限制</string>
+    <string name="lib_fps_target_game">游戏自身</string>
+    <string name="lib_fps_target_hint">把游戏自身的帧率上限改为 60 或 30，下次启动游戏生效。只有部分游戏支持（不支持的游戏改了无效）。</string>
     <string name="lib_no_saves">这个游戏还没有存档</string>
     <string name="lib_exported">已导出</string>
     <string name="lib_export_failed">导出失败：%1$s</string>
