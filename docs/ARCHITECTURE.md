@@ -244,6 +244,14 @@ executed automatically. The standalone rewriter's `DM_PATCHES_EXTRA` accepts
 `CUTS` only; the Android porter replaces it with its generated FPSLocker cuts.
 The warning directs porter users to register their build-specific patches.
 
+## Frame generation (Android)
+
+The optional 2× frame-generation pass (`nxnative/dm/android/gfx_vk_lsfg.c`, adapted from lsfg-vk v1.0.0 under MIT, text in `gfx_vk_lsfg-LICENSE.txt`) generates at most one midpoint per rendered frame. The player supplies a compatible `Lossless.dll` (LSFG 3.1 Performance shaders); the app's document picker copies it into the game's files folder, the host parses the shader resources without loading the DLL's code, and a same-directory rename publishes it only after validation. The DLL is never shipped with the repository or the APK.
+
+The pause menu's Game tab carries the switch, a 60 FPS / No limit target and the import action. The switch defaults to off and is unavailable without a usable DLL; a DLL that disappears during play stops interpolation while keeping the player's setting, and a compatible replacement restores it. Profile defaults come from `android.tsv` `setting=framegen=0/1` and `setting=framegen_target=60/0` (validated by `dm/android/tools/android_profile.py`); a player's older `framegen_target=90` is read as No limit on load.
+
+The presenter budgets midpoints against the measured render cadence and the display's refresh rate. At a 60 FPS target it aims for 60 displayed frames and can let the game render slower when its pacing allows; No limit leaves the game's cadence alone and interpolates only when the display can fit the extra frame (40 real FPS on 60 Hz gets about 20 midpoints per second). Short backlogs keep the render cadence and give queued real frames the next FIFO slot; long stalls, a held game, an external screen without display timing, an unknown refresh rate and movie playback clear the history. The frame counter reports the game's render rate (`RENDER`/渲染), the rate measured from display timing (`DISPLAY`/显示) and submission-based estimates (`PRESENT`/提交) separately. Super resolution and sharpness apply to generated frames as well as real ones. ARM Linux shares the header and presenter but has no menu entry and never generates midpoints.
+
 ## Cheats
 
 Cheat codes are gone on this line: the host's cheat engine (`dm/host/hle_cheats.c`) is not built and the app has
