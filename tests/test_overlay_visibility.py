@@ -29,7 +29,8 @@ class OverlayVisibility(unittest.TestCase):
         struct_in = csrc.between(front, 'struct dm_front_input {', '};') + '};\n'   # front_input.h's plain-data input (the pause menu's own dispatch is the shared ImGui UI's, not under test here)
         zone = csrc.between(front, 'static int zone_stick(', 'static void touch_event(const struct dm_front_input *in) {')   # Stick area half screen (issue #589)
         events = csrc.function(front, 'static void touch_event(const struct dm_front_input *in) {') + csrc.function(front, 'static void pad_mark_used(') + csrc.between(front, 'static int key_data(', 'static int on_input(')   # the touch handler, then the plain-data entries with their helpers and the NativeActivity dispatcher (the lifecycle shells between them are not under test here)
-        menu = csrc.between(front, 'static void menu_do(int item) {', '// ---- 裸数据输入面')   # the real menu actions: Exit game's arm and exit, and the disarm on any other row
+        menu = (csrc.function(front, 'int dm_framegen_enabled(void)') + csrc.function(front, 'static void menu_set_fg_choice(')
+                + csrc.between(front, 'static void menu_do(int item) {', '// ---- 裸数据输入面'))   # the real menu actions: Exit game, the frame-rate limit, GPU turbo and frame generation
         harness = r'''
 #include <assert.h>
 #include <stdatomic.h>
@@ -42,8 +43,13 @@ class OverlayVisibility(unittest.TestCase):
 typedef struct { int32_t id; float x, y; } dm_front_pointer;   // front_input.h's pointer (jni.h is not on the host include path)
 static _Atomic int g_set_overlay, g_overlay, g_pads, g_edit, g_menu_btn = 1;
 static _Atomic int g_cust[2][2][OV_N][4];
-static _Atomic int g_set_zone, g_stick_at[2][2];
-static int layout;
+static _Atomic int g_set_rumble, g_set_fps, g_set_framegen, g_set_sr, g_fps_ver, g_set_labels, g_menu_tab, g_sv_st, g_set_zone, g_stick_at[2][2];
+static _Atomic int g_set_fg_target = 60;
+static int dm_framegen_target(void) { return atomic_load(&g_set_fg_target); }
+static int layout, saves, lossless_available;
+static int vk_lsfg_available(void) { return lossless_available; }
+int dm_menu_audio_available(void) { return 0; }
+int dm_menu_lossless_import_available(void) { return 1; }
 int dm_overlay_layout(void) { return layout; }
 float dm_overlay_scale(void) { return 1; }
 int dm_external_active(void) { return 0; }
@@ -57,7 +63,20 @@ int dm_overlay_custom(int l, int c, float *x, float *y, float *s) {
     (void)l; (void)c; (void)x; (void)y; *s = 1; return 0;
 }
 static void dm_haptics_android_tap(void) {}
-''' + struct_in + visible + hidden + hit + r'''
+static int dm_opmode(void) { return 0; }
+static void dm_set_opmode(int mode) { (void)mode; }
+static int pad_labels(void) { return 0; }
+static void menu_tab(int tab) { (void)tab; }
+static int fps_opt_press(int item) { (void)item; return 0; }
+static void ed_open(void) {}
+static void sp_open(void) {}
+static void save_export(void) {}
+static void menu_audio(void) {}
+static int dll_imports;
+static void menu_lossless_import(void) { ++dll_imports; }
+static void menu_close(void) {}
+static void dm_overlay_redraw(void) {}
+''' + struct_in + visible + hidden + hit + menu + r'''
 // Synthetic Android events. The production dispatch and touch handlers below consume them.
 enum { AINPUT_SOURCE_TOUCHSCREEN = 1, AINPUT_SOURCE_GAMEPAD = 2, AINPUT_SOURCE_JOYSTICK = 4, AINPUT_SOURCE_KEYBOARD = 8 };
 enum { AINPUT_EVENT_TYPE_KEY = 1, AINPUT_EVENT_TYPE_MOTION };
@@ -442,6 +461,32 @@ int main(int argc, char **argv) {
             atomic_store(&g_set_overlay, 0);
             assert(dm_overlay_visible() == 2); controls(0);
             atomic_store(&g_edit, 1); controls(1);
+        } else {
+            // The actual menu action enables controls even with a used pad present,
+            // and persists both choices through the existing settings-save path.
+            atomic_store(&g_set_overlay, 0); saves = 0;
+            menu_do(OVM_OVERLAY);
+            assert(saves == 1 && dm_overlay_visible() == 1); controls(1);
+            menu_do(OVM_OVERLAY);
+            assert(saves == 2 && dm_overlay_visible() == 2); controls(0);
+            menu_do(OVM_FRAMEGEN);
+            assert(!dm_framegen_enabled() && saves == 2);
+            lossless_available = 1;
+            assert(!dm_framegen_enabled());  // Import does not turn on the switch.
+            menu_do(OVM_FRAMEGEN);
+            assert(dm_framegen_enabled() && saves == 3);
+            lossless_available = 0;
+            assert(!dm_framegen_enabled());
+            menu_do(OVM_FRAMEGEN);
+            assert(!dm_framegen_enabled() && saves == 3);
+            lossless_available = 1;
+            assert(dm_framegen_enabled());   // A replacement DLL restores the saved choice.
+            menu_do(OVM_FRAMEGEN);
+            assert(!dm_framegen_enabled() && saves == 4);
+            lossless_available = 0;
+            int before = dll_imports;
+            menu_do(OVM_FG_IMPORT);
+            assert(dll_imports == before + 1 && saves == 4);
         }
     }
     return 0;
