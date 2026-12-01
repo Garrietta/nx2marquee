@@ -121,6 +121,17 @@ git config --global --unset-all http.proxy 2>/dev/null
 
 - Android `/sdcard/Download` ↔ 容器 `/storage/emulated/0/Download`（双向 ✓，
   root 直写 /data/media/0 也会出现在 FUSE 视图 ✓）
+- **物理 SD/TF 卡**（2026-12-01 实测）：`container.config` 加一行
+  `bind_mounts=/mnt/media_rw/FB9A-DC19:/storage/sdcard1`，restart 生效
+  （启动日志出现 `Setting up N custom bind mount(s)`）。注意：
+  - 源必须用**裸 exfat 视图** `/mnt/media_rw/<UUID>`，不要用
+    `/mnt/androidwritable/0/<UUID>`（FUSE 视图的写由 Android FUSE 守护进程按
+    uid 放行，容器 uid 1000 即使有组位也被拒写；裸 exfat 按 gid 1023=ntfsusb
+    放行，zfitness 已在该组 → 读写 ✓，双向回环已验证）
+  - `<UUID>` 是卷 UUID：换卡/重格式化后路径会变，需同步改 config
+  - 挂载为 noexec，只放数据；容器运行时拔卡会 IO 报错，重插后需 restart
+  - app 可能重写 `container.config`（头部 "Generated automatically"），bind 行
+    消失时按原样补回即可
 - **坑**：容器有自己的 `/data/local`（与 Android 的 `/data/local` 无关）；
   `/data/local/tmp` 会被清理（分钟级）；`droidspaces run` 的 stdin 转发不完整
   （大文件截断）——传文件一律走 FUSE 桥落文件
