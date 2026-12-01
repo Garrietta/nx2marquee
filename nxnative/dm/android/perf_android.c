@@ -312,6 +312,7 @@ static int fps_cap_step(void) {
 }
 static uint64_t fg_render_period(void) {
     int fps = atomic_load(&g_fg_display_fps);
+    // 2e9/fps: the render cadence that yields the generated display rate — one real frame per two displayed ones (2× interpolation).
     return fps > 0 && fps_pin() < 0 ? (2000000000ull + fps - 1) / (uint64_t)fps : 0;
 }
 static int64_t g_period_now;   // the period dm_present_period_adapt last returned (the game's, or the adaptive step's when longer), ns

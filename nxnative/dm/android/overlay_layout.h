@@ -314,6 +314,7 @@ static inline int ov_menu_item(int tab, int row) {
 // bit 30 the change toggle for rows that have no bit of their own (the counter options, the stick area, the frame-rate limit, the GPU turbo: the panel reads
 // their live values and the toggle draws it again); bit 31 is never set (a negative state reads as "no menu", which is how a closed one is named). Bit 16: the text entry's panel instead (its edit
 // count below); bit 17: the layout editor (OVE_ST_* below); bit 18: the save picker (OVS_ST)
+#define OVM_TAB_BIT2 24   // dm_menu_state's tab third bit (bits 8 and 19 are the first two): both fronts pack it and the presenter decodes it
 #define OVM_FRAMEGEN_BIT 25
 #define OVM_FG_AVAILABLE_BIT 26
 #define OVM_FG_UNCAPPED_BIT 27

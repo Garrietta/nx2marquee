@@ -727,7 +727,7 @@ int dm_menu_state(void) {
     return atomic_load(&g_set_overlay) | atomic_load(&g_set_rumble) << 1 | (dm_opmode() != 0) << 2 | atomic_load(&g_set_fps) << 3 | (atomic_load(&g_menu_hi) + 1) << 4 |
            (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_set_opacity) - OV_OPACITY_MIN) / 5 << 9 | (atomic_load(&g_set_sharp) / 25) << 13 |
-           (atomic_load(&g_sv_st) & 7) << 20 | ((atomic_load(&g_menu_tab) >> 2 & 1) << 24) | pad_labels() << 28 | atomic_load(&g_set_sr) << 23 |
+           (atomic_load(&g_sv_st) & 7) << 20 | ((atomic_load(&g_menu_tab) >> 2 & 1) << OVM_TAB_BIT2) | pad_labels() << 28 | atomic_load(&g_set_sr) << 23 |
            (lossless && atomic_load(&g_set_framegen)) << OVM_FRAMEGEN_BIT | lossless << OVM_FG_AVAILABLE_BIT |
            (dm_framegen_target() == 0) << OVM_FG_UNCAPPED_BIT |
            atomic_load(&g_menu_exit_armed) << 29 | (atomic_load(&g_fps_ver) & 1) << 30;
