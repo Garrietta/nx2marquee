@@ -4,7 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.nx.android.R
 import com.nx.android.data.AppVersion
 import com.nx.android.data.Configs
@@ -58,6 +62,10 @@ fun BuildCoreDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // 全部构建包都列在这：弹窗占满宽度（平台默认宽度上限 560dp 会把 fillMaxWidth 钳回去，
+        // 必须关掉它宽度才生效），列表长了就地滚
+        modifier = Modifier.fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(stringResource(R.string.build_core_title)) },
         text = {
             val c = choice
@@ -66,7 +74,7 @@ fun BuildCoreDialog(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
             } else {
-                Column {
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                     // main：不用任何配置，纯主代码（排障的对照组）
                     CoreRow(
                         title = stringResource(R.string.build_core_main),
@@ -85,6 +93,8 @@ fun BuildCoreDialog(
                         CoreRow(
                             title = entry.title,
                             detail = entry.description,
+                            // 全部构建包都列：别家游戏的包带上游戏名，免得认不出
+                            game = if (entry.game != titleId) entry.gameName.ifEmpty { entry.game } else "",
                             drift = entry.name in c.drifted,
                             porter = entry.porter,
                             base = entry.base.takeUnless { Configs.fitsApp(it, appVersion) } ?: "",
@@ -112,6 +122,7 @@ fun BuildCoreDialog(
 private fun CoreRow(
     title: String,
     detail: String = "",
+    game: String = "",
     drift: Boolean = false,
     porter: Boolean = false,
     base: String = "",   // 与本机版本不符的适配版本（一致的传 ""，不吵）
@@ -131,7 +142,7 @@ private fun CoreRow(
                 porter -> stringResource(R.string.build_core_porter)
                 base.isNotEmpty() -> stringResource(R.string.build_core_base_version, base)
                 else -> detail
-            }
+            }.let { if (game.isNotEmpty()) listOf(game, it).filter { s -> s.isNotEmpty() }.joinToString(" · ") else it }
             if (sub.isNotEmpty()) {
                 Text(
                     sub,

@@ -247,7 +247,7 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
     DisposableEffect(viewModel, e.titleId) {
         onDispose { viewModel.close(e.titleId) }
     }
-    // 「重建运行库」先弹构建核心选择（main 与这局的全部配置），选完才走重建那扇门
+    // 「重建运行库」先弹构建包选择（main 与全部构建包，不过滤），选完才走重建那扇门
     var rebuildCoreFor by remember { mutableStateOf<Pair<File, String>?>(null) }
     rebuildCoreFor?.let { (pack, label) ->
         BuildCoreDialog(

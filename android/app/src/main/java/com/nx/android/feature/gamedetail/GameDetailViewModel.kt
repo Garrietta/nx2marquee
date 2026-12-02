@@ -110,7 +110,7 @@ class GameDetailViewModel @Inject constructor(
         }
     }
 
-    /** 「重建运行库」弹窗的数据：这局有哪些构建核心、包记录的是哪份（被删了要说）、各有没有漂移 */
+    /** 「重建运行库」弹窗的数据：全部构建包（不按这局过滤）、包记录的是哪份（被删了要说）、各有没有漂移 */
     data class BuildCoreChoice(
         val configs: List<com.nx.android.data.Configs.Entry>,
         val recorded: String,          // 包记录的构建核心（"" = main 或旧包无记录）
@@ -120,7 +120,7 @@ class GameDetailViewModel @Inject constructor(
 
     suspend fun buildCoreChoice(pack: File, titleId: String): BuildCoreChoice = withContext(Dispatchers.IO) {
         val p = paths ?: return@withContext BuildCoreChoice(emptyList(), "", false, emptySet())
-        val configs = com.nx.android.data.Configs.list(p.configs, titleId)
+        val configs = com.nx.android.data.Configs.listAll(p.configs)
         val built = com.nx.android.data.Configs.builtFrom(pack)
         val recorded = if (built.kind == "config") built.folder else ""
         val drifted = configs
