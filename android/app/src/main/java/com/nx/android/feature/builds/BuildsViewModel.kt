@@ -59,6 +59,7 @@ class BuildsViewModel @Inject constructor(
     private val envCheck: EnvCheckState,
     @ApplicationContext app: Context,
     private val paths: AppPaths,
+    private val configImporter: com.nx.android.data.ConfigImporter,
 ) : ViewModel() {
     /** The game profiles the player imported (the app does not carry them) */
     val profilesCount: Int get() = envCheck.profilesCount
@@ -139,7 +140,24 @@ class BuildsViewModel @Inject constructor(
         packStale = pack.stale(gameInfo.info?.titleId.orEmpty())
     }
 
-    /** 读这局有哪些构建核心（纯文件读取，IO 线程）；没有 title ID（新游戏还没识别）就是空 */
+    /** 导入一个构建包（配置档案包 zip）：guest 跑导入器，并存落成新配置后刷新这局的核心列表 */
+    var importingCore by mutableStateOf(false)
+        private set
+
+    fun importBuildCore(context: Context, uri: android.net.Uri,
+                        onDone: (Result<com.nx.android.data.ConfigImporter.Imported>) -> Unit) {
+        importingCore = true
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                configImporter.import(context, uri)
+            }
+            importingCore = false
+            loadBuildCores(gameInfo.info?.titleId.orEmpty())
+            onDone(result)   // 主线程：界面要 Toast、要写选中状态
+        }
+    }
+
+    /** 读这局有哪些构建包（纯文件读取，IO 线程）；没有 title ID（新游戏还没识别）就是空 */
     private fun loadBuildCores(titleId: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val list = if (titleId.isBlank()) emptyList()

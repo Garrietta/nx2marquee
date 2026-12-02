@@ -624,6 +624,10 @@ fun MainScreen(
                         onOpenGameList = { gameListOpen = true },
                         onOpenAgent = { agentPanelOpen = true },
                         onOpenSettings = { settingsOpen = true },
+                        onManageBuildCores = {
+                            settingsSection = SettingsSection.BUILD_CORES
+                            settingsOpen = true
+                        },
                         agentVisible = agentReady,
                     )
                 }

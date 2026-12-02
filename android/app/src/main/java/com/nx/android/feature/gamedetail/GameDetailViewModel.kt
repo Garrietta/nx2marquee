@@ -134,13 +134,7 @@ class GameDetailViewModel @Inject constructor(
         BuildCoreChoice(configs, recorded, recorded.isNotEmpty() && configs.none { it.name == recorded }, drifted)
     }
 
-    /** 删除一份构建核心（只动它自己的文件夹），返回剩下的列表 */
-    suspend fun deleteBuildCore(name: String, titleId: String): List<com.nx.android.data.Configs.Entry> =
-        withContext(Dispatchers.IO) {
-            val p = paths ?: return@withContext emptyList()
-            com.nx.android.data.Configs.delete(java.io.File(p.configs, name))
-            com.nx.android.data.Configs.list(p.configs, titleId)
-        }
+    // 构建核心的导入与删除在 设置 → 构建核心 的管理页（BuildCoresViewModel）；这里只读列表
 
     private val replay: EnvSwitchChoice get() = mutableUiState.value.runOptions?.replay ?: EnvSwitchChoice.FOLLOW
     private val menuButton: EnvSwitchChoice get() = mutableUiState.value.runOptions?.menuButton ?: EnvSwitchChoice.FOLLOW

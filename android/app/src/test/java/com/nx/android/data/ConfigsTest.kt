@@ -30,7 +30,7 @@ class ConfigsTest {
     private fun configsDir(): File = File(tmp.root, "configs").apply { mkdirs() }
 
     private fun aConfig(label: String, title: String, files: Map<String, String>,
-                        baseRefs: Map<String, String> = emptyMap()): File {
+                        baseRefs: Map<String, String> = emptyMap(), base: String = ""): File {
         val folder = File(configsDir(), "$tid--$label")
         val entries = JSONObject()
         for ((rel, body) in files) {
@@ -41,14 +41,15 @@ class ConfigsTest {
         }
         val refs = JSONObject()
         for ((path, digest) in baseRefs) refs.put(path, digest)
-        File(folder, "manifest.json").writeText(JSONObject()
+        val man = JSONObject()
             .put("schema", "nx2a.config.v1")
             .put("game", tid)
             .put("title", title)
             .put("description", "")
             .put("files", entries)
             .put("base_refs", refs)
-            .toString())
+        if (base.isNotEmpty()) man.put("base_code_version", base)
+        File(folder, "manifest.json").writeText(man.toString())
         return folder
     }
 
@@ -79,6 +80,44 @@ class ConfigsTest {
         val configs = configsDir()
         File(configs, "$tid--broken").mkdirs()
         assertTrue(Configs.list(configs, tid).isEmpty())
+    }
+
+    @Test
+    fun `list reads the adapted app version`() {
+        val folder = aConfig("20260101-120000", "older", mapOf("profile/game.tsv" to "g\n"), base = "0.4.1@99c66f25")
+        aConfig("20260102-120000", "newer", mapOf("profile/game.tsv" to "g\n"))
+        val entries = Configs.list(configsDir(), tid)
+        assertEquals("0.4.1@99c66f25", entries.first { it.name == folder.name }.base)
+        assertEquals("", entries.first { it.name != folder.name }.base)
+    }
+
+    @Test
+    fun `listAll returns every game's configs with game names`() {
+        aConfig("20260101-120000", "older", mapOf("profile/game.tsv" to "g\n"), base = "0.4.1@99c66f25")
+        // 另一个游戏的配置（name_zh 进 gameName）
+        val other = "0100BBBB00000000"
+        val folder = File(configsDir(), "$other--20260102-120000")
+        folder.mkdirs()
+        File(folder, "manifest.json").writeText(JSONObject()
+            .put("schema", "nx2a.config.v2").put("game", other)
+            .put("title", "t").put("name_zh", "别的游戏").put("name_en", "Other Game")
+            .put("files", JSONObject()).put("base_refs", JSONObject()).toString())
+        val all = Configs.listAll(configsDir())
+        assertEquals(2, all.size)
+        val mine = all.first { it.game == tid }
+        assertEquals(tid, mine.game)
+        assertEquals("", mine.gameName)   // 老清单没有双名
+        assertEquals("别的游戏", all.first { it.game == other }.gameName)
+    }
+
+    @Test
+    fun `fitsApp only flags a known mismatch`() {
+        assertTrue(Configs.fitsApp("0.4.1@99c66f25", "0.4.1-alpha03"))
+        assertTrue(Configs.fitsApp("0.4.1@99c66f25", "0.4.1"))
+        assertFalse(Configs.fitsApp("0.4.1@99c66f25", "0.4.2-alpha01"))
+        // 没标 base 或拿不到 app 版本：不妄断，不提示
+        assertTrue(Configs.fitsApp("", "0.4.2-alpha01"))
+        assertTrue(Configs.fitsApp("0.4.1@99c66f25", ""))
     }
 
     @Test

@@ -201,6 +201,9 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     /** the game UI (surface, assistant) is in the view tree: the native calls and the input paths are live */
     private var gameUiReady = false
 
+    /** 应用自己的偏好：游戏内助手把手这类开关读它（每次 resume 重读——设置页可能刚改过） */
+    private val prefs by lazy { PrefsStore(this) }
+
     // 助手在游戏画面上的入口（左缘的那条把手）：玩家可以在设置里把它收走
     private var agentBadge by mutableStateOf(true)
     /** 助手的侧抽屉开着吗（游戏里从左边缘那枚徽标进来） */
@@ -474,6 +477,24 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
      * 它属于这个游戏，游戏详情页的日志包会把它一起带走。
      */
     private suspend fun rebuild(pack: File): PrepareOutcome? {
+        // 自动重建（没点名配置）沿用包记录：记录的配置已被删除时不能跟着启动失败——
+        // 显式回落 main，并在这一局的档案里留一句（为什么这局用了 main）
+        var effectiveConfig = configChoice
+        if (effectiveConfig.isBlank()) {
+            val built = com.nx.android.data.Configs.builtFrom(pack)
+            if (built.kind == "config" && built.folder.isNotEmpty() &&
+                !File(paths.configs, built.folder).isDirectory
+            ) {
+                effectiveConfig = "main"
+                Gamespec.appendEvent(
+                    paths.nxHome,
+                    packTitleId.orEmpty(),
+                    Gamespec.REBUILD,
+                    "recorded build core is gone, falling back to main: ${built.folder}",
+                    config = "main",
+                )
+            }
+        }
         val writer = try {
             val log = File(pack, GameLog.REBUILD_FILE)
             log.writeText("")
@@ -481,7 +502,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         } catch (e: Exception) {
             null
         }
-        val result = compiler.rebuild(pack.absolutePath, configChoice) { line ->
+        val result = compiler.rebuild(pack.absolutePath, effectiveConfig) { line ->
             prepareStep = line
             try {
                 writer?.write(line + "\n")
@@ -527,7 +548,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         // 玩家在详情页预设的运行参数，经环境行进宿主：体感的两行（开不开、保留甩动方向）。
         // 帧率档位已搬进数据包的 settings.txt（fps_pin=，与游戏内菜单同一份存储），宿主的 settings_load
         // 自己读——这里只把旧 prefs 存储（抽屉行时代的 RateSettings）一次性搬过去并清掉旧键。
-        val prefs = PrefsStore(this)
         val oldRateKey = FpsPinSettings.oldPrefsKey(titleId.orEmpty())
         FpsPinSettings.migrateFromPrefs(File(pack), prefs.str(oldRateKey))
         prefs.put(oldRateKey, null)
@@ -748,6 +768,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     // ---- lifecycle: the same dance as the NativeActivity's callbacks ----
     override fun onResume() {
         super.onResume()
+        // 助手把手的开关每次回到前台重读：玩家可能刚从设置页关掉它（"关掉后助手只在 App 自己的页面里"）
+        agentBadge = prefs.bool(PrefsStore.AGENT_BADGE, true)
         // 助手看得见的页面状态：游戏页在前台时它说了算（这一局是哪一局、跑的是什么参数）
         pageState.setGame(gamePageState())
         if (!gameUiReady) return   // Loading 期：宿主还没就位

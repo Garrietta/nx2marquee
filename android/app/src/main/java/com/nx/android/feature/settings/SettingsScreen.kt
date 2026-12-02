@@ -98,6 +98,7 @@ enum class SettingsSection(@StringRes val title: Int) {
     ENVIRONMENT(R.string.env_section),
     STORAGE(R.string.set_section_storage),
     DRIVERS(R.string.driver_section),
+    BUILD_CORES(R.string.set_section_build_cores),
     AGENT(R.string.set_section_agent),
     ABOUT(R.string.set_section_about),
 }
@@ -151,6 +152,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
+                        SettingsSection.BUILD_CORES -> BuildCoresSection()
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
                         SettingsSection.ABOUT -> AboutSection(ob, update, actions)

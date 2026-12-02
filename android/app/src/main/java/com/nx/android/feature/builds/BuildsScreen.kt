@@ -25,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +53,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.nx.android.R
 import com.nx.android.agent.ui.AgentEntry
 import com.nx.android.appstate.LibraryState
 import com.nx.android.appstate.PortState
+import com.nx.android.data.Configs
 import com.nx.android.domain.ALIAS_AUTO
 import com.nx.android.domain.GameFile
 import com.nx.android.domain.GameIdentity
@@ -96,7 +106,8 @@ private fun sourceMatchesTarget(target: File, candidate: File): Boolean {
 fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 actions: AppActions, onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                 onOpenProfiles: () -> Unit, onOpenGameList: () -> Unit, onOpenAgent: () -> Unit = {},
-                onOpenSettings: () -> Unit = {}, agentVisible: Boolean = true) {
+                onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
+                agentVisible: Boolean = true) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
     LaunchedEffect(uiState.running) { if (uiState.running) viewModel.buildStarted() }
@@ -114,7 +125,8 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
     }
     BuildsScreen(viewModel.library, viewModel, uiState, keys, envReady, actions, onRequest, onLog,
         onImportProfiles = onOpenProfiles, onOpenGameList = onOpenGameList,
-        onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings, agentVisible = agentVisible)
+        onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings,
+        onManageBuildCores = onManageBuildCores, agentVisible = agentVisible)
 }
 
 @Composable
@@ -123,7 +135,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
                          onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
-                         agentVisible: Boolean = true) {
+                         onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true) {
     val locale = LocalAppLocale.current
     val running = uiState.running
     val target = uiState.target?.let(::File) ?: uiState.gameFile.takeIf { running }?.let { File(it) }
@@ -131,8 +143,11 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
     val current = uiState.history.firstOrNull { it.id == viewModel.port.buildId }
 
     Box(Modifier.fillMaxSize()) {
+    val pageScroll = rememberPageScroll()
+    // 换了目标游戏就滚回顶部：构建包卡在最上面，别让玩家自己找
+    LaunchedEffect(target?.absolutePath) { pageScroll.scrollTo(0) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberPageScroll()).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().verticalScroll(pageScroll).padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when {
@@ -142,7 +157,8 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                 onBack = { viewModel.closeBuild() },
             )
             target != null && viewModel.preparing && !running ->
-                TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest, onOpenSettings)
+                TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest, onOpenSettings,
+                    onManageBuildCores)
             current != null -> TaskDetail(
                 lib, current, viewModel, actions, onLog,
                 active = running,
@@ -300,8 +316,9 @@ private fun CancelConfirmDialog(onCancel: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                        f: File, actions: AppActions, onRequest: (PickerRequest) -> Unit,
-                       onOpenSettings: () -> Unit = {}) {
+                       onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {}) {
     val locale = LocalAppLocale.current
+    val context = LocalContext.current
     val status = lib.statusOf(f)
     var cfg by remember(f.absolutePath, viewModel.preparedConfig) {
         mutableStateOf(viewModel.preparedConfig ?: lib.configOf(f))
@@ -312,7 +329,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
     val canStart = f.isFile && f.canRead() && envReady && storageOk && !port.running && keys.isNotBlank() && status != GameStatus.PORTING
     val info = viewModel.gameInfo.info
 
-    // 三张卡，一件事一张：目标（是哪个游戏、文件在哪）· 识别到的文件 · 构建选项
+    // 几张卡，一件事一张：目标（是哪个游戏、文件在哪）· 构建包（用哪份代码构建）· 识别到的文件 · 构建选项
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Section(stringResource(R.string.builds_target)) {
             // 身份块：状态徽章、游戏名、title ID、库的状态
@@ -340,6 +357,42 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
             }
             if (viewModel.preparedConfigWasMissing) Hint(stringResource(R.string.builds_config_missing_saved))
         }
+
+        // 构建包是一级选择（默认内置 main）：选中的配置被删了（下拉里有、列表里没有）就回落 main
+        if (cfg.buildCore.isNotEmpty() && viewModel.buildCores.none { it.name == cfg.buildCore }) {
+            cfg = cfg.copy(buildCore = ""); lib.setConfig(f, cfg)
+        }
+        BuildCoreCard(
+            cores = viewModel.buildCores,
+            current = cfg.buildCore,
+            drift = cfg.buildCore in viewModel.coreDrift,
+            importing = viewModel.importingCore,
+            onSelect = { cfg = cfg.copy(buildCore = it); lib.setConfig(f, cfg) },
+            onImport = { uri ->
+                viewModel.importBuildCore(context, uri) { result ->
+                    result
+                        .onSuccess { imported ->
+                            val word = if (imported.result == "parked") {
+                                // 为这局导入的，导完直接用上
+                                if (imported.game.equals(viewModel.gameInfo.info?.titleId, ignoreCase = true)) {
+                                    cfg = cfg.copy(buildCore = imported.config); lib.setConfig(f, cfg)
+                                }
+                                context.getString(R.string.build_core_imported, imported.title)
+                            } else context.getString(R.string.build_core_import_same)
+                            Toast.makeText(context, word, Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure {
+                            val reason = if (it is IllegalArgumentException) {
+                                context.getString(R.string.build_core_import_not_package)
+                            } else it.message.orEmpty()
+                            Toast.makeText(context,
+                                context.getString(R.string.build_core_import_failed, reason),
+                                Toast.LENGTH_SHORT).show()
+                        }
+                }
+            },
+            onManage = onManageBuildCores,
+        )
 
         // 识别到的文件：移植器认出了什么、从哪认出的、这一轮打哪个版本，以及文件该怎么放
         val readError = viewModel.gameInfo.error
@@ -406,32 +459,6 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
         // 构建选项：选项（可收起）与开始按钮
         OptionsCard(open = configOpen, onToggle = { configOpen = !configOpen }) {
             if (configOpen) {
-                // 构建核心：这局有配置才出现这一行（新游戏没有配置不添乱）；
-                // 选中的配置被删了（下拉里有、列表里没有）就回落 main
-                if (viewModel.buildCores.isNotEmpty()) {
-                    if (cfg.buildCore.isNotEmpty() && viewModel.buildCores.none { it.name == cfg.buildCore }) {
-                        cfg = cfg.copy(buildCore = ""); lib.setConfig(f, cfg)
-                    }
-                    PickRow(
-                        label = stringResource(R.string.builds_core_label),
-                        options = listOf("" to stringResource(R.string.build_core_main)) +
-                            viewModel.buildCores.map { c ->
-                                val label = if (c.description.isNotEmpty()) "${c.title} · ${c.description}" else c.title
-                                c.name to (if (c.porter) "$label（${stringResource(R.string.build_core_porter)}）" else label)
-                            },
-                        current = cfg.buildCore,
-                        onSelect = { cfg = cfg.copy(buildCore = it); lib.setConfig(f, cfg) },
-                        fallback = stringResource(R.string.build_core_main),
-                        hint = stringResource(R.string.builds_core_hint),
-                    )
-                    if (cfg.buildCore in viewModel.coreDrift) {
-                        Text(
-                            stringResource(R.string.build_core_drift),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error, fontSize = 11.sp,
-                        )
-                    }
-                }
                 ConfigRow(stringResource(R.string.builds_touch_game), cfg.touch) { cfg = cfg.copy(touch = it); lib.setConfig(f, cfg) }
                 ConfigRow(stringResource(R.string.builds_60fps), cfg.fps60) { cfg = cfg.copy(fps60 = it); lib.setConfig(f, cfg) }
                 ConfigRow(stringResource(R.string.builds_experimental), cfg.experimental) { cfg = cfg.copy(experimental = it); lib.setConfig(f, cfg) }
@@ -804,5 +831,96 @@ private fun History(port: BuildsUiState, viewModel: BuildsViewModel) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
         Hint(stringResource(R.string.builds_history_retention))
+    }
+}
+
+/**
+ * 构建包卡（构建页最顶部）：用哪份代码构建这局——内置 main 或这局的某份配置。
+ * 下拉选、浏览全部（发布站）、导入配置档案包，都在这张卡上；管理（删除）在 设置 → 构建包。
+ */
+@Composable
+private fun BuildCoreCard(
+    cores: List<Configs.Entry>,
+    current: String,
+    drift: Boolean,
+    importing: Boolean,
+    onSelect: (String) -> Unit,
+    onImport: (Uri) -> Unit,
+    onManage: () -> Unit,
+) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val mainLabel = stringResource(R.string.build_core_main)
+    val shown = cores.firstOrNull { it.name == current }?.title ?: mainLabel
+    val pickConfig = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImport(uri)
+    }
+    GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+        Text(stringResource(R.string.builds_core_label),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box {
+                QuietButton(shown, onClick = { open = !open },
+                    modifier = Modifier.width(200.dp),
+                    trailing = { Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp)) })
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(200.dp)) {
+                    DropdownMenuItem(
+                        text = { Text(mainLabel, fontWeight = if (current.isEmpty()) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { open = false; onSelect("") },
+                    )
+                    for (c in cores) {
+                        DropdownMenuItem(
+                            text = { Text(c.title, fontWeight = if (c.name == current) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = { open = false; onSelect(c.name) },
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Configs.PACKAGES_URL))) }
+            }) {
+                Text(stringResource(R.string.build_core_browse_all), fontSize = 12.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(
+                enabled = !importing,
+                onClick = { pickConfig.launch(arrayOf("application/zip", "application/octet-stream")) },
+            ) {
+                if (importing) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(R.string.build_core_import), fontSize = 12.sp)
+                }
+            }
+        }
+        // 什么时候需要这张卡：内置构建包不行时，去网上找别人修复好的
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.build_core_card_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+        )
+        if (drift) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.build_core_drift),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error, fontSize = 11.sp,
+            )
+        }
+        // 删除不在这张卡上：去 设置 → 构建包（删除永不触发重建，那里写明白了）
+        Text(
+            stringResource(R.string.build_core_manage),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clickable { onManage() }
+                .padding(vertical = 4.dp),
+        )
     }
 }
