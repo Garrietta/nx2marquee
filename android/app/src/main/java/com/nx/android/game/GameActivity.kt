@@ -281,7 +281,15 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     // 宿主菜单的「导入 Lossless.dll」：App 只提供系统文件选择器，落点是宿主的数据包目录——
     // Native.start 把 pack 当 DM_ROOT 交给宿主，settings.txt 与 DLL 都在那里，不是 App 的 filesDir。
-    private val gameFiles by lazy { org.nx2a.GameFiles(this, packPath?.let { File(it) } ?: filesDir) }
+    // 导入成功顺带把这份 DLL 存为共享副本：之后启动没有 DLL 的游戏自动补齐，不用再导一次。
+    private val gameFiles by lazy {
+        org.nx2a.GameFiles(this, packPath?.let { File(it) } ?: filesDir) { dll ->
+            SharedLossless.store(sharedLosslessFile(), dll)
+        }
+    }
+
+    /** 共享副本的路径：外部文件目录不可用时退回内部 filesDir。 */
+    private fun sharedLosslessFile(): File = SharedLossless.storeFile(getExternalFilesDir(null) ?: filesDir)
 
     /** 宿主从输入线程经 JNI 调来：只负责弹选择器，UI 的活交给 GameFiles 自己切回主线程。 */
     fun importLosslessDll() = gameFiles.openLossless()
@@ -389,6 +397,9 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         prepareStep = ""
         prepareReason = ""
         prepareJob = prepareScope.launch {
+            // 共享副本只补缺：包内已有 DLL 不动；补不上不挡启动（宿主按无 DLL 处理）。
+            val filled = withContext(Dispatchers.IO) { SharedLossless.fillIfMissing(File(pack), sharedLosslessFile()) }
+            if (filled) AppLog.line("[lossless] shared Lossless.dll filled into the pack")
             val outcome = prepareRuntime(File(pack))
             withContext(Dispatchers.Main) {
                 if (outcome.ok) {
