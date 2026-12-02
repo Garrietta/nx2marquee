@@ -138,16 +138,36 @@ def build_args(title_id: str, output: Path, jobs=None, dm: Path = None) -> list[
     return args
 
 
-def profile_candidates(pack, title_id):
+def profile_candidates(pack, title_id, main=False):
     """Where the profile this pack was built with may live: the pack's own copy first (the two tsv files travel
     with the pack, so a rebuild on another device - or after the workspace is gone - finds them), then the build
     workspace's own copies (the headroom copy, the derived one, the provisional one - older packs rely on them
-    until their first successful rebuild writes the pack's copy), then the player's imported profiles."""
+    until their first successful rebuild writes the pack's copy), then the player's imported profiles.
+    main=True (a rebuild that picked no config): the pre-config backup (profile-main/, written by the first
+    config rebuild) outranks the pack's copy — a config rebuild overwrites that copy with the config's tables,
+    and main must compile what it compiled before any config existed."""
+    if main:
+        yield Path(pack) / 'profile-main' / title_id
     yield Path(pack) / 'profile' / title_id
     build = Path(os.environ.get('NX2A_WORK') or tempfile.gettempdir()) / f'{title_id}_build'
     for name in ('profile-mem', 'profile-derived', 'profile'):
         yield build / name / title_id
     yield profiles_layer.layer_dir() / title_id
+
+
+def backup_main_profile(pack, title_id):
+    """配置重建要覆盖 pack 的内嵌档案副本：先把现有副本留底到 profile-main/<tid>（一次性——留的是
+    最后一次 main 构建的表；之后 main 重建用它，与无配置机制时的行为一致）。没有现存副本（这局从
+    配置起步）或已留过都不动；留底失败不挡构建（main 重建退回现有候选）。"""
+    current = Path(pack) / 'profile' / title_id
+    backup = Path(pack) / 'profile-main' / title_id
+    if not current.is_dir() or backup.exists():
+        return
+    try:
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(current, backup)
+    except OSError:
+        pass
 
 
 def profile_fingerprint(directory, dm: Path = None):
@@ -165,13 +185,14 @@ def profile_fingerprint(directory, dm: Path = None):
         return hashlib.sha256(header.read_bytes()).hexdigest()
 
 
-def find_profile(pack, title_id):
+def find_profile(pack, title_id, main=False):
     """(the profile to rebuild with, whether any candidate was there at all)
 
     The pack carries the profile it was built with (embed_profile), so the first usable candidate
     wins: the pack's own copy, then the build workspace's, then the player's imported layer. There
-    is no fingerprint check — the profile the pack carries is the truth by decision."""
-    for candidate in profile_candidates(pack, title_id):
+    is no fingerprint check — the profile the pack carries is the truth by decision.
+    main=True (no config picked): the pre-config backup outranks the pack's copy (see profile_candidates)."""
+    for candidate in profile_candidates(pack, title_id, main=main):
         if profile_fingerprint(candidate) is not None: return candidate, True
     return None, False
 
@@ -184,12 +205,13 @@ def find_profile(pack, title_id):
 BUILD_TABLE_FILES = ('ue_malloc.tsv', 'fps_locks.tsv')
 
 
-def stage_profile(profile: Path, staged: Path, title_id: str, pack: Path, emit) -> list[str]:
+def stage_profile(profile: Path, staged: Path, title_id: str, pack: Path, emit, main=False) -> list[str]:
     """Copy the whole profile into the build's scratch folder — the fingerprint then hashes exactly
     what the build compiles — and fill any per-build table the profile copy lacks from the other
     candidates: the pack's copy, the build workspace, the player's imported profiles layer. Emits
     the staged file list and returns it; a table that exists nowhere is reported and the rebuild
-    carries on (the wide existing semantics: no new hard failure)."""
+    carries on (the wide existing semantics: no new hard failure). main: the no-config rebuild —
+    its table filling follows the main candidate order (the pre-config backup first)."""
     staged.mkdir(parents=True)
     names = []
     for src in sorted(profile.iterdir()):
@@ -199,7 +221,7 @@ def stage_profile(profile: Path, staged: Path, title_id: str, pack: Path, emit) 
     missing = []
     for name in BUILD_TABLE_FILES:
         if (staged / name).is_file(): continue
-        source = next((c for c in profile_candidates(pack, title_id)
+        source = next((c for c in profile_candidates(pack, title_id, main=main)
                        if c.resolve() != profile.resolve() and (c / name).is_file()), None)
         if source is None:
             missing.append(name); continue
@@ -255,8 +277,9 @@ def rebuild(pack, *, jobs=None, emit=print, config_dir=None, prestaged=False):
         candidate = Path(config_dir) / config_store.PROFILE_DIR / title_id
         if profile_fingerprint(candidate, dm=dm) is not None:
             profile = candidate   # the config's own profile wins over the pack's embedded copy
+        backup_main_profile(pack, title_id)   # 覆盖内嵌副本前给 main 留底（激活时的 embed_profile 会盖掉它）
     if profile is None:
-        profile, _found = find_profile(pack, title_id)
+        profile, _found = find_profile(pack, title_id, main=config_dir is None)
     if profile is None:
         raise ValueError('No game profile for this game. Port the game again from its original files.')
     stage = None
@@ -272,7 +295,7 @@ def rebuild(pack, *, jobs=None, emit=print, config_dir=None, prestaged=False):
             # stage_profile fills them from the build workspace or the imported profiles layer.
             profile_root = scratch / 'profile'
             staged_profile = profile_root / title_id
-            stage_profile(profile, staged_profile, title_id, pack, emit)
+            stage_profile(profile, staged_profile, title_id, pack, emit, main=config_dir is None)
             chosen = profile_fingerprint(staged_profile, dm=dm)
             output = scratch / 'host'
             android = os.environ.get('NX2A_HOST_OS') != 'linux'   # the launcher's line builds the pack's own Linux ELF

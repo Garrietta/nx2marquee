@@ -50,8 +50,9 @@ def read_package(zip_path, staging):
         man = json.loads(man_path.read_text(encoding='utf-8'))
     except ValueError:
         fail(f'包里的 {MANIFEST} 读不懂')
-    if man.get('schema') != config_store.SCHEMA:
+    if man.get('schema') not in (config_store.SCHEMA, config_store.SCHEMA_V1):
         fail(f'清单的 schema 不认：{man.get("schema")!r}')
+    man = config_store.migrate_manifest(man)   # v1 包读成 v2（base_refs 三态化），落地统一写 v2
     game = str(man.get('game', '')).upper()
     if not config_store.TID.match(game):
         fail('清单里没有合法的 game（title ID）：认不出这是哪一局')

@@ -20,7 +20,8 @@ import tempfile
 import time
 from pathlib import Path
 
-SCHEMA = 'nx2a.config.v1'
+SCHEMA = 'nx2a.config.v2'
+SCHEMA_V1 = 'nx2a.config.v1'
 MANIFEST = 'manifest.json'
 PROFILE_DIR = 'profile'
 OVERLAY_DIR = 'overlay'
@@ -63,12 +64,27 @@ def folder_name(tid: str, label: str) -> str:
     return f'{tid.upper()}--{label}'
 
 
+def migrate_manifest(man: dict) -> dict:
+    """A v1 manifest read as v2: base_refs' plain digest strings become tri-state entries
+    (a digest -> exact; an empty string, recorded for a file the base tree did not have -> absent).
+    v2 manifests pass through untouched."""
+    if man.get('schema') == SCHEMA_V1:
+        refs = {}
+        for rel, sha in man.get('base_refs', {}).items():
+            refs[rel] = {'state': 'exact', 'digest': sha} if sha else {'state': 'absent', 'digest': ''}
+        man['base_refs'] = refs
+        man['schema'] = SCHEMA
+    return man
+
+
 def read_manifest(folder: Path) -> dict:
     try:
         man = json.loads((Path(folder) / MANIFEST).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    return man if man.get('schema') == SCHEMA else {}
+    if man.get('schema') not in (SCHEMA, SCHEMA_V1):
+        return {}
+    return migrate_manifest(man)
 
 
 def write_manifest(folder: Path, man: dict):
@@ -114,7 +130,7 @@ def config_digest(folder: Path) -> str:
 
 
 def new_config(root: Path, tid: str, *, title: str, source: str, description: str = '',
-               base_version: str = '', label: str = '') -> Path:
+               base_version: str = '', label: str = '', name_en: str = '', name_zh: str = '') -> Path:
     """A fresh config folder <tid>--<label> (the label defaults to the current time) with its manifest."""
     if not TID.match(tid):
         raise ValueError(f'not a title ID: {tid!r}')
@@ -128,26 +144,42 @@ def new_config(root: Path, tid: str, *, title: str, source: str, description: st
     (folder / OVERLAY_DIR).mkdir(parents=True)
     now = time.strftime('%Y-%m-%dT%H:%M:%S')
     write_manifest(folder, {'schema': SCHEMA, 'game': tid.upper(), 'title': title, 'description': description,
+                            'name_en': name_en, 'name_zh': name_zh,
                             'source': source, 'base_code_version': base_version,
                             'created_at': now, 'updated_at': now, 'files': {}, 'base_refs': {}})
     return folder
 
 
-def record_files(folder: Path, tool: Path = None, base_version: str = '') -> dict:
+def record_files(folder: Path, tool: Path = None, base_version: str = '', keep_base: bool = False) -> dict:
     """Refresh the manifest after the config's content changed: the per-file digests, the base refs of the
-    overlay paths (the tool tree's digest of each, for the drift check) and the update time."""
+    overlay paths and the update time. Each base ref is tri-state: exact (the base tree's digest at record
+    time - the drift check compares against it), absent (the base tree has no such file: an overlay-added
+    file, never drift), unknown (no baseline to compare - an old package without orig; informational only).
+    keep_base=True keeps every existing entry untouched (an ingest wrote the true orig baselines; recomputing
+    them from the current tree would mask the drift the check exists to catch)."""
     folder = Path(folder)
     man = read_manifest(folder)
     if not man:
         raise ValueError(f'{folder} holds no {SCHEMA} manifest')
     files = content_files(folder)
     man['files'] = files
+    old = man.get('base_refs', {})
     refs = {}
     for rel in files:
         if not rel.startswith(OVERLAY_DIR + '/'):
             continue
-        target = (Path(tool) / rel[len(OVERLAY_DIR) + 1:]) if tool else None
-        refs[rel[len(OVERLAY_DIR) + 1:]] = _sha256(target) if target and target.is_file() else ''
+        inner = rel[len(OVERLAY_DIR) + 1:]
+        prev = old.get(inner)
+        if keep_base and prev:
+            refs[inner] = prev
+            continue
+        target = (Path(tool) / inner) if tool else None
+        if target and target.is_file():
+            refs[inner] = {'state': 'exact', 'digest': _sha256(target)}
+        elif tool:
+            refs[inner] = {'state': 'absent', 'digest': ''}
+        else:
+            refs[inner] = prev or {'state': 'unknown', 'digest': ''}
     man['base_refs'] = refs
     if base_version:
         man['base_code_version'] = base_version
@@ -181,15 +213,25 @@ def list_configs(root: Path, tid: str) -> list:
 
 
 def drift(folder: Path, tool: Path) -> list:
-    """The overlay paths whose tool-tree file changed since the config recorded its base refs (an APK update):
-    the config may no longer fit the code. Profile-only configs never drift."""
+    """The overlay paths whose tool-tree file changed since the config recorded its exact base ref (an APK
+    update): the config may no longer fit the code. Only exact baselines can drift - unknown (no baseline,
+    see unknown_bases) and absent (overlay-added files) never do. Profile-only configs never drift."""
     man = read_manifest(folder)
     out = []
-    for rel, base in man.get('base_refs', {}).items():
+    for rel, ref in man.get('base_refs', {}).items():
+        if ref.get('state') != 'exact':
+            continue
         target = Path(tool) / rel
-        if not base or not target.is_file() or _sha256(target) != base:
+        if not target.is_file() or _sha256(target) != ref.get('digest', ''):
             out.append(rel)
     return out
+
+
+def unknown_bases(folder: Path) -> list:
+    """The overlay paths with no baseline to compare (old packages without orig): informational only,
+    never part of the drift alerts."""
+    man = read_manifest(folder)
+    return [rel for rel, ref in man.get('base_refs', {}).items() if ref.get('state') == 'unknown']
 
 
 def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:

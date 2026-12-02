@@ -97,6 +97,57 @@ class ConfigStoreTest(unittest.TestCase):
         cs.record_files(pure, tool=self.tool)
         self.assertEqual(cs.drift(pure, self.tool), [])
 
+    def test_tri_state_base_refs(self):
+        folder = self.make_config()
+        (folder / 'overlay/nxnative/dm/android').mkdir(parents=True)
+        (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // fixed\n')
+        (folder / 'overlay/nxnative/dm/android/brand_new.c').write_text('int added;\n')
+        man = cs.record_files(folder, tool=self.tool)
+        # an overlay-added file (the tool tree has none) is absent, never drift
+        self.assertEqual(man['base_refs']['nxnative/dm/android/brand_new.c']['state'], 'absent')
+        self.assertEqual(man['base_refs']['nxnative/dm/android/gfx.c']['state'], 'exact')
+        (self.tool / 'nxnative/dm/android/gfx.c').write_text('int gfx; // upstream changed\n')
+        self.assertEqual(cs.drift(folder, self.tool), ['nxnative/dm/android/gfx.c'])
+        # no tool tree at hand: unknown, informational only
+        blind = self.make_config(label='20261203-000000')
+        (blind / 'overlay/nxnative/dm').mkdir(parents=True)
+        (blind / 'overlay/nxnative/dm/x.c').write_text('int x;\n')
+        man = cs.record_files(blind)
+        self.assertEqual(man['base_refs']['nxnative/dm/x.c']['state'], 'unknown')
+        self.assertEqual(cs.unknown_bases(blind), ['nxnative/dm/x.c'])
+        self.assertEqual(cs.drift(blind, self.tool), [])
+
+    def test_keep_base_protects_the_orig_baseline(self):
+        folder = self.make_config()
+        (folder / 'overlay/nxnative/dm/android').mkdir(parents=True)
+        (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // fixed\n')
+        man = cs.read_manifest(folder)
+        man['base_refs']['nxnative/dm/android/gfx.c'] = {'state': 'exact', 'digest': 'orig-baseline'}
+        cs.write_manifest(folder, man)
+        # a refresh without keep_base recomputes from the current tree (masking the drift)...
+        man = cs.record_files(folder, tool=self.tool)
+        self.assertNotEqual(man['base_refs']['nxnative/dm/android/gfx.c']['digest'], 'orig-baseline')
+        # ...with keep_base the ingest-written baseline survives
+        man = cs.read_manifest(folder)
+        man['base_refs']['nxnative/dm/android/gfx.c'] = {'state': 'exact', 'digest': 'orig-baseline'}
+        cs.write_manifest(folder, man)
+        man = cs.record_files(folder, tool=self.tool, keep_base=True)
+        self.assertEqual(man['base_refs']['nxnative/dm/android/gfx.c']['digest'], 'orig-baseline')
+
+    def test_v1_manifest_migrates_on_read(self):
+        folder = self.make_config()
+        (folder / 'overlay/nxnative/dm').mkdir(parents=True)
+        (folder / 'overlay/nxnative/dm/x.c').write_text('int x;\n')
+        cs.record_files(folder, tool=self.tool)
+        man = cs.read_manifest(folder)
+        man['schema'] = cs.SCHEMA_V1
+        man['base_refs'] = {'nxnative/dm/x.c': 'a' * 64, 'nxnative/dm/gone.c': ''}
+        (folder / 'manifest.json').write_text(json.dumps(man), encoding='utf-8')
+        man = cs.read_manifest(folder)
+        self.assertEqual(man['schema'], cs.SCHEMA)
+        self.assertEqual(man['base_refs']['nxnative/dm/x.c'], {'state': 'exact', 'digest': 'a' * 64})
+        self.assertEqual(man['base_refs']['nxnative/dm/gone.c'], {'state': 'absent', 'digest': ''})
+
     def test_stage_for_build(self):
         folder = self.make_config()
         (folder / 'overlay/nxnative/dm/android').mkdir(parents=True)

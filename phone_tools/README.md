@@ -37,7 +37,8 @@ On the phone they live at `$NX2A_REPO/tools/` (`NX2A_REPO` is the app's `files/t
 | `gamespec_unpack.py` | bring a fix package back in: check every member before writing anything, resolve the title ID, land it in that game's case folder (or in staging when a local case already exists) |
 | `config_pack.py` | a game's build config, packed as a config archive: the config folder's whole content (the manifest, `profile/`, `overlay/`) and the case document — every path red-line scanned first |
 | `config_unpack.py` | bring a config archive back in: verify the per-file digests, scan the red lines, then park it as a new sibling config named by the import time (never a merge, never an overwrite, nothing left behind on failure) |
-| `gamespec_migrate.py` | turn an old case overlay (`files/` + `fix.md`) into the game's config folder: the profile tables into `profile/`, the rest of the engine into `overlay/` with base refs for the drift check, the overlay kept read-only |
+| `gamespec_migrate.py` | turn an old case overlay (`files/` + `fix.md`) into the game's config folder: the profile tables into `profile/`, the rest of the engine into `overlay/` with base refs for the drift check, the overlay kept read-only; `ingest` lands a fix package the same way (`--update` merges into the game's existing config) |
+| `config_write.py` | the fix worker's pen: `start` opens (or reuses) the game's working config under `configs/`, `record` refreshes its manifest after each coherent step (per-file digests, tri-state baselines, the adapted version) — the tool tree is never edited |
 | `memory_embed.py` | the static embedding model as a lookup table: the model artifact (5.6 MB) turned into a vector for a text, in plain python, no numpy |
 | `memory_search.py` | the search over what this phone knows: the upstream's pull requests, the knowledge documents, the closed issues and the player's own cases, in one index, with the pull request and issue numbers on every hit |
 

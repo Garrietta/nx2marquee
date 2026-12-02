@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""AI 修复的落点：把修复写进这局的构建配置（configs/<tid>--<标签>/），主代码树全程不动。
+
+    python3 $NX2A_REPO/tools/config_write.py start --game <title ID>            # 建或复用这局的工作配置
+    python3 $NX2A_REPO/tools/config_write.py record --config <文件夹名>          # 改完内容后刷新清单
+
+用法（修复阶段，每个连贯步骤一次）：
+    1. start 拿到配置文件夹（已存在就复用——一局一个工作配置，构建下拉里不堆）
+    2. 改动以完整副本落进配置：共享文件 cp 进 overlay/（仓库相对路径），档案表写 profile/<tid>/
+    3. record 刷新清单（逐文件摘要、三态基线、适配版本、updated_at）
+    4. 验证：python3 -m porter rebuild-runtime <数据包> --config <文件夹名>（暂存树构建）
+
+record 只刷新清单，不替你复制文件——复制是你干的（cp 就行），它保证清单与内容一致。
+红线在这里守：配置里出现游戏文件、密钥或越界路径，record 拒并说清是哪一项。
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nx2a_common import add_json, emit, fail  # noqa: E402
+from gamespec_migrate import base_version_of  # noqa: E402
+from gamespec_pack import refuse_reason  # noqa: E402
+
+sys.path.insert(0, os.environ.get('NX2A_REPO', ''))
+from porter import config_store  # noqa: E402
+
+
+def roots():
+    root = config_store.configs_root()
+    if root is None:
+        fail('没有配置目录（NX2A_CONFIGS）：这个命令只在手机上用')
+    tool = config_store.tool_root()
+    if tool is None:
+        fail('没有代码树（NX2A_REPO）：这个命令只在手机上用')
+    root.mkdir(parents=True, exist_ok=True)
+    return root, tool
+
+
+def cmd_start(a):
+    root, tool = roots()
+    game = a.game.upper()
+    if not config_store.TID.match(game):
+        fail(f'不是 title ID：{a.game!r}')
+    found = config_store.list_configs(root, game)
+    if found and not a.new:
+        chosen = found[0]   # 一局一个工作配置：复用最新的那份（构建下拉默认也是它）
+        folder = chosen['folder']
+        reused = True
+    else:
+        folder = config_store.new_config(
+            root, game, title=a.title or 'AI 修复', source='ai-fix',
+            description=a.description, base_version=base_version_of(tool))
+        reused = False
+    man = config_store.read_manifest(folder)
+    return {'game': game, 'config': folder.name, 'title': man.get('title', ''),
+            'reused': reused, 'path': str(folder)}
+
+
+def scan_red_lines(folder, files):
+    """配置内容逐项过红线；有一项不行就拒（与导出/导入同一把尺）。"""
+    for rel in files:
+        target = rel.split('/', 1)[1] if rel.startswith(('profile/', 'overlay/')) else rel
+        bad = refuse_reason(target)
+        if bad:
+            fail(bad)
+        if rel.startswith('overlay/') and config_store.overlay_target(target) is None:
+            fail(f'{target}：overlay 只装引擎（nxnative/）与移植器（porter/）的改动，别的位置带不了')
+
+
+def cmd_record(a):
+    root, tool = roots()
+    folder = root / a.config
+    parsed = config_store.parse_name(a.config)
+    if parsed is None or not folder.is_dir():
+        fail(f'configs/ 下没有配置 {a.config}')
+    files = config_store.content_files(folder)
+    scan_red_lines(folder, files)
+    man = config_store.record_files(folder, tool=tool, base_version=base_version_of(tool),
+                                    keep_base=True)   # 首录之后的基线不随工具树动（漂移检查靠它）
+    return {'game': parsed[0], 'config': a.config, 'files': len(files),
+            'digest': config_store.digest_of(files), 'updated_at': man.get('updated_at', '')}
+
+
+def main():
+    parser = argparse.ArgumentParser(description='把 AI 修复写进这局的构建配置（主代码树不动）')
+    add_json(parser)   # 顶层与子命令都收 --json（子命令用 SUPPRESS，不盖顶层的值）
+    sub = parser.add_subparsers(dest='cmd', required=True)
+    s = sub.add_parser('start', help='建或复用这局的工作配置')
+    s.add_argument('--game', required=True, help='那局的 title ID')
+    s.add_argument('--title', default='', help='配置的标题（新建时；默认「AI 修复」）')
+    s.add_argument('--description', default='', help='配置的描述（新建时）')
+    s.add_argument('--new', action='store_true', help='另起一份新配置（默认复用这局最新的那份）')
+    s.add_argument('--json', action='store_true', default=argparse.SUPPRESS,
+                   help='print the result as JSON instead of a table')
+    r = sub.add_parser('record', help='内容改完后刷新清单（摘要、基线、适配版本、时间）')
+    r.add_argument('--config', required=True, help='configs/ 下的配置文件夹名（start 打印的那个）')
+    r.add_argument('--json', action='store_true', default=argparse.SUPPRESS,
+                   help='print the result as JSON instead of a table')
+    args = parser.parse_args()
+
+    result = cmd_start(args) if args.cmd == 'start' else cmd_record(args)
+    if args.cmd == 'start':
+        text = (f"{result['game']}: 工作配置 {result['config']}（{result['title']}）"
+                + ('——复用已有的' if result['reused'] else '——新建的'))
+    else:
+        text = f"{result['config']}: 清单已刷新（{result['files']} 个内容文件，摘要 {result['digest'][:16]}）"
+    emit(args, result, text)
+
+
+if __name__ == '__main__':
+    main()
