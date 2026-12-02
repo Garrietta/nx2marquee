@@ -45,6 +45,20 @@ val copyGameList by tasks.registering(Copy::class) {
 
 tasks.named("preBuild").configure { dependsOn(copyGameList) }
 
+// The overlay's pixel font (the pause menu and the frame-rate counter draw with it): an app asset,
+// not payload. A -PnoPayload quick build needs it just the same - without it the overlay falls back
+// to Latin-1 and every Chinese/Japanese/Korean label comes out as a box. Full builds get the same
+// file from the payload's assets (build_assets.py), so this directory is wired in only for noPayload.
+val overlayFontAssets = layout.buildDirectory.dir("generated/overlayFont")
+val copyOverlayFont by tasks.registering(Copy::class) {
+    val fontDir = rootProject.file("../nxnative/dm/third_party/fusion-pixel-font")
+    from(fontDir.resolve("fusion-pixel-12px-proportional-zh_tw.nxpf")) { rename { "ui.bin" } }
+    from(fontDir) { include("**/*.txt") }   // the font's licenses ride along
+    into(overlayFontAssets.get().asFile.resolve("font"))
+}
+
+tasks.named("preBuild").configure { dependsOn(copyOverlayFont) }
+
 android {
     namespace = "com.nx.android"
     compileSdk = 37
@@ -82,6 +96,9 @@ android {
             // environment unpacked (the unpacked tree is in the app's own folder, so it survives the update).
             if (!project.hasProperty("noPayload") && assetsDir.asFile.exists()) {
                 assets.directories.add(assetsDir.asFile.absolutePath)
+            } else {
+                // noPayload leaves the payload out, not the app: the overlay font stays (see above)
+                assets.srcDir(overlayFontAssets.get().asFile)
             }
             // The Vulkan driver loader, in the app's own native library folder: the host dlopens it by name and
             // that folder is where the linker looks (jniLibs.useLegacyPackaging keeps it extracted there).

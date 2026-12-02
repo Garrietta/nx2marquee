@@ -76,7 +76,7 @@ def romfs_sizes(d):   # {path in the RomFS: size} of the pack in d, '/'-separate
 
 
 def build(dst, *, profile, version, display, patched, romfs, shaders, aoc=None, sysdata=None, language='en-US', languages=(), package=None, env=(), settings=None, files=None, text=None,
-          icon=None, drivers=None, profile_h=None, pack_base=None, romfs_at=None, exe=None, progress=None):
+          icon=None, drivers=None, profile_h=None, pack_base=None, romfs_at=None, exe=None, progress=None, built_from=None):
     """Write the pack to dst (replacing it). profile: the AndroidProfile; package: the app's, when not the profile's; env: more env.txt rows, after the profile's; settings: settings.txt values over the profile's;
     languages: supported Switch language codes from the NACP when language is 'system';
     files: {name in the pack: source} (the 60 fps memory writes, fpslock.tsv; the button-icon font; subfolders for the app's mode: host/, drivers/, overlay/, icon.png);
@@ -143,6 +143,9 @@ def build(dst, *, profile, version, display, patched, romfs, shaders, aoc=None, 
     if drivers: man['drivers'] = list(drivers)
     if exe: man['exe'] = exe   # the Linux line's own executable in the pack (host/dmhost), which the launcher runs
     if profile_h: man['profile_h'] = profile_h
+    # the build config the pack was built from ({kind: config, folder, title, digest, at} or {kind: main}):
+    # a rebuild compiles with that config again, not whatever happens to be selected later
+    if built_from: man['built_from'] = built_from
     if parts := {p: k for p in SEEDABLE if (k := part_key(tmp, p))}: man['parts'] = parts   # the content keys install's seeding compares
     (tmp / MANIFEST).write_text(json.dumps(man, indent=2), encoding='utf-8')
     # the exported saves (the player's backups) are not the build's own: the pack is rebuilt whole, so they are put aside and put back

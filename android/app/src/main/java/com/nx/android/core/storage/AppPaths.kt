@@ -14,6 +14,9 @@ class AppPaths @Inject constructor(
     val files = context.filesDir
     val rootfs = File(files, "rootfs")
     val tool = File(files, "tool")
+
+    /** 构建配置：一个游戏一个文件夹（清单 + profile/ + overlay/）。在 payload 替换区之外，环境重建不动它 */
+    val configs = File(files, "configs")
     val home = File(files, "home")
     val nxHome = File(files, "nx2a")
     val tmp = File(files, "tmp")

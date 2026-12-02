@@ -58,7 +58,8 @@ class BuildsViewModel @Inject constructor(
     private val prefs: PrefsStore,
     private val envCheck: EnvCheckState,
     @ApplicationContext app: Context,
-    paths: AppPaths,
+    private val paths: AppPaths,
+    private val configImporter: com.nx.android.data.ConfigImporter,
 ) : ViewModel() {
     /** The game profiles the player imported (the app does not carry them) */
     val profilesCount: Int get() = envCheck.profilesCount
@@ -114,10 +115,19 @@ class BuildsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BuildsUiState())
 
+    /** 构建核心选择器的数据：目标游戏的全部配置（识别出 title ID 后读取），以及各有没有漂移 */
+    var buildCores by mutableStateOf<List<com.nx.android.data.Configs.Entry>>(emptyList())
+        private set
+    var coreDrift by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     init {
         // 每读完一次游戏信息就照着它做一次决定（读到的答案属于当前选中的那个文件）
         viewModelScope.launch {
-            snapshotFlow { gameInfo.reads }.collect { applyProfile(gameInfo.info) }
+            snapshotFlow { gameInfo.reads }.collect {
+                applyProfile(gameInfo.info)
+                loadBuildCores(gameInfo.info?.titleId.orEmpty())
+            }
         }
         // 档案包的时效（与上面那条并列，不动它）：换了游戏、或者玩家导入过档案包之后重算
         viewModelScope.launch {
@@ -128,6 +138,36 @@ class BuildsViewModel @Inject constructor(
     /** 这一版的档案包里有、玩家那一份里没有 */
     private fun checkPack() {
         packStale = pack.stale(gameInfo.info?.titleId.orEmpty())
+    }
+
+    /** 导入一个构建包（配置档案包 zip）：guest 跑导入器，并存落成新配置后刷新这局的核心列表 */
+    var importingCore by mutableStateOf(false)
+        private set
+
+    fun importBuildCore(context: Context, uri: android.net.Uri,
+                        onDone: (Result<com.nx.android.data.ConfigImporter.Imported>) -> Unit) {
+        importingCore = true
+        viewModelScope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                configImporter.import(context, uri)
+            }
+            importingCore = false
+            loadBuildCores(gameInfo.info?.titleId.orEmpty())
+            onDone(result)   // 主线程：界面要 Toast、要写选中状态
+        }
+    }
+
+    /** 读这局有哪些构建包（纯文件读取，IO 线程）；没有 title ID（新游戏还没识别）就是空 */
+    private fun loadBuildCores(titleId: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val list = if (titleId.isBlank()) emptyList()
+                else com.nx.android.data.Configs.list(paths.configs, titleId)
+            val drift = list
+                .filter { com.nx.android.data.Configs.drift(File(paths.configs, it.name), paths.tool).isNotEmpty() }
+                .map { it.name }.toSet()
+            buildCores = list
+            coreDrift = drift
+        }
     }
 
     fun setTarget(file: File?, config: GameConfig? = null, savedConfigMissing: Boolean = false) {

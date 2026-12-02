@@ -87,6 +87,7 @@ import com.nx.android.data.drivers.Drivers
 import com.nx.android.data.hasGyroscope
 import com.nx.android.data.library.LibraryFileScanner
 import com.nx.android.data.playback.PackEnvStore
+import com.nx.android.domain.PortablePack
 import com.nx.android.domain.RuntimeBuildMarker
 import com.nx.android.game.GameActivity.Companion.prepareScope
 import com.nx.android.game.overlay.audioOutputDevices
@@ -136,6 +137,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         const val EXTRA_TITLE_ID = "title_id"  // keeps the saves, the temp and the log apart per game
         const val EXTRA_NAME = "name"
         const val EXTRA_REBUILD = "rebuild"    // the runtime is rebuilt first, whatever it looks like now
+        const val EXTRA_CONFIG = "config"      // which build core the rebuild compiles with (a configs/ folder; absent = the pack's own record)
 
         /** a start already happened in this process: a recreated activity takes the running game's window over */
         @Volatile var hostRunning = false
@@ -177,6 +179,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var packName: String = ""
     /** 这次进来是要重建运行库的（游戏闪退后玩家点的「重新构建」）：目录里那份对不上也不将就，重编一次 */
     private var forceRebuild = false
+    private var configChoice = ""   // 这次重建点名要用的构建核心（"" = 沿用包记录）
 
     /** 玩家在处理哪一局：助手据此知道这局是哪一局、运行参数是什么 */
     private fun gamePageState(): PageState {
@@ -197,6 +200,9 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     /** the game UI (surface, assistant) is in the view tree: the native calls and the input paths are live */
     private var gameUiReady = false
+
+    /** 应用自己的偏好：游戏内助手把手这类开关读它（每次 resume 重读——设置页可能刚改过） */
+    private val prefs by lazy { PrefsStore(this) }
 
     // 助手在游戏画面上的入口（左缘的那条把手）：玩家可以在设置里把它收走
     private var agentBadge by mutableStateOf(true)
@@ -304,6 +310,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         packTitleId = intent.getStringExtra(EXTRA_TITLE_ID)?.ifEmpty { null }
         packName = intent.getStringExtra(EXTRA_NAME) ?: ""
         forceRebuild = intent.getBooleanExtra(EXTRA_REBUILD, false)
+        configChoice = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
         immersive()
         drawOverCutout()
         if (hostRunning) { installGameUi(); setupExternalDisplay(); return }   // a recreation (the system rebuilt the activity): the running game takes the new window in surfaceCreated
@@ -419,6 +426,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                         packTitleId.orEmpty(),
                         Gamespec.LAUNCH_FAILED,
                         outcome.reason,
+                        config = packPath?.let { PortablePack.configOf(File(it)) }.orEmpty(),
                     )
                 }
             }
@@ -480,6 +488,24 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
      * 它属于这个游戏，游戏详情页的日志包会把它一起带走。
      */
     private suspend fun rebuild(pack: File): PrepareOutcome? {
+        // 自动重建（没点名配置）沿用包记录：记录的配置已被删除时不能跟着启动失败——
+        // 显式回落 main，并在这一局的档案里留一句（为什么这局用了 main）
+        var effectiveConfig = configChoice
+        if (effectiveConfig.isBlank()) {
+            val built = com.nx.android.data.Configs.builtFrom(pack)
+            if (built.kind == "config" && built.folder.isNotEmpty() &&
+                !File(paths.configs, built.folder).isDirectory
+            ) {
+                effectiveConfig = "main"
+                Gamespec.appendEvent(
+                    paths.nxHome,
+                    packTitleId.orEmpty(),
+                    Gamespec.REBUILD,
+                    "recorded build core is gone, falling back to main: ${built.folder}",
+                    config = "main",
+                )
+            }
+        }
         val writer = try {
             val log = File(pack, GameLog.REBUILD_FILE)
             log.writeText("")
@@ -487,7 +513,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         } catch (e: Exception) {
             null
         }
-        val result = compiler.rebuild(pack.absolutePath) { line ->
+        val result = compiler.rebuild(pack.absolutePath, effectiveConfig) { line ->
             prepareStep = line
             try {
                 writer?.write(line + "\n")
@@ -502,6 +528,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
             packTitleId.orEmpty(),
             Gamespec.REBUILD,
             if (result.success) "runtime rebuild done" else "runtime rebuild failed: ${result.reason}",
+            config = packPath?.let { PortablePack.configOf(File(it)) }.orEmpty(),
         )
         if (!result.success) return PrepareOutcome(reason = result.reason)
         return null
@@ -522,6 +549,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 packTitleId.orEmpty(),
                 Gamespec.LAUNCH_FAILED,
                 prepareReason,
+                config = packPath?.let { PortablePack.configOf(File(it)) }.orEmpty(),
             )
             return
         }
@@ -531,7 +559,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         // 玩家在详情页预设的运行参数，经环境行进宿主：体感的两行（开不开、保留甩动方向）。
         // 帧率档位已搬进数据包的 settings.txt（fps_pin=，与游戏内菜单同一份存储），宿主的 settings_load
         // 自己读——这里只把旧 prefs 存储（抽屉行时代的 RateSettings）一次性搬过去并清掉旧键。
-        val prefs = PrefsStore(this)
         val oldRateKey = FpsPinSettings.oldPrefsKey(titleId.orEmpty())
         FpsPinSettings.migrateFromPrefs(File(pack), prefs.str(oldRateKey))
         prefs.put(oldRateKey, null)
@@ -752,6 +779,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     // ---- lifecycle: the same dance as the NativeActivity's callbacks ----
     override fun onResume() {
         super.onResume()
+        // 助手把手的开关每次回到前台重读：玩家可能刚从设置页关掉它（"关掉后助手只在 App 自己的页面里"）
+        agentBadge = prefs.bool(PrefsStore.AGENT_BADGE, true)
         // 助手看得见的页面状态：游戏页在前台时它说了算（这一局是哪一局、跑的是什么参数）
         pageState.setGame(gamePageState())
         if (!gameUiReady) return   // Loading 期：宿主还没就位

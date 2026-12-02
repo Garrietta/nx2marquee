@@ -17,11 +17,12 @@ data class RuntimeUpdateResult(val success: Boolean, val reason: String = "")
  */
 class RuntimeCompiler @Inject constructor(private val guestLauncher: GuestProcessLauncher) {
     fun rebuild(pack: String,
+                config: String = "",
                 log: (String) -> Unit): RuntimeUpdateResult {
         var committed = false
         var reason = ""
         return try {
-            val process = guestLauncher.guest(args(pack))
+            val process = guestLauncher.guest(args(pack, config))
             process.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     val event = PortEvents.parse(line)
@@ -51,7 +52,11 @@ class RuntimeCompiler @Inject constructor(private val guestLauncher: GuestProces
     }
 
     companion object {
-        fun args(pack: String): List<String> =
-            listOf("-m", "porter.phone_cli", "rebuild-runtime", pack, "--progress", "json")
+        /** config：构建核心（configs/ 下的文件夹名）；空 = 沿用数据包记录的那一份（porter 自己解析） */
+        fun args(pack: String, config: String = ""): List<String> {
+            val args = mutableListOf("-m", "porter.phone_cli", "rebuild-runtime", pack, "--progress", "json")
+            if (config.isNotBlank()) args += listOf("--config", config.trim())
+            return args
+        }
     }
 }

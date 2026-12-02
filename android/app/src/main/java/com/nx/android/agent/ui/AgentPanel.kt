@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -570,6 +571,29 @@ fun AgentPanel(
                         )
                         Text(
                             stringResource(R.string.agent_fix_package_pick),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AgentPalette.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    // 修复游戏转构建包：预填批量收割任务（旧格式案卷 → configs/ 构建包），玩家点发送才开工
+                    GlassChip(
+                        modifier = Modifier.fillMaxWidth().height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        onClick = {
+                            conversation.updateDraft(context.getString(R.string.agent_harvest_prompt))
+                        },
+                    ) {
+                        Icon(
+                            Icons.Filled.Build,
+                            null,
+                            Modifier.size(13.dp),
+                            tint = AgentPalette.Ink2,
+                        )
+                        Text(
+                            stringResource(R.string.agent_harvest_chip),
                             style = MaterialTheme.typography.labelMedium,
                             color = AgentPalette.Ink,
                             maxLines = 1,

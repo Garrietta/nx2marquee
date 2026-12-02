@@ -25,12 +25,13 @@ REPO = Path(__file__).resolve().parent.parent.parent
 # What the app needs from the repository: the pipeline and the engine. The desktop app's GUI (PySide6), the probes,
 # the tests and the documentation are not on the phone.
 KEEP = ['porter', 'nxnative']
-SKIP_DIRS = {'__pycache__', '.git', '.github', '.githooks', '.claude', '.idea', '.vscode', 'probes', 'tests', 'devtools',
-             'packaging', 'docs', 'gui', 'ios', 'out', 'build', '.pytest_cache'}
+SKIP_DIRS = {'__pycache__', '.git', '.github', '.githooks', '.claude', '.idea', '.vscode', 'probe', 'probes', 'tests',
+             'devtools', 'packaging', 'docs', 'gui', 'ios', 'out', 'build', '.pytest_cache'}
 # The tool's own tree holds what a local build left behind (nx_extract's bin/ and obj/): the phone does not need it.
 # The build tools have bin directories of their own (the toolchain's clang/bin, its bin/glslc): they are part of the
-# tools, so only the tool's tree is stripped of them.
-TOOL_SKIP = SKIP_DIRS | {'bin', 'obj'}
+# tools, so only the tool's tree is stripped of them. dmsh_xlate_bin is the iOS chain's prebuilt shader translator:
+# the phone runs the one built for it (tool/tools/dmsh_xlate), never this one (4.65 MB of dead weight).
+TOOL_SKIP = SKIP_DIRS | {'bin', 'obj', 'dmsh_xlate_bin'}
 SKIP_FILES = {'.DS_Store'}
 # The two fonts the shared font is built from (dm/tools/cjk_font.py): the phone never rebuilds it, so the built font
 # and the license texts travel and the sources do not (4.25 MB of sources for 3.16 MB of built font).
@@ -122,6 +123,16 @@ def nuget_packages(target: Path, cache: Path = None):
     return target
 
 
+def strip_bytecode(target: Path):
+    """No __pycache__ / *.pyc in what ships: the build machine's bytecode is for its own interpreter
+    (a Mac's 3.14 is dead weight on the phone's 3.13), and the phone regenerates what it needs on
+    first import. The rootfs's own bytecode is its own affair (it matches its interpreter)."""
+    for p in sorted(target.rglob('__pycache__'), reverse=True):
+        if p.is_dir(): shutil.rmtree(p, ignore_errors=True)
+    for p in target.rglob('*.pyc'):
+        p.unlink(missing_ok=True)
+
+
 def wheels(target: Path, cache: Path = None):
     """The Python modules, as the aarch64 wheels for the rootfs's Python (3.13).
     A copy in the cache is used when there is one: the download needs the network."""
@@ -129,6 +140,7 @@ def wheels(target: Path, cache: Path = None):
     if cache and cache.exists():
         print(f'>> the Python modules (from {cache})')
         shutil.copytree(cache, target)
+        strip_bytecode(target)
         return target
     print('>> the Python modules (aarch64 wheels for Python 3.13)')
     tmp = Path(str(target) + '.tmp')
@@ -145,13 +157,14 @@ def wheels(target: Path, cache: Path = None):
         with zipfile.ZipFile(wheel) as z: z.extractall(target)
         print(f'   {wheel.name}')
     shutil.rmtree(tmp, ignore_errors=True)
+    strip_bytecode(target)
     return target
 
 
 # The programs outside the rootfs that the closure needs: the build tools and the C# tools. They are Linux
 # binaries too, and the libraries they want are the rootfs's.
 ROOTFS_EXT = ['toolchain/clang/bin/clang', 'toolchain/clang/bin/ld.lld', 'toolchain/clang/bin/llvm-strip',
-              'toolchain/bin/glslc', 'tool/nxnative/dm/gfx/tools/dmsh_xlate_bin/dmsh_xlate',
+              'toolchain/bin/glslc',
               'tool/tools/nx_extract/nx_extract', 'tool/tools/dmsh_xlate/dmsh_xlate']
 
 

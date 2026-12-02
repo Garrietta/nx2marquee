@@ -3,7 +3,6 @@ package com.nx.android.feature.gamedetail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import android.net.Uri
-import com.nx.android.data.Gamespec
 import com.nx.android.data.saves.SaveIo
 import com.nx.android.domain.GameApkExport
 import com.nx.android.domain.GameApkExportService
@@ -35,8 +34,8 @@ class GameDetailViewModelTest {
         val options = FakeRunOptionsRepository()
         val store = ViewModelStore()
         try {
-            val first = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options, FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(), Gamespec.Presence(File("/nx2a_no_case_here")), { _ -> null })
-            val second = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options, FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(), Gamespec.Presence(File("/nx2a_no_case_here")), { _ -> null })
+            val first = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options, FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(), { _ -> null })
+            val second = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options, FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(), { _ -> null })
             store.put("detail-one", first)
             store.put("detail-two", second)
             val firstPack = File("/games/one")
@@ -72,8 +71,7 @@ class GameDetailViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val options = FakeRunOptionsRepository()
         val vm = GameDetailViewModel(SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), options,
-            FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(),
-            Gamespec.Presence(File("/nx2a_no_case_here")), { _ -> null })
+            FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(), { _ -> null })
         try {
             vm.open(TITLE_ONE, File("/games/one"))
             advanceUntilIdle()
@@ -93,30 +91,6 @@ class GameDetailViewModelTest {
             vm.close(TITLE_ONE)
             advanceUntilIdle()
             Dispatchers.resetMain()
-        }
-    }
-
-    @Test
-    fun `the fix package flag follows this game's case file`() {
-        val home = File(System.getProperty("java.io.tmpdir"), "nx2a_detail_${System.nanoTime()}")
-        val case = File(File(home, "gamespec"), TITLE_ONE)
-        case.mkdirs()
-        File(case, Gamespec.SPEC_FILE).writeText("# case\n")
-        val vm = GameDetailViewModel(
-            SavedStateHandle(), FakeSaveRepository(), FakeSaveIo(), FakeRunOptionsRepository(),
-            FakeExportService(), com.nx.android.appstate.ExportState(), FakeApkMetaStore(),
-            Gamespec.Presence(home), { _ -> null },
-        )
-        try {
-            vm.open(TITLE_ONE, File("/games/one"))
-            assertEquals(true, vm.uiState.value.hasFixPackage)
-            vm.open(TITLE_TWO, File("/games/two"))
-            assertEquals(false, vm.uiState.value.hasFixPackage)
-        } finally {
-            File(case, Gamespec.SPEC_FILE).delete()
-            case.delete()
-            File(home, "gamespec").delete()
-            home.delete()
         }
     }
 

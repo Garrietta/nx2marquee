@@ -350,6 +350,50 @@ for name in ('libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', '
     def rebuild_with(self, said):
         return runtime_update.rebuild(self.pack, jobs=1, emit=said.append)
 
+    # ---- 2A.2：配置重建不污染 main 的档案来源（pack 内嵌副本被配置表覆盖前留底 profile-main/）----
+
+    def a_config(self, text='effective game profile FROM CONFIG'):
+        """一个配置文件夹：profile/<tid>/ 里是自己的档案表"""
+        cfg = self.root / 'cfg'
+        d = cfg / 'profile' / self.title
+        d.mkdir(parents=True, exist_ok=True)
+        (d / 'game.tsv').write_text(text)
+        (d / 'android.tsv').write_text('effective android profile')
+        return cfg
+
+    def a_config_rebuild(self, cfg):
+        return runtime_update.rebuild(self.pack, jobs=1, emit=lambda _: None,
+                                      config_dir=cfg, prestaged=True)
+
+    def test_a_config_rebuild_backs_up_the_packs_embedded_profile(self):
+        self.profile(self.pack / 'profile', 'effective game profile MAIN')
+        self.a_config_rebuild(self.a_config())
+        # 覆盖前留底：main 的表进了 profile-main/；配置表进了内嵌副本（激活的 embed_profile）
+        self.assertEqual((self.pack / 'profile-main' / self.title / 'game.tsv').read_text(),
+                         'effective game profile MAIN')
+        self.assertEqual((self.pack / 'profile' / self.title / 'game.tsv').read_text(),
+                         'effective game profile FROM CONFIG')
+
+    def test_a_main_rebuild_after_a_config_rebuild_uses_the_backup(self):
+        self.profile(self.pack / 'profile', 'effective game profile MAIN')
+        self.a_config_rebuild(self.a_config())
+        self.rebuild()   # main：留底优先于被配置盖过的内嵌副本
+        self.assertEqual((self.pack / 'profile' / self.title / 'game.tsv').read_text(),
+                         'effective game profile MAIN')
+
+    def test_the_backup_is_written_once(self):
+        self.profile(self.pack / 'profile', 'effective game profile MAIN')
+        self.a_config_rebuild(self.a_config())
+        self.a_config_rebuild(self.a_config('effective game profile OTHER CONFIG'))
+        # 第二次配置重建不盖留底：留的仍是最后一次 main 构建的表
+        self.assertEqual((self.pack / 'profile-main' / self.title / 'game.tsv').read_text(),
+                         'effective game profile MAIN')
+
+    def test_a_pack_built_from_a_config_from_day_one_gets_no_backup(self):
+        # 首次构建就是配置构建：没有 main 的表可留，不留底（main 重建退回现有候选）
+        self.a_config_rebuild(self.a_config())
+        self.assertFalse((self.pack / 'profile-main').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

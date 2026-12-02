@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import com.nx.android.data.Gamespec
 import com.nx.android.data.FpsTargetSettings
 import com.nx.android.data.ModEntry
 import com.nx.android.data.ModImport
@@ -33,8 +32,8 @@ data class GameDetailUiState(
     val runOptionsFailure: Throwable? = null,
     /** 帧率限制（数据包 settings.txt 的 fps_target=）：0 游戏自己的，60/30。始终显示该行 */
     val fpsTarget: Int = 0,
-    /** 这一局有没有攻关档案：管理下拉里的「导出AI修复包」按它显隐。 */
-    val hasFixPackage: Boolean = false,
+    /** 这局用的构建包（包记录的 built_from 文件夹名；"" = main 或旧包）：非空时管理下拉给「导出构建包」 */
+    val builtCoreFolder: String = "",
     /** 模组页的状态（titleId 还没有时是 null：模组按 title ID 分目录，没有身份就没有模组） */
     val mods: ModsState? = null,
 )
@@ -63,10 +62,10 @@ class GameDetailViewModel @Inject constructor(
     val exportState: com.nx.android.appstate.ExportState,
     /** 导出身份（包名/作者/邮箱/描述）按 titleId 存着，弹框打开自动预填 */
     val apkMetaStore: com.nx.android.domain.ApkMetaStore,
-    /** 档案有没有：只读，游戏页的下拉靠它决定给不给「导出AI修复包」。 */
-    private val fixPackages: Gamespec.Presence,
     /** 模组库的工厂（CoreModule 提供：prefs 壳 + mods 目录，按 title ID 分目录） */
     private val modsOf: (@JvmSuppressWildcards (String) -> ModStore?),
+    // Hilt 总会提供真的 AppPaths；可空 + 默认只是为了 JVM 测试能直接构造（它们不碰构建核心）
+    private val paths: com.nx.android.core.storage.AppPaths? = null,
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(
         GameDetailUiState(savedStateHandle[KEY_TITLE_ID]),
@@ -83,17 +82,19 @@ class GameDetailViewModel @Inject constructor(
         activePack = pack
         modStore = if (titleId.isBlank()) null else modsOf(titleId)
         mutableUiState.value = if (changed) {
-            GameDetailUiState(titleId, hasFixPackage = fixPackages.has(titleId))
+            GameDetailUiState(titleId)
         } else {
-            mutableUiState.value.copy(hasFixPackage = fixPackages.has(titleId))
+            mutableUiState.value
         }
         refreshMods()
         if (pack != null) {
             runOptionsJob?.cancel()
             runOptionsJob = viewModelScope.launch {
                 val target = FpsTargetSettings.read(pack)   // 几百字节的 settings.txt，直接在调用处读（ViewModel 测试的可控调度器不覆盖真实 IO 线程）
+                val core = com.nx.android.data.Configs.builtFrom(pack)
+                    .let { if (it.kind == "config") it.folder else "" }   // 同一个小 JSON，一并读出
                 if (mutableUiState.value.titleId == titleId) mutableUiState.value =
-                    mutableUiState.value.copy(fpsTarget = target)
+                    mutableUiState.value.copy(fpsTarget = target, builtCoreFolder = core)
                 runCatching { runOptionsRepository.read(pack) }.fold(
                     onSuccess = { snapshot ->
                         if (mutableUiState.value.titleId == titleId) mutableUiState.value =
@@ -108,6 +109,27 @@ class GameDetailViewModel @Inject constructor(
             }
         }
     }
+
+    /** 「重建运行库」弹窗的数据：全部构建包（不按这局过滤）、包记录的是哪份（被删了要说）、各有没有漂移 */
+    data class BuildCoreChoice(
+        val configs: List<com.nx.android.data.Configs.Entry>,
+        val recorded: String,          // 包记录的构建核心（"" = main 或旧包无记录）
+        val recordedMissing: Boolean,  // 记录的那份已被删除
+        val drifted: Set<String>,      // 漂移的构建核心（文件夹名）
+    )
+
+    suspend fun buildCoreChoice(pack: File, titleId: String): BuildCoreChoice = withContext(Dispatchers.IO) {
+        val p = paths ?: return@withContext BuildCoreChoice(emptyList(), "", false, emptySet())
+        val configs = com.nx.android.data.Configs.listAll(p.configs)
+        val built = com.nx.android.data.Configs.builtFrom(pack)
+        val recorded = if (built.kind == "config") built.folder else ""
+        val drifted = configs
+            .filter { com.nx.android.data.Configs.drift(java.io.File(p.configs, it.name), p.tool).isNotEmpty() }
+            .map { it.name }.toSet()
+        BuildCoreChoice(configs, recorded, recorded.isNotEmpty() && configs.none { it.name == recorded }, drifted)
+    }
+
+    // 构建核心的导入与删除在 设置 → 构建核心 的管理页（BuildCoresViewModel）；这里只读列表
 
     private val replay: EnvSwitchChoice get() = mutableUiState.value.runOptions?.replay ?: EnvSwitchChoice.FOLLOW
     private val menuButton: EnvSwitchChoice get() = mutableUiState.value.runOptions?.menuButton ?: EnvSwitchChoice.FOLLOW

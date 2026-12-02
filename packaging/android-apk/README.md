@@ -15,6 +15,9 @@ unpacked on the first start, and the porter runs inside it; the screen is Androi
 files/rootfs                    the nixport payload (the patched glibc, Python 3.13, coreutils)
 files/tool/porter/              the porter (the pipeline) and the C# tools it runs
 files/tool/nxnative/            the engine (the host, the graphics)
+files/configs/                  the build configs: one folder per game's port fixes (manifest + profile/ +
+                                overlay/), written by fix sessions and imports, never by the APK update —
+                                and never touched by the environment's rebuild
 files/tool/pylibs/              the Python modules (lz4, capstone, pillow, fonttools, pyyaml, pycryptodome)
 files/tool/tools/               the runtime tools (nx_extract, dmsh_xlate) and the Vulkan loader's hooks
 files/tool/toolchain/clang/     the ARM64 LLVM (clang)
@@ -44,8 +47,9 @@ At the app's start the stamp decides: when it differs from the one the phone's e
 whole environment is built again — one blocking progress dialog, the old tree goes, the archive is unpacked, the
 interpreters are patched, the guest is checked, and the stamp is written last. About 6 s on a flagship tablet, 8 s on
 a slower one. A build that was cut short (the process died) is done again at the next start, because the stamp was
-not written. **Only `rootfs` and `tool` are touched**: the porter's own folder (`nx2a`: the imported game profiles,
-the build products, the NuGet cache) and the player's other things are never written or deleted.
+not written. **Only `rootfs` and `tool` are touched**: the build configs (`configs/`: the games' port fixes),
+the porter's own folder (`nx2a`: the imported game profiles, the build products, the NuGet cache) and the
+player's other things are never written or deleted.
 
 No network is needed at any point.
 
