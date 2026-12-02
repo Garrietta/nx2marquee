@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nx2a_common import add_json, emit, fail  # noqa: E402
-from gamespec_pack import refuse_reason, gamespec_dir  # noqa: E402
+from gamespec_pack import refuse_reason  # noqa: E402
 
 sys.path.insert(0, os.environ.get('NX2A_REPO', ''))
 from porter import config_store  # noqa: E402
@@ -114,17 +114,12 @@ def unpack(zip_path):
         landed_man['updated_at'] = time.strftime('%Y-%m-%dT%H:%M:%S')
         (land / MANIFEST).write_text(json.dumps(landed_man, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         os.rename(land, target)   # 原子就位：要么整个在，要么不在
-        # 攻关文档落到这局的档案目录：本地已有的不覆盖（冲突说清，合并交给助手）
+        # 攻关文档随配置沉淀：落在配置文件夹里（不再写回案卷目录——文档跟着构建包走）
         spec = 'none'
         src_spec = staging / SPEC
         if src_spec.is_file():
-            case = gamespec_dir(game)
-            case.mkdir(parents=True, exist_ok=True)
-            if (case / SPEC).exists():
-                spec = 'kept-local'
-            else:
-                shutil.copy2(src_spec, case / SPEC)
-                spec = 'landed'
+            shutil.copy2(src_spec, target / SPEC)
+            spec = 'landed'
         return {'game': game, 'result': 'parked', 'config': target.name, 'title': title, 'spec': spec}
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -142,8 +137,8 @@ def main():
         lines.append('  本机已有内容相同的配置：没动')
     if result['result'] == 'parked':
         lines.append('  已并存为新配置：构建页的下拉里能选它')
-    if result.get('spec') == 'kept-local':
-        lines.append('  本地已有这局的攻关文档：原样保留，没覆盖')
+    if result.get('spec') == 'landed':
+        lines.append('  攻关文档随配置落进配置文件夹')
     emit(args, result, '\n'.join(lines))
 
 

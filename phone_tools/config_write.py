@@ -15,16 +15,29 @@ record 只刷新清单，不替你复制文件——复制是你干的（cp 就�
 """
 import argparse
 import os
+import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nx2a_common import add_json, emit, fail  # noqa: E402
 from gamespec_migrate import base_version_of  # noqa: E402
-from gamespec_pack import refuse_reason  # noqa: E402
+from gamespec_pack import refuse_reason, gamespec_dir  # noqa: E402
 
 sys.path.insert(0, os.environ.get('NX2A_REPO', ''))
 from porter import config_store  # noqa: E402
+
+SPEC = 'spec.md'
+
+
+def sync_spec(folder, game):
+    """案卷的攻关文档同步进配置文件夹（沉淀跟着构建包走：导出/导入天然带上）。
+    工作副本仍在案卷目录（诊断阶段的搜索与阅读都在那里），record 负责把最新版沉淀进来。"""
+    src = gamespec_dir(game) / SPEC
+    if src.is_file():
+        shutil.copy2(src, Path(folder) / SPEC)
+        return True
+    return False
 
 
 def roots():
@@ -79,8 +92,10 @@ def cmd_record(a):
     scan_red_lines(folder, files)
     man = config_store.record_files(folder, tool=tool, base_version=base_version_of(tool),
                                     keep_base=True)   # 首录之后的基线不随工具树动（漂移检查靠它）
+    has_spec = sync_spec(folder, parsed[0])   # 攻关文档随配置沉淀（spec.md 不是内容文件，不进摘要）
     return {'game': parsed[0], 'config': a.config, 'files': len(files),
-            'digest': config_store.digest_of(files), 'updated_at': man.get('updated_at', '')}
+            'digest': config_store.digest_of(files), 'updated_at': man.get('updated_at', ''),
+            'spec': has_spec}
 
 
 def main():
@@ -105,7 +120,8 @@ def main():
         text = (f"{result['game']}: 工作配置 {result['config']}（{result['title']}）"
                 + ('——复用已有的' if result['reused'] else '——新建的'))
     else:
-        text = f"{result['config']}: 清单已刷新（{result['files']} 个内容文件，摘要 {result['digest'][:16]}）"
+        text = (f"{result['config']}: 清单已刷新（{result['files']} 个内容文件，摘要 {result['digest'][:16]}）"
+                + ('，攻关文档已同步' if result.get('spec') else ''))
     emit(args, result, text)
 
 

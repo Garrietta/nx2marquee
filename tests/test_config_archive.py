@@ -132,8 +132,8 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(man['title'], result['title'])
         self.assertEqual((landed / 'profile' / TID / 'shader_map.tsv').read_text(), 'map\n')
         self.assertEqual((landed / 'overlay/nxnative/dm/android/gfx.c').read_text(), 'int gfx; // fixed\n')
-        # the spec landed in the case folder (there was none on this phone)
-        self.assertEqual((self.home / 'gamespec' / TID / 'spec.md').read_text(), '# the case\n')
+        # the spec settled into the config folder (the case dir is no longer written)
+        self.assertEqual((landed / 'spec.md').read_text(), '# the case\n')
 
     def test_import_same_content_is_a_no_op(self):
         folder = self.a_config()
@@ -142,7 +142,8 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(result['result'], 'same')
         self.assertEqual(len(config_store.list_configs(self.configs, TID)), 1)
 
-    def test_import_keeps_the_local_spec(self):
+    def test_import_leaves_the_case_dir_alone(self):
+        # 导入不再写案卷目录：spec 落在配置文件夹里，案卷的文档原样不动
         folder = self.a_config()
         out = self.export(folder)
         (self.home / 'gamespec' / TID / 'spec.md').write_text('# my own case\n')
@@ -150,7 +151,8 @@ class ArchiveTest(unittest.TestCase):
         other.mkdir()
         with mock.patch.dict(os.environ, {'NX2A_CONFIGS': str(other)}, clear=False):
             result = config_unpack.unpack(out)
-        self.assertEqual(result['spec'], 'kept-local')
+        self.assertEqual(result['spec'], 'landed')
+        self.assertEqual((other / result['config'] / 'spec.md').read_text(), '# the case\n')
         self.assertEqual((self.home / 'gamespec' / TID / 'spec.md').read_text(), '# my own case\n')
 
     def test_a_tampered_package_leaves_nothing(self):

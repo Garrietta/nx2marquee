@@ -109,6 +109,26 @@ class ConfigWriteTest(unittest.TestCase):
         moved = config_store.drift(self.configs / name, self.tool)
         self.assertEqual(moved, ['nxnative/dm/android/gfx.c'])
 
+    def test_record_syncs_the_case_document_into_the_config(self):
+        self.start()
+        self.a_change()
+        # 案卷目录的攻关文档（诊断阶段写的工作副本）
+        case = self.tmp / 'home' / 'gamespec' / TID
+        case.mkdir(parents=True)
+        (case / 'spec.md').write_text('# the case\n')
+        out = self.record(next(self.configs.iterdir()).name)
+        self.assertTrue(out['spec'])
+        self.assertEqual((next(self.configs.iterdir()) / 'spec.md').read_text(), '# the case\n')
+        # spec.md 不是内容文件：不进清单摘要
+        man = config_store.read_manifest(next(self.configs.iterdir()))
+        self.assertNotIn('spec.md', man['files'])
+
+    def test_record_without_a_case_document_reports_no_spec(self):
+        self.start()
+        self.a_change()
+        out = self.record(next(self.configs.iterdir()).name)
+        self.assertFalse(out['spec'])
+
     def test_record_refuses_a_red_line(self):
         self.start()
         self.a_change('nxnative/dm/android/prod.keys')

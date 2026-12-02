@@ -69,8 +69,10 @@ def pack(game, name, out):
         fail(f'{folder.name} 里没有读得懂的 {MANIFEST}')
     files = config_store.content_files(folder)
     scan_red_lines(folder, files)
-    # 攻关文档有就带上（配置档案包的主菜是配置本身；迁移/演示来的配置可能没有文档）
-    spec = gamespec_dir(game) / SPEC
+    # 攻关文档有就带上：配置文件夹里那份是沉淀（record 同步进来的），案卷目录是旧数据的兜底
+    spec = folder / SPEC
+    if not spec.is_file():
+        spec = gamespec_dir(game) / SPEC
     has_spec = spec.is_file()
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
