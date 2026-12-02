@@ -214,15 +214,34 @@ def list_configs(root: Path, tid: str) -> list:
 
 def drift(folder: Path, tool: Path) -> list:
     """The overlay paths whose tool-tree file changed since the config recorded its exact base ref (an APK
-    update): the config may no longer fit the code. Only exact baselines can drift - unknown (no baseline,
-    see unknown_bases) and absent (overlay-added files) never do. Profile-only configs never drift."""
+    update): the config may no longer fit the code. An exact baseline drifts when the tree's file is gone
+    or its digest changed. An absent baseline (an overlay-added file - legal, the build globs sources up)
+    drifts only when the tree has since gained a file at the same path: the overlay now shadows a real
+    tree file. Unknown (no baseline, see unknown_bases) never drifts. Profile-only configs never drift."""
+    man = read_manifest(folder)
+    out = []
+    for rel, ref in man.get('base_refs', {}).items():
+        state = ref.get('state')
+        target = Path(tool) / rel
+        if state == 'exact':
+            if not target.is_file() or _sha256(target) != ref.get('digest', ''):
+                out.append(rel)
+        elif state == 'absent' and target.is_file():
+            out.append(rel)
+    return out
+
+
+def drift_deleted(folder: Path, tool: Path) -> list:
+    """The drift subset whose tool-tree file is GONE (an exact baseline, the file deleted since the
+    config recorded it): staging such a config lays the overlay file back into the tree - a zombie the
+    new code deleted on purpose. The rebuild refuses these by default (phone_cli), the rest of the
+    drift stays a warning."""
     man = read_manifest(folder)
     out = []
     for rel, ref in man.get('base_refs', {}).items():
         if ref.get('state') != 'exact':
             continue
-        target = Path(tool) / rel
-        if not target.is_file() or _sha256(target) != ref.get('digest', ''):
+        if not (Path(tool) / rel).is_file():
             out.append(rel)
     return out
 
@@ -243,11 +262,23 @@ def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:
     folder, tool = Path(folder), Path(tool)
     stage = Path(tempfile.mkdtemp(prefix='nx2a-build-', dir=staging_parent))
     # docs/ is not a build input (and is absent from the payload's tool tree already); dm/ios and dm/linux
-    # are the other platforms' front ends, which an Android build never compiles.
-    ignore = shutil.ignore_patterns('__pycache__', '.nx2a-imported', 'docs', 'ios', 'linux')
-    shutil.copytree(tool / 'nxnative', stage / 'nxnative', ignore=ignore)
+    # are the other platforms' front ends, which an Android build never compiles. Matched by exact
+    # position, not by name: a 'linux' folder deeper in the tree (a game's own, say) is build input.
+    names_only = shutil.ignore_patterns('__pycache__', '.nx2a-imported')
+    nx_root = tool / 'nxnative'
+
+    def nx_ignore(dir, names):
+        out = set(names_only(dir, names))
+        rel = Path(dir).relative_to(nx_root).as_posix() if Path(dir) != nx_root else '.'
+        if rel == '.':
+            out |= {n for n in names if n == 'docs'}
+        elif rel == 'dm':
+            out |= {n for n in names if n in ('ios', 'linux')}
+        return out
+
+    shutil.copytree(nx_root, stage / 'nxnative', ignore=nx_ignore)
     if (tool / 'porter').is_dir():
-        shutil.copytree(tool / 'porter', stage / 'porter', ignore=ignore)
+        shutil.copytree(tool / 'porter', stage / 'porter', ignore=names_only)
     for name in ('tools', 'toolchain'):   # the prebuilt tools and the compiler: read-only for the build
         src = tool / name
         if not src.is_dir():
@@ -255,7 +286,7 @@ def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:
         try:
             os.symlink(src, stage / name)
         except OSError:
-            shutil.copytree(src, stage / name, ignore=ignore)
+            shutil.copytree(src, stage / name, ignore=names_only)
     for rel in content_files(folder):
         if not rel.startswith(OVERLAY_DIR + '/'):
             continue

@@ -82,7 +82,8 @@ object Configs {
 
     /**
      * 漂移：配置 overlay 覆盖的共享文件，自它记录 exact 基线以来被 APK 更新动过——这份配置可能不再适合新代码。
-     * 只有 exact 基线会漂移：unknown（老包没有 orig，见 unknownBases）与 absent（overlay 新增文件）都不算。
+     * exact 基线：树文件消失或摘要变了算漂移；absent（overlay 新增文件）只在树凭空长出同路径文件时算
+     * （新增开始遮挡真实树文件）；unknown（老包没有 orig，见 unknownBases）永远不算。
      * 纯档案表（没有 overlay）的配置永远不会漂移。v1 清单的纯摘要字符串按 exact 读（空串 = absent）。
      */
     fun drift(configFolder: File, toolDir: File): List<String> {
@@ -90,9 +91,14 @@ object Configs {
         val refs = man.optJSONObject("base_refs") ?: return emptyList()
         return refs.keys().asSequence().filter { path ->
             val (state, digest) = baseRef(refs, path)
-            if (state != "exact") return@filter false
             val target = File(toolDir, path)
-            !target.isFile || sha256(target) != digest
+            when (state) {
+                "exact" -> !target.isFile || sha256(target) != digest
+                // overlay 新增的文件（树里本来没有，合法）：树后来凭空长出同路径文件才算漂移——
+                // 新增文件开始遮挡一个真实的树文件；树仍没有它就一直不算
+                "absent" -> target.isFile
+                else -> false
+            }
         }.toList()
     }
 

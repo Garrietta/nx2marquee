@@ -181,6 +181,22 @@ class ConfigsTest {
         assertTrue(Configs.drift(config, tool).isEmpty())
     }
 
+    @Test
+    fun `an overlay-added file drifts only when the tree gains the same path`() {
+        val tool = tmp.newFolder("tool")
+        File(tool, "nxnative/dm/android").mkdirs()
+        // v1 清单：空串基线 = absent（overlay 新增，树里本来没有）
+        val config = aConfig("20261201-153000", "攻关",
+            mapOf("overlay/nxnative/dm/android/brand_new.c" to "int added;\n"),
+            baseRefs = mapOf("nxnative/dm/android/brand_new.c" to ""))
+
+        // 树仍没有它：合法新增，不算漂移
+        assertTrue(Configs.drift(config, tool).isEmpty())
+        // 树凭空长出同路径文件：新增开始遮挡真实树文件，算漂移
+        File(tool, "nxnative/dm/android/brand_new.c").writeText("int added_upstream;\n")
+        assertEquals(listOf("nxnative/dm/android/brand_new.c"), Configs.drift(config, tool))
+    }
+
     // ---- 删除 ----
 
     @Test

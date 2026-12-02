@@ -242,6 +242,7 @@ def _staged_reexec(config_dir):
     env = dict(os.environ)
     env['NX2A_NXNATIVE'] = str(stage / 'nxnative')
     env['NX2A_REPO'] = str(stage)
+    env.setdefault('NX2A_TOOL_TREE', str(tool))   # the real tree, for the drift check in the staged process
     env['DM_GAMES_DIR'] = str(Path(config_dir) / config_store.PROFILE_DIR)
     env['DM_GAMES_FIRST'] = '1'
     env[CONFIG_APPLIED] = Path(config_dir).name
@@ -309,11 +310,23 @@ def cmd_rebuild_runtime(a):
             if recorded and recorded != config_store.config_digest(config_dir):
                 emit('the config changed since this pack was built: rebuilding with its current content')
             tool = config_store.tool_root()
-            if tool is not None and not prestaged:
+            if prestaged:
+                # the re-exec replaced NX2A_REPO with the stage: the real tree rides in NX2A_TOOL_TREE,
+                # so the drift hint works here too (a porter-patching config re-execs before the check below)
+                given = os.environ.get('NX2A_TOOL_TREE', '').strip()
+                tool = Path(given) if given else None
+            if tool is not None:
                 moved = config_store.drift(config_dir, tool)
                 if moved:
                     emit(f'[RED] the code update touched files this config patches ({", ".join(moved)}): '
                          'the config may no longer fit - consider fixing the game again')
+                gone = config_store.drift_deleted(config_dir, tool)
+                if gone:
+                    # the overlay would lay these files back into a tree that deleted them on purpose:
+                    # a zombie revival, not a build - refuse (rebuild with main, or fix the game again)
+                    emit(f'[RED] the new code deleted files this config brings back ({", ".join(gone)}): '
+                         'rebuilding with it would revive them - refused. Rebuild with main, or fix the game again')
+                    raise SystemExit(2)
         if a.progress == 'json': print(json.dumps({'ev': 'stage', 'k': 1, 'n': 1, 'name': 'Update runtime'}), flush=True)
         result = rebuild(a.pack, jobs=a.jobs, emit=emit, config_dir=config_dir, prestaged=prestaged)
         if a.progress == 'json': print(json.dumps({'ev': 'result', **result}), flush=True)

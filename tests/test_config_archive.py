@@ -142,6 +142,60 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(result['result'], 'same')
         self.assertEqual(len(config_store.list_configs(self.configs, TID)), 1)
 
+    def test_export_refreshes_a_stale_manifest(self):
+        # 改了文件没 record 就导出：打包先刷清单，包里的 manifest 与实文件一致，导入不拒
+        folder = self.a_config()
+        (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // edited, not recorded\n')
+        out = self.export(folder)
+        other = self.tmp / 'other-configs'
+        other.mkdir()
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': str(other)}, clear=False):
+            result = config_unpack.unpack(out)
+        self.assertEqual(result['result'], 'parked')
+        landed = other / result['config']
+        self.assertEqual((landed / 'overlay/nxnative/dm/android/gfx.c').read_text(),
+                         'int gfx; // edited, not recorded\n')
+
+    def test_import_noop_uses_current_content_not_the_stale_manifest(self):
+        # 导出后改了本机配置（没 record，清单摘要还是旧的）：导入同一份包不能说 same——
+        # 本机现内容已经和包不一样了，要并存成新配置
+        folder = self.a_config()
+        out = self.export(folder)
+        (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // local drift\n')
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': str(self.configs)}, clear=False):
+            result = config_unpack.unpack(out)
+        self.assertEqual(result['result'], 'parked')
+        self.assertNotEqual(result['config'], folder.name)
+        # 没动过的配置：导入同一份包才是真正的 no-op
+        folder2 = self.a_config(label='20261203-000000')
+        out2 = self.export(folder2)
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': str(self.configs)}, clear=False):
+            result2 = config_unpack.unpack(out2)
+        self.assertEqual(result2['result'], 'same')
+
+    def test_import_refuses_a_files_key_outside_profile_and_overlay(self):
+        folder = self.a_config()
+        out = self.export(folder)
+        # 篡改包：清单里塞一个不在 profile//overlay/ 下的键
+        evil = self.tmp / 'evil.zip'
+        with zipfile.ZipFile(out) as zin, zipfile.ZipFile(evil, 'w') as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename == 'manifest.json':
+                    man = json.loads(data)
+                    man['files']['etc/passwd'] = hashlib.sha256(b'x').hexdigest()
+                    data = json.dumps(man).encode()
+                zout.writestr(item, data)
+        with self.assertRaises(SystemExit):
+            config_unpack.unpack(evil)
+
+    def test_import_refuses_a_package_over_the_size_limit(self):
+        folder = self.a_config()
+        out = self.export(folder)
+        with mock.patch.object(config_unpack, 'MAX_PACKAGE_BYTES', 10):
+            with self.assertRaises(SystemExit):
+                config_unpack.unpack(out)
+
     def test_import_leaves_the_case_dir_alone(self):
         # 导入不再写案卷目录：spec 落在配置文件夹里，案卷的文档原样不动
         folder = self.a_config()

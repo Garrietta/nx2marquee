@@ -103,11 +103,16 @@ class ConfigStoreTest(unittest.TestCase):
         (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // fixed\n')
         (folder / 'overlay/nxnative/dm/android/brand_new.c').write_text('int added;\n')
         man = cs.record_files(folder, tool=self.tool)
-        # an overlay-added file (the tool tree has none) is absent, never drift
+        # an overlay-added file (the tool tree has none) is absent, never drift while the tree lacks it
         self.assertEqual(man['base_refs']['nxnative/dm/android/brand_new.c']['state'], 'absent')
         self.assertEqual(man['base_refs']['nxnative/dm/android/gfx.c']['state'], 'exact')
+        self.assertEqual(cs.drift(folder, self.tool), [])
         (self.tool / 'nxnative/dm/android/gfx.c').write_text('int gfx; // upstream changed\n')
         self.assertEqual(cs.drift(folder, self.tool), ['nxnative/dm/android/gfx.c'])
+        # the tree gains a file at the added file's path: the overlay now shadows a real tree file - drift
+        (self.tool / 'nxnative/dm/android/brand_new.c').write_text('int added_upstream;\n')
+        self.assertEqual(sorted(cs.drift(folder, self.tool)),
+                         ['nxnative/dm/android/brand_new.c', 'nxnative/dm/android/gfx.c'])
         # no tool tree at hand: unknown, informational only
         blind = self.make_config(label='20261203-000000')
         (blind / 'overlay/nxnative/dm').mkdir(parents=True)
@@ -198,13 +203,29 @@ class ConfigStoreTest(unittest.TestCase):
             path = self.tool / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('x\n')
+        # 深层同名目录是构建输入（精确路径匹配，不按名字全树杀）
+        deep = self.tool / 'nxnative/dm/games/linux'
+        deep.mkdir(parents=True, exist_ok=True)
+        (deep / 'data.tsv').write_text('x\n')
         folder = self.make_config()
         stage = cs.stage_for_build(folder, self.tool, self.tmp)
         self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
         self.assertFalse((stage / 'nxnative/docs').exists())
         self.assertFalse((stage / 'nxnative/dm/ios').exists())
         self.assertFalse((stage / 'nxnative/dm/linux').exists())
+        self.assertEqual((stage / 'nxnative/dm/games/linux/data.tsv').read_text(), 'x\n')
         self.assertEqual((stage / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx;\n')
+
+    def test_drift_deleted_flags_a_zombie_revival(self):
+        folder = self.make_config()
+        (folder / 'overlay/nxnative/dm/android').mkdir(parents=True)
+        (folder / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // fixed\n')
+        cs.record_files(folder, tool=self.tool)
+        self.assertEqual(cs.drift_deleted(folder, self.tool), [])
+        # 新代码删了被覆盖的文件：overlay 会把它复活成僵尸——删除型漂移
+        (self.tool / 'nxnative/dm/android/gfx.c').unlink()
+        self.assertEqual(cs.drift_deleted(folder, self.tool), ['nxnative/dm/android/gfx.c'])
+        self.assertEqual(cs.drift(folder, self.tool), ['nxnative/dm/android/gfx.c'])   # 普通漂移也含它
 
     def test_stage_build_write_does_not_reach_the_tool_tree(self):
         folder = self.make_config()

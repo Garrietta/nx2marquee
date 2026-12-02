@@ -64,6 +64,11 @@ def pack(game, name, out):
         fail('没有配置目录（NX2A_CONFIGS）：这个命令只在手机上用')
     chosen = pick_config(root, game, name)
     folder = chosen['folder']
+    # 打包前先刷新清单：内容改了没 record 时，旧清单的摘要与实文件对不上，导入侧的逐文件
+    # sha 校验会拒收自己的包。keep_base 保住漂移基线（首录的 orig 不随工具树动）。
+    repo = os.environ.get('NX2A_REPO', '')
+    config_store.record_files(folder, tool=Path(repo) if repo and Path(repo).is_dir() else None,
+                              keep_base=True)
     man = config_store.read_manifest(folder)
     if not man:
         fail(f'{folder.name} 里没有读得懂的 {MANIFEST}')
@@ -82,7 +87,8 @@ def pack(game, name, out):
         if has_spec:
             zf.write(spec, SPEC)
     return {'game': game, 'zip': str(out), 'bytes': out.stat().st_size,
-            'config': chosen['name'], 'title': chosen['title'], 'digest': chosen['digest'],
+            'config': chosen['name'], 'title': chosen['title'],
+            'digest': config_store.digest_of(files),   # 刷新后的现内容摘要，不是清单旧值
             'spec': has_spec}
 
 

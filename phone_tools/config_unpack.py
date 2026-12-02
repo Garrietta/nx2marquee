@@ -27,6 +27,7 @@ from porter import config_store  # noqa: E402
 
 MANIFEST = 'manifest.json'
 SPEC = 'spec.md'
+MAX_PACKAGE_BYTES = 200 << 20   # 解压后总大小的上限：配置包是文本与小表，200MB 绰绰有余
 
 
 def read_package(zip_path, staging):
@@ -36,10 +37,14 @@ def read_package(zip_path, staging):
         fail(f'{zip_path} 不是一个文件')
     try:
         with zipfile.ZipFile(zip_path) as zf:
+            total = 0
             for info in zf.infolist():
                 parts = Path(info.filename).parts
                 if info.filename.startswith('/') or '..' in parts:
                     fail(f'{info.filename}：路径越界')
+                total += info.file_size   # 解压前累计原始大小：炸弹包在落盘前拒
+                if total > MAX_PACKAGE_BYTES:
+                    fail(f'包解出来超过 {MAX_PACKAGE_BYTES // 2**20}MB：不认')
             zf.extractall(staging)
     except zipfile.BadZipFile:
         fail(f'{zip_path.name} 不是一个 zip')
@@ -60,7 +65,9 @@ def read_package(zip_path, staging):
     if not files:
         fail('清单里没有内容文件：这是一个空配置')
     for rel, want in files.items():
-        target = rel.split('/', 1)[1] if rel.startswith(('profile/', 'overlay/')) else rel
+        if not rel.startswith(('profile/', 'overlay/')):
+            fail(f'{rel}：内容文件的键必须以 profile/ 或 overlay/ 开头，别的位置带不了')
+        target = rel.split('/', 1)[1]
         bad = refuse_reason(target)
         if bad:
             fail(bad)
@@ -86,9 +93,10 @@ def unpack(zip_path):
     try:
         man, files = read_package(zip_path, staging)
         game = man['game'].upper()
-        digest = config_store.digest_of(files)
+        digest = config_store.digest_of(files)   # 包侧：清单摘要已过逐文件 sha 校验，等于现内容
         for c in config_store.list_configs(root, game):
-            if c['digest'] == digest:
+            # 本机侧用现内容摘要（config_digest），不用清单旧值：改了文件没 record 时旧值会误判
+            if config_store.config_digest(c['folder']) == digest:
                 return {'game': game, 'result': 'same', 'config': c['name'], 'title': c['title']}
         # 落成新配置：标题是导入时间（定稿：不拿 tid 或原标题当标题），原标题/描述进描述
         now = time.strftime('%Y-%m-%d %H:%M')
