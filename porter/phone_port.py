@@ -461,7 +461,16 @@ class PhonePort(pipeline.Port):
         if not SHARED_CJK.is_file():
             say('[RED] the shared font is missing (dm/tools/shared_cjk.ttf): the game\'s Chinese text will draw as "?"')
             return [], {}
-        if self.o.app: return [f'DM_SHARED_FONT={SHARED_CJK}'], {}
+        if self.o.app:
+            from porter.runtime_update import CONFIG_APPLIED
+            if os.environ.get(CONFIG_APPLIED, '').strip():
+                # A config-staged build: the font the build sees lies in the staged tree, which is
+                # cleaned up when the build ends - env.txt pointing there dangles. Rewriting it to
+                # the tool tree instead would silently drop a font the config itself carries in
+                # dm/tools/. Materialize the file the build saw into the pack (DM_SHARED_FONT_EXT's way).
+                dest = self.data_dir()
+                return [f'DM_SHARED_FONT={dest}/standard.ttf'], {'standard.ttf': SHARED_CJK}
+            return [f'DM_SHARED_FONT={SHARED_CJK}'], {}
         dest = datapack.files_folder(self.package)
         return [f'DM_SHARED_FONT={dest}/standard.ttf'], {'standard.ttf': SHARED_CJK}
 

@@ -445,6 +445,13 @@ class DataPack(unittest.TestCase):
             app = SimpleNamespace(o=SimpleNamespace(shared_font=None, app=True), package='org.nx2a.test', data_dir=lambda: t / 'out-data')
             env, files = phone_port.PhonePort.shared_font(app)
             self.assertEqual(env, [f'DM_SHARED_FONT={phone_port.SHARED_CJK}']); self.assertEqual(files, {})
+            # a config-staged app build: the staged tree is cleaned when the build ends, so the font the
+            # build saw is materialized into the pack instead of env.txt pointing at a path that dangles
+            from porter import runtime_update
+            with mock.patch.dict(os.environ, {runtime_update.CONFIG_APPLIED: '0100TEST--20261202-000000'}):
+                env, files = phone_port.PhonePort.shared_font(app)
+            self.assertEqual(env, [f'DM_SHARED_FONT={t / "out-data"}/standard.ttf'])
+            self.assertEqual(files, {'standard.ttf': phone_port.SHARED_CJK})
             # the player's own font wins: it goes in the pack, and the host reads it from there
             mine = t / 'mine.ttf'; shutil.copyfile(phone_port.SHARED_CJK, mine)
             own = SimpleNamespace(o=SimpleNamespace(shared_font=mine, app=True), package='org.nx2a.test', data_dir=lambda: t / 'out-data')
