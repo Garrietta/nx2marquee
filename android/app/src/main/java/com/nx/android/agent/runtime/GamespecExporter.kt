@@ -23,17 +23,10 @@ class GamespecExporter @Inject constructor(
 ) {
 
     /**
-     * 打包一局的档案。
+     * 导出一局用的构建包（配置档案包）：这局不是 main 构建的时候才有这个入口。
+     * （旧格式的 gamespec 打包入口已随「导出AI修复包」下线：配置包就是唯一的沉淀载体。）
      *
-     * @return 成功时是下载目录里那份 zip；失败时是失败的原因（一句话，给玩家看的）
-     */
-    suspend fun export(context: Context, titleId: String): Result<File> =
-        pack(context, titleId, "gamespec_pack.py", emptyList(), "$titleId-gamespec.zip")
-
-    /**
-     * 导出一局用的构建核心（配置档案包）：这局不是 main 构建的时候才有这个入口。
-     *
-     * @param configFolder 构建核心的文件夹名（包记录的 built_from）
+     * @param configFolder 构建包的文件夹名（包记录的 built_from）
      */
     suspend fun exportBuildCore(context: Context, titleId: String, configFolder: String): Result<File> {
         if (configFolder.isBlank()) return Result.failure(IllegalArgumentException("no config"))

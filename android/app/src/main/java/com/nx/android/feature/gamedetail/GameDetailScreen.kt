@@ -240,7 +240,6 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
                     e: GameEntry, installedDrivers: List<Driver>, actions: AppActions, onGoBuilds: () -> Unit,
                     onRequest: (PickerRequest) -> Unit, onClose: () -> Unit, navActive: Boolean = false,
                     onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true,
-                     onExportGamespec: ((String) -> Unit)? = null,
                      onExportBuildCore: ((String, String) -> Unit)? = null) {
     val viewModel: GameDetailViewModel = hiltViewModel(key = "game-detail-${e.key}")
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -268,7 +267,6 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
         viewModel::selectMod, viewModel::importMod, viewModel::deleteMod,
         actions, onGoBuilds, onRequest, onClose,
         navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
-        onExportGamespec = onExportGamespec,
         onExportBuildCore = onExportBuildCore,
         onRebuildRequest = { pack, label -> rebuildCoreFor = pack to label })
 }
@@ -291,7 +289,6 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         onRequest: (PickerRequest) -> Unit, onClose: () -> Unit,
                         navActive: Boolean = false, onOpenAgent: () -> Unit = {},
                         agentVisible: Boolean = true,
-                        onExportGamespec: ((String) -> Unit)? = null,
                         onExportBuildCore: ((String, String) -> Unit)? = null,
                         onRebuildRequest: (File, String) -> Unit = { _, _ -> }) {
     val locale = LocalAppLocale.current
@@ -302,30 +299,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(DetailTab.OVERVIEW.ordinal) }
     var menuOpen by remember { mutableStateOf(false) }
-    // 导出 AI 修复包：这一局有档案才给这个条目，二次确认后才导出
-    var exportFixConfirm by remember { mutableStateOf(false) }
-    if (exportFixConfirm) {
-        AlertDialog(
-            onDismissRequest = { exportFixConfirm = false },
-            title = { Text(locale.str(R.string.lib_export_fix_package)) },
-            text = {
-                Text(locale.str(R.string.lib_export_fix_package_confirm),
-                    style = MaterialTheme.typography.bodyMedium)
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    exportFixConfirm = false
-                    if (titleId.isNotBlank()) onExportGamespec?.invoke(titleId)
-                }) { Text(locale.str(R.string.common_export)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { exportFixConfirm = false }) {
-                    Text(locale.str(R.string.common_cancel))
-                }
-            },
-        )
-    }
-    // 导出构建核心：这局不是 main 构建的才给这个条目，二次确认后导出配置档案包
+    // 导出构建包：这局不是 main 构建的才给这个条目，二次确认后导出配置档案包
     var exportCoreConfirm by remember { mutableStateOf(false) }
     if (exportCoreConfirm) {
         AlertDialog(
@@ -822,14 +796,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                         onClick = { menuOpen = false; askExportApk() },
                                     )
                                 }
-                                if (detailState.hasFixPackage && onExportGamespec != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(locale.str(R.string.lib_export_fix_package)) },
-                                        leadingIcon = { Icon(Icons.Filled.IosShare, null, Modifier.size(18.dp)) },
-                                        onClick = { menuOpen = false; exportFixConfirm = true },
-                                    )
-                                }
-                                // 这局不是 main 构建的：把它用的构建核心导成配置档案包
+                                // 这局不是 main 构建的：把它用的构建包导成配置档案包
                                 if (detailState.builtCoreFolder.isNotEmpty() && onExportBuildCore != null) {
                                     DropdownMenuItem(
                                         text = { Text(locale.str(R.string.lib_export_build_core)) },

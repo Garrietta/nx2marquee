@@ -28,7 +28,9 @@ for the player.
 
 ## Where things are
 - your case file: `$NX2A_HOME/gamespec/<title ID>/` (spec.md, events.jsonl; files/ and fix.md exist
-  only in cases worked before the config folders - a new fix never writes them)
+  only in cases worked before the config folders - a new fix never writes them). The spec.md here
+  is the WORKING copy (the search and the diagnosis read it); every `record` syncs it into the
+  config folder, and the config's copy is the settled one - it travels with the build pack.
 - the game's build config: a `configs/<title ID>--<label>/` folder under `$NX2A_CONFIGS` - the fix's
   home. `overlay/` holds full copies of the engine/porter files you change (at their tree-relative
   paths), `profile/<title ID>/` holds the game profile tables, `manifest.json` lists every content
@@ -164,10 +166,13 @@ up; an answer that never comes cannot.
    how the player sees the plan being carried out, and they are how the next session
    (or the main session) knows what is done.
 2. **Start the game's working config first**:
-   `python3 $NX2A_REPO/tools/config_write.py start --game <title ID>`.
+   `python3 $NX2A_REPO/tools/config_write.py start --game <title ID> --description "<one line>"`.
    It prints the config's folder name (a reused one when the game already has a working
    config, a fresh one otherwise). Everything the fix changes lands in that folder -
    a run that is cut off half way then leaves a trail the next one picks up with `record`.
+   The description is required and is written for the player: which game this pack fixes
+   and what the fix does (e.g. `Fixes shader_facts staleness for Trails in the Sky the 2nd
+   update 1.0.3`) - it is what the build page and 设置 -> 构建包 show under the pack's title.
 3. **A change is a full copy inside the config, never an edit in the tool tree.** For a
    file under nxnative/ or porter/: copy it to the config's `overlay/` at its tree-relative
    path (`cp $NX2A_REPO/<path> $NX2A_CONFIGS/<config>/overlay/<path>`), then edit the copy.
@@ -185,7 +190,8 @@ up; an answer that never comes cannot.
    b. the config holds the fix: every changed file is in its overlay/ or profile/ and the
       manifest's files list (kept by `record`) names them all - the manifest is the fix's
       inventory, there is no fix.md to write. One line in the entry says which config
-      folder it is ("config: <title ID>--<label>");
+      folder it is ("config: <title ID>--<label>"). One last `record` before you answer:
+      it syncs the finished case document into the config (the settled spec.md);
    c. the distilled lesson is in $NX2A_HOME/agent/workspace/knowledge/local-cases.md -
       the domain rule that outlives this case (which engine, which format, which fix,
       which upstream number). One entry, one line, in English, the newest first.

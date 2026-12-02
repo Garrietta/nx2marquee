@@ -224,9 +224,7 @@ fun AppRoot(
     onAgentFull: (Boolean) -> Unit = {},
     crash: CrashReport? = null,
     onCrashHandled: () -> Unit = {},
-    /** 导出一局的攻关档案（库页选中的那局） */
-    onExportGamespec: ((String) -> Unit)? = null,
-    /** 导出一局用的构建核心（这局不是 main 构建的时候才有） */
+    /** 导出一局用的构建包（这局不是 main 构建的时候才有） */
     onExportBuildCore: ((String, String) -> Unit)? = null,
 ) {
     NxTheme {
@@ -283,7 +281,6 @@ fun AppRoot(
                                 onEnvCheck = { envCheckOpen = true },
                         crash = crash,
                         onCrashHandled = onCrashHandled,
-                        onExportGamespec = onExportGamespec,
                         onExportBuildCore = onExportBuildCore,
                     )
                 }
@@ -498,9 +495,7 @@ fun MainScreen(
     onEnvCheck: () -> Unit,
     crash: CrashReport? = null,
     onCrashHandled: () -> Unit = {},
-    /** 导出一局的攻关档案（库页选中的那局） */
-    onExportGamespec: ((String) -> Unit)? = null,
-    /** 导出一局用的构建核心（这局不是 main 构建的时候才有） */
+    /** 导出一局用的构建包（这局不是 main 构建的时候才有） */
     onExportBuildCore: ((String, String) -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
@@ -650,7 +645,6 @@ fun MainScreen(
             panelFile.value?.let { f ->
                 GameDetailRoute(
                     lib, port, f, installedDrivers, actions,
-                    onExportGamespec = onExportGamespec,
                     onExportBuildCore = onExportBuildCore,
                     onGoBuilds = {
                         buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal

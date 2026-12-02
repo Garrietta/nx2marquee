@@ -17,6 +17,9 @@ object Configs {
     /** 配置档案的发布站（游戏列表、单配置下载）；构建页与管理页都链到它 */
     const val PACKAGES_URL = "https://zfitness.github.io/nx2a-config-packages/"
 
+    /** 配置仓库（玩家提交自己修好的构建包的地方） */
+    const val PACKAGES_REPO_URL = "https://github.com/zFitness/nx2a-config-packages"
+
     /** 一个构建配置：文件夹名是身份，标题与描述是给人看的 */
     data class Entry(
         val name: String,        // 文件夹名（<tid>--<标签>）

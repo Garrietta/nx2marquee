@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 class BuildCoresViewModel @Inject constructor(
     private val paths: AppPaths,
     private val importer: ConfigImporter,
+    private val exporter: com.nx.android.agent.runtime.GamespecExporter,
 ) : ViewModel() {
 
     /** 一行配置 + 它有没有漂移（漂移检查要读 tool 树，放 IO） */
@@ -66,6 +67,16 @@ class BuildCoresViewModel @Inject constructor(
             val result = withContext(Dispatchers.IO) { importer.import(context, uri) }
             importing = false
             refresh()
+            onDone(result)
+        }
+    }
+
+    /** 导出一份配置成配置档案包（zip 落下载目录 gamespec/）；主线程回调结果 */
+    fun export(context: Context, entry: Configs.Entry, onDone: (Result<File>) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                exporter.exportBuildCore(context, entry.game, entry.name)
+            }
             onDone(result)
         }
     }

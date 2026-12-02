@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -74,7 +76,7 @@ fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 头部：导入 + 发布站
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
@@ -106,6 +108,20 @@ fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 11.sp,
         )
+        // 欢迎投稿：玩家修好的构建包提到配置仓库，帮到更多玩家
+        Text(
+            stringResource(R.string.build_core_submit_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clickable {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Configs.PACKAGES_REPO_URL)))
+                    }
+                }
+                .padding(vertical = 2.dp),
+        )
         HorizontalDivider(Modifier.fillMaxWidth())
 
         if (viewModel.rows.isEmpty()) {
@@ -126,28 +142,54 @@ fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
                     gameLabel,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            // 一条配置：标题 / 描述（两行）/ 徽标行 / 导出与删除
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(e.title, style = MaterialTheme.typography.bodyMedium,
+                    Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = when {
+                    if (e.description.isNotEmpty()) {
+                        Text(e.description, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp))
+                    }
+                    val badge = when {
                         row.drifted -> stringResource(R.string.build_core_drift)
                         e.porter -> stringResource(R.string.build_core_porter)
                         e.base.isNotEmpty() && !Configs.fitsApp(e.base, appVersion) ->
                             stringResource(R.string.build_core_base_version, e.base)
-                        else -> e.description
+                        else -> ""
                     }
-                    if (sub.isNotEmpty()) {
-                        Text(sub, style = MaterialTheme.typography.bodySmall,
+                    if (badge.isNotEmpty()) {
+                        Text(badge, style = MaterialTheme.typography.bodySmall,
                             color = if (row.drifted) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    else MaterialTheme.colorScheme.tertiary,
+                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                IconButton(onClick = { deleteCandidate = e }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = {
+                    viewModel.export(context, e) { result ->
+                        result
+                            .onSuccess {
+                                Toast.makeText(context,
+                                    context.getString(R.string.build_core_exported, it.absolutePath),
+                                    Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(context,
+                                    context.getString(R.string.build_core_export_failed, it.message.orEmpty()),
+                                    Toast.LENGTH_SHORT).show()
+                            }
+                    }
+                }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Share, stringResource(R.string.build_core_export),
+                        Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { deleteCandidate = e }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Filled.Delete, stringResource(R.string.common_delete),
                         Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -155,17 +197,32 @@ fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
         }
     }
 
-    // 删除二次确认：只删那个配置文件夹；已编好的运行库不动，下次构建回落 main
+    // 删除二次确认：写明删的是哪个文件夹与后果；只删那个配置文件夹，已编好的运行库不动，下次构建回落 main
     deleteCandidate?.let { entry ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.common_delete)) },
-            text = { Text(stringResource(R.string.build_core_delete_confirm) + "\n" + entry.title) },
+            title = { Text(stringResource(R.string.build_core_delete_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.build_core_delete_confirm))
+                    Text(
+                        entry.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleteCandidate = null
                     viewModel.delete(entry.name)
-                }) { Text(stringResource(R.string.common_delete)) }
+                }) {
+                    Text(stringResource(R.string.build_core_delete_confirm_button),
+                        color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.common_cancel)) }

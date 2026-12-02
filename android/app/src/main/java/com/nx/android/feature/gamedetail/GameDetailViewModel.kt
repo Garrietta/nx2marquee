@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import com.nx.android.data.Gamespec
 import com.nx.android.data.FpsTargetSettings
 import com.nx.android.data.ModEntry
 import com.nx.android.data.ModImport
@@ -33,9 +32,7 @@ data class GameDetailUiState(
     val runOptionsFailure: Throwable? = null,
     /** 帧率限制（数据包 settings.txt 的 fps_target=）：0 游戏自己的，60/30。始终显示该行 */
     val fpsTarget: Int = 0,
-    /** 这一局有没有攻关档案：管理下拉里的「导出AI修复包」按它显隐。 */
-    val hasFixPackage: Boolean = false,
-    /** 这局用的构建核心（包记录的 built_from 文件夹名；"" = main 或旧包）：非空时管理下拉给「导出构建核心」 */
+    /** 这局用的构建包（包记录的 built_from 文件夹名；"" = main 或旧包）：非空时管理下拉给「导出构建包」 */
     val builtCoreFolder: String = "",
     /** 模组页的状态（titleId 还没有时是 null：模组按 title ID 分目录，没有身份就没有模组） */
     val mods: ModsState? = null,
@@ -65,8 +62,6 @@ class GameDetailViewModel @Inject constructor(
     val exportState: com.nx.android.appstate.ExportState,
     /** 导出身份（包名/作者/邮箱/描述）按 titleId 存着，弹框打开自动预填 */
     val apkMetaStore: com.nx.android.domain.ApkMetaStore,
-    /** 档案有没有：只读，游戏页的下拉靠它决定给不给「导出AI修复包」。 */
-    private val fixPackages: Gamespec.Presence,
     /** 模组库的工厂（CoreModule 提供：prefs 壳 + mods 目录，按 title ID 分目录） */
     private val modsOf: (@JvmSuppressWildcards (String) -> ModStore?),
     // Hilt 总会提供真的 AppPaths；可空 + 默认只是为了 JVM 测试能直接构造（它们不碰构建核心）
@@ -87,9 +82,9 @@ class GameDetailViewModel @Inject constructor(
         activePack = pack
         modStore = if (titleId.isBlank()) null else modsOf(titleId)
         mutableUiState.value = if (changed) {
-            GameDetailUiState(titleId, hasFixPackage = fixPackages.has(titleId))
+            GameDetailUiState(titleId)
         } else {
-            mutableUiState.value.copy(hasFixPackage = fixPackages.has(titleId))
+            mutableUiState.value
         }
         refreshMods()
         if (pack != null) {

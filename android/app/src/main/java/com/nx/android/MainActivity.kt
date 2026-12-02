@@ -184,7 +184,6 @@ class MainActivity : ComponentActivity() {
                 launchTab, launchBuildId, agentSetup, agentConversation, pageState,
                 agentFullOpen = agentFullOpen, onAgentFull = { agentFullOpen = it },
                 crash = crash, onCrashHandled = { crash = null },
-                onExportGamespec = { titleId -> exportGamespec(titleId) },
                 onExportBuildCore = { titleId, config -> exportBuildCore(titleId, config) })
         }
         // The chat page is portrait: while it is open the screen turns; closed, the sensor landscape lock
@@ -619,25 +618,7 @@ class MainActivity : ComponentActivity() {
 
     fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
-    /**
-     * 导出一局的攻关档案：打包器在环境里跑，zip 放进下载目录，再把玩家送到提 issue 的页面。
-     *
-     * 档案本身不动——导出是快照，导出完了还能继续往里记。
-     */
-    private fun exportGamespec(titleId: String) {
-        lifecycleScope.launch {
-            exporter.export(this@MainActivity, titleId)
-                .onSuccess { target ->
-                    toast(locale.str(R.string.lib_fix_package_exported, target.name))
-                    openGamespecIssue(this@MainActivity)
-                }
-                .onFailure {
-                    toast(locale.str(R.string.lib_fix_package_export_failed, it.message.orEmpty()))
-                }
-        }
-    }
-
-    /** 导出这局用的构建核心（配置档案包）：与导出档案同一个落点、同一个 issue 页 */
+    /** 导出这局用的构建包（配置档案包）：打包器在环境里跑，zip 放进下载目录，再把玩家送到提 issue 的页面 */
     private fun exportBuildCore(titleId: String, configFolder: String) {
         lifecycleScope.launch {
             exporter.exportBuildCore(this@MainActivity, titleId, configFolder)
