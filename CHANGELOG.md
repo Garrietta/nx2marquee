@@ -8,6 +8,58 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha06 - 2026-12-02
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) Build packs are tied to the app's version: a pack made on 0.4.1 fits
+  every 0.4.1 alpha, and each pack records the version it was built on
+  ("fits nx2Arm 0.4.1"). Swap packs with someone on the same version;
+  the app tells you when one may not fit your build.
+- (中文) 构建包和应用版本绑定:0.4.1 上做的包适配所有 0.4.1 的 alpha,
+  每个包都记录自己适配的版本(「适配 nx2Arm 0.4.1」)。和同版本的人互传
+  即可;版本对不上或代码变了,应用会提示「与新版代码可能不兼容」。
+
+#### New
+
+- Build packs: a per-game fix made on the device now lives in a config
+  folder and builds into a named pack. The build page offers the main
+  build or any saved pack, the rebuild dialog lists every pack, and
+  packs export and import as archive files.
+- A build pack catalog is online: tap **Browse all** on the build page
+  or in Settings → Build packs to open
+  <https://zfitness.github.io/nx2a-config-packages/>, download a pack
+  somebody else fixed, and import it — using a pack never needs AI;
+  the assistant is only for making fixes. Fixed a game yourself?
+  Export the pack from the game page and contribute it to the catalog
+  for other players.
+- "Fixes to build packs" in the assistant converts the fix cases made
+  before this release into build packs in one go, so old fixes become
+  shareable, AI-free packs too.
+- The frame-generation DLL is shared across games: import
+  `Lossless.dll` once and every game picks it up. A pack that already
+  carries its own copy is never touched, and importing inside a game
+  still overwrites only that game.
+
+#### Fixed
+
+- Config-staged builds materialize the shared font into the pack, and
+  quick builds without the payload keep the overlay font.
+- The payload sheds dead files and build-machine bytecode, so the
+  archive is smaller.
+
+### The game profiles (the package the player imports)
+
+The profiles package did not change in this release — a re-import buys
+nothing.
+
+### Community ports
+
+- **@zFitness** — #221: feat(android): share the imported Lossless.dll across games
+- **@zFitness** — #224: feat(configs): device build configs - fix packs, harvest, serial lock
+
 ## v0.4.1-alpha05 - 2026-12-01
 
 ### The app (the APK)
