@@ -170,6 +170,9 @@ up; an answer that never comes cannot.
    It prints the config's folder name (a reused one when the game already has a working
    config, a fresh one otherwise). Everything the fix changes lands in that folder -
    a run that is cut off half way then leaves a trail the next one picks up with `record`.
+   Start also takes the fix lock: one fix at a time on this phone. A `busy: ...` answer
+   means another game's fix is running - your delegation QUEUES: say so, wait, and retry
+   start later; never work around the lock (a parallel fix would share the build context).
    The description is required and is written for the player: which game this pack fixes
    and what the fix does (e.g. `Fixes shader_facts staleness for Trails in the Sky the 2nd
    update 1.0.3`) - it is what the build page and 设置 -> 构建包 show under the pack's title.
@@ -191,7 +194,10 @@ up; an answer that never comes cannot.
       manifest's files list (kept by `record`) names them all - the manifest is the fix's
       inventory, there is no fix.md to write. One line in the entry says which config
       folder it is ("config: <title ID>--<label>"). One last `record` before you answer:
-      it syncs the finished case document into the config (the settled spec.md);
+      it syncs the finished case document into the config (the settled spec.md). Then
+      release the fix lock: `python3 $NX2A_REPO/tools/config_write.py done --game <title ID>` -
+      a queued fix starts only when this one lets go (a crashed session's lock expires
+      on its own after two hours without a `record` heartbeat);
    c. the distilled lesson is in $NX2A_HOME/agent/workspace/knowledge/local-cases.md -
       the domain rule that outlives this case (which engine, which format, which fix,
       which upstream number). One entry, one line, in English, the newest first.
