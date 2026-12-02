@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -36,6 +37,10 @@ class StagedTreeGuardTest(unittest.TestCase):
         other = self.tmp / 'unrelated'
         for d in (current, stale_a, stale_b, other):
             d.mkdir()
+        # 2A.5: 只扫死树的遗留——无标记且古旧的（被杀的运行）扫掉；活树与新鲜树留下
+        old = time.time() - 3 * 3600
+        for d in (stale_a, stale_b):
+            os.utime(d, (old, old))
         with mock.patch.dict(os.environ, {'NX2A_STAGED_TREE': str(current)}, clear=False):
             _clean_staged_tree()
         self.assertTrue(current.is_dir())

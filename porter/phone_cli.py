@@ -1,5 +1,5 @@
 # The command line (python -m porter …). Every command the GUI uses is here, so a port runs the same headless. Exit codes: 0 done, 1 error, 130 interrupted.
-import argparse, json, os, sys
+import argparse, json, os, sys, time
 from pathlib import Path
 
 from porter.phone_port import Options, PhonePort, inspect as phone_inspect, all_entries
@@ -238,6 +238,7 @@ def _staged_reexec(config_dir):
     if tool is None:
         raise ValueError('No code tree is configured (NX2A_REPO).')
     staging = Path(tempfile.mkdtemp(prefix='nx2a-cfgbuild-'))
+    (staging / '.owner').write_text(str(os.getpid()))   # execvpe keeps the pid: the marker names this build
     stage = config_store.stage_for_build(config_dir, tool, staging)
     env = dict(os.environ)
     env['NX2A_NXNATIVE'] = str(stage / 'nxnative')
@@ -253,9 +254,23 @@ def _staged_reexec(config_dir):
     os.execvpe(sys.executable, argv, env)   # the staged process cleans NX2A_STAGED_TREE up at exit
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True   # the pid exists, owned by someone else
+    except OSError:
+        return False
+
+
 def _clean_staged_tree():
     """The re-exec'd process removes the staged build tree it was started with, and sweeps the stale
-    staging dirs of killed runs (a port runs one at a time, so no live tree but ours can be there).
+    staging dirs of killed runs. A sibling is stale only when its owner is DEAD (the .owner marker's
+    pid, written before the exec) or ancient with no marker - two builds can overlap (a rebuild beside
+    a port), and an unconditional sweep would kill the other one's live tree (2A.5).
     NX2A_STAGED_TREE stays in the environment: cmd_port's re-exec guard reads it - popping it here
     would re-exec forever, one staged tree per round (the 2026-12-01 loop on the phone)."""
     import atexit
@@ -264,8 +279,17 @@ def _clean_staged_tree():
     if staged:
         atexit.register(shutil.rmtree, staged, True)
         for stale in Path(staged).parent.glob('nx2a-cfgbuild-*'):
-            if str(stale) != staged:
-                shutil.rmtree(stale, ignore_errors=True)
+            if str(stale) == staged:
+                continue
+            try:
+                pid = int((stale / '.owner').read_text().strip())
+            except (ValueError, OSError):
+                pid = 0   # no readable marker: a tree from before the marker, or half-written
+            if pid and _pid_alive(pid):
+                continue   # a live build's tree: not ours to sweep
+            if not pid and time.time() - stale.stat().st_mtime < 2 * 3600:
+                continue   # marker-less but fresh: leave it, the next sweep gets it
+            shutil.rmtree(stale, ignore_errors=True)
 
 
 def cmd_port(a):
