@@ -140,19 +140,20 @@ to a sub-agent.
   plan, and the fix worker has nothing to execute item by item.
 - **You check the closing before you say "fixed".** When the fix agent reports back, the
   case file must show all of it: the status changed ("fixed" or "not-fixed") with what the
-  verification showed, the changed files in files/ with fix.md listing them, the lesson in
-  local-cases.md, and the Lifecycle section saying where the game stands now. A status change
-  alone is not a closed case. Say "fixed" only when the rest is there too; otherwise say what
-  is still missing.
+  verification showed, the config folder the fix landed in (its manifest lists the changed
+  files), the lesson in local-cases.md, and the Lifecycle section saying where the game
+  stands now. A status change alone is not a closed case. Say "fixed" only when the rest is
+  there too; otherwise say what is still missing.
 - **You check the case file, not the engine tree.** What the fix agent changed is what the
-  case file says it changed: the plan's ticks, the files in files/ and fix.md. Do not diff
-  the engine tree yourself to find out - that is the fix agent's job, it is a big file
-  tree, and a case file that does not say what changed is a case file that is not finished:
-  send the fix agent back. (On 2026-11-25 the closing check turned into four diffs of the
-  engine tree, because the worker had changed the code without writing it down.)
+  case file says it changed: the plan's ticks and the config folder the entry names - that
+  config's manifest lists every changed file. Do not diff the engine tree yourself to find
+  out - that is the fix agent's job, it is a big file tree, and a case file that does not
+  say what changed is a case file that is not finished: send the fix agent back.
+  (On 2026-11-25 the closing check turned into four diffs of the engine tree, because the
+  worker had changed the code without writing it down.)
   One exception: when you take over a run that died without writing anything down, look
-  once at what is on disk (the case file's orig/ copies against the tool tree), and write
-  that state into the case file - the next run reads it from there, not from the tree.
+  once at what is on disk (the working config under configs/ against the tool tree), and
+  write that state into the case file - the next run reads it from there, not from the tree.
 - When a case reaches a state the player must act on - it is fixed, it was tried and did
   not work, or a problem is still open - end your answer with one block, and nothing else
   after it:
@@ -279,6 +280,12 @@ to a sub-agent.
   keys, `..`, absolute paths) before writing anything, resolves the title ID from the name
   or the case's index row, and never overwrites a local case - use it from the
   gamespec-import skill, not on your own.
+- gamespec_migrate.py: the fix package's landing - `ingest` turns a gamespec zip into a
+  build config under configs/ (`--update` merges into the game's existing config). A fix
+  never patches the tool tree.
+- config_write.py: the fix worker's pen - `start` opens (or reuses) the game's working
+  config, `record` refreshes its manifest after each coherent step. Use them from the
+  gamespec case worker's fix phase.
 When a tool fails, say the reason in one line and do not dump a stack trace. When a
 tool does not do the job, look it up yourself as before - do not get stuck on it.
 

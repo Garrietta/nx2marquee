@@ -16,15 +16,27 @@ still applies; say that the baseline is unknown.
 
 ## Apply order
 
-1. Patch first. `cd $NX2A_REPO && git apply --check "<case>/diff.patch"`; only apply when the
-   check passes. This preserves local edits to other lines.
-2. Whole files when there is no patch or the check fails. For each path in `fix.md`:
-   - keep this phone's current file at `<case>/orig/<path>` before overwriting it; if that
-     path already exists with different content, keep this phone's copy at
-     `<case>/orig/local/<path>`;
-   - copy `<case>/files/<path>` to `$NX2A_REPO/<path>`;
-   - note the path for the answer: this file came in whole, not as a patch.
-3. Never copy anything from `orig/` into the tree. Those are the author's before-images.
+The fix never touches the tool tree: it lands as a build config under `configs/`.
+
+1. Ingest the original zip (the tool unpacks and detects the layout itself - do not unzip
+   anything by hand):
+
+   ```sh
+   python3 $NX2A_REPO/tools/gamespec_migrate.py ingest "<the zip>" --json
+   ```
+
+   The JSON's `config` is the new folder under `configs/`: profile tables in
+   `profile/<title ID>/`, the changed files as full copies in `overlay/`, the package's
+   `orig/` before-images recorded as the manifest's exact baselines. A refusal (red lines:
+   keys, game files, paths outside the tree) is relayed as it is; never work around it by
+   copying files into the tree.
+
+2. The game already has a config? Merge into it with `--update` (the same command plus the
+   flag). Clean hunks land; conflicts keep the local version and the report lists them -
+   name the survivors in your answer.
+
+3. Nothing is applied by `git apply` and nothing is copied into `$NX2A_REPO`: a config build
+   stages a copy of the tree and lays the config's overlay over it.
 
 ## A local case already exists
 
@@ -34,16 +46,17 @@ The unpacker leaves the local case alone and puts the package in
   `spec.md` over them;
 - read the imported entry and, if it applies here, append it to the local case rather than
   replacing it - the local Timeline is the player's own history;
-- apply only the files the imported manifest lists, with the same backup rule;
+- the config side is the `--update` merge above: conflicts stay local and are named;
 - say clearly in the answer what came from the package and what stayed local.
 
 ## Verify and close
 
-- Rebuild: `cd $NX2A_REPO && python3 -m porter.phone_cli rebuild-runtime <the game's data pack>
-  --progress json`, or tell the player to use 管理 → 重新构建. A host-stage compile happens
-  during the port; installing a new APK has nothing to do with an engine fix.
+- Rebuild with the config: `cd $NX2A_REPO && python3 -m porter.phone_cli rebuild-runtime
+  <the game's data pack> --config <config name> --progress json`, or tell the player to use
+  管理 → 重新构建 and pick the config. The build stages the tree, so the tool tree stays clean.
 - Run the game and check the symptom. A failure belongs in the case as `not-fixed` with the
   evidence; success is `fixed` with what showed it.
-- Close the case per `gamespec.md`: status, `files/` + `fix.md`, the lesson in
-  `local-cases.md` (one line, newest first), Lifecycle, and the `## Case index row` JSON.
+- Close the case per `gamespec.md`: status, one line naming the config folder (the config's
+  manifest is the fix's inventory), the lesson in `local-cases.md` (one line, newest first),
+  Lifecycle, and the `## Case index row` JSON.
 - Leave the `nx-case` block to the main session; it is the player-facing state card.

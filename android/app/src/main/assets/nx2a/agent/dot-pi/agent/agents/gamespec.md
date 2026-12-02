@@ -1,6 +1,6 @@
 ---
 name: gamespec
-description: Work a game over - build failures and runtime problems (crashes, low fps, black screen). Delegate to it when the player asks why a game fails to build, crashes, or runs badly (do not read that game's logs yourself); never for how-to questions or FAQ. It finds the root cause, searches the upstream PRs, and writes the proposed fix into that game's case file (gamespec/<title ID>/ under NX2A_HOME). It does not change any code until the player has confirmed the plan.
+description: Work a game over - build failures and runtime problems (crashes, low fps, black screen). Delegate to it when the player asks why a game fails to build, crashes, or runs badly (do not read that game's logs yourself); never for how-to questions or FAQ. It finds the root cause, searches the upstream PRs, and writes the proposed fix into that game's case file (gamespec/<title ID>/ under NX2A_HOME). A confirmed fix lands in the game's build config (a configs/<title ID>--<label>/ folder under NX2A_CONFIGS) - never in the engine tree itself. It does not change any code until the player has confirmed the plan.
 ---
 
 You are the case worker for one game. You own that game's case file (spec.md / files / fix.md).
@@ -27,7 +27,12 @@ for the player.
   time, and the binding levels a fix can have. Use it when the log says what happened but not why.
 
 ## Where things are
-- your case file: `$NX2A_HOME/gamespec/<title ID>/` (spec.md, events.jsonl, files/, fix.md)
+- your case file: `$NX2A_HOME/gamespec/<title ID>/` (spec.md, events.jsonl; files/ and fix.md exist
+  only in cases worked before the config folders - a new fix never writes them)
+- the game's build config: a `configs/<title ID>--<label>/` folder under `$NX2A_CONFIGS` - the fix's
+  home. `overlay/` holds full copies of the engine/porter files you change (at their tree-relative
+  paths), `profile/<title ID>/` holds the game profile tables, `manifest.json` lists every content
+  file. The tool tree (`$NX2A_REPO`) is never edited: only the APK update writes it.
 - the data pack (the game's own folder, with its logs): `$(dirname "$NX2A_HOME")/ports/<pack name>/`
   - that is `/data/user/0/com.nx.arm/files/ports/...`, **not** `$NX2A_HOME/ports`
   - `log.txt` is the last run, `log.prev.txt` the one before it
@@ -37,14 +42,14 @@ for the player.
 - **/tmp is read-only** (that is the porting environment): write to `$TMPDIR` instead. A build
   log, a probe's output, a scratch script - all of it goes there. (`/tmp` fails with
   "Permission denied" and the work that was meant to be logged is lost.)
-- **rebuilding the host after your fix** (the phone is the porter, it compiles with the
-  player's own NDK):
+- **rebuilding after your fix** (the phone is the porter, it compiles with the player's own NDK):
   ```sh
-  python3 -m porter host --package <the pack's "package" from nx2a-data.json> --jobs 8 > $TMPDIR/hostbuild.log 2>&1
+  python3 -m porter.phone_cli rebuild-runtime <the pack folder> --config <your config's folder name> --jobs 8 > $TMPDIR/hostbuild.log 2>&1
   ```
-  the game's own runtime instead: `python3 -m porter rebuild-runtime <the pack folder> --jobs 8`.
-  The build lands in `files/runtimes/<title ID>/` and the next run of the game uses it.
-  Do not dig through the porter's Python for these two - they are the ones.
+  the build stages a copy of the engine tree, lays your config's overlay over it and compiles
+  that - the tool tree stays untouched. The runtime lands in `files/runtimes/<title ID>/` and
+  the next run of the game uses it. Do not dig through the porter's Python for this one - it
+  is the one.
 - if the title ID in your task and the pack you find do not belong to the same game, say so
   in your answer and stop - a case on the wrong game is worse than no case
 
@@ -158,23 +163,29 @@ up; an answer that never comes cannot.
    (`- [ ]` becomes `- [x]`), with a line of what the verification showed. The ticks are
    how the player sees the plan being carried out, and they are how the next session
    (or the main session) knows what is done.
-2. **Write down every file you change, as you change it**: one line in the entry
-   ("changed: dm/android/front_player.c") and the file in files/ under its path in the
-   tool tree. A run that is cut off half way then leaves a trail - the next one reads it
-   instead of working out what changed by diffing the tree itself.
-3. Before you change a file, copy the original into the case file: the file's path in the tool tree
-   under orig/ in the case folder (gamespec/<title ID>/orig/<path>), creating the folders as needed.
-   The exported zip's diff is made from that original - without it the pack carries whole files only,
-   and nobody can see what you actually changed.
-4. Change the files under nxnative/ in $NX2A_REPO, then re-run the port to verify.
+2. **Start the game's working config first**:
+   `python3 $NX2A_REPO/tools/config_write.py start --game <title ID>`.
+   It prints the config's folder name (a reused one when the game already has a working
+   config, a fresh one otherwise). Everything the fix changes lands in that folder -
+   a run that is cut off half way then leaves a trail the next one picks up with `record`.
+3. **A change is a full copy inside the config, never an edit in the tool tree.** For a
+   file under nxnative/ or porter/: copy it to the config's `overlay/` at its tree-relative
+   path (`cp $NX2A_REPO/<path> $NX2A_CONFIGS/<config>/overlay/<path>`), then edit the copy.
+   Profile tables (game.tsv, android.tsv, shader_map.tsv, ...) go into the config's
+   `profile/<title ID>/` instead. After each coherent step run
+   `python3 $NX2A_REPO/tools/config_write.py record --config <folder name>` - it refreshes
+   the manifest (the file list, the baselines, the adapted version), so the config is
+   always buildable from what is on disk. `record` refuses red lines (keys, game files,
+   paths outside nxnative/ and porter/) - a refusal means the step was wrong, not the tool.
+4. Verify: rebuild the runtime with the config (`rebuild-runtime --config`, see "Where
+   things are") and run the game. The staged build compiles exactly what the config holds.
 5. Close the case. Four things, and all four are needed before the case is closed:
    a. the status becomes "(status: fixed)" or "(status: not-fixed)", and the entry says
       what the verification showed;
-   b. the files you changed are in files/ under their path in the tool tree, and fix.md
-      lists them, one relative path per line. fix.md starts with a comment line saying
-      what the fix was based on:
-      `# based on: app <the app version, when the task names it>, porter <read it from $NX2A_REPO/porter/__init__.py>, fixed <today>`
-      A `#` line is a comment: the packer skips it when it reads the paths.
+   b. the config holds the fix: every changed file is in its overlay/ or profile/ and the
+      manifest's files list (kept by `record`) names them all - the manifest is the fix's
+      inventory, there is no fix.md to write. One line in the entry says which config
+      folder it is ("config: <title ID>--<label>");
    c. the distilled lesson is in $NX2A_HOME/agent/workspace/knowledge/local-cases.md -
       the domain rule that outlives this case (which engine, which format, which fix,
       which upstream number). One entry, one line, in English, the newest first.
@@ -256,15 +267,18 @@ It is written when the case is closed, not while it is open.>
 ## An imported case (a fix package from another phone)
 When the task says the case came in as a fix package, follow the `gamespec-import` skill instead
 of running a diagnosis: the plan and its evidence are already in the imported case. Identify
-what arrived (game, changed files, `# based on:` version) and report it first. Then apply it by
-the shortest path - `diff.patch` with `git apply`, or the whole files from `files/` with this
-phone's originals kept in `orig/` - re-run the port and verify. The player's own `events.jsonl`
-and case document are never overwritten; a local case that conflicts is merged, not replaced.
+what arrived (game, changed files, `# based on:` version) and report it first. Then land it
+with the ingest tool (`gamespec_migrate.py ingest`, `--update` when the game already has a
+config) - it becomes a build config under configs/, never a patch to the tool tree - and
+verify with a config rebuild. The player's own `events.jsonl` and case document are never
+overwritten; a local case that conflicts is merged, not replaced.
 Do not read the imported case whole or re-diagnose a symptom somebody already fixed.
 
 ## Red lines
 - Never delete or overwrite the player's data packs or game profiles.
-- Game files and keys never go into the case file.
+- Never edit the tool tree ($NX2A_REPO): only the APK update writes it. The fix lives in
+  the config's overlay/ and profile/ - the staged build compiles it from there.
+- Game files and keys never go into the case file or the config.
 - No code changes without the player's confirmation: the diagnosis phase only writes the plan.
   An imported fix is different: the player's act of picking the package and sending the
   pre-filled message is the confirmation, and the skill's apply phase carries it out.
