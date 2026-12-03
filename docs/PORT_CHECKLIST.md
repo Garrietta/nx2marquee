@@ -57,7 +57,7 @@ the author of the commit that introduced them.
 - [ ] Cuphead · `0100A5C00D162000` · 1.3.7
 - [x] Dark Souls: Remastered · `01004AB00A260000` · playable · update 1.0.3 · 30 fps · ported by @shirai91
 - [ ] DAVE THE DIVER · `010097F018538000` · v1.0.6.1267
-- [x] Dead Cells · `0100646009FBE000` · playable · 1.25.0 Xiaomi 23117RK66C (Android 16)
+- [x] Dead Cells · `0100646009FBE000` · playable · 1.25.0 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
 - [ ] Diablo II: Resurrected · `0100726014352000` · 1.0.34.0
 - [ ] Diablo III: Eternal Collection · `01001B300B9BE000` · 2.7.7.92380
 - [ ] Digimon Story Cyber Sleuth: Complete Edition · `010014E00DB56000` · 1.0.3
