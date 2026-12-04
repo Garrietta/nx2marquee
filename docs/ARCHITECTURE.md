@@ -279,6 +279,14 @@ no panel for them. A cheat file written on the phone has nothing to run it - the
 fetching one. The host keeps the pieces other things use (the tables of the places a cheat must not write, the
 write path into the code pages); they are upstream's code and stay as they are.
 
+### Observation gates after removed calls
+
+Observation gates require a function entry, a preceding `BL` call boundary, or a proof that x9–x17 are unread before the next call. A build-keyed cut that replaces a checked original `BL` with a `NOP` retains the original call boundary; a different replacement does not. The rewriter records only the original boundary at registered observation sites before applying cuts, and still checks the cut bytes, observation instruction and rewrite-site conflicts. This lets an allocator observation replace a removed constructor call without treating arbitrary NOPs as safe gate sites.
+
+### Unreal heap alignment
+
+The host Unreal allocator (`dm/host/hle_uemalloc.c`) provides at least 16-byte alignment, including requests smaller than 16 bytes. Android jemalloc has an eight-byte tiny size class, so on Android every allocation and nonzero reallocation goes through the aligned allocation path (`zone_alignment_suffices`), whatever the requested size; elsewhere a 16-byte request uses the native allocator directly. Shrinking a block preserves that minimum too, and reallocating an existing block to zero still frees it. This matters for PhysX, whose allocator wrapper can report a misaligned non-null result and return null to a caller that expects allocation to succeed.
+
 ## The port
 
 `python -m porter port <game file> -k <prod.keys>` (the phone app's **Port** action) runs these stages. The slow ones (extraction, rewrite, shader split, the translator build, the Vulkan shaders) keep their output with a key of their inputs and are skipped on the next run when the key is unchanged; the host build is incremental (`build.py`), and the data pack is made again each time. The manifest records `profile_h` (the hash of the `game_profile.h` the host was built from — the alias headroom is in there) and the RomFS's place: together these are the pack's **build fingerprint**; the runtimes folder's `build.json` carries the same. The fingerprint is a record, not a gate: the app loads a runtime whose marker is in place and **never rebuilds it for a version difference — an app update leaves every installed game alone**. A rebuild happens only when the runtime is missing or incomplete (the host or a hook is gone, so nothing can load), or when the player asks for one, during the game page's loading phase - there is no separate update button or foreground service any more. Completed packs run without source files or a build workspace.
