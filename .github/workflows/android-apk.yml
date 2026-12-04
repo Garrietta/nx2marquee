@@ -1,6 +1,10 @@
 # Builds the phone app (the APK) on GitHub: the payload (the rootfs the phone runs the tools with), the build tools,
 # the app's assets and the APK itself (packaging/android-apk/build_apk.sh).
 #
+# The build is the dual-source one: the payload's tool tree and game profiles come from the frozen arm branch
+# (the trunk every release shares), and the edge config is generated from arm over the tag being built (HEAD) -
+# empty for a main release (no edge config in the APK), the merge channel for an edge release.
+#
 # The tests step runs only the subset this build touches; the full suite is `tests.yml`'s job (it runs on every
 # push, this tag's push included).
 # The payload release (NixPort/nixport-rootfs) is public: GitHub's built-in token can download it, so no custom
@@ -36,6 +40,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - name: the payload's base ref
+        # The APK's payload is staged from the frozen arm branch (the trunk every release shares), not
+        # from the tag's checkout - and a tag's checkout has no branches, so arm is fetched by name.
+        # The edge config's edge side is the tag itself (HEAD): a main release's diff over arm is empty
+        # and ships no edge config, an edge release's carries the merge channel.
+        run: git fetch --depth 1 origin arm:arm
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'   # the Python the build scripts run on
@@ -79,7 +89,7 @@ jobs:
         # job (every push, this tag's push included).
         run: |
           python -m pip install -r requirements.txt
-          python -m unittest tests.test_export_apk tests.test_engine_subagent_patch tests.test_payload_stamp tests.test_apk_profiles tests.test_external_display tests.test_external_overlay_theme tests.test_install tests.test_install_seed tests.test_engine_copy tests.test_release_guard
+          python -m unittest tests.test_export_apk tests.test_engine_subagent_patch tests.test_payload_stamp tests.test_apk_profiles tests.test_build_assets_payload_ref tests.test_external_display tests.test_external_overlay_theme tests.test_install tests.test_install_seed tests.test_engine_copy tests.test_release_guard
       - name: the search's model
         # The static embedding model of the local search (the semantic half of the ranking). It is published
         # as a release of a PUBLIC repository (zFitness/public-dist), so this needs no secret and no token:
@@ -89,9 +99,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}   # not needed for a public repository: it only lifts the API's rate limit
       - name: the app
+        # The dual-source build: the payload (the tool tree and the game profiles) from the frozen arm
+        # branch, the edge config from arm over the tag being released (HEAD).
         run: |
           export DOTNET="$(which dotnet)"
-          bash packaging/android-apk/build_apk.sh release
+          bash packaging/android-apk/build_apk.sh release --payload-ref arm --edge-ref HEAD
         env:
           GH_TOKEN: ${{ github.token }}   # the payload release is public
       - name: the game profiles package
