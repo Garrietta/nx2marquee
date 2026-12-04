@@ -10,11 +10,40 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
 
 ## v0.4.1-alpha07 - 2026-12-04
 
-**一句话 · In one line**:社区页 + edge 构建包上线——别人修好的包直接下,AI 移植的新游戏直接用。**承诺:从这版起,AI 每移植好一个游戏,都会从这条线到你手上——更新应用就能玩到,不用等、不用重装。**
+**应用现在内置两个构建包:main + edge。edge 合并所有最新代码,支持很多新游戏,但没有经过太多测试;main 已经冻结——AI 帮你修理产出的构建包都是基于 main 的 diff,所以以后你用 AI 修出来的构建包永远可以使用,发给别人也永远可以使用。**
 
-**In one line**: the Community tab and the edge pack land — download the packs other players fixed, and play the games the AI ports. **Our promise: from this release on, every game the AI ports reaches you through this line — update the app and play. No waiting, no reinstalling.**
+**The app now ships two built-in build packs: main + edge. edge merges all the latest code — it supports many new games, but it is not heavily tested. main is frozen: every pack the AI produces from your fixes is a diff on top of main, so a pack built with AI fixes will work forever — send it to anyone, and it keeps working forever.**
 
 ### The app (the APK)
+
+#### The two packs · 两个构建包
+
+- (EN) **main** — the frozen base. It never changes, so a pack made on it
+  fits it forever.
+- (中文) **main**——冻结的基底。它永远不变,所以在它之上做出的包,
+  永远适配它。
+- (EN) **edge** — the adventurous line. It merges all the latest code:
+  many new games and new features, but not heavily tested. The app
+  manages it for you — it cannot be deleted, it updates itself when the
+  app updates, and picking it re-recognizes every game automatically
+  ("not yet adapted" flips to "adapted", and you just build).
+- (中文) **edge**——激进线。合并所有最新代码:新游戏、新功能很多,
+  但没经过太多测试。它由应用管理——删不掉,随应用更新自动换新;
+  选中它,所有游戏自动重新识别(「尚未适配」翻成「已适配」,直接
+  构建就行)。
+- (EN) The **Community** tab: packs other players fixed — search,
+  download, build. Downloads let you pick a route (direct connection or
+  one of four acceleration mirrors; the app remembers the one that
+  worked for you). Because every pack is a diff on frozen main, what you
+  download works forever, and what you share works forever for whoever
+  receives it.
+- (中文) **社区**页:别人修好的游戏配置包——搜索、下载、直接构建。
+  下载前可选线路(直连或四条加速线路,应用记住你上次用得最顺的
+  那条)。因为每个包都是基于冻结 main 的 diff,你下载的永远可用,
+  你分享出去的、对拿到的人也永远可用。
+- (EN) A guided tutorial (the "?" on the community page) walks you
+  through packs end to end.
+- (中文) 新手引导(社区页顶栏「?」)把构建包从头到尾讲一遍。
 
 #### Before you update · 更新之前(必读)
 
@@ -25,6 +54,7 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
 - (中文) 安卓 9 手机重新可以安装了。在这类手机上,部分虚幻引擎的
   大作构建到一半会报错(那一步需要安卓 10);自家引擎管线的游戏
   不受影响。这类手机适合当「构建测试机」用。
+<<<<<<< HEAD
 
 #### New · 社区 + edge,一条线
 
@@ -46,6 +76,8 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
 - (EN) A guided tutorial (the "?" on the community page) walks you
   through packs end to end.
 - (中文) 新手引导(社区页顶栏「?」)把配置包从头到尾讲一遍。
+=======
+>>>>>>> f6cf7feb (feat(android): the edge pack cannot be deleted in the app)
 
 #### Fixed
 
@@ -61,9 +93,15 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
   is buildable now.
 - (中文) 随 APK 的档案包新增一个游戏:**死亡细胞(Dead Cells)**现在
   可以构建了。
+<<<<<<< HEAD
 - (EN) The **full pack for the edge line** (216 games) carries the AI's
   new ports: newly added (11) — Pokémon Shining Pearl, MotoGP™18, APE
   OUT, Webbed, Dying Light: Platinum Edition, DEAD OR ALIVE Xtreme 3
+=======
+- (EN) The **full pack for the edge line** (216 games) carries the new
+  ports edge brings: newly added (11) — Pokémon Shining Pearl, MotoGP™18,
+  APE OUT, Webbed, Dying Light: Platinum Edition, DEAD OR ALIVE Xtreme 3
+>>>>>>> f6cf7feb (feat(android): the edge pack cannot be deleted in the app)
   Scarlet, Tetris® Effect: Connected, TRIALS of MANA, ASTRONEER, Mortal
   Kombat 11, Crash™ Team Racing Nitro-Fueled; newly buildable (5) —
   Ace Attorney Investigations Collection, Atelier Ryza DX, DRAGON QUEST
@@ -73,6 +111,7 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
   Stranger, Dead Cells, DRAGON QUEST XI S, OCTOPATH TRAVELER II,
   Catherine: Full Body (Korean / Chinese), Trails in the Sky the 2nd
   (Korean). Import it when you build with the edge core.
+<<<<<<< HEAD
 - (中文) **edge 线的完整档案包**(216 个游戏)装着 AI 的新移植:新收录
   (11)宝可梦 晶灿钻石、MotoGP™18、APE OUT、Webbed、消逝的光芒 白金
   版、生死格斗 Xtreme 3 绯红、Tetris® Effect: Connected、圣剑传说3
@@ -83,6 +122,18 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
   自动人形(两个版本)、数码宝贝物语 时间旅者、死亡细胞、勇者斗恶龙
   XI S、歧路旅人 II、凯瑟琳 Full Body(韩/中文)、空之轨迹 the 2nd
   (韩文)。用 edge 构建前请导入这份包。
+=======
+- (中文) **edge 线的完整档案包**(216 个游戏)装着 edge 带来的新移植:
+  新收录(11)宝可梦 晶灿钻石、MotoGP™18、APE OUT、Webbed、消逝的
+  光芒 白金版、生死格斗 Xtreme 3 绯红、Tetris® Effect: Connected、
+  圣剑传说3 TRIALS of MANA、ASTRONEER、真人快打 11、Crash™ Team
+  Racing Nitro-Fueled;转为可构建(5)逆转检察官合集、莱莎的炼金
+  工房 DX、勇者斗恶龙 III HD-2D、异界锁链、奥日与精灵意志;有更新
+  (10)歧路旅人 0、宝可梦传说 阿尔宙斯、勇者斗恶龙 VII Reimagined、
+  尼尔:自动人形(两个版本)、数码宝贝物语 时间旅者、死亡细胞、
+  勇者斗恶龙 XI S、歧路旅人 II、凯瑟琳 Full Body(韩/中文)、空之
+  轨迹 the 2nd(韩文)。用 edge 构建前请导入这份包。
+>>>>>>> f6cf7feb (feat(android): the edge pack cannot be deleted in the app)
 
 ### Community ports
 
