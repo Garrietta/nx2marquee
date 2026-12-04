@@ -43,14 +43,14 @@ means for a release:
   release's tag is the trunk's own commit: the diff is empty and the APK ships no edge config. An edge
   release's tag is on the edge line: the APK carries `configs/edge`, and the app's build-core picker
   offers the edge core over the trunk payload.
-- **The profiles package follows the payload.** The build cuts it from `arm` and the APK carries its
-  manifest, so the package a release attaches is the frozen one — a main release pins it, and an edge
-  release's APK expects it too. When an edge release should also bring the edge line's new games to
-  players, that is a rolling package cut from the edge checkout (`python3 devtools/profiles_zip.py`)
-  and attached by hand; it is a separate artifact from the build's, and the notes have to say which
-  package the release means (the app reads an imported package that is not its manifest's as "not this
-  build's"). Whether the edge channel ships its games that way is the maintainer's call — the build
-  does not cut it.
+- **The profiles packages.** The build cuts the frozen one from `arm` and the APK carries its
+  manifest — a main release pins it, and an edge release's APK expects it too. A dual-source (edge)
+  build also cuts the **rolling package** from the edge ref's games tree
+  (`nx2arm-profiles-rolling-*.zip`, since 1508ab4f): the superset that carries the games the edge
+  line adds (the edge config itself never carries profiles — `devtools/build_edge_config.py`).
+  Equal trees (a main release, or the edge line adds no game) skip it. The app reads an imported
+  package that is not its manifest's as "not this build's", so the notes have to say which package
+  the release means.
 
 ## The steps
 
