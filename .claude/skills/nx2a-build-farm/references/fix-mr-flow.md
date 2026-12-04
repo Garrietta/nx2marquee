@@ -121,6 +121,24 @@ quietly does nothing when it is absent. Lessons:
 - the failure surfaced on a *stage* unrelated to the cause — classify by the linker line, not the stage name;
 - only the oldest phone in the matrix is honest evidence for this class (step 6).
 
+## Case study 3: the TLS slot that is bionic's errno slot on API ≤ 28 (`fc871b8f`)
+
+The host keeps the guest thread slot block in bionic's `TLS_SLOT_APP` (`tpidr_el0[2]`, `loader.c:106`; the
+loader dies at `loader.c:124` if the slot is already taken). Bionic Q (Android 10, API 29) is the first that
+documents the slot as the app's; on P (API 28) and earlier the same word is bionic's **errno slot**. The Huawei
+P30 Pro (API 28) proved the boundary over three rounds: the port compiles, links and initializes NVN, and every
+dmhost run — the UE shader decode's Oodle tool host included — still dies at runtime. The two candidate fixes
+were moving the loader's slot contract (which the guest code's addressing depends on) or raising the floor; the
+mainline chose the floor: **minSdk 29**, and the phone left the support matrix.
+
+**This class belongs to the mainline, not to the farm's auto-fix flow.** Cases 1 and 2 were one-commit code
+fixes with a gate that catches them (compile, link); an ABI-contract conflict is neither — no overlay repairs
+it, and the "fix" is a support decision. The farm's only part is the filter: `device_env.py`'s `sdk` field,
+`sdk < 29` = unsupported, judged at probe time so such a phone is never dispatched (SKILL.md's failure table).
+Lesson for the matrix: a runtime ABI conflict only shows on the oldest API you run — keep the oldest supported
+phone in the farm, and treat "works on the new phones, dies on the old one at runtime" as a floor question
+first, a code question second.
+
 ## The failure case library
 
 The four classes the farm has met, their classification and their first move are in

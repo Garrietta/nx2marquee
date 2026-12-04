@@ -60,7 +60,7 @@ and the game/device ids. Everything else they read themselves.
 |---|---|---|
 | Disk / transient | `check_space` refusal (the Redmi's 12.1 GiB extract line), a truncated push, an adb drop | Clean the staging (`files/work/<tid>_build` leftovers, `files/tmp`), re-push if the sizes disagree, retry **once**. A second failure is environment. |
 | Source bug | Compiler/linker error in tool-tree sources, a host crash with a code cause in the tail | The fix flow: `references/fix-mr-flow.md` (worktree → Mac gate → overlay → rerun → PR → CR). |
-| Environment | `run-as` refused, tool tree incomplete, keys unreadable, rootfs broken, a second disk failure | **Stop that phone**, mark `set-device status=broken`, report to the user with the probe JSON. Never improvise a repair on a farm phone. |
+| Environment | `run-as` refused, tool tree incomplete, keys unreadable, rootfs broken, a second disk failure | **Stop that phone**, mark `set-device status=broken`, report to the user with the probe JSON. Never improvise a repair on a farm phone. A probe with `sdk` < 29 is not broken but **unsupported** (the TLS floor, `references/device-ops.md`): mark `status=unsupported`, never dispatch to it. |
 
 The four cases the farm has actually met, with their first moves, are the failure case library in
 `references/device-ops.md`.

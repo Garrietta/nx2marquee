@@ -10,6 +10,17 @@ a script fails or a step has to be run by hand.
   → `PATH`. Every command takes `-s <serial>`; the farm never relies on "the only connected device".
 - Package: `com.nx.arm`. The app's files: `F=/data/user/0/com.nx.arm/files` (via `run-as com.nx.arm`, never
   `adb root`).
+
+## The device floor: `min_api: 29`
+
+A farm phone must be **API 29 (Android 10) or newer**. The host's TLS contract puts the guest thread slot block
+in bionic's `TLS_SLOT_APP` (`tpidr_el0[2]`, `loader.c:106`, with the in-use check at `loader.c:124`); bionic Q is
+the first that documents the slot as the app's — on P (API 28) and earlier the same word is bionic's **errno
+slot**, so every dmhost run dies there at runtime (the Huawei P30 Pro, API 28, proved it over three rounds: it
+compiles, it links, NVN initializes, and any dmhost run — the UE decode's Oodle tool host included — still
+dies). This is a support boundary, not a bug to fix (`references/fix-mr-flow.md`, case study 3): the mainline
+raised the floor (`fc871b8f`, minSdk 29). The farm's filter is `device_env.py`'s **`sdk`** field: `sdk < 29`
+means unsupported — judged at probe time, before any dispatch.
 - The tool tree is `$F/tool/` (`porter/phone_cli.py`, `nxnative/dm/**`, `toolchain/`, `pylibs/`, `tools/`), the
   rootfs `$F/rootfs/`. Packs land in `$F/ports/<name>-data/` (`nx2a-data.json`, `shaders.dmsv`, the profile, the
   icon); a game's runtime lands in `$F/runtimes/<tid>/` (`libdmhost.so` + the adrenotools hooks).
