@@ -8,6 +8,104 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha07 - 2026-12-04
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) The app now ships a global **edge** build pack: the aggressive line's
+  shared core, where new games and features land before they are fully
+  tested. It updates itself when you update the app; if you delete it on
+  purpose, only a newer version comes back — the same one never returns.
+- (中文) 应用现在自带一份全局 **edge** 构建包:激进开发线的共享核心,
+  新游戏与新功能先落在这里、未经充分测试。它随应用更新自动更新;若你
+  主动删掉它,同版本不会回来,只有更新的版本才会重新出现。
+- (EN) Android 9 (API 28) devices can install the app again. On them some
+  games (Unreal / Oodle heavy titles) error during the build — that host
+  stage needs Android 10; NVN-class games build fine. Treat such a device
+  as a build-test device.
+- (中文) Android 9(API 28)设备可以重新安装应用。在这类设备上,部分
+  游戏(UE / Oodle 重的作品)构建到解码阶段会报错——该宿主环节需要
+  Android 10;NVN 类游戏可以完整出包。请把这类设备当构建测试机用。
+
+#### New
+
+- The Community tab: the pack catalog moves into the app. Browse and
+  search it, download with a route picker (direct connection plus four
+  acceleration mirrors; the app remembers your last successful route),
+  and the imported pack lands in the build chooser — "go build" jumps
+  you to the build page.
+- 社区页:构建包目录站搬进应用。应用内浏览与搜索,下载前先选线路
+  (直连 + 4 条加速线路;应用记住你上次成功的线路),导入的包直接
+  出现在构建选择器里——「去构建」一键跳转构建页。
+- One build-pack chooser everywhere: the build page and the per-game
+  dialog share a single dialog with three groups — main (built-in),
+  edge (global), and this game's packs — each with its description and
+  drift badge. It replaces the old dropdown.
+- 构建包选择器全面统一:构建页与游戏详情页共用同一个弹框,三组
+  ——main(内置)、edge(全局)、本游戏配置——都带描述与漂移徽标,
+  取代原来的下拉框。
+- Switching the build pack re-reads the game: a game that read as "not
+  adapted" under main flips to adapted when the chosen pack carries its
+  profile (and flips back), so the experimental toggle follows on its
+  own. Picking edge or a community pack is now enough to build a game
+  the trunk never adapted.
+- 切换构建包后自动重新检查游戏:main 下「尚未适配」的游戏,所选包
+  自带它的档案时就翻转为已适配(切回去也翻回来),实验性勾选随之
+  自动变化。选 edge 或社区包就足以构建主干从未适配过的游戏。
+- A guided tutorial for the catalog and build packs: the "?" on the
+  community page, plus entries in Settings → Build packs and the build
+  page.
+- 目录站与构建包的引导教程:社区页顶栏「?」,以及 设置 → 构建包 与
+  构建页的入口。
+- The edge pack seeds itself on first start and upgrades with the app
+  (this release fixes the upgrade path: previously a device kept the
+  first edge pack it ever saw).
+- edge 包首启自动落地,并随应用升级而升级(本版修好了升级路径:以前
+  设备会一直用第一次见到的那份 edge 包)。
+
+#### Fixed
+
+- (EN, on the edge channel) Two device-side crashes are fixed in the
+  edge core: a key-data assertion during rewrite, and the frame-rate
+  call on displays without the new API.
+- (中文,edge 渠道)edge 核心修复两处设备端崩溃:改写阶段的键数据
+  断言,以及缺失新 API 的屏幕上设置帧率的问题。
+
+### The game profiles (the packages the player imports)
+
+- (EN) The frozen package (the one this APK expects) adds one game:
+  Dead Cells is buildable now.
+- (中文) 冻结包(本 APK 期望的那份)新增一个游戏:死亡细胞(Dead
+  Cells)现在可以构建了。
+- (EN) This release also ships the **rolling package** for the edge
+  line, 216 games (the frozen one stays 205). New games (11): Pokémon
+  Shining Pearl, MotoGP™18, APE OUT, Webbed, Dying Light: Platinum
+  Edition, DEAD OR ALIVE Xtreme 3 Scarlet, Tetris® Effect: Connected,
+  TRIALS of MANA, ASTRONEER, Mortal Kombat 11, Crash™ Team Racing
+  Nitro-Fueled. Five more become buildable: Ace Attorney Investigations
+  Collection, Atelier Ryza DX, DRAGON QUEST III HD-2D Remake, ASTRAL
+  CHAIN, Ori and the Will of the Wisps. Updated: OCTOPATH TRAVELER 0,
+  Pokémon Legends: Arceus, DRAGON QUEST VII Reimagined, NieR:Automata
+  (both releases), Digimon Story Time Stranger, Dead Cells, DRAGON
+  QUEST XI S, OCTOPATH TRAVELER II, Catherine: Full Body (Korean /
+  Chinese), Trails in the Sky the 2nd (Korean). Import the rolling
+  package when you build with the edge core; the app may call it "not
+  this build's" — that is expected for an edge release.
+- (中文) 本版同时发布 edge 线的**滚动包**,216 个游戏(冻结包保持
+  205)。新游戏(11):宝可梦 晶灿钻石(Shining Pearl)、MotoGP™18、
+  APE OUT、Webbed、消逝的光芒 白金版、生死格斗 Xtreme 3 绯红、
+  Tetris® Effect: Connected、圣剑传说3 TRIALS of MANA、ASTRONEER、
+  真人快打 11、Crash™ Team Racing Nitro-Fueled。五个转为可构建:
+  逆转检察官合集、莱莎的炼金工房 DX、勇者斗恶龙 III HD-2D、异界锁链
+  (ASTRAL CHAIN)、奥日与精灵意志。更新:歧路旅人 0、宝可梦传说
+  阿尔宙斯、勇者斗恶龙 VII Reimagined、尼尔:自动人形(两个版本)、
+  数码宝贝物语 时间旅者、死亡细胞、勇者斗恶龙 XI S、歧路旅人 II、
+  凯瑟琳 Full Body(韩/中文)、空之轨迹 the 2nd(韩文)。用 edge
+  核心构建时请导入滚动包;应用可能提示「与本次构建不符」——edge
+  发版属预期现象。
+
 ## v0.4.1-alpha06 - 2026-12-02
 
 ### The app (the APK)
