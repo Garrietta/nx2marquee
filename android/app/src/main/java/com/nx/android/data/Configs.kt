@@ -64,6 +64,33 @@ object Configs {
      */
     fun edgeConfig(configsDir: File): Entry? = entry(File(configsDir, EDGE))
 
+    /**
+     * 首启 seed：APK 自带的 edge 配置（assets 里的 configs/edge）拷到设备——只在设备上没有有效的一份时
+     * （没有文件夹、清单坏了、schema 不认识，与 [edgeConfig] 同一口径：坏了就算没有，重新 seed）。
+     * 设备已有有效配置时不覆盖：本地那份可能被玩家换过，尊重本地。assets 侧的清单读不出来时不 seed
+     * （不把坏配置拷出去）。静默、幂等；返回是否拷出了一份可读的配置。
+     *
+     * @param assetFiles assets configs/edge 下的全部文件（相对路径，含 manifest.json）
+     * @param read 按相对路径读资产内容；读不到返回 null
+     */
+    fun seedEdge(configsDir: File, assetFiles: List<String>, read: (String) -> ByteArray?): Boolean {
+        if (edgeConfig(configsDir) != null) return false
+        val manifest = assetFiles.firstOrNull { it == MANIFEST }?.let(read) ?: return false
+        val man = runCatching { JSONObject(String(manifest, Charsets.UTF_8)) }.getOrNull() ?: return false
+        if (man.optString("schema") !in SCHEMAS) return false
+        val target = File(configsDir, EDGE)
+        // 走到这说明设备上没有有效配置：坏清单留下的半成品清掉再拷（它本来就什么都读不出来）
+        if (target.exists() && !target.deleteRecursively()) return false
+        for (rel in assetFiles) {
+            if (rel.isEmpty() || rel.startsWith('/') || rel.split('/').any { it == ".." }) continue
+            val bytes = read(rel) ?: continue
+            val f = File(target, rel)
+            f.parentFile?.mkdirs()
+            f.writeBytes(bytes)
+        }
+        return edgeConfig(configsDir) != null
+    }
+
     private fun entry(folder: File): Entry? {
         val man = readManifest(folder) ?: return null
         val files = man.optJSONObject("files")
