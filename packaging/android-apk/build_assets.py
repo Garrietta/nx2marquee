@@ -6,10 +6,16 @@ the patched glibc, Python and the rest of the runtime), the toolchain from Googl
 tool's own tree from this repository.
 
     python3 build_assets.py --out <dir> --apk-out <dir> [--payload <file>] [--toolchain <dir>] [--wheels <dir>]
+                            [--payload-ref <ref>] [--edge-ref <ref>]
 
 --out is the working tree: the tool's tree is staged there, and the scripts that build the C# tools and the
 driver's hooks add their own files to it afterwards (--finalize packs it again). --apk-out is what the Gradle
 build takes as the app's assets:
+
+--payload-ref stages the tool tree (porter/, nxnative/, phone_tools/) and the game profiles from a ref
+instead of the checkout (git archive): the APK's payload is the frozen trunk even when the build runs on
+the edge line. --edge-ref names the ref the edge config carries over the payload (default arm-quick; a
+release build passes HEAD, the tag itself).
 
     <apk>/payload.tar.gz   the environment in one archive: rootfs/ and tool/ (the tool's tree, the compiler, the
                            .NET runtime) and agent/ (the assistant's engine). The permissions travel with the
@@ -76,6 +82,30 @@ def in_profile_dir(rel: Path):
     return bool(PROFILE_DIR.match(parts[parts.index('games') + 1])) if parts.index('games') + 1 < len(parts) else False
 
 
+def stage_ref(ref: str, staging: Path, repo: Path = REPO) -> Path:
+    """The tool tree out of a ref, materialized into [staging] with git archive.
+
+    --payload-ref builds the payload from a frozen ref (the arm branch) while the build itself runs on
+    another checkout: the tree the phone gets is the ref's, not the checkout's. Only the paths the ref
+    actually holds are archived (a ref without phone_tools is still a source), and the archive is
+    streamed through tar - the games folder alone is half a gigabyte."""
+    if subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', '--quiet', ref],
+                      capture_output=True).returncode:
+        raise SystemExit(f'android-apk: the payload ref {ref} is not in this checkout')
+    paths = [name for name in KEEP + ['phone_tools']
+             if subprocess.run(['git', '-C', str(repo), 'cat-file', '-e', f'{ref}:{name}'],
+                               capture_output=True).returncode == 0]
+    if not paths:
+        raise SystemExit(f"android-apk: {ref} holds none of {KEEP + ['phone_tools']}: it cannot be the payload's source")
+    staging.mkdir(parents=True, exist_ok=True)
+    archive = subprocess.Popen(['git', '-C', str(repo), 'archive', ref, '--'] + paths, stdout=subprocess.PIPE)
+    untar = subprocess.run(['tar', '-x', '-C', str(staging)], stdin=archive.stdout)
+    archive.stdout.close()
+    if archive.wait() or untar.returncode:
+        raise SystemExit(f'android-apk: the tool tree of {ref} could not be materialized (git archive | tar)')
+    return staging
+
+
 def profiles_out(cache: Path):
     """Where the game profiles package goes: beside the assets, not in them"""
     d = cache / 'profiles'
@@ -83,15 +113,24 @@ def profiles_out(cache: Path):
     return d
 
 
-def cut_profiles(games: Path, out: Path):
+def cut_profiles(games: Path, out: Path, revision: Path = None):
     """Cuts the game profiles package and returns (its manifest, the package's path).
 
     The package is the app's second artifact: the app carries only the manifest (the package's name, its digest
     and its revision), so the player can tell whether the package they imported is the one this build made.
+
+    [revision] is the porter/revision.py of the tree the profiles come from: with --payload-ref the profiles
+    are another ref's, and the package's label is that tree's, not this checkout's.
     """
     spec = importlib.util.spec_from_file_location('profiles_zip', REPO / 'devtools/profiles_zip.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    if revision is not None:
+        spec_rev = importlib.util.spec_from_file_location('profiles_revision', revision)
+        mod_rev = importlib.util.module_from_spec(spec_rev)
+        spec_rev.loader.exec_module(mod_rev)
+        mod.PROFILES_REVISION = mod_rev.PROFILES_REVISION
+        mod.PROFILES_COMMIT = mod_rev.PROFILES_COMMIT
     manifest, path = mod.cut(games, out / f'nx2arm-profiles-r{mod.PROFILES_REVISION}-{mod.PROFILES_COMMIT[:8]}.zip')
     mod.write_manifest(manifest, out / 'profiles.json')
     print(f'   {manifest["count"]} game profile(s), {manifest["size"] / 2**20:.1f} MB, sha256 {manifest["sha256"][:16]}')
@@ -550,16 +589,17 @@ def payload_manifest(apk: Path, size: int, modules) -> None:
     (apk / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
-def edge_config(apk: Path, given: str = ''):
+def edge_config(apk: Path, given: str = '', base: str = 'HEAD', edge: str = 'arm-quick'):
     """The global edge config (configs/edge) in the app's assets: the shared core of the edge ref over
     this build's tree, generated from the two refs (devtools/build_edge_config.py). The app seeds it
     into files/configs/edge on the first start, so the build core picker has an edge entry.
 
-    The base is this checkout (HEAD): the payload's tool tree is staged from it, and the config's base
-    refs are compared against that tree on the phone. A checkout without the edge ref (CI's tag
-    checkout has no branches) ships no edge config: the app reads a missing one as 'no edge', not as
-    an error. A generation that fails with the refs there stops the build - a broken config must not
-    ship. --edge-config hands in a folder generated earlier instead."""
+    The base is the ref the payload's tool tree is staged from - this checkout (HEAD) by default, the
+    --payload-ref otherwise - because the config's base refs are compared against that tree on the
+    phone. A checkout without the refs (CI's tag checkout has no branches) ships no edge config: the
+    app reads a missing one as 'no edge', not as an error. A generation that fails with the refs there
+    stops the build - a broken config must not ship. --edge-config hands in a folder generated earlier
+    instead."""
     target = apk / 'configs' / 'edge'
     if given:
         src = Path(given)
@@ -571,13 +611,13 @@ def edge_config(apk: Path, given: str = ''):
     spec = importlib.util.spec_from_file_location('build_edge_config', REPO / 'devtools/build_edge_config.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    for ref in ('HEAD', 'arm-quick'):
+    for ref in (base, edge):
         if subprocess.run(['git', '-C', str(REPO), 'rev-parse', '--verify', '--quiet', ref],
                           capture_output=True).returncode:
             print(f'>> no edge config: the {ref} ref is not in this checkout '
                   '(a tag checkout has no branches; the app treats a missing edge config as "no edge")')
             return
-    man = mod.generate(REPO, 'HEAD', 'arm-quick', target, skip_empty=True)
+    man = mod.generate(REPO, base, edge, target, skip_empty=True)
     if man is None:
         # the build's tree IS the edge ref (a build on the edge branch): main already is the edge,
         # an empty config would only be noise in the picker
@@ -593,6 +633,13 @@ def main():
     ap.add_argument('--toolchain', default='')
     ap.add_argument('--cache', default='')
     ap.add_argument('--edge-config', default='', help='a ready-made configs/edge folder (default: generate it from the refs)')
+    ap.add_argument('--payload-ref', default='',
+                    help='stage the tool tree (porter/, nxnative/, phone_tools/) and the game profiles from this ref '
+                         '(git archive) instead of the checkout: the APK\'s payload is the frozen trunk even when the '
+                         'build runs on the edge line')
+    ap.add_argument('--edge-ref', default='arm-quick',
+                    help='the ref the edge config carries over the payload (default: %(default)s; a release build '
+                         'passes HEAD, the tag itself)')
     ap.add_argument('--no-wheels', action='store_true')
     a = ap.parse_args()
     out = Path(a.out); apk = Path(a.apk_out)
@@ -624,14 +671,19 @@ def main():
 
     tool = out / 'tool'
     (tool / 'tools').mkdir(parents=True, exist_ok=True)
+    # The tool tree's source: the checkout, or a ref (--payload-ref: the frozen trunk the APK's payload is
+    # staged from, while the build itself runs on the edge line). The staging holds the ref's porter/,
+    # nxnative/ and phone_tools/; its games folder feeds the profiles package below. It goes once the
+    # profiles are cut - the tool tree itself never holds the profiles (copy_tree leaves them out).
+    ref_tree = stage_ref(a.payload_ref, out / 'ref-tree') if a.payload_ref else None
+    tree_src = ref_tree if ref_tree else REPO
     for name in KEEP:
-        src = REPO / name
-        if not src.exists(): continue
-        copy_tree(src, tool / name, skip=TOOL_SKIP)
+        if not (tree_src / name).exists(): continue
+        copy_tree(tree_src / name, tool / name, skip=TOOL_SKIP)
     # the phone's own tools (phone_tools/): they travel with the app, in the tool tree's tools folder, so the
     # assistant finds them at $NX2A_REPO/tools/<name>.py without looking for them
-    if (REPO / 'phone_tools').is_dir():
-        copy_tree(REPO / 'phone_tools', tool / 'tools', skip=TOOL_SKIP)
+    if (tree_src / 'phone_tools').is_dir():
+        copy_tree(tree_src / 'phone_tools', tool / 'tools', skip=TOOL_SKIP)
     # The static embedding model of the local search (phone_tools/memory_search.py): 5.6 MB, built on the
     # computer from the public corpus and published as a release of the public distribution
     # repository (zFitness/public-dist). Fetch it with devtools/fetch_memory_model.py before building.
@@ -702,13 +754,20 @@ def main():
     # with the receipt of what they imported, so the app can say whether there is a newer package - no version
     # rule, no nagging.
     print('>> the game profiles package')
-    profiles_manifest, profiles_zip = cut_profiles(REPO / 'nxnative/dm/games', profiles_out(cache))
+    # the profiles come from the same tree as the tool tree: the main-channel APK lists the trunk's games,
+    # not the edge line's new ones
+    revision = tree_src / 'porter/revision.py'
+    profiles_manifest, profiles_zip = cut_profiles(tree_src / 'nxnative/dm/games', profiles_out(cache),
+                                                   revision=revision if revision.is_file() else None)
     (apk / 'profiles.json').write_text(json.dumps(profiles_manifest, indent=2) + '\n')
+    if ref_tree:
+        shutil.rmtree(ref_tree)   # staged for the cut (half a gigabyte of shader tables), not kept
 
     # The global edge config: a loose asset (not part of the archive - the app reads it with the asset
     # manager and seeds it into files/configs), and small (the code diff's size), so it travels in
     # every build, --no-payload ones included (the Gradle side generates the same folder for those).
-    edge_config(apk, a.edge_config)
+    # Its base is the payload's source: the config's base refs are compared against the phone's tool tree.
+    edge_config(apk, a.edge_config, base=a.payload_ref or 'HEAD', edge=a.edge_ref)
 
     size = payload_archive(out, apk)
     payload_manifest(apk, size, MODULES if not a.no_wheels else [])

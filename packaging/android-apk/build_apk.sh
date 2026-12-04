@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Build the phone app: the payload (the rootfs, the build tools, the tool's tree) and the APK.
 #
-#   bash packaging/android-apk/build_apk.sh [debug|release]
+#   bash packaging/android-apk/build_apk.sh [debug|release] [--no-payload] [--payload-ref <ref>] [--edge-ref <ref>]
+#
+# --payload-ref stages the payload's tool tree and game profiles from a ref (the frozen trunk) instead of
+# the checkout; --edge-ref names the ref the edge config carries over the payload (default: arm-quick).
+# A release build is the dual-source one: --payload-ref arm --edge-ref HEAD (the tag itself).
 #
 # The steps:
 #   1. the rootfs from the nixport payload release (the patched glibc, Python and the rest of the runtime)
@@ -16,14 +20,28 @@ cd -- "$(dirname -- "$0")/../.."
 root=$PWD
 here=$root/packaging/android-apk
 cache=$here/.cache
-variant=${1:-debug}
-# --no-payload: only the app, without the rootfs and the build tools (the phone already has them unpacked)
-payload_flag=""
-for a in "$@"; do
-    [[ $a == --no-payload ]] && payload_flag="-PnoPayload"
-done
 
 die() { echo "android-apk: $*" >&2; exit 1; }
+
+variant=debug
+# --no-payload: only the app, without the rootfs and the build tools (the phone already has them unpacked)
+payload_flag=""
+payload_ref=""
+edge_ref=""
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        debug|release) variant=$1 ;;
+        --no-payload) payload_flag="-PnoPayload" ;;
+        --payload-ref) [[ $# -ge 2 ]] || die "--payload-ref needs a ref"; payload_ref=$2; shift ;;
+        --edge-ref) [[ $# -ge 2 ]] || die "--edge-ref needs a ref"; edge_ref=$2; shift ;;
+        *) die "unknown argument: $1 (usage: build_apk.sh [debug|release] [--no-payload] [--payload-ref <ref>] [--edge-ref <ref>])" ;;
+    esac
+    shift
+done
+# the dual-source build's refs, handed to build_assets.py (empty: the checkout is the payload's source)
+ref_args=()
+[[ -n $payload_ref ]] && ref_args+=(--payload-ref "$payload_ref")
+[[ -n $edge_ref ]] && ref_args+=(--edge-ref "$edge_ref")
 
 command -v gh >/dev/null || die "the gh CLI is needed (the rootfs comes from the nixport payload release)"
 # The scripts need Python 3.11+: macOS's /usr/bin/python3 is 3.9, whose TLS stack stalls on the Debian index.
@@ -68,8 +86,9 @@ echo ">> the app's assets"
 if [[ -n $payload_flag ]]; then
     echo "   skipped (--no-payload): the phone must already have the environment"
 else
+    [[ -n $payload_ref ]] && echo "   the payload's source: $payload_ref (the edge config: ${edge_ref:-arm-quick} over it)"
     "$py" "$here/build_assets.py" --out "$cache/assets" --apk-out "$cache/apk-assets" \
-        --payload "$cache/payload-arm64.tar.gz" --toolchain "$cache/toolchain"
+        --payload "$cache/payload-arm64.tar.gz" --toolchain "$cache/toolchain" ${ref_args[@]+"${ref_args[@]}"}
     # nx_extract for the phone, built here (the phone's .NET SDK cannot): after the assets, which it joins
     "$py" "$here/build_nx_extract.py" || echo "   (no nx_extract for the phone: the .NET SDK is missing)"
     # The phone runs the C# tools but cannot build them: without them it would try to build the shader
