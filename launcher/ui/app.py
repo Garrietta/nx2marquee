@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabe
 from launcher import runner, scale, settings
 from launcher.ui import text, theme
 from launcher.ui.build_page import BuildPage
+from launcher.ui.community_page import CommunityPage
 from launcher.ui.library_page import LibraryPage
 from launcher.ui.settings_page import SettingsPage
 from launcher.ui.titlebar import TitleBar
@@ -76,8 +77,10 @@ class LauncherApp(QMainWindow):
         self.titlebar = TitleBar(self, self.words)
         self.library_page = LibraryPage(self)
         self.build_page = BuildPage(self)
+        self.community_page = CommunityPage(self)
         self.settings_page = SettingsPage(self)   # lives in the settings dialog
-        self.pages = ((self.library_page, 'library'), (self.build_page, 'build'))
+        self.pages = ((self.library_page, 'library'), (self.build_page, 'build'),
+                      (self.community_page, 'community'))
         for page, _key in self.pages:
             page.setObjectName('page')
             # Every page paints its own opaque ground (the stylesheet's
@@ -122,7 +125,7 @@ class LauncherApp(QMainWindow):
         """The stack follows the capsule: setCurrentIndex, and nothing else —
         the pages are persistent, their state (form inputs, logs, scroll)
         survives every flip, and Qt schedules the paint its own way."""
-        index = {'library': 0, 'build': 1}.get(key, 0)
+        index = {'library': 0, 'build': 1, 'community': 2}.get(key, 0)
         if index == self.stack.currentIndex():
             return
         self.stack.setCurrentIndex(index)
@@ -245,4 +248,5 @@ class LauncherApp(QMainWindow):
         self._apply_scale()
         self.library_page.rebuild()
         self.build_page.rebuild()
+        self.community_page.rebuild()
         self.settings_page.rebuild()

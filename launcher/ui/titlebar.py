@@ -68,11 +68,12 @@ class TitleBar(QFrame):
         left_lay.addStretch(1)
         row.addWidget(left, 1)
 
-        # Centre column: the segmented capsule — 'Library' and 'Build', each
-        # with its icon, the chosen one a cream pill (NX2Apple's own control).
+        # Centre column: the segmented capsule — 'Library', 'Build' and 'Community',
+        # each with its icon, the chosen one a cream pill (NX2Apple's own control).
         self.nav_seg = FlatSegmented([
             ('library', words['tab_library'], 'library'),
             ('build', words['tab_build'], 'build'),
+            ('community', words['tab_community'], 'community'),
         ], selected='library')
         row.addWidget(self.nav_seg, 0, Qt.AlignCenter)
         # Right column: the settings gear, then the window controls —
@@ -106,6 +107,7 @@ class TitleBar(QFrame):
         self.nav_seg.set_items([
             ('library', words['tab_library'], 'library'),
             ('build', words['tab_build'], 'build'),
+            ('community', words['tab_community'], 'community'),
         ], selected=self.nav_seg.selected())
         self.settings_button.setToolTip(words['tab_settings'])
         self.settings_button.setAccessibleName(words['tab_settings'])

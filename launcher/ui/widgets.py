@@ -373,6 +373,13 @@ def draw_icon(painter: QPainter, name: str, rect: QRectF, colour: QColor) -> Non
         painter.drawRoundedRect(QRectF(x(9), y(3), 10 * scale, 5 * scale),
                                 1.5 * scale, 1.5 * scale)
         painter.drawLine(QPointF(x(13.5), y(3.4)), QPointF(x(18.6), y(8.2)))
+    elif name == 'community':
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        # the globe: a circle, the equator and a meridian — the community's own mark
+        painter.drawEllipse(QPointF(x(12), y(12)), 8.5 * scale, 8.5 * scale)
+        painter.drawLine(QPointF(x(3.5), y(12)), QPointF(x(20.5), y(12)))
+        painter.drawEllipse(QPointF(x(12), y(12)), 3.8 * scale, 8.5 * scale)
     elif name == 'gear':
         # NX2Apple's own gear: one continuous outline path (teeth and all),
         # the feather icon's geometry — not a circle with spokes.
