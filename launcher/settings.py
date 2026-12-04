@@ -24,6 +24,7 @@ SOURCES_FILE = CONFIG_DIR / 'sources.json'   # every game's last port (title ID 
 DATA_DIR = Path(os.environ.get('XDG_DATA_HOME') or (Path.home() / '.local' / 'share')) / 'nx2a'
 DEFAULT_LIBRARY = DATA_DIR / 'library'
 DEFAULT_WORK = DATA_DIR / 'work'        # porter's unpacked resources; the games' RomFS lives here (referenced, not copied)
+DEFAULT_CONFIGS = DATA_DIR / 'configs'  # the build configs' home (porter/config_store.py's root): main is built in, edge is seeded from the package
 STATE_DIR = Path(os.environ.get('XDG_STATE_HOME') or (Path.home() / '.local' / 'state')) / 'nx2a'   # logs
 
 LANGUAGES = ('zh', 'en')
@@ -73,10 +74,19 @@ def library_dir() -> Path:
     return Path(override).expanduser() if override else DEFAULT_LIBRARY
 
 
+def configs_dir() -> Path:
+    """The build configs' home: fixed at the XDG default next to the library.
+    NX2A_CONFIGS overrides it for tests and development — the porter reads the same
+    variable (runner.porter_env hands it down), so an override lands the launcher's
+    picker and the porter's builds on the same folders."""
+    override = os.environ.get('NX2A_CONFIGS', '').strip()
+    return Path(override).expanduser() if override else DEFAULT_CONFIGS
+
+
 # The option fields a re-port replays from the form (launcher/ui/build_page.py writes them,
 # prefill_for_port reads them back). game changes go through a new port, not this memory.
 PORT_OPTIONS = ('name', 'language', 'headroom', 'font', 'fps60', 'touch',
-                'no_menu', 'mt_replay', 'debug', 'experimental')
+                'no_menu', 'mt_replay', 'debug', 'experimental', 'config')
 
 
 def port_sources() -> dict:

@@ -55,9 +55,12 @@ def porter_env(pack_dir: Path | str | None = None) -> dict:
     env.pop('LD_PRELOAD', None)   # the desktop session's exec hook breaks the pipeline's tools
     # the confirmed layout: the porter's own config under the launcher's config dir, its
     # working resources under the data dir (work is a running resource, not a cache)
-    from launcher.settings import CONFIG_DIR, DEFAULT_WORK
+    from launcher.settings import CONFIG_DIR, DEFAULT_WORK, configs_dir
     env.setdefault('NX2A_HOME', str(CONFIG_DIR / 'porter'))
     env.setdefault('NX2A_WORK', str(DEFAULT_WORK))
+    # the build configs' home (config_store's root): the build page's picker and the
+    # porter's --config resolution read the same variable, so they never drift apart
+    env.setdefault('NX2A_CONFIGS', str(configs_dir()))
     env['PYTHONIOENCODING'] = 'utf-8'
     if pack_dir:
         env['NX2A_PACK_DIR'] = str(pack_dir)

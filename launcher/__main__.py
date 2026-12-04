@@ -58,11 +58,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f'the launcher needs PySide6: {error}')
         print('Debian/Ubuntu: apt install python3-pyside6   or: python3 -m pip install PySide6')
         return 1
-    from launcher import appimage, settings
+    from launcher import appimage, configs, settings
     if not single_instance():
         print('the launcher is already running')
         return 0
     appimage.prepare(REPO, settings.DATA_DIR)   # inside an AppImage: the engine tree must be writable
+    configs.seed_edge()   # the package's built-in edge config lands in the configs home once; silent, never blocks
     # SIGSYS（seccomp 违规）是这台设备上唯一的无声死亡方式：打栈到 stderr（launcher.log），
     # 再按默认方式死掉，定位是哪个调用触发了内核过滤。
     import faulthandler, signal, traceback
