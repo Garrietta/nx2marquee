@@ -53,6 +53,10 @@ tabs — **Library** and **Build** — exactly like the Android app's home.
     engine/nxnative/                  # the engine tree's writable copy (AppImage runs;
                                       # a checkout uses its own tree)
     firmware/                         # the imported firmware zip, unpacked flat
+    configs/                          # the build configs (porter/config_store.py's root):
+        edge/                         # the built-in edge config, seeded from the package
+        <title ID>--<label>/          # an imported config (a fix session's, a shared package)
+        .edge-seeded                  # the seed marker: a deleted edge stays deleted
 
 ~/.local/state/nx2a/
     logs/games/<title>-<name>-<stamp>.log   # one per run, kept (run records, not data)
@@ -141,6 +145,47 @@ Rules the whole code holds to:
   port source and the run logs stay. Removing from the library (the rename-away) touches
   neither the pack's files nor the work folder.
 
+## The build configs (decided 2026-12-04)
+
+The porter's configs root (`porter/config_store.py`) lives at
+`~/.local/share/nx2a/configs/`, next to the library. `runner.porter_env` injects it as
+`NX2A_CONFIGS` into every porter child (and `run_text`/`run_json`), so the build page's
+picker and the porter's `--config` resolution read the same variable — an override lands
+both on the same folders. The folder is created lazily on first use (the seed, an
+import); the picker lists an empty one happily.
+
+- **The Build page's options card carries a 构建配置 selector** (a button opening a
+  choice sheet — a QComboBox's dropdown is an xdg_popup, which gamescope kills): **main**
+  (the default; no folder, no `--config` flag), **edge** (the built-in upstream-merge
+  config, listed while a valid one sits in the configs folder), then the inspected game's
+  own configs (`config_store.list_configs` on the title ID the inspect read; an
+  experimental port with no configs simply leaves the two built-ins). The choice is a
+  per-game option: it persists in `sources.json` with the rest and comes back on a
+  re-port. A choice whose folder is gone falls back to main at the next inspect (a
+  per-game choice is kept while no game is read, so the re-port's prefill survives until
+  then), and Start refuses with a message if it vanishes mid-way — never a silent build
+  with another config.
+- **A picked config that drifts shows the app's badge words** (`config_store.drift`
+  against the porter root — the tree the build runs from): a small note beside the
+  selector, and the same badge on the settings page's rows.
+- **Settings → 构建配置 manages the folders**: main (built in, not deletable), edge
+  (deletable), and every imported config (`<title ID>--<label>`, with its description
+  and drift badge). Delete removes the folder (the app `Configs.delete`'s semantics);
+  packs already built with a config are not touched. **导入配置…** takes a config folder
+  or a `.zip` (the folder zipped flat — the phone's package shape — or zipped whole):
+  the manifest is validated (present, a known schema, every listed file's sha256
+  matching, the content paths under `profile/`/`overlay/` with overlay targets the
+  porter may carry), then the config lands under its own name — a `<tid>--<label>` name
+  is kept (the manifest's game must agree), anything else files under the manifest's
+  game. An existing name asks replace/cancel; an invalid package errors and lands
+  nothing. Only the manifest-listed files (plus `spec.md`) are copied — an extra file
+  that rode along does not travel.
+- **The package stages `configs/edge`** (see
+  [packaging/arm-linux/README.md](../packaging/arm-linux/README.md)); the launcher seeds
+  it into the configs home at startup. An existing local edge is never overwritten, and
+  the `.edge-seeded` marker (the payload's digest) keeps a deleted edge deleted until a
+  package brings a different one. Seeding is silent and never blocks the start.
+
 ## The two entries (decided 2026-11-29; the run-mode switch removed 2026-11-29)
 
 A game is started through one of two small scripts the launcher writes into the pack's
@@ -180,8 +225,10 @@ Existing, reused: `ui/` (five pages), `runner.py`, `library.py`, `settings.py`,
 `steam.py`, `appimage.py`, the single-instance lock, `packaging/arm-linux/build_appimage.py`.
 
 New: `buildjob.py` (the pipeline driver for the Build page: process handle, stage events,
-staging-then-move, cancel). Everything else is adjustment to the layout above and the
-usual Qt polish of the library grid.
+staging-then-move, cancel), `configs.py` (the build configs' desktop side: the seed, the
+import's validation, the delete — the folder format itself is porter/config_store.py's).
+Everything else is adjustment to the layout above and the usual Qt polish of the library
+grid.
 
 ## Out of scope (deliberately)
 

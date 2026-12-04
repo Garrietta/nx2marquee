@@ -21,11 +21,13 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHB
                                QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
+from launcher import configs as build_configs
 from launcher import hostdeps, runner, scale, settings
 from launcher.ui import clear_layout, dialogs, theme
 from launcher.ui.cards import CardGroup, CenteredColumn, page_note_font, page_title_font
 from launcher.ui.widgets import FlatButton
 from porter import config as porter_config
+from porter import config_store
 
 # The tone of the state line: one colour per state of a build.
 STEP_TONES = {'busy': 'busy', 'done': 'ready', 'bad': 'bad', 'dim': 'dim'}
@@ -59,6 +61,7 @@ class BuildPage(QWidget):
         self.inspecting = False
         self.started_at = 0.0
         self.last_title_id = ''      # whose options the form holds (P2-1: they belong to the game)
+        self.config_choice = 'main'  # the build config the form picks ('main', 'edge' or a configs/ folder)
         self.built_from = ''         # the file this port reads (the re-port memory's source)
         self.built_options: dict = {}
         self.rebuild_done = None             # the library's callback: a runtime rebuild ended (status, message)
@@ -178,11 +181,25 @@ class BuildPage(QWidget):
         grid.addLayout(checks, 3, 0, 1, 2)
         grid.addWidget(self.experimental, 4, 0, 1, 2)
         grid.addWidget(self.low_mem, 5, 0, 1, 2)
+        # The build config: main (the tree as the package carries it), the built-in edge,
+        # or one of this game's own configs.  A button opening a choice sheet, not a
+        # QComboBox: its dropdown is an xdg_popup, and gamescope's xdg_popup kills the
+        # process (the language picker's own rule).
+        grid.addWidget(QLabel(words['opt_config']), 6, 0)
+        self.config_button = FlatButton('', 'quiet')
+        self.config_button.clicked.connect(self.pick_config)
+        grid.addWidget(self.config_button, 6, 1)
+        # The small print beside the selector: the picked config patches shared code that
+        # has moved on since (the app's drift badge, the same words).
+        self.config_hint = QLabel()
+        self.config_hint.setProperty('status', 'bad')
+        self.config_hint.setWordWrap(True)
+        grid.addWidget(self.config_hint, 7, 1, 1, 2)
         # The firmware is the machine's own (the settings page keeps it): the build page
         # only says where it stands and points there.
         self.firmware_line = QLabel()
         self.firmware_line.setProperty('dim', True)
-        grid.addWidget(self.firmware_line, 6, 0, 1, 2)
+        grid.addWidget(self.firmware_line, 8, 0, 1, 2)
         options.card.layout().addLayout(grid)
 
         # The advanced options: behind one quiet toggle.
@@ -266,6 +283,7 @@ class BuildPage(QWidget):
 
         self.set_card([[(words['build_card_idle'], 'dim')]])
         self.refresh_firmware_line()
+        self.refresh_config_list()
         # The porter's events come in on a queue the interface drains; the tick keeps
         # the running stage's time (both run only while their work is on).
         self.poll_timer = QTimer(self)
@@ -323,6 +341,65 @@ class BuildPage(QWidget):
         name = firmware.imported_name() if firmware.nca_folder() else ''
         self.firmware_line.setText(self.words['build_firmware_ok'].format(name=name)
                                    if name else self.words['build_firmware_none'])
+
+    # ---- the build config --------------------------------------------------------------
+
+    def config_items(self) -> list[tuple[str, str]]:
+        """The selector's rows: (the value start_build passes, the words on the row).
+        main is always there; edge while a valid one sits in the configs folder; then
+        the inspected game's own configs (an experimental port with no configs simply
+        leaves the two built-ins)."""
+        items = [('main', self.words['config_main'])]
+        if build_configs.read_edge(settings.configs_dir()) is not None:
+            items.append(('edge', self.words['config_edge']))
+        title_id = str((self.info or {}).get('title_id') or '')
+        if title_id:
+            for entry in config_store.list_configs(settings.configs_dir(), title_id):
+                title, name = entry['title'], entry['name']
+                items.append((name, title if title == name else f'{title} ({name})'))
+        return items
+
+    def refresh_config_list(self) -> None:
+        """The selector follows the inspected game: another game means another list, and
+        a choice that is gone (deleted since) falls back to main — never a silent build
+        with the wrong config.  With no game read yet a per-game choice is kept as it is
+        (the re-port's prefill lands before the inspect)."""
+        items = self.config_items()
+        if self.config_choice not in [value for value, _label in items]:
+            if self.config_choice == 'edge' or str((self.info or {}).get('title_id') or ''):
+                self.config_choice = 'main'
+        self.config_button.setText(dict(items).get(self.config_choice, self.config_choice))
+        self.refresh_config_hint()
+
+    def refresh_config_hint(self) -> None:
+        """The drift note beside the selector: the picked config patches shared code that
+        has moved on since (config_store.drift against the tree the build runs from) —
+        the app shows the same badge on its picker."""
+        hint = ''
+        if self.config_choice != 'main':
+            root = runner.porter_root()
+            folder = settings.configs_dir() / self.config_choice
+            if root is not None and folder.is_dir():
+                try:
+                    moved = config_store.drift(folder, root)
+                except OSError:
+                    moved = []
+                if moved:
+                    hint = self.words['config_drift']
+        self.config_hint.setText(hint)
+        self.config_hint.setVisible(bool(hint))
+
+    def pick_config(self) -> None:
+        """The choice sheet (no QComboBox: its dropdown is an xdg_popup, and gamescope
+        kills those)."""
+        dialog = dialogs.ChoiceDialog(self, self.words['config_pick'])
+        ids = {}
+        for value, label in self.config_items():
+            ids[dialog.add_option(label, checkable=True, checked=(value == self.config_choice))] = value
+        picked = dialog.exec()
+        if picked in ids:
+            self.config_choice = ids[picked]
+            self.refresh_config_list()
 
     def set_card(self, lines: list[list[tuple[str, str]]]) -> None:
         """The card: what the game is.  Rich text on a label; the tags are the same
@@ -509,6 +586,7 @@ class BuildPage(QWidget):
             return
         self.info = document
         self.adopt_game_options(document)
+        self.refresh_config_list()   # the game's own configs join the selector now
         lines = self.card_lines(document)
         if self.auto_tick_experimental(document):
             lines.append([(words['build_experimental_auto'], 'warn')])
@@ -539,6 +617,7 @@ class BuildPage(QWidget):
             self.name.clear()
             self.font.clear()
             self.headroom.clear()
+            self.config_choice = 'main'   # the config belongs to the game too
         self.last_title_id = title_id
 
     def set_name_label(self, game_name: str) -> None:
@@ -635,6 +714,15 @@ class BuildPage(QWidget):
             args.append('--debug')
         if self.experimental.isChecked() and not (self.info or {}).get('supported'):
             args.append('--experimental')
+        # The build config: main is the porter's default and passes nothing; anything
+        # else names a configs/ folder.  A folder that vanished since the pick is a
+        # message here, never a silent build with another config.
+        try:
+            args += build_configs.port_args(self.config_choice)
+        except ValueError:
+            dialogs.message(self, words['app_title'],
+                            words['config_gone'].format(name=self.config_choice), 'error')
+            return False
         # What this port reads and the options it runs with: the library's re-port button
         # replays exactly this (settings.remember_port / prefill_for_port).
         self.built_from = folder
@@ -645,6 +733,7 @@ class BuildPage(QWidget):
             'no_menu': self.no_menu.isChecked(), 'mt_replay': self.mt_replay.isChecked(),
             'low_mem': self.low_mem.isChecked(),
             'debug': self.debug.isChecked(), 'experimental': self.experimental.isChecked(),
+            'config': self.config_choice,
         }
         self._run_porter(root, args)
         return True
@@ -685,6 +774,10 @@ class BuildPage(QWidget):
                          (self.mt_replay, 'mt_replay'), (self.low_mem, 'low_mem'), (self.debug, 'debug'),
                          (self.experimental, 'experimental')):
             box.setChecked(bool(options.get(key)))
+        # The config choice lands before the inspect: the list is re-validated against the
+        # game once it is read (a config deleted since falls back to main there).
+        self.config_choice = str(options.get('config') or 'main')
+        self.refresh_config_list()
 
     def _run_porter(self, root: Path, args: list[str]) -> None:
         """One porter command on this page — a port or a runtime rebuild, the same machinery:
