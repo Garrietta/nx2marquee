@@ -13,7 +13,7 @@ with — the game is not missing on Android.
 
 These have an official Android release too, and are ported here anyway: Unpacking.
 
-**115 / 216 ported**
+**116 / 217 ported**
 
 This file is generated: `python3 docs/gen_tables.py` reads the profiles and writes it. The facts
 in a row are the profile's own — the name and the version from `game.tsv`, the status, the note
@@ -71,6 +71,7 @@ the author of the commit that introduced them.
 - [x] Donkey Kong Country Returns HD · `01009D901BC56000` · playable · update 1.1.0 · 60 fps · ported by @shirai91
 - [ ] Donkey Kong Country: Tropical Freeze · `0100C1F0051B6000` · 1.0.2
 - [ ] DOOM 3 · `010029D00E740000` · 1.0.5
+- [x] Dr Kawashima's Brain Training for Nintendo Switch (Korea) · `010062200D392000` · boots · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] DRAGON BALL: Sparking! ZERO · `010035F022078000` · 2.0.76 · 60 fps
 - [ ] DRAGON QUEST BUILDERS 2 · `010042000A986000` · 1.7.3d
 - [x] DRAGON QUEST I & II HD-2D Remake · `0100D7C01F254000` · experimental · v131072 Xiaomi 15 (Adreno 830) · ported by @ErPeiGuo

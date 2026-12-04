@@ -238,6 +238,12 @@ HLE_FORCE("_ZN2nn2oe27GetNotificationMessageEventEv", "notification event: the h
     if (!atomic_load(&g_mq_ev_on)) { hle_bind_system_event(g_mq_ev, 1); atomic_store(&g_mq_ev_on, 1); mq_ev_sync(); }   // bound on the game's thread (it runs SDK code)
     return g_mq_ev;
 }
+// nn::notification::GetNotificationSystemEvent: the IApplicationFunctions route to the same notification event
+// (the SDK's wrapper calls the applet proxy's vtable slot 0x178). The host's oe::Initialize is a no-op and
+// creates no am proxies, so the wrapper dereferenced the null proxy and died at boot (Brain Training 1.0.0,
+// SDK 9.4.0, Bezel engine: nnMain+0x148 → main+0xaf090 → sdk+0x28eeb0, x0=0). Same event as
+// oe::GetNotificationMessageEvent.
+HLE_FORCE("_ZN2nn12notification26GetNotificationSystemEventEv", "notification event, the IApplicationFunctions route: the host queue's event (as oe::GetNotificationMessageEvent)", void *, h_oe_NotifySysEvent, void) { return h_oe_GetMsgEv(); }
 // bool arguments: Switch callers do not extend them, declared as unsigned and only the low 8 bits are looked at
 HLE_FORCE("_ZN2nn2oe28SetResumeNotificationEnabledEb", "resume notification switch; the host expresses resume as focus notification 15", void, h_oe_SetResumeNtf, unsigned on) { (void)on; }
 HLE_FORCE("_ZN2nn2oe42SetOperationModeChangedNotificationEnabledEb", "operation mode change notification switch", void, h_oe_SetOpModeNtf, unsigned on) { g_ntf_opmode = on & 0xff; }
