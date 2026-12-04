@@ -73,11 +73,6 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val FILE_PROVIDER = "file.provider"
         // the assistant's in-game entry: the slim handle on the game screen's left edge (on by default)
         const val AGENT_BADGE = "agent.badge"
-        // the edge config (configs/edge) is the release's own: an app update overwrites a different one.
-        // The seeded manifest's digest, and the player's delete tombstone - the digest they deleted, so the
-        // same version is not seeded back; a newer one is, and its seeding clears the tombstone
-        const val EDGE_SEEDED = "edge_seeded"
-        const val EDGE_DELETED = "edge_deleted"
     }
 
     val prefs: SharedPreferences = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)

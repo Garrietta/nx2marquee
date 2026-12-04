@@ -67,39 +67,34 @@ object Configs {
      */
     fun edgeConfig(configsDir: File): Entry? = entry(File(configsDir, EDGE))
 
-    /** seedEdge 的结果：prefs 的读写留在调用侧，调用方据此记账（Seeded 记 edge_seeded 并清 tombstone） */
+    /** seedEdge 的结果：调用方据其记账或忽略（不可删除的 edge 不需要 prefs 记账） */
     sealed interface SeedOutcome {
         /** 什么都没写：包里没有 edge 配置、包内清单坏了（不把坏配置拷出去）、或落盘失败 */
         data object None : SeedOutcome
 
-        /** 设备上已是这一版，或玩家删的就是这一版：没动（一次清单读的廉价路径） */
+        /** 设备上已是这一版：没动（一次清单读的廉价路径） */
         data object Kept : SeedOutcome
 
-        /** 新的一份已落盘（首 seed、覆盖旧版、或删除后的新版本）：digest 是落盘清单的指纹 */
+        /** 新的一份已落盘（首 seed 或覆盖旧版）：digest 是落盘清单的指纹 */
         data class Seeded(val digest: String) : SeedOutcome
     }
 
     /**
-     * 首启/升级 seed：APK 自带的 edge 配置（assets 里的 configs/edge）落到设备。edge 是发版物，归发版管：
-     * 包内清单的指纹（[Entry.digest]，逐文件摘要）与设备上那份不同就整份覆盖，升级无需询问；相同则不动。
-     * 玩家在设置里删过这份时不复活同一个版本（tombstone 记下删除时的指纹）；更新的版本到来照常落盘，
-     * tombstone 由调用方清掉。设备上的清单坏了视作没有（半成品清掉重 seed）；包内清单读不出来时不 seed
-     * （不把坏配置拷出去）。静默、幂等。
+     * 首启/升级 seed：APK 自带的 edge 配置（assets 里的 configs/edge）落到设备。edge 是发版物，归发版管、
+     * 不可删除：包内清单的指纹（[Entry.digest]，逐文件摘要）与设备上那份不同就整份覆盖，升级无需询问；
+     * 相同则不动。设备上的清单坏了视作没有（半成品清掉重 seed）；包内清单读不出来时不 seed（不把坏配置
+     * 拷出去）。静默、幂等。
      *
      * @param assetFiles assets configs/edge 下的全部文件（相对路径，含 manifest.json）
      * @param read 按相对路径读资产内容；读不到返回 null
-     * @param tombstone 玩家删除 edge 时已装配置的指纹（prefs 的 edge_deleted；"" = 没删过）
      */
-    fun seedEdge(configsDir: File, assetFiles: List<String>, read: (String) -> ByteArray?,
-                 tombstone: String = ""): SeedOutcome {
+    fun seedEdge(configsDir: File, assetFiles: List<String>, read: (String) -> ByteArray?): SeedOutcome {
         val manifest = assetFiles.firstOrNull { it == MANIFEST }?.let(read) ?: return SeedOutcome.None
         val man = runCatching { JSONObject(String(manifest, Charsets.UTF_8)) }.getOrNull() ?: return SeedOutcome.None
         if (man.optString("schema") !in SCHEMAS) return SeedOutcome.None
         val shipped = digestOf(man)
         // 同版跳过：设备上有效配置就是这一版
         if (edgeConfig(configsDir)?.digest == shipped) return SeedOutcome.Kept
-        // 玩家删的就是这一版：不复活（新版本到来时指纹不等，走到下面照常落盘）
-        if (tombstone.isNotEmpty() && tombstone == shipped) return SeedOutcome.Kept
         val target = File(configsDir, EDGE)
         // 走到这说明要落新的一份：旧版本、坏清单留下的半成品都整份清掉再拷
         if (target.exists() && !target.deleteRecursively()) return SeedOutcome.None

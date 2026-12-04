@@ -487,7 +487,6 @@
     <string name="build_core_porter">改了移植器</string>
     <string name="build_core_deleted">已删除</string>
     <string name="build_core_delete_confirm">删除这份构建包？已编好的运行库不受影响，这个游戏下次构建回落到 main。</string>
-    <string name="build_core_delete_confirm_global">删除全局构建包？已编好的运行库不受影响，所有游戏下次构建回落到 main。</string>
     <string name="build_core_delete_title">删除构建包</string>
     <string name="build_core_delete_confirm_button">删除构建包</string>
     <string name="build_core_export">导出</string>

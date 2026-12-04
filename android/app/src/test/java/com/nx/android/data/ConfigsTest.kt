@@ -188,7 +188,7 @@ class ConfigsTest {
         assertNull(Configs.edgeConfig(configs))   // schema 不认识
     }
 
-    // ---- seed（assets → configs/edge）：首启、升级覆盖、删除 tombstone ----
+    // ---- seed（assets → configs/edge）：首启、升级覆盖、缺失重 seed ----
 
     /** 一份 assets 侧的 edge 配置：路径 → 内容（含清单） */
     private fun edgeAssets(files: Map<String, String>): Pair<List<String>, (String) -> ByteArray?> {
@@ -246,33 +246,16 @@ class ConfigsTest {
     }
 
     @Test
-    fun `a deleted edge is not seeded back at the same version`() {
+    fun `seedEdge seeds again after the folder is gone`() {
         val configs = configsDir()
         val (names, read) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // edge\n"))
         Configs.seedEdge(configs, names, read)
-        val deleted = Configs.edgeConfig(configs)!!.digest
-        Configs.delete(File(configs, "edge"))   // 玩家在设置里删除（tombstone 记下这个指纹）
-
-        // 同一版到来：tombstone 挡住，不复活
-        assertEquals(Configs.SeedOutcome.Kept, Configs.seedEdge(configs, names, read, tombstone = deleted))
-        assertNull(Configs.edgeConfig(configs))
-    }
-
-    @Test
-    fun `a deleted edge is seeded again when a new version arrives`() {
-        val configs = configsDir()
-        val (oldNames, oldRead) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // v1\n"))
-        Configs.seedEdge(configs, oldNames, oldRead)
-        val deleted = Configs.edgeConfig(configs)!!.digest
         Configs.delete(File(configs, "edge"))
 
-        // 新版本到来（包内指纹 ≠ tombstone）：重新落盘；Seeded 结果让调用方清 tombstone、记新指纹
-        val (newNames, newRead) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // v2\n"))
-        val outcome = Configs.seedEdge(configs, newNames, newRead, tombstone = deleted)
-        val seeded = outcome as Configs.SeedOutcome.Seeded
-        assertEquals("int gfx; // v2\n", File(configs, "edge/overlay/nxnative/dm/android/gfx.c").readText())
-        assertEquals(Configs.edgeConfig(configs)!!.digest, seeded.digest)
-        assertTrue(seeded.digest != deleted)
+        // edge 不可删除；文件夹没了（如清数据）就当缺失重新 seed
+        val outcome = Configs.seedEdge(configs, names, read)
+        assertTrue(outcome is Configs.SeedOutcome.Seeded)
+        assertEquals("int gfx; // edge\n", File(configs, "edge/overlay/nxnative/dm/android/gfx.c").readText())
     }
 
     @Test

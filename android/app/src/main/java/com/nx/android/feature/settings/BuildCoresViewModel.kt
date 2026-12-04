@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.data.ConfigImporter
 import com.nx.android.data.Configs
-import com.nx.android.data.PrefsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -30,7 +29,6 @@ class BuildCoresViewModel @Inject constructor(
     private val paths: AppPaths,
     private val importer: ConfigImporter,
     private val exporter: com.nx.android.agent.runtime.GamespecExporter,
-    private val prefs: PrefsStore,
 ) : ViewModel() {
 
     /** 一行配置 + 它有没有漂移（漂移检查要读 tool 树，放 IO） */
@@ -67,15 +65,7 @@ class BuildCoresViewModel @Inject constructor(
     /** 删除一份配置（只动它自己的文件夹，别的游戏、别的配置与主代码树都不受影响） */
     fun delete(name: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                // 删全局配置留下 tombstone（删除时已装那份的指纹；清单坏了就用上次 seed 的记录）：
-                // 之后 refresh 不把同一个版本 seed 回来，新版本到来照常落盘并清掉它
-                if (name == Configs.EDGE) {
-                    val deleted = Configs.edgeConfig(paths.configs)?.digest ?: prefs.str(PrefsStore.EDGE_SEEDED)
-                    prefs.put(PrefsStore.EDGE_DELETED, deleted)
-                }
-                Configs.delete(File(paths.configs, name))
-            }
+            withContext(Dispatchers.IO) { Configs.delete(File(paths.configs, name)) }
             refresh()
         }
     }
