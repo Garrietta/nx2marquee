@@ -77,8 +77,9 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
   is buildable now.
 - (中文) 随 APK 的档案包新增一个游戏:**死亡细胞(Dead Cells)**现在
   可以构建了。
-- (EN) The **full pack for the edge line** (216 games) carries the new
-  ports edge brings: newly added (11) — Pokémon Shining Pearl, MotoGP™18,
+- (EN) The edge line now covers **216 games, 115 of them buildable**.
+  The full pack carries the new ports edge brings: newly added (11) —
+  Pokémon Shining Pearl, MotoGP™18,
   APE OUT, Webbed, Dying Light: Platinum Edition, DEAD OR ALIVE Xtreme 3
   Scarlet, Tetris® Effect: Connected, TRIALS of MANA, ASTRONEER, Mortal
   Kombat 11, Crash™ Team Racing Nitro-Fueled; newly buildable (5) —
@@ -89,8 +90,8 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
   Stranger, Dead Cells, DRAGON QUEST XI S, OCTOPATH TRAVELER II,
   Catherine: Full Body (Korean / Chinese), Trails in the Sky the 2nd
   (Korean). Import it when you build with the edge core.
-- (中文) **edge 线的完整档案包**(216 个游戏)装着 edge 带来的新移植:
-  新收录(11)宝可梦 晶灿钻石、MotoGP™18、APE OUT、Webbed、消逝的
+- (中文) **edge 线现在共适配 216 个游戏**(其中 115 个可直接构建安卓包)。
+  完整档案包装着 edge 带来的新移植:新收录(11)宝可梦 晶灿钻石、MotoGP™18、APE OUT、Webbed、消逝的
   光芒 白金版、生死格斗 Xtreme 3 绯红、Tetris® Effect: Connected、
   圣剑传说3 TRIALS of MANA、ASTRONEER、真人快打 11、Crash™ Team
   Racing Nitro-Fueled;转为可构建(5)逆转检察官合集、莱莎的炼金
