@@ -96,7 +96,7 @@ android {
 
     defaultConfig {
         applicationId = "com.nx.arm"
-        minSdk = 29   // the host's TLS contract (loader.c's guest slot block in TLS_SLOT_APP) needs Android 10's bionic; Q and later document the slot for apps
+        minSdk = 28   // the P30 Pro (API 28) is the user's build-test device: some games error on it (the host's TLS contract needs Android 10 to RUN), accepted
         // SDK 29 from the platform enforces W^X for app data: the guest programs under files/rootfs could not
         // be exec'd at all. The app is not on Google Play (it ships as an APK from the project's releases).
         targetSdk = 28
