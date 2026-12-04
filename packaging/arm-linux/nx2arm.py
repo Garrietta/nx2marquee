@@ -47,6 +47,10 @@ def _setup_toolchain(pkg: Path) -> None:
 
 def _prepare_engine(pkg: Path) -> None:
     """Make the engine tree writable and point the pipeline at it."""
+    if os.environ.get('NX2A_STAGED_TREE'):
+        # A staged re-exec (config build) has already pointed NX2A_NXNATIVE at its stage:
+        # re-copying the package engine here would silently drop the config's overlay
+        return
     try:
         from launcher import appimage, settings
         appimage.prepare(pkg, settings.DATA_DIR)

@@ -249,16 +249,20 @@ def fetch_file(url: str, dest: Path, on_progress=lambda frac: None,
                cancelled=lambda: False, timeout: float = 60) -> Path:
     """One file over one URL, streamed to dest (a .part until it is whole).  A transfer
     the connection cut short is retried once (the profiles downloader's own rule);
-    cancelled() stops it at the next chunk.  The progress fraction is -1 while the
-    total is unknown."""
+    cancelled() stops it at the next chunk, between the attempts and after the connect.
+    The progress fraction is -1 while the total is unknown."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + '.part')
     last_error: Exception | None = None
     for _attempt in range(2):
         try:
+            if cancelled():   # checked here too: a cancel between the attempts is one, not a failure
+                raise DownloadCancelled
             request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
             with urllib.request.urlopen(request, timeout=timeout) as response:
+                if cancelled():   # the headers arrived after the player gave up
+                    raise DownloadCancelled
                 if response.status != 200:
                     raise CommunityError(f'HTTP {response.status}')
                 total = int(response.headers.get('Content-Length') or 0)

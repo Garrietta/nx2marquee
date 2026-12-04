@@ -342,6 +342,124 @@ class TheSeed(unittest.TestCase):
         self.assertFalse((self.home / 'edge').exists())
 
 
+class TheChoiceRows(unittest.TestCase):
+    """The picker rows a choice sheet offers (the runtime rebuild's sheet): main always,
+    the edge while valid, the game's own configs only."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name) / 'configs'
+
+    def test_main_only_when_nothing_is_here(self):
+        rows = configs.choice_rows(self.root, TID)
+        self.assertEqual([r['value'] for r in rows], ['main'])
+
+    def test_edge_while_valid_gone_once_broken(self):
+        make_config(self.root, 'edge', game='')
+        rows = configs.choice_rows(self.root, TID)
+        self.assertEqual([r['value'] for r in rows], ['main', 'edge'])
+        (self.root / 'edge' / 'manifest.json').write_text('not json', encoding='utf-8')
+        rows = configs.choice_rows(self.root, TID)
+        self.assertEqual([r['value'] for r in rows], ['main'])
+
+    def test_the_game_lists_its_own_configs_only(self):
+        make_config(self.root, f'{TID}--community', game=TID, title='the fix')
+        make_config(self.root, f'{OTHER_TID}--x', game=OTHER_TID)
+        rows = configs.choice_rows(self.root, TID)
+        self.assertEqual([r['value'] for r in rows], ['main', f'{TID}--community'])
+        self.assertEqual(rows[1]['title'], 'the fix')
+
+    def test_no_title_id_skips_the_per_game_rows(self):
+        make_config(self.root, f'{TID}--a', game=TID)
+        rows = configs.choice_rows(self.root, '')
+        self.assertEqual([r['value'] for r in rows], ['main'])
+
+
+class TheToolRoot(unittest.TestCase):
+    """tool_root: NX2A_REPO wins; without it, the tree is inferred from the porter
+    package's location - one code tree holding both nxnative/ and porter/."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.env = mock.patch.dict(os.environ)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_the_variable_wins_when_set(self):
+        with mock.patch.dict(os.environ, {'NX2A_REPO': '/somewhere/tree'}):
+            self.assertEqual(config_store.tool_root(), Path('/somewhere/tree'))
+
+    def test_unset_infers_from_this_file_up_to_the_repo_root(self):
+        os.environ.pop('NX2A_REPO', None)
+        self.assertEqual(config_store.tool_root(), REPO)
+
+    def test_unset_with_no_tree_around_is_none(self):
+        os.environ.pop('NX2A_REPO', None)
+        fake = Path(self.folder.name) / 'elsewhere' / 'porter' / 'config_store.py'
+        fake.parent.mkdir(parents=True)
+        fake.write_text('# not really the module\n', encoding='utf-8')
+        with mock.patch.object(config_store, '__file__', str(fake)):
+            self.assertIsNone(config_store.tool_root())
+
+    def test_unset_infers_through_the_frozen_internal_layer(self):
+        """In an AppImage the bundled porter's __file__ sits under _internal/ one level
+        below the package root: the walk-up still finds the tree."""
+        os.environ.pop('NX2A_REPO', None)
+        pkg = Path(self.folder.name) / 'AppDir'
+        fake = pkg / '_internal' / 'porter' / 'config_store.pyc'
+        fake.parent.mkdir(parents=True)
+        fake.write_text('', encoding='utf-8')
+        (pkg / 'porter').mkdir()
+        (pkg / 'nxnative').mkdir()
+        with mock.patch.object(config_store, '__file__', str(fake)):
+            self.assertEqual(config_store.tool_root(), pkg)
+
+
+class TheStagedReexecGuard(unittest.TestCase):
+    """nx2arm.py's _prepare_engine must not overwrite the stage's NX2A_NXNATIVE: the
+    staged re-exec (config build) points it at the staged tree, and a re-copy of the
+    package engine would silently drop the config's overlay."""
+
+    def load_nx2arm(self):
+        path_before = list(sys.path)
+        modules_before = set(sys.modules)
+        spec = importlib.util.spec_from_file_location(
+            'nx2a_nx2arm_entry', REPO / 'packaging/arm-linux/nx2arm.py')
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.path[:] = path_before
+            for name in set(sys.modules) - modules_before:
+                loaded = sys.modules.get(name)
+                if loaded is not None and getattr(loaded, '__file__', None) and \
+                        'packaging/arm-linux' in str(loaded.__file__):
+                    del sys.modules[name]
+        return module
+
+    def test_the_guard_keeps_the_staged_engine(self):
+        nx2arm = self.load_nx2arm()
+        env = mock.patch.dict(os.environ, {'NX2A_STAGED_TREE': '/tmp/opencode/stage'})
+        env.start()
+        self.addCleanup(env.stop)
+        with mock.patch('launcher.appimage.prepare') as prepare:
+            nx2arm._prepare_engine(Path('/nonexistent-pkg'))
+        prepare.assert_not_called()   # early return: the stage env survives
+
+    def test_without_the_stage_prepare_runs(self):
+        nx2arm = self.load_nx2arm()
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop('NX2A_STAGED_TREE', None)
+        os.environ.pop('APPIMAGE', None)   # not in an AppImage: prepare is a no-op
+        with mock.patch('launcher.appimage.prepare', return_value=None) as prepare:
+            nx2arm._prepare_engine(Path('/nonexistent-pkg'))
+        prepare.assert_called_once()
+
+
 class TheSettingsList(unittest.TestCase):
     """The settings page's rows: edge through read_edge, the imported ones through
     list_imported, and the delete removes only the folder it names."""

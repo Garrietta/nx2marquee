@@ -85,6 +85,26 @@ def list_imported(root: Path) -> list[dict]:
     return out
 
 
+def choice_rows(root: Path, title_id: str = '') -> list[dict]:
+    """The build-config rows a picker offers for a game (the runtime rebuild's choice
+    sheet; the Build page's selector assembles the same order): main is always there,
+    the built-in edge while a valid one sits in the configs folder, then the game's own
+    configs (newest first).  Each row is {'value', 'title', 'description'} with value
+    being what the porter accepts ('main', 'edge', a configs/ folder name) — the page
+    puts its own words on main/edge and keeps the manifest titles for the folders."""
+    rows = [{'value': 'main', 'title': 'main', 'description': ''}]
+    edge = read_edge(root)
+    if edge is not None:
+        rows.append({'value': EDGE, 'title': edge['title'],
+                     'description': edge['description']})
+    tid = str(title_id or '').strip().upper()
+    if tid:
+        for entry in config_store.list_configs(root, tid):
+            rows.append({'value': entry['name'], 'title': entry['title'],
+                         'description': entry['description']})
+    return rows
+
+
 def delete_config(folder: Path) -> bool:
     """Delete one config folder — only its own tree goes (the app's Configs.delete)."""
     try:

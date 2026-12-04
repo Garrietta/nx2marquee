@@ -167,6 +167,21 @@ class ConfigStoreTest(unittest.TestCase):
         # the tool tree is untouched
         self.assertEqual((self.tool / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx;\n')
 
+    def test_stage_keeps_linux_front_for_desktop_builds(self):
+        """dm/linux must not be dropped from the stage: the desktop launcher rebuilds the
+        runtime with --os linux, which compiles the linux front end and needs
+        linux/include's stand-ins for the Android headers (regression 2026-12-04: a
+        staged edge rebuild died on 'android/hardware_buffer.h not found')."""
+        (self.tool / 'nxnative/dm/linux/include/android').mkdir(parents=True)
+        (self.tool / 'nxnative/dm/linux/include/android/hardware_buffer.h').write_text('# shim\n')
+        folder = self.make_config()
+        cs.record_files(folder, tool=self.tool)
+        stage = cs.stage_for_build(folder, self.tool, self.tmp)
+        self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
+        self.assertTrue((stage / 'nxnative/dm/linux/include/android/hardware_buffer.h').is_file())
+        # the Apple front end stays out: no line on this fork compiles it
+        self.assertFalse((stage / 'nxnative/dm/ios').exists())
+
     def test_touches_porter(self):
         folder = self.make_config()
         self.assertFalse(cs.touches_porter(folder))
@@ -212,7 +227,8 @@ class ConfigStoreTest(unittest.TestCase):
         self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
         self.assertFalse((stage / 'nxnative/docs').exists())
         self.assertFalse((stage / 'nxnative/dm/ios').exists())
-        self.assertFalse((stage / 'nxnative/dm/linux').exists())
+        # dm/linux must ride along: the desktop launcher builds --os linux from the stage
+        self.assertTrue((stage / 'nxnative/dm/linux').exists())
         self.assertEqual((stage / 'nxnative/dm/games/linux/data.tsv').read_text(), 'x\n')
         self.assertEqual((stage / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx;\n')
 

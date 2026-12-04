@@ -180,6 +180,11 @@ no PySide6.
   default `arm..arm-quick`; an empty diff stages nothing). A machine without the script or
   the refs — CI builds from a tag — gets a warning and no edge config: generate the folder
   ahead and pass it with `--edge-config DIR` there.
+- Building with a config (a port or a runtime rebuild) stages a copy of the code tree, so
+  it needs a code tree: the desktop never sets `NX2A_REPO`, and the porter infers it from
+  its own location — the package's root here (through `_internal/`), the checkout's root
+  there. `nx2arm.py` skips the engine re-copy when a staged build re-execs the entry, so
+  the stage's `NX2A_NXNATIVE` survives (`NX2A_STAGED_TREE` is the marker).
 
 The descriptions above stay true of `build_appimage.py` (the AppDir + `AppRun` + system
 python3 chain); they are not the shape of the frozen package.

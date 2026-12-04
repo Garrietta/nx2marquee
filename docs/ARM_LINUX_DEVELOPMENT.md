@@ -57,6 +57,17 @@ the Mac).
   the checkout next to the launcher, and takes the first that holds
   `porter/phone_cli.py` — so a checkout-run launcher ports with the code being edited.
   `--check` prints the effective one.
+- **A checkout-run launcher has no edge config.** The selector's built-in **edge** is
+  staged into the package at pack time (`arm..arm-quick`, the packaging chain's
+  `stage_edge_config`); a checkout carries no payload, so `configs.seed_edge` seeds
+  nothing and only **main** shows. To get edge locally, generate it into the checkout
+  and restart the launcher (it seeds into the configs home on start; `/configs/` is
+  gitignored):
+  `python3 devtools/build_edge_config.py --base arm --edge arm-quick --out configs/edge`.
+  Note that in an `arm-quick` checkout edge adds nothing (its overlay *is* the tree) and
+  every covered file trips the drift badge — there the two entries build identically,
+  so deleting the seeded `edge/` from the configs home (keeping the `.edge-seeded`
+  marker) is the cleaner choice.
 - **Games do not depend on the launcher process.** Run execs the pack's own `run.sh` (cwd
   and `DM_ROOT` on the pack), so killing the launcher mid-game does not kill the game, and
   UI debugging never touches packs. The Build page is the part that writes — the

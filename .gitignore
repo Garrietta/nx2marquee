@@ -30,6 +30,10 @@ title.keys
 # Local build output (the packaging chains' dist/)
 /dist/
 
+# Locally generated edge config (devtools/build_edge_config.py says --out configs/edge);
+# the shipped one is generated at package time, never committed from a checkout
+/configs/
+
 # The tools' local caches (the credits the checklist generator resolved, and the like)
 /.cache/
 

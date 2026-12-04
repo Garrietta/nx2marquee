@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
 
-from launcher import launch, library, packenv, runner, saves, scale, settings, steam
+from launcher import configs as build_configs, launch, library, packenv, runner, saves, scale, settings, steam
 from launcher.ui import clear_layout, dialogs, theme
 from launcher.ui.widgets import ActionPanel, CoverTile
 
@@ -487,15 +487,44 @@ class LibraryPage(QWidget):
             return self.app.words['build_busy']
         return None
 
+    def _pick_rebuild_config(self, game: library.Game) -> str | None:
+        """Which build config the runtime rebuild compiles with: a choice sheet over the
+        same rows the Build page's selector offers (main, the built-in edge, the game's
+        own configs), pre-selected with the config the pack was built from — main when
+        that one is gone.  None = the sheet was cancelled: nothing starts."""
+        words = self.app.words
+        manifest = library.read_manifest(game.path) or {}
+        recorded = str((manifest.get('built_from') or {}).get('folder') or '')
+        rows = build_configs.choice_rows(settings.configs_dir(), game.title_id)
+        values = [row['value'] for row in rows]
+        current = recorded if recorded in values else 'main'
+        dialog = dialogs.ChoiceDialog(self, words['rebuild_config_title'])
+        ids = {}
+        for row in rows:
+            if row['value'] in ('main', 'edge'):
+                label = words[f'config_{row["value"]}']
+            else:
+                label = row['title'] if row['title'] == row['value'] \
+                    else f'{row["title"]} ({row["value"]})'
+            ids[dialog.add_option(label, checkable=True, checked=(row['value'] == current))] = row['value']
+        picked = dialog.exec()
+        return ids.get(picked)
+
     def rebuild_runtime(self, game: library.Game) -> None:
         """The pack's runtime, built again without the game's files (the engine or the game's
-        profile moved on). In place: the card says it is busy while the porter runs on the
-        build page's machinery off-screen, and a toast carries the end — no page jump."""
+        profile moved on).  The sheet first asks which build config to compile with (the
+        pack's recorded one pre-selected).  In place: the card says it is busy while the
+        porter runs on the build page's machinery off-screen, and a toast carries the
+        end — no page jump."""
         busy = self.build_page_busy()
         if busy:
             dialogs.message(self, self.app.words['app_title'], busy)
             return
-        if self.app.build_page.start_rebuild_runtime(game.path, on_done=self._runtime_rebuilt):
+        config = self._pick_rebuild_config(game)
+        if config is None:
+            return   # the sheet was cancelled: nothing starts
+        if self.app.build_page.start_rebuild_runtime(game.path, on_done=self._runtime_rebuilt,
+                                                     config=config):
             self.rebuilding_id = game.title_id
             self.rebuild_dots = 0
             self.refresh()

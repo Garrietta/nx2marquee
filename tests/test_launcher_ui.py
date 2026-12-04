@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy   # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt   # noqa: E402
 from PySide6.QtGui import QMouseEvent   # noqa: E402
 
-from launcher import firmware, packenv, runner, scale, settings      # noqa: E402
+from launcher import firmware, library, packenv, runner, scale, settings      # noqa: E402
 from launcher.ui import dialogs, theme, widgets   # noqa: E402
 from launcher.ui.app import LauncherApp           # noqa: E402
 from porter import config as porter_config        # noqa: E402
@@ -146,8 +146,18 @@ class Window(unittest.TestCase):
         original = runner.Porter
         runner.Porter = FakePorter
         self.addCleanup(setattr, runner, 'Porter', original)
-        page.rebuild_runtime(game)
+        # Since 2026-12-04 the rebuild asks which build config to use first: the sheet is
+        # answered here with the first row (main), from an empty configs folder so the
+        # rows are deterministic (no edge, no per-game configs).
+        empty_configs = tempfile.TemporaryDirectory()
+        self.addCleanup(empty_configs.cleanup)
+        original_exec = dialogs.ChoiceDialog.exec
+        dialogs.ChoiceDialog.exec = lambda self: 0
+        self.addCleanup(setattr, dialogs.ChoiceDialog, 'exec', original_exec)
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': empty_configs.name}):
+            page.rebuild_runtime(game)
         self.assertEqual(started[0][:2], ['rebuild-runtime', str(game.path)])
+        self.assertEqual(started[0][-2:], ['--config', 'main'])   # the picked row went over
         self.assertEqual(self.app.stack.currentIndex(), 0)   # no jump to the build page
         self.assertEqual(page.rebuilding_id, '0100000000010000')
         self.assertTrue(page.rebuild_timer.isActive())
@@ -384,12 +394,13 @@ class Window(unittest.TestCase):
         self.app.close()
         self.assertTrue(stopped)
 
-    def test_the_bar_holds_the_two_pages_and_the_settings(self):
+    def test_the_bar_holds_the_three_pages_and_the_settings(self):
         """The bar is the home screen's: the capsule centre, the gear right."""
         bar = self.app.titlebar
         seg = bar.nav_seg
         self.assertEqual([label for _k, label, _i in seg._items],
-                         [self.app.words['tab_library'], self.app.words['tab_build']])
+                         [self.app.words['tab_library'], self.app.words['tab_build'],
+                          self.app.words['tab_community']])
         self.assertEqual(seg.selected(), 'library')
         self.assertEqual(bar.settings_button.toolTip(), self.app.words['tab_settings'])
 
@@ -457,10 +468,11 @@ class Window(unittest.TestCase):
         self.assertEqual(page._language, 'en')
         self.assertEqual(page.language.text(), page.words['language_en'])
 
-    def test_the_two_pages_sit_in_the_stack_in_a_fixed_order(self):
+    def test_the_three_pages_sit_in_the_stack_in_a_fixed_order(self):
         stack = self.app.stack
         self.assertEqual([stack.widget(index) for index in range(stack.count())],
-                         [self.app.library_page, self.app.build_page])
+                         [self.app.library_page, self.app.build_page,
+                          self.app.community_page])
         # the capsule switches the stack
         bar = self.app.titlebar
         bar.nav_seg._pick('build')
@@ -1184,6 +1196,125 @@ class Window(unittest.TestCase):
         page.cancel()   # the player stops it: the porter ends by the signal
         page.finish(-15)
         self.assertEqual(ended[1], ('cancelled', page.words['build_cancelled']))
+
+    def test_a_runtime_rebuild_names_the_config_it_was_given(self):
+        """The sheet's pick maps to --config: no pick keeps the porter's own fallback
+        (the pack's recorded config), an explicit main goes over the wire as one."""
+        page = self.app.build_page
+        started = []
+
+        class FakePorter:
+            running = False
+
+            def __init__(self, root, pack_dir=None):
+                pass
+
+            def start(self, args):
+                started.append(list(args))
+
+            def cancel(self):
+                pass
+
+        original = runner.Porter
+        runner.Porter = FakePorter
+        self.addCleanup(setattr, runner, 'Porter', original)
+        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data')))
+        self.assertNotIn('--config', started[0])
+        self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'), config='main'))
+        self.assertEqual(started[1][-2:], ['--config', 'main'])
+
+    def test_a_runtime_rebuild_passes_a_chosen_folder_by_name(self):
+        page = self.app.build_page
+        started = []
+
+        class FakePorter:
+            running = False
+
+            def __init__(self, root, pack_dir=None):
+                pass
+
+            def start(self, args):
+                started.append(list(args))
+
+            def cancel(self):
+                pass
+
+        original = runner.Porter
+        runner.Porter = FakePorter
+        self.addCleanup(setattr, runner, 'Porter', original)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / '0100000000010000--community').mkdir()
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': folder.name}):
+            self.assertTrue(page.start_rebuild_runtime(Path('/lib/Game-data'),
+                                                       config='0100000000010000--community'))
+        self.assertEqual(started[0][-2:], ['--config', '0100000000010000--community'])
+
+    def test_a_runtime_rebuild_refuses_a_gone_config_folder(self):
+        """A chosen folder gone since is a message and no porter run — the porter's own
+        hard error never gets the chance."""
+        page = self.app.build_page
+        started = []
+
+        class FakePorter:
+            running = False
+
+            def __init__(self, root, pack_dir=None):
+                pass
+
+            def start(self, args):
+                started.append(list(args))
+
+            def cancel(self):
+                pass
+
+        original = runner.Porter
+        runner.Porter = FakePorter
+        self.addCleanup(setattr, runner, 'Porter', original)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with mock.patch.dict(os.environ, {'NX2A_CONFIGS': folder.name}):
+            with mock.patch.object(dialogs, 'message') as noted:
+                self.assertFalse(page.start_rebuild_runtime(Path('/lib/Game-data'), config='nope'))
+        self.assertEqual(started, [])
+        self.assertEqual(noted.call_count, 1)
+
+    def test_the_rebuild_sheet_preselects_the_recorded_config(self):
+        """The library's rebuild sheet lists the picker rows with the pack's built_from
+        config checked; the picked value is what reaches start_rebuild_runtime."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        tid = '0100000000010000'
+        pack_folder = Path(folder.name) / 'pack'
+        pack_folder.mkdir()
+        manifest = {'title_id': tid, 'name': 'G', 'version': '1.0',
+                    'built_from': {'kind': 'config', 'folder': f'{tid}--community'}}
+        (pack_folder / 'nx2a-data.json').write_text(json.dumps(manifest), encoding='utf-8')
+        cfg = Path(folder.name) / 'configs' / f'{tid}--community'
+        cfg.mkdir(parents=True)
+        (cfg / 'manifest.json').write_text(json.dumps({
+            'schema': 'nx2a.config.v2', 'game': tid, 'title': 'the fix', 'files': {}}),
+            encoding='utf-8')
+        game = library.Game(title_id=tid, name='G', version='1.0', path=pack_folder)
+        seen = []
+        original_exec = dialogs.ChoiceDialog.exec
+
+        def fake_exec(self):
+            seen.append([(row.text(), row.isChecked()) for row in self.rows()])
+            checked = [i for i, row in enumerate(self.rows()) if row.isChecked()]
+            return checked[0] if checked else None
+
+        dialogs.ChoiceDialog.exec = fake_exec
+        try:
+            with mock.patch.dict(os.environ, {'NX2A_CONFIGS': str(Path(folder.name) / 'configs')}):
+                picked = self.app.library_page._pick_rebuild_config(game)
+        finally:
+            dialogs.ChoiceDialog.exec = original_exec
+        self.assertEqual(len(seen), 1)
+        self.assertEqual([text for text, _checked in seen[0]],
+                         [self.app.words['config_main'], f'the fix ({tid}--community)'])
+        self.assertEqual([checked for _text, checked in seen[0]], [False, True])
+        self.assertEqual(picked, f'{tid}--community')
 
 
 class SmallScreen(unittest.TestCase):

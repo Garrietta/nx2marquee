@@ -122,11 +122,16 @@ Rules the whole code holds to:
 - **The window's own chrome is minimize and close only**: it opens maximized (DroidDeck's
   compositor scales a screen-sized window, text with it) and its size is not the user's
   to change — no maximize control, no resize grips, no double-click maximize.
-- **The manage menu's runtime rebuild runs in place** (no jump to the Build page): the
-  porter runs on the Build page's machinery off-screen while the card shows a walking-dots
-  busy state and Run waits; a toast (auto-closing, never modal) carries the end — a cancel
-  the player did themselves stays quiet. The rebuild uses the profile the pack itself
-  carries; there is no profile fingerprint check and no drift question.
+- **The manage menu's runtime rebuild runs in place** (no jump to the Build page): a
+  choice sheet first asks which build config to compile with — the same rows the Build
+  page's selector offers (`configs.choice_rows`: main, the built-in edge, the game's own
+  configs), pre-selected with the config the pack records in its `built_from` (main when
+  that folder is gone); an explicit `main` pick is passed as `--config main`, while no
+  choice sheet pick would mean the porter's own fallback. The porter then runs on the
+  Build page's machinery off-screen while the card shows a walking-dots busy state and
+  Run waits; a toast (auto-closing, never modal) carries the end — a cancel the player
+  did themselves stays quiet. The rebuild uses the profile the pack itself carries;
+  there is no profile fingerprint check and no drift question.
 - **The manage menu's re-port only fills the form**: the remembered source file and the
   last port's options go back on the Build page and the player is taken there — nothing
   starts by itself. A pack with no remembered source, or one whose source file is gone,
@@ -213,8 +218,10 @@ home — the desktop side of the phone's community page, with the same rules
   route tries its one URL only; the route that last succeeded is remembered in
   `launcher.json` (`community_route`) and pre-selected next time. The transfer runs on a
   worker thread with its events on a queue the interface drains (the runner's pattern),
-  shows its progress on the row, and can be cancelled at the next chunk; one download at
-  a time.
+  shows its progress on the row, and can be cancelled at the next chunk, between the
+  retry attempts, after the connect, and at the download→import boundary (a stuck
+  connection still waits out the 60 s socket timeout first); the row confirms the
+  cancel at once and reports it when the worker stops. One download at a time.
 - **The finished package goes through the community import's red lines** before it
   lands as `configs/<tid>--community` (one slot per game): no keys, no game files (by
   name, suffix and content magic), no paths that escape, schema `nx2a.config.v2` only,

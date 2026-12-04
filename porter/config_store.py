@@ -48,10 +48,28 @@ def configs_root() -> Path | None:
     return Path(given) if given else None
 
 
+def _infer_tool_root() -> Path | None:
+    """The code tree this porter package lives in, when the environment does not name it:
+    the first ancestor of this file that holds both nxnative/ and porter/.  That is the
+    checkout's root here, and the frozen package's root in an AppImage (where the bundled
+    porter's __file__ sits under _internal/, one level deeper)."""
+    here = Path(__file__).resolve()
+    for candidate in here.parents[:3]:
+        if (candidate / 'nxnative').is_dir() and (candidate / 'porter').is_dir():
+            return candidate
+    return None
+
+
 def tool_root() -> Path | None:
-    """The main code tree (NX2A_REPO): read-only for everything but the APK update."""
+    """The main code tree (NX2A_REPO): read-only for everything but the APK update.
+    When the variable is not set the tree is inferred from this file's location
+    (_infer_tool_root).  The phone always has NX2A_REPO set; the checkout and the
+    AppImage launcher never set it, and without the fallback every config build (a port
+    or a runtime rebuild) died on 'No code tree is configured'."""
     given = os.environ.get('NX2A_REPO', '').strip()
-    return Path(given) if given else None
+    if given:
+        return Path(given)
+    return _infer_tool_root()
 
 
 def parse_name(name: str):
@@ -261,9 +279,13 @@ def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:
     The caller removes the staging folder when the build is done."""
     folder, tool = Path(folder), Path(tool)
     stage = Path(tempfile.mkdtemp(prefix='nx2a-build-', dir=staging_parent))
-    # docs/ is not a build input (and is absent from the payload's tool tree already); dm/ios and dm/linux
-    # are the other platforms' front ends, which an Android build never compiles. Matched by exact
-    # position, not by name: a 'linux' folder deeper in the tree (a game's own, say) is build input.
+    # docs/ is not a build input (and is absent from the payload's tool tree already); dm/ios is
+    # the Apple front end, which neither the Android app nor the launcher's Linux host compiles.
+    # dm/linux RIDES ALONG even though the phone never compiles it: the desktop launcher's line
+    # builds --os linux (dm/linux/'s front, linux/include/'s stand-ins for the Android headers),
+    # and a config build staged without it failed there on 'android/hardware_buffer.h not found'.
+    # Matched by exact position, not by name: a 'linux' folder deeper in the tree (a game's own,
+    # say) is build input.
     names_only = shutil.ignore_patterns('__pycache__', '.nx2a-imported')
     nx_root = tool / 'nxnative'
 
@@ -273,7 +295,7 @@ def stage_for_build(folder: Path, tool: Path, staging_parent: Path) -> Path:
         if rel == '.':
             out |= {n for n in names if n == 'docs'}
         elif rel == 'dm':
-            out |= {n for n in names if n in ('ios', 'linux')}
+            out |= {n for n in names if n == 'ios'}
         return out
 
     shutil.copytree(nx_root, stage / 'nxnative', ignore=nx_ignore)

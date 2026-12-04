@@ -8,6 +8,9 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -272,6 +275,64 @@ class TheDownload(unittest.TestCase):
         current['community_route'] = 'LLKK'
         settings.save(current)
         self.assertEqual(settings.load()['community_route'], 'LLKK')
+
+
+class TheFileFetch(unittest.TestCase):
+    """fetch_file itself: the retry rule and the cancel checkpoints (no network —
+    urlopen is faked)."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.dest = Path(self.folder.name) / 'pkg.zip'
+
+    class FakeResponse:
+        def __init__(self, body=b'zip', status=200, headers=None):
+            self.status = status
+            self.body = body
+            self.headers = headers if headers is not None else {'Content-Length': str(len(body))}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, n):
+            out, self.body = self.body[:n], self.body[n:]
+            return out
+
+    def test_a_plain_download_lands_the_file(self):
+        with unittest.mock.patch.object(urllib.request, 'urlopen',
+                                        return_value=self.FakeResponse(b'hello')):
+            path = community.fetch_file('https://x/y.zip', self.dest)
+        self.assertEqual(path.read_bytes(), b'hello')
+        self.assertFalse(self.dest.with_name(self.dest.name + '.part').exists())
+
+    def test_a_cancel_after_the_connect_is_a_cancel_not_a_failure(self):
+        state = {'given_up': False}
+        def urlopen(request, timeout=None):
+            state['given_up'] = True   # the player gives up while the connection is being made
+            return self.FakeResponse(b'hello')
+        with unittest.mock.patch.object(urllib.request, 'urlopen', side_effect=urlopen):
+            with self.assertRaises(community.DownloadCancelled):
+                community.fetch_file('https://x/y.zip', self.dest,
+                                     cancelled=lambda: state['given_up'])
+        self.assertFalse(self.dest.with_name(self.dest.name + '.part').exists())
+
+    def test_a_cancel_between_the_attempts_is_a_cancel_not_a_failure(self):
+        attempts = []
+        def urlopen(request, timeout=None):
+            attempts.append(request)
+            raise urllib.error.URLError('refused')
+        state = {'n': 0}
+        def cancelled():
+            state['n'] += 1
+            return state['n'] > 1   # the player gives up before attempt two
+        with unittest.mock.patch.object(urllib.request, 'urlopen', side_effect=urlopen):
+            with self.assertRaises(community.DownloadCancelled):
+                community.fetch_file('https://x/y.zip', self.dest, cancelled=cancelled)
+        self.assertEqual(len(attempts), 1)   # the retry never ran
 
 
 class TheImport(unittest.TestCase):

@@ -738,11 +738,16 @@ class BuildPage(QWidget):
         self._run_porter(root, args)
         return True
 
-    def start_rebuild_runtime(self, pack: Path, on_done=None) -> bool:
+    def start_rebuild_runtime(self, pack: Path, on_done=None, config: str | None = None) -> bool:
         """Rebuild a pack's runtime without the original game files (the porter's
         rebuild-runtime): the same stages, log and cancel as a port, on this page. The
         pack's game data, its env.txt and its saves are untouched — only the host (and
         the manifest's fingerprint rows) changes, each by an atomic rename.
+
+        config: None keeps the porter's default (the pack is built from its recorded
+        config again — the manifest's built_from); 'main' or a configs/ folder name
+        compiles with exactly that one, which is checked here: a folder gone since is
+        a message, not a porter run that dies on it.
 
         The page does not have to be showing: the porter's machinery runs off-screen, and
         on_done (the library's in-place loading) fires once with (status, message) —
@@ -756,6 +761,14 @@ class BuildPage(QWidget):
                             'error')
             return False
         args = ['rebuild-runtime', str(pack), '--progress', 'json']
+        if config is not None:
+            try:
+                build_configs.port_args(config)   # the folder-exists check ('main' passes)
+            except ValueError:
+                dialogs.message(self, words['app_title'],
+                                words['config_gone'].format(name=config), 'error')
+                return False
+            args += ['--config', config]   # explicit: no flag means the pack's recorded config
         self.built_from = ''   # not a port: the re-port memory keeps what the last port wrote
         self._run_porter(root, args)
         self.rebuild_done = on_done

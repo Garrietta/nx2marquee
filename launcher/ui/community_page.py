@@ -281,6 +281,10 @@ class CommunityPage(QWidget):
         download in flight."""
         if self.download_tid == game['tid']:
             self.cancel_requested = True
+            row = self.rows.get(game['tid'])
+            if row is not None:   # say so at once: the worker reports the cancel later
+                row['download'].setEnabled(False)
+                row['state'].setText(self.words['community_cancelling'])
             return
         if self.download_tid or self.loading or game['tid'] in self.installed:
             return   # one worker at a time; an imported row has no download button
@@ -306,6 +310,8 @@ class CommunityPage(QWidget):
                         {'ev': 'progress', 'tid': tid, 'frac': frac}),
                     cancelled=lambda: self.cancel_requested)
                 self.events.put({'ev': 'route_ok', 'route': route_id})
+                if self.cancel_requested:
+                    raise community.DownloadCancelled('cancelled')
                 result = community.import_package(path, build_configs.configs_home())
                 if result.result != 'conflict':
                     path.unlink(missing_ok=True)   # a conflict keeps the package for the replace
@@ -450,9 +456,14 @@ class CommunityPage(QWidget):
 
         def work():
             try:
+                if self.cancel_requested:
+                    raise community.DownloadCancelled('cancelled')
                 result = community.import_package(zip_path, build_configs.configs_home(),
                                                   replace=True)
                 self.events.put({'ev': 'imported', 'tid': tid, 'result': result})
+            except community.DownloadCancelled:
+                zip_path.unlink(missing_ok=True)   # the player keeps the old config
+                self.events.put({'ev': 'cancelled', 'tid': tid})
             except ValueError as error:
                 zip_path.unlink(missing_ok=True)
                 self.events.put({'ev': 'rejected', 'tid': tid, 'error': str(error)})
