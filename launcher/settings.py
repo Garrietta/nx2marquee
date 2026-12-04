@@ -33,6 +33,7 @@ DEFAULTS = {
     'language': 'zh',
     'ui_scale': 1.0,        # the player's own multiplier on top of the automatic one
     'firmware_name': '',    # the imported firmware zip's name ('' = none); the files live in DATA_DIR/firmware
+    'community_route': 'auto',   # the download route that last succeeded (the community page pre-selects it)
 }
 
 

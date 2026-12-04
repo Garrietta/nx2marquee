@@ -154,7 +154,7 @@ def _seed_edge(home: Path | None, payload: Path | None) -> bool:
     if seeded == digest:
         return False   # this very edge was seeded and deleted since: the deletion stands
     home.mkdir(parents=True, exist_ok=True)
-    _land_config(payload, man, target)
+    land_config(payload, man, target)
     (home / SEED_MARK).write_text(digest + '\n', encoding='utf-8')
     return True
 
@@ -239,11 +239,12 @@ def _extract_zip(zip_path: Path, staging: Path) -> tuple[Path, str]:
     return staging, zip_path.stem   # no manifest anywhere: the validation says so
 
 
-def _land_config(source_folder: Path, man: dict, target: Path) -> None:
+def land_config(source_folder: Path, man: dict, target: Path) -> None:
     """The config lands as a whole folder or not at all: only the manifest's listed files
     (plus the manifest itself and the case file, when there is one) are copied — an extra
     file that rode along is not part of the config and does not travel.  A replaced target
-    goes to a trash name first, so the rename into place never meets a half-deleted folder."""
+    goes to a trash name first, so the rename into place never meets a half-deleted folder.
+    (The community import lands through here too — launcher/community.py.)"""
     partial = target.parent / f'.land-{os.getpid()}'
     shutil.rmtree(partial, ignore_errors=True)
     trash = target.parent / f'.trash-{os.getpid()}'
@@ -288,7 +289,7 @@ def import_config(source: Path, root: Path | None = None, ask_replace=None) -> P
             raise ValueError(f'{target.name} is already in the configs folder')
         if target.exists() and (ask_replace is None or not ask_replace(target.name)):
             return None
-        _land_config(folder, man, target)
+        land_config(folder, man, target)
         return target
     finally:
         if staging is not None:
