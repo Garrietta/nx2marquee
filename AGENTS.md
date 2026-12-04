@@ -94,6 +94,9 @@ cd ~/work/nx2androidX
 
 Step-by-step commands, checks and incident history are in the `nx2android-release` Skill. These are the rules to always know:
 
+- **The two channels (decided 2026-12-04).** `arm` is the frozen trunk (@7f7871ab): its payload, its profiles package, and every community/AI-made build config built on them never drift — so it is never committed to again. `arm-quick` is the edge line: daily work, upstream merges, and future upstream syncs land there and nowhere else; it never updates `arm`.
+- **An edge release ships the trunk plus the delta.** The APK payload is staged from `arm` (`build_apk.sh release --payload-ref arm --edge-ref HEAD`), `configs/edge` is generated from `arm..arm-quick` and bundled (the app's and the launcher's build-core pickers surface it as the edge choice), and the rolling profiles package (the superset, 216 games) accompanies the frozen one (205 games). Never regenerate the frozen profiles package.
+- **Upstream syncs go to `arm-quick` only.** Updating `arm` would drift the community configs; if a trunk update is ever wanted, it is an explicit maintainer decision (a one-shot "final trunk" release), not a routine.
 - The base version is in `porter/__init__.py`; the tag is `v<base>-alphaNN` or `v<base>`; the app's `versionName` is in `android/app/build.gradle.kts` and matches the tag without `v`.
 - **Only a tag triggers a build.** Re-pushing the tag rebuilds; artifacts come from the tag's commit. `gh release create ... --verify-tag --prerelease` carries no zip.
 - Every `gh` command uses `--repo zFitness/nx2androidX`; `.claude/hooks/release_guard.py` blocks invalid release operations.
