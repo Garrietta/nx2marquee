@@ -127,7 +127,7 @@ the author of the commit that introduced them.
 - [x] MotoGP™18 · `0100361007268000` · playable · base game (v0) Redmi Turbo 3 (Snapdragon 8s Gen 3, Adreno 735)
 - [ ] Need For Speed™ Hot Pursuit Remastered · `010029B0118E8000` · 1.0.3 · 60 fps
 - [x] NEO: The World Ends with You · `010043B013C5C000` · playable · update 1.03 · ported by @shirai91
-- [x] NieR:Automata The End of YoRHa Edition · `010056B015FE8000` · boots · v131072 Xiaomi POCO F5 23049PCD8G (Snapdragon 7+ Gen 2 SM7475, Adreno 725, Android 15; Mesa Turnip v26 R8); Xiaomi Pad 7 2410CRP4CG (Snapdragon 7+ Gen 3 SM7675; Mesa Turnip v26 R8) · ported by @poweron0102
+- [x] NieR:Automata The End of YoRHa Edition · `010056B015FE8000` · experimental · v131072 Xiaomi POCO F5 23049PCD8G (Snapdragon 7+ Gen 2 SM7475, Adreno 725, Android 15; Mesa Turnip v26 R8); Xiaomi Pad 7 2410CRP4CG (Snapdragon 7+ Gen 3 SM7675; Mesa Turnip v26 R8); Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @poweron0102
 - [x] NieR:Automata The End of YoRHa Edition · `0100B8E016F76000` · experimental · v65536 Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @AlanConstantino
 - [x] NOBUNAGA'S AMBITION: Shinsei · `01007AB012872000` · playable · v65536 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @mijuu
 - [x] OCTOPATH TRAVELER · `010057D006492000` · boots · v327680 Red Magic Astra NP05J (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @sid350
