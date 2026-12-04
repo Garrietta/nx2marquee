@@ -550,6 +550,40 @@ def payload_manifest(apk: Path, size: int, modules) -> None:
     (apk / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
 
+def edge_config(apk: Path, given: str = ''):
+    """The global edge config (configs/edge) in the app's assets: the shared core of the edge ref over
+    this build's tree, generated from the two refs (devtools/build_edge_config.py). The app seeds it
+    into files/configs/edge on the first start, so the build core picker has an edge entry.
+
+    The base is this checkout (HEAD): the payload's tool tree is staged from it, and the config's base
+    refs are compared against that tree on the phone. A checkout without the edge ref (CI's tag
+    checkout has no branches) ships no edge config: the app reads a missing one as 'no edge', not as
+    an error. A generation that fails with the refs there stops the build - a broken config must not
+    ship. --edge-config hands in a folder generated earlier instead."""
+    target = apk / 'configs' / 'edge'
+    if given:
+        src = Path(given)
+        if not (src / 'manifest.json').is_file():
+            raise SystemExit(f'android-apk: {src} holds no edge config (no manifest.json)')
+        shutil.copytree(src, target)
+        print(f'>> the edge config (from {src})')
+        return
+    spec = importlib.util.spec_from_file_location('build_edge_config', REPO / 'devtools/build_edge_config.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for ref in ('HEAD', 'arm-quick'):
+        if subprocess.run(['git', '-C', str(REPO), 'rev-parse', '--verify', '--quiet', ref],
+                          capture_output=True).returncode:
+            print(f'>> no edge config: the {ref} ref is not in this checkout '
+                  '(a tag checkout has no branches; the app treats a missing edge config as "no edge")')
+            return
+    man = mod.generate(REPO, 'HEAD', 'arm-quick', target, skip_empty=True)
+    if man is None:
+        # the build's tree IS the edge ref (a build on the edge branch): main already is the edge,
+        # an empty config would only be noise in the picker
+        print('>> no edge config in the assets')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True, help="the working tree: the tool's tree is staged there")
@@ -558,6 +592,7 @@ def main():
     ap.add_argument('--payload', default='')
     ap.add_argument('--toolchain', default='')
     ap.add_argument('--cache', default='')
+    ap.add_argument('--edge-config', default='', help='a ready-made configs/edge folder (default: generate it from the refs)')
     ap.add_argument('--no-wheels', action='store_true')
     a = ap.parse_args()
     out = Path(a.out); apk = Path(a.apk_out)
@@ -669,6 +704,11 @@ def main():
     print('>> the game profiles package')
     profiles_manifest, profiles_zip = cut_profiles(REPO / 'nxnative/dm/games', profiles_out(cache))
     (apk / 'profiles.json').write_text(json.dumps(profiles_manifest, indent=2) + '\n')
+
+    # The global edge config: a loose asset (not part of the archive - the app reads it with the asset
+    # manager and seeds it into files/configs), and small (the code diff's size), so it travels in
+    # every build, --no-payload ones included (the Gradle side generates the same folder for those).
+    edge_config(apk, a.edge_config)
 
     size = payload_archive(out, apk)
     payload_manifest(apk, size, MODULES if not a.no_wheels else [])

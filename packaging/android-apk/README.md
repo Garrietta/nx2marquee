@@ -39,6 +39,7 @@ The whole environment travels in **one gzip tar** in the APK's assets:
 | `assets/payload-stamp` | the SHA-256 of that archive: the version stamp, one number for the whole environment |
 | `assets/manifest.json` | what is in there (the payload's size, the Python modules) |
 | `assets/profiles.json` | the manifest of the game profiles — the profiles themselves are a separate artifact the player imports |
+| `assets/configs/edge/` | the global build config: the shared core of the edge ref over this build's tree, seeded into `files/configs/edge` on the first start |
 | `assets/drivers/` | the Vulkan driver (Turnip) |
 
 The permissions travel with the tar, so there is no separate modes table.
@@ -52,6 +53,31 @@ the porter's own folder (`nx2a`: the imported game profiles, the build products,
 player's other things are never written or deleted.
 
 No network is needed at any point.
+
+## The edge config
+
+The build core picker has a global **edge** entry beside main: the shared core as the `arm-quick` branch
+has it, laid over the build's own tree as an overlay config (`configs/edge`, schema `nx2a.config.v2`).
+It is generated from the diff of the two refs by `devtools/build_edge_config.py`:
+
+```bash
+python3 devtools/build_edge_config.py                 # arm..arm-quick into the packaging cache
+python3 devtools/build_edge_config.py --base HEAD --edge arm-quick --out <dir>
+```
+
+`build_assets.py` runs the same generator while staging the assets (base = the checkout the payload is
+staged from, so the config's base refs match the phone's tool tree; `--edge-config <dir>` hands in a
+folder generated earlier instead). A checkout without the refs — CI's tag checkout has no branches —
+ships no edge config, and the app reads a missing one as "no edge", not as an error. The config is a
+loose asset, not part of `payload.pkg`, and small (the code diff's size), so a `--no-payload` build
+carries it too: the Gradle build generates the same folder (`generateEdgeConfig`) and wires it into the
+assets for that variant. The app seeds it into `files/configs/edge` on the first start and never
+overwrites a valid local one — a broken manifest counts as absent and is seeded over.
+
+Two bounds come from the device side, and the generator reports what they exclude: the overlay may only
+carry `nxnative/` and `porter/` paths (`porter/config_store.py`'s `OVERLAY_ROOTS`; a `phone_tools/`
+change needs an APK rebuild), and a file the edge *deleted* cannot be staged — it stays out of the
+overlay and its base ref is recorded `exact`, so the drift check watches it.
 
 ## Building it
 
