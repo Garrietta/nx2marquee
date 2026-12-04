@@ -20,6 +20,9 @@ object Configs {
     /** 配置仓库（玩家提交自己修好的构建包的地方） */
     const val PACKAGES_REPO_URL = "https://github.com/zFitness/nx2a-config-packages"
 
+    /** 全局配置的文件夹名：configs/ 下死绑这一个名字，所有游戏共用；它没有 <tid>-- 前缀 */
+    const val EDGE = "edge"
+
     /** 一个构建配置：文件夹名是身份，标题与描述是给人看的 */
     data class Entry(
         val name: String,        // 文件夹名（<tid>--<标签>）
@@ -53,6 +56,13 @@ object Configs {
             .filter { it.isDirectory && it.name.contains("--") }
             .mapNotNull { entry(it) }
             .sortedWith(compareBy<Entry> { it.gameName.ifEmpty { it.game } }.thenByDescending { it.name })
+
+    /**
+     * 全局配置（configs/edge）：存在且清单合法时返回它的条目，否则 null（没有文件夹、清单坏了、
+     * schema 不认识都算没有）。它不进 list/listAll 的任何一组，选择弹窗与管理页单独把它列出来；
+     * 条目名字段是清单自己的（game/gameName 多半为空），「全局」徽标由界面层给。
+     */
+    fun edgeConfig(configsDir: File): Entry? = entry(File(configsDir, EDGE))
 
     private fun entry(folder: File): Entry? {
         val man = readManifest(folder) ?: return null

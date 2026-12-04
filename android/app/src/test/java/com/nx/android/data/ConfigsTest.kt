@@ -3,6 +3,7 @@ package com.nx.android.data
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -129,6 +130,62 @@ class ConfigsTest {
         assertEquals(listOf("改了移植器", "纯引擎"), found.map { it.title })
         assertTrue(found[0].porter)
         assertFalse(found[1].porter)
+    }
+
+    // ---- 全局配置（configs/edge）----
+
+    /** 现做一个全局配置文件夹（死绑 "edge" 这个名字，没有 <tid>-- 前缀） */
+    private fun anEdgeConfig(files: Map<String, String>, base: String = ""): File {
+        val folder = File(configsDir(), "edge")
+        val entries = JSONObject()
+        for ((rel, body) in files) {
+            val f = File(folder, rel)
+            f.parentFile?.mkdirs()
+            f.writeText(body)
+            entries.put(rel, sha256(body))
+        }
+        val man = JSONObject()
+            .put("schema", "nx2a.config.v2")
+            .put("title", "全局修复")
+            .put("description", "all games")
+            .put("files", entries)
+            .put("base_refs", JSONObject())
+        if (base.isNotEmpty()) man.put("base_code_version", base)
+        File(folder, "manifest.json").writeText(man.toString())
+        return folder
+    }
+
+    @Test
+    fun `edgeConfig reads the edge folder's manifest`() {
+        anEdgeConfig(mapOf("overlay/porter/pipeline.py" to "# patched\n"), base = "0.4.1@99c66f25")
+
+        val entry = Configs.edgeConfig(configsDir())!!
+        assertEquals("edge", entry.name)
+        assertEquals("全局修复", entry.title)
+        assertEquals("all games", entry.description)
+        assertEquals("0.4.1@99c66f25", entry.base)
+        assertTrue(entry.porter)
+        assertTrue(entry.digest.isNotEmpty())
+    }
+
+    @Test
+    fun `edgeConfig stays out of the per-game and the manage-page listings`() {
+        anEdgeConfig(mapOf("profile/game.tsv" to "g\n"))
+        aConfig("20261201-153000", "本游戏的", mapOf("profile/$tid/game.tsv" to "a\n"))
+
+        assertEquals(listOf("本游戏的"), Configs.list(configsDir(), tid).map { it.title })
+        assertEquals(listOf("本游戏的"), Configs.listAll(configsDir()).map { it.title })
+    }
+
+    @Test
+    fun `edgeConfig is null without the folder or with a broken manifest`() {
+        val configs = configsDir()
+        assertNull(Configs.edgeConfig(configs))
+        File(configs, "edge").mkdirs()   // 文件夹在、清单不在
+        assertNull(Configs.edgeConfig(configs))
+        File(configs, "edge/manifest.json")
+            .writeText(JSONObject().put("schema", "nx2a.other.v9").toString())
+        assertNull(Configs.edgeConfig(configs))   // schema 不认识
     }
 
     // ---- 包记录 ----

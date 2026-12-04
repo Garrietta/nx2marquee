@@ -19,7 +19,11 @@ object PortablePack {
     /** The manifest inside a pack. */
     const val MANIFEST = "nx2a-data.json"
 
-    /** The build config a pack was built from (its title, or "main"), or "" for packs from before configs. */
+    /**
+     * The build config a pack was built from (its title, or "main"), or "" for packs from before configs.
+     * The recorded folder is a per-game `<tid>--<label>` or the global `edge` — both read the same way:
+     * the recorded title when it has one, the folder name as the fallback.
+     */
     fun configOf(pack: File): String = runCatching {
         val man = JSONObject(File(pack, MANIFEST).readText())
         val built = man.optJSONObject("built_from") ?: return@runCatching ""

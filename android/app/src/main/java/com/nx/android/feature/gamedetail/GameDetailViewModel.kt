@@ -110,23 +110,18 @@ class GameDetailViewModel @Inject constructor(
         }
     }
 
-    /** 「重建运行库」弹窗的数据：全部构建包（不按这局过滤）、包记录的是哪份（被删了要说）、各有没有漂移 */
+    /** 「重建运行库」弹窗的数据：main、全局 edge、本游戏的配置三组；包记录的是哪份（被删了要说）、各有没有漂移 */
     data class BuildCoreChoice(
-        val configs: List<com.nx.android.data.Configs.Entry>,
+        val configs: List<com.nx.android.data.Configs.Entry>,   // 本游戏自己的配置（别家游戏的不进这个弹窗）
+        val edge: com.nx.android.data.Configs.Entry?,           // 全局配置（configs/edge），不存在或清单坏了为 null
         val recorded: String,          // 包记录的构建核心（"" = main 或旧包无记录）
-        val recordedMissing: Boolean,  // 记录的那份已被删除
+        val recordedMissing: Boolean,  // 记录的那份已被删除（edge 被删同样算）
         val drifted: Set<String>,      // 漂移的构建核心（文件夹名）
     )
 
     suspend fun buildCoreChoice(pack: File, titleId: String): BuildCoreChoice = withContext(Dispatchers.IO) {
-        val p = paths ?: return@withContext BuildCoreChoice(emptyList(), "", false, emptySet())
-        val configs = com.nx.android.data.Configs.listAll(p.configs)
-        val built = com.nx.android.data.Configs.builtFrom(pack)
-        val recorded = if (built.kind == "config") built.folder else ""
-        val drifted = configs
-            .filter { com.nx.android.data.Configs.drift(java.io.File(p.configs, it.name), p.tool).isNotEmpty() }
-            .map { it.name }.toSet()
-        BuildCoreChoice(configs, recorded, recorded.isNotEmpty() && configs.none { it.name == recorded }, drifted)
+        val p = paths ?: return@withContext BuildCoreChoice(emptyList(), null, "", false, emptySet())
+        buildCoreChoice(p.configs, p.tool, pack, titleId)
     }
 
     // 构建核心的导入与删除在 设置 → 构建核心 的管理页（BuildCoresViewModel）；这里只读列表
@@ -253,4 +248,26 @@ class GameDetailViewModel @Inject constructor(
     private companion object {
         const val KEY_TITLE_ID = "gameDetailTitleId"
     }
+}
+
+/**
+ * 弹窗数据的纯文件装配（JVM 可测）：只列本游戏 <tid>-- 前缀的配置，全局 edge 单独一组；
+ * 包记录缺失的判定把 edge 算进去（记录是 edge 而 edge 文件夹没了，同样标缺失回落 main）。
+ */
+internal fun buildCoreChoice(
+    configsDir: java.io.File,
+    toolDir: java.io.File,
+    pack: java.io.File,
+    titleId: String,
+): GameDetailViewModel.BuildCoreChoice {
+    val configs = com.nx.android.data.Configs.list(configsDir, titleId)
+    val edge = com.nx.android.data.Configs.edgeConfig(configsDir)
+    val built = com.nx.android.data.Configs.builtFrom(pack)
+    val recorded = if (built.kind == "config") built.folder else ""
+    val known = configs.mapTo(HashSet()) { it.name }.apply { edge?.let { add(it.name) } }
+    val drifted = (configs + listOfNotNull(edge))
+        .filter { com.nx.android.data.Configs.drift(java.io.File(configsDir, it.name), toolDir).isNotEmpty() }
+        .mapTo(HashSet()) { it.name }
+    return GameDetailViewModel.BuildCoreChoice(configs, edge, recorded,
+        recorded.isNotEmpty() && recorded !in known, drifted)
 }

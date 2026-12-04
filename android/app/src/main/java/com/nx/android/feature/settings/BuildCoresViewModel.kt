@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 设置 → 构建核心 的管理页：全部游戏的配置（列表、导入、删除）。
+ * 设置 → 构建核心 的管理页：全局配置（configs/edge，存在时置顶一节）与全部游戏的配置
+ * （列表、导入、删除）。
  *
  * 删除只删 configs/ 下的那个文件夹——永不触发重建：已编好的运行库照常加载；
  * 运行库记录的配置没了这件事，只在下次构建时按回退 main 处理（事件日志留一句）。
@@ -33,6 +34,9 @@ class BuildCoresViewModel @Inject constructor(
     /** 一行配置 + 它有没有漂移（漂移检查要读 tool 树，放 IO） */
     data class Row(val entry: Configs.Entry, val drifted: Boolean)
 
+    /** 全局配置（configs/edge）：存在时置顶一节；删除即删那个文件夹，所有游戏下次构建回落 main */
+    var edge by mutableStateOf<Row?>(null)
+        private set
     var rows by mutableStateOf<List<Row>>(emptyList())
         private set
     var importing by mutableStateOf(false)
@@ -44,11 +48,17 @@ class BuildCoresViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            rows = withContext(Dispatchers.IO) {
-                Configs.listAll(paths.configs).map {
+            val (edgeRow, gameRows) = withContext(Dispatchers.IO) {
+                val e = Configs.edgeConfig(paths.configs)?.let {
+                    Row(it, Configs.drift(File(paths.configs, it.name), paths.tool).isNotEmpty())
+                }
+                // listAll 只认 <tid>-- 前缀的文件夹：edge 不会重复进游戏分组
+                e to Configs.listAll(paths.configs).map {
                     Row(it, Configs.drift(File(paths.configs, it.name), paths.tool).isNotEmpty())
                 }
             }
+            edge = edgeRow
+            rows = gameRows
         }
     }
 

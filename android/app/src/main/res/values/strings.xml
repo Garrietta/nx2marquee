@@ -475,6 +475,7 @@
     <string name="lib_export_build_core_confirm">Export the build pack this game was built with? The archive lands in Downloads and can be imported on another phone as a sibling config.</string>
     <string name="build_core_title">Choose the build pack</string>
     <string name="build_core_main">Built-in (main)</string>
+    <string name="build_core_global">Global</string>
     <string name="build_core_browse_all">Browse all</string>
     <string name="build_core_card_hint">If the built-in pack fails to build or the game crashes, try a build pack fixed by someone else — tap Browse all to download one. Manage and delete in Settings → Build packs.</string>
     <string name="build_core_manage">Manage build packs (delete)…</string>
@@ -485,6 +486,7 @@
     <string name="build_core_porter">patches the porter</string>
     <string name="build_core_deleted">deleted</string>
     <string name="build_core_delete_confirm">Delete this build pack? The built runtime keeps running; the next build of this game falls back to main.</string>
+    <string name="build_core_delete_confirm_global">Delete the global build pack? Built runtimes keep running; the next build of every game falls back to main.</string>
     <string name="build_core_delete_title">Delete build pack</string>
     <string name="build_core_delete_confirm_button">Delete build pack</string>
     <string name="build_core_export">Export</string>

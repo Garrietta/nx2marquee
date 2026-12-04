@@ -80,7 +80,7 @@ data class GameConfig(
     val mtReplay: Boolean = false,
     /** 低内存模式：着色器翻译最多两个进程（慢一些，但内存紧张的机器不会被系统杀掉） */
     val lowMem: Boolean = false,
-    /** 构建核心：configs/ 下的配置文件夹名（"" = main，不用配置）。改的是编进宿主的代码状态，改了要重新构建 */
+    /** 构建核心：configs/ 下的配置文件夹名（"" = main，不用配置；"edge" = 全局配置）。改的是编进宿主的代码状态，改了要重新构建 */
     val buildCore: String = "",
 )
 
