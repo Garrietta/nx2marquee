@@ -877,9 +877,12 @@ private fun BuildCoreCard(
                         selected?.title ?: edge?.takeIf { it.name == current }?.title ?: mainLabel,
                         fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    // 描述为空时退到文件夹名（时间戳标签也认得出是哪份）；main 没有副行
-                    val sub = (selected ?: edge?.takeIf { it.name == current })
-                        ?.let { it.description.ifEmpty { it.name } }
+                    // 描述为空时退到文件夹名（时间戳标签也认得出是哪份）；main 没有副行；
+                    // edge 用静态文案（旧 seed 的 manifest 里还是上一版描述）
+                    val edgeDesc = stringResource(R.string.build_core_edge_desc)
+                    val sub = if (current == "edge") edgeDesc else
+                        (selected ?: edge?.takeIf { it.name == current })
+                            ?.let { it.description.ifEmpty { it.name } }
                     if (!sub.isNullOrEmpty()) {
                         Text(
                             sub,

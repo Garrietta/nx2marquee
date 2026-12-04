@@ -77,6 +77,7 @@ fun CoreChoiceDialog(
                     // main：不用任何配置，纯主代码（排障的对照组）
                     CoreRow(
                         title = stringResource(R.string.build_core_main),
+                        detail = stringResource(R.string.build_core_main_desc),
                         selected = selected == "",
                         onClick = { selected = "" },
                     )
@@ -88,11 +89,12 @@ fun CoreChoiceDialog(
                             fontSize = 11.sp,
                         )
                     }
-                    // 全局 edge：所有游戏共用的那一份配置（configs/edge 存在才列）
+                    // 全局 edge：所有游戏共用的那一份配置（configs/edge 存在才列）；描述用静态文案，
+                    // 不读 manifest——旧 APK seed 的 manifest 里还是上一版描述
                     edge?.let { e ->
                         CoreRow(
                             title = e.title,
-                            detail = e.description,
+                            detail = stringResource(R.string.build_core_edge_desc),
                             global = true,
                             drift = e.name in drifted,
                             porter = e.porter,
