@@ -254,6 +254,8 @@ Shaders captured on the device: a game can set shaders whose code is in no game 
 | `env` | `<KEY>=<VALUE>`: a host switch the game needs on Android, written to the data pack's `env.txt`; only switches of scope `profile` in the settings registry (Settings, above) |
 | `overlay` | `<tablet\|phone> <control> <x> <y>`: moves one on-screen control of that layout (`dm/android/overlay_default.tsv`) to x, y as fractions of the window, compiled into `android_profile.h` |
 
+The shared `game.tsv` key `online_sdk 1` packs the game's online SDK NRO (Epic Online Services) instead of refusing it, for a game that crashes without it (Teenage Mutant Ninja Turtles: Shredder's Revenge calls a null online object at its start-up); the profile's `env` row `DM_ONLINE_SDK=1` then lets the host load it (`hle_ro.c`). Other games keep the refusal.
+
 Per-build knowledge stays where upstream keeps it: the rewriter's cuts in `patches.py` / `dm/tools/sdk_patches.py`, keyed by build ID.
 
 The rewrite warns when an external (including provisional) profile contains a
