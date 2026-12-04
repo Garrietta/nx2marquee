@@ -19,7 +19,7 @@ from porter.revision import PROFILES_COMMIT, PROFILES_REVISION   # noqa: E402
 ID = re.compile(r'^[0-9A-F]{16}$')
 
 
-def cut(games: Path, out: Path):
+def cut(games: Path, out: Path, revision=None, commit=None):
     """Writes the package: the profile folders, and the manifest that says what it is.
 
     The package is reproducible: the same profiles give the same bytes, so the digest of the file is the digest of
@@ -28,10 +28,16 @@ def cut(games: Path, out: Path):
     inside says what the profiles are (the revision and the upstream commit), not when the package was cut.
 
     The manifest that goes beside the package (what the app carries) has the cut's date as well.
+
+    [revision] and [commit] override the module's own label when the profiles come from another tree than this
+    checkout's (the APK build cuts the rolling package from the edge ref's games tree): the receipt says what the
+    source tree is, not what this checkout's porter/revision.py says.
     """
     ids = sorted(d.name for d in games.iterdir() if d.is_dir() and ID.match(d.name))
     if not ids: raise SystemExit(f'{games} holds no game profile')
-    manifest = {'revision': PROFILES_REVISION, 'commit': PROFILES_COMMIT, 'count': len(ids), 'ids': ids}
+    manifest = {'revision': PROFILES_REVISION if revision is None else revision,
+                'commit': PROFILES_COMMIT if commit is None else commit,
+                'count': len(ids), 'ids': ids}
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         _write(zf, 'manifest.json', json.dumps(manifest, indent=2) + '\n')
