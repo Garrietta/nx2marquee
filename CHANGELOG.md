@@ -73,12 +73,9 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
 
 ### The game profiles (the packages the player imports)
 
-- (EN) The pack that ships with this APK adds one game: **Dead Cells**
-  is buildable now.
-- (中文) 随 APK 的档案包新增一个游戏:**死亡细胞(Dead Cells)**现在
-  可以构建了。
-- (EN) The edge line now covers **216 games, 115 of them buildable**.
-  The full pack carries the new ports edge brings: newly added (11) —
+- (EN) The release's profiles package covers **216 games, 115 of them
+  buildable** — Dead Cells among the newly buildable. It carries the new
+  ports edge brings: newly added (11) —
   Pokémon Shining Pearl, MotoGP™18,
   APE OUT, Webbed, Dying Light: Platinum Edition, DEAD OR ALIVE Xtreme 3
   Scarlet, Tetris® Effect: Connected, TRIALS of MANA, ASTRONEER, Mortal
@@ -103,10 +100,24 @@ The release page has the APK and the full notes: <https://github.com/zFitness/nx
 
 ### Community ports
 
-- (EN) No new community pull requests in this release — the upstream
-  merges it carries were already credited in earlier releases.
-- (中文) 本版没有新的社区 PR——随版带来的上游合并已在更早的版本里
-  署名过。
+- (EN) Much of what lands in this release comes from the community. To every contributor below — your work is now part of nx2arm. Update, try it out, and let us know what you think. Thank you.
+- (中文) 本版的许多改进,来自下面这些名字。你们的代码已成为 nx2arm 的一部分——欢迎更新体验,也欢迎随时告诉我们你的感受。谢谢你们。
+- @thehobbit85 —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @mijuu —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @AlanConstantino —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @Kolia2044 —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @rospec14 —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @sweard —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @shadyrispy —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @minhoag —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @mleo2003 —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @ioio1o —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @hadymoch78-web —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @elwoodight —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @Nicklets —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @G0zsilva —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @15622162922 —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
+- @MWadstein —— 您的贡献已随本版合并,欢迎更新体验,期待你的反馈!
 
 ## v0.4.1-alpha06 - 2026-12-02
 
