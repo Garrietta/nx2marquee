@@ -626,8 +626,6 @@ fun MainScreen(
                             settingsSection = SettingsSection.BUILD_CORES
                             settingsOpen = true
                         },
-                        // 「浏览全部」进社区页：应用内浏览与下载，不再跳浏览器
-                        onOpenCommunity = { tab = Tab.COMMUNITY.ordinal },
                         agentVisible = agentReady,
                     )
 

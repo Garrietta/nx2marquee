@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,7 +107,6 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 actions: AppActions, onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                 onOpenProfiles: () -> Unit, onOpenGameList: () -> Unit, onOpenAgent: () -> Unit = {},
                 onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
-                onOpenCommunity: () -> Unit = {},
                 agentVisible: Boolean = true) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
@@ -126,8 +126,7 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
     BuildsScreen(viewModel.library, viewModel, uiState, keys, envReady, actions, onRequest, onLog,
         onImportProfiles = onOpenProfiles, onOpenGameList = onOpenGameList,
         onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings,
-        onManageBuildCores = onManageBuildCores, onOpenCommunity = onOpenCommunity,
-        agentVisible = agentVisible)
+        onManageBuildCores = onManageBuildCores, agentVisible = agentVisible)
 }
 
 @Composable
@@ -136,8 +135,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
                          onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
-                         onManageBuildCores: () -> Unit = {}, onOpenCommunity: () -> Unit = {},
-                         agentVisible: Boolean = true) {
+                         onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true) {
     val locale = LocalAppLocale.current
     val running = uiState.running
     val target = uiState.target?.let(::File) ?: uiState.gameFile.takeIf { running }?.let { File(it) }
@@ -160,7 +158,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
             )
             target != null && viewModel.preparing && !running ->
                 TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest, onOpenSettings,
-                    onManageBuildCores, onOpenCommunity)
+                    onManageBuildCores)
             current != null -> TaskDetail(
                 lib, current, viewModel, actions, onLog,
                 active = running,
@@ -318,8 +316,7 @@ private fun CancelConfirmDialog(onCancel: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                        f: File, actions: AppActions, onRequest: (PickerRequest) -> Unit,
-                       onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
-                       onOpenCommunity: () -> Unit = {}) {
+                       onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {}) {
     val locale = LocalAppLocale.current
     val context = LocalContext.current
     val status = lib.statusOf(f)
@@ -395,7 +392,6 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                 }
             },
             onManage = onManageBuildCores,
-            onBrowse = onOpenCommunity,
         )
 
         // 识别到的文件：移植器认出了什么、从哪认出的、这一轮打哪个版本，以及文件该怎么放
@@ -840,7 +836,7 @@ private fun History(port: BuildsUiState, viewModel: BuildsViewModel) {
 
 /**
  * 构建包卡（构建页最顶部）：用哪份代码构建这局——内置 main 或这局的某份配置。
- * 下拉选、浏览全部（发布站）、导入配置档案包，都在这张卡上；管理（删除）在 设置 → 构建包。
+ * 下拉选、导入配置档案包，都在这张卡上；管理（删除）在 设置 → 构建包，浏览与下载在社区页。
  */
 @Composable
 private fun BuildCoreCard(
@@ -851,11 +847,10 @@ private fun BuildCoreCard(
     onSelect: (String) -> Unit,
     onImport: (Uri) -> Unit,
     onManage: () -> Unit,
-    onBrowse: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val mainLabel = stringResource(R.string.build_core_main)
-    val shown = cores.firstOrNull { it.name == current }?.title ?: mainLabel
+    val selected = cores.firstOrNull { it.name == current }
     val pickConfig = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
@@ -864,11 +859,31 @@ private fun BuildCoreCard(
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box {
-                QuietButton(shown, onClick = { open = !open },
-                    modifier = Modifier.width(200.dp),
-                    trailing = { Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp)) })
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(200.dp)) {
+            // 下拉占满卡片可用宽：长配置名与描述都读得完（选中行与展开项都带描述）
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { open = !open },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            selected?.title ?: mainLabel,
+                            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        // 描述为空时退到文件夹名（时间戳标签也认得出是哪份）；main 没有副行
+                        val sub = selected?.let { it.description.ifEmpty { it.name } }
+                        if (!sub.isNullOrEmpty()) {
+                            Text(
+                                sub,
+                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.fillMaxWidth()) {
                     DropdownMenuItem(
                         text = { Text(mainLabel, fontWeight = if (current.isEmpty()) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -876,18 +891,23 @@ private fun BuildCoreCard(
                     )
                     for (c in cores) {
                         DropdownMenuItem(
-                            text = { Text(c.title, fontWeight = if (c.name == current) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = {
+                                Column {
+                                    Text(c.title, fontWeight = if (c.name == current) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        c.description.ifEmpty { c.name },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
                             onClick = { open = false; onSelect(c.name) },
                         )
                     }
                 }
             }
-            // 「浏览全部」进社区页（应用内浏览与下载），不再跳浏览器
-            TextButton(onClick = onBrowse) {
-                Text(stringResource(R.string.build_core_browse_all), fontSize = 12.sp)
-            }
-            Spacer(Modifier.weight(1f))
             TextButton(
                 enabled = !importing,
                 onClick = { pickConfig.launch(arrayOf("application/zip", "application/octet-stream")) },
