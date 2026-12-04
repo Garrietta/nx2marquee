@@ -987,8 +987,26 @@
     <string name="community_menu_redownload">Download again</string>
     <string name="community_menu_ai_fix">About AI fixes</string>
     <string name="community_menu_upload">Share your fix</string>
-    <string name="community_ai_fix_title">AI-assisted fixes</string>
-    <string name="community_ai_fix_text">A config marked ai-fix was repaired by the AI assistant on a player\'s phone: the assistant reads the crash, patches the game\'s profile or the engine, and the fix is verified on the device. To fix a game yourself, open the assistant on the game\'s page and describe the problem; the repaired package can then be shared like any other config. The flow lives in the config packages repository.</string>
-    <string name="community_upload_title">Share your config</string>
-    <string name="community_upload_text">Fixed a game yourself? Share the config so every player gets it: fork zFitness/nx2a-config-packages, update the game\'s folder (one config per title ID), run the dry-run check and open a pull request. The gate\'s red lines: no keys (prod.keys), no game files (NSP/XCI/NSO…), no paths escaping the package. The full checklist is in the repository README.</string>
+
+    <!-- The community tutorial: a full-screen dialog (the entries open it at a chapter) -->
+    <string name="community_tutorial">How the community configs work</string>
+    <string name="tutorial_title">Community configs: the tutorial</string>
+    <string name="tutorial_close">Close the tutorial</string>
+    <string name="tutorial_use_title">Use a config</string>
+    <string name="tutorial_use_p1">The Community tab lists the configs the publish site carries, one per game. Search by name or title ID. A card says where the config came from (an upstream porting PR or a user submission), which nx2Arm version it was adapted against, and how far it was verified: verified on a device, compile-verified, or pending.</string>
+    <string name="tutorial_use_p2">Download fetches the package (the direct link first, proxy mirrors when it fails) and imports it as the game\'s community config. When the game already has one, you are asked before it is replaced.</string>
+    <string name="tutorial_use_p3">Pick the config on the Builds page (the build pack card\'s dropdown) and rebuild the runtime. A card warning that the config adapts to another nx2Arm version was made for a different app version: it may still build, but a config adapted to your version is the safer pick.</string>
+    <string name="tutorial_import_title">Import a package</string>
+    <string name="tutorial_import_p1">Downloading on the Community tab imports in one step. A package zip you already have goes in through Settings → Build packs → Import, or the import button on the Builds page\'s build pack card. A manual import parks the config beside the existing ones (never merging, never overwriting); when the same content is already here, nothing moves.</string>
+    <string name="tutorial_import_p2">A config package is a zip with manifest.json at its root (schema nx2a.config.v2, a sha256 for every file), the profile/ tables, the overlay/ engine or porter files, and optionally spec.md, the fix\'s own notes.</string>
+    <string name="tutorial_import_p3">The red lines refuse a package on the spot: keys (prod.keys and friends), game files (NSP/XCI/NSO/NSZ and friends, by name or by content), and paths escaping the package. A refused package lands nothing.</string>
+    <string name="tutorial_export_title">Export a config</string>
+    <string name="tutorial_export_p1">Settings → Build packs exports a game\'s config: the share button on its row packs the config folder (the manifest, profile/, overlay/, and spec.md when there is one) into a &lt;title ID&gt;-config.zip in Download/nx2android/gamespec/. The export is a snapshot; the config itself stays.</string>
+    <string name="tutorial_export_p2">The global config (edge) is not exported from that page; the export buttons are on the per-game rows.</string>
+    <string name="tutorial_upload_title">Share your fix</string>
+    <string name="tutorial_upload_p1">A config marked ai-fix was repaired by the AI assistant on a player\'s phone: open the assistant on the game\'s page, describe the problem, and it reads the logs, patches the game\'s profile or the engine, and verifies the fix on the device. A fixed package can be shared like any other config.</string>
+    <string name="tutorial_upload_p2">To share yours: fork zFitness/nx2a-config-packages, change the game\'s folder under configs/ (a gamespec package merges with the ingest tool), check the package with python3 tools/config_unpack.py --dry-run and paste the report into the pull request. One title ID has at most one config in the repository.</string>
+    <string name="tutorial_upload_p3">The gate\'s red lines: no keys, no game files, no escaping paths; a binary main-patch is not a source fix and is not accepted.</string>
+    <string name="tutorial_link_site">Game list and downloads: zfitness.github.io/nx2a-config-packages</string>
+    <string name="tutorial_link_repo">The contribution guide (README): github.com/zFitness/nx2a-config-packages</string>
 </resources>

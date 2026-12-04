@@ -986,8 +986,26 @@
     <string name="community_menu_redownload">重新下载</string>
     <string name="community_menu_ai_fix">AI 修复说明</string>
     <string name="community_menu_upload">上传你的修复</string>
-    <string name="community_ai_fix_title">AI 修复</string>
-    <string name="community_ai_fix_text">标着 ai-fix 的配置由玩家手机上的 AI 助手修好：助手读崩溃日志、改游戏档案或引擎文件，并在真机上验证。想自己修一个游戏，在游戏页打开助手描述问题即可；修好的包可以像其他配置一样分享。具体流程见配置包仓库。</string>
-    <string name="community_upload_title">上传你的配置</string>
-    <string name="community_upload_text">自己修好了游戏？把配置分享出来让所有玩家受益：fork zFitness/nx2a-config-packages，改动该游戏的目录（一个 title ID 至多一个配置），跑 dry-run 自检后提 PR。门禁红线：不收密钥（prod.keys）、不收游戏文件（NSP/XCI/NSO 等）、不收越界路径。完整检查单见仓库 README。</string>
+
+    <!-- 社区教程:全屏弹框(各入口定位到对应章节) -->
+    <string name="community_tutorial">使用教程</string>
+    <string name="tutorial_title">社区配置教程</string>
+    <string name="tutorial_close">关闭教程</string>
+    <string name="tutorial_use_title">如何使用</string>
+    <string name="tutorial_use_p1">社区页列出发布站收录的配置,一个游戏一份。按游戏名或 title ID 搜索。卡片写着配置的来源(上游移植 PR 或用户修复上传)、它适配的 nx2Arm 版本,以及验证状态:已验证(实机进过标题画面)、编译通过、待验证。</string>
+    <string name="tutorial_use_p2">点下载即拉取配置包(直连优先,失败自动走代理镜像)并导入为这局游戏的社区配置。这局已有社区配置时,会先问你要替换还是取消。</string>
+    <string name="tutorial_use_p3">到构建页的构建包卡下拉里选中这份配置,重建运行库即可。卡片提示「适配 nx2Arm 某版本」说明它适配的是另一个 app 版本:也许仍能构建,但选适配本机版本的配置更稳妥。</string>
+    <string name="tutorial_import_title">如何导入</string>
+    <string name="tutorial_import_p1">在社区页点下载就一步导入。手里已有配置包 zip 时,走 设置 → 构建包 → 导入,或构建页构建包卡上的导入按钮。手动导入把配置并存为新的一份(不合并、不覆盖);本机已有内容相同的配置时,什么都不动。</string>
+    <string name="tutorial_import_p2">配置包是一个 zip:根上带 manifest.json(schema 为 nx2a.config.v2,逐文件记 sha256),profile/ 档案表,overlay/ 引擎或移植器文件,还可以带一份 spec.md 攻关文档。</string>
+    <string name="tutorial_import_p3">红线命中即拒:密钥(prod.keys 等)、游戏文件(NSP/XCI/NSO/NSZ 等,按扩展名或内容识别)、越界的包内路径。被拒的包什么都不落地。</string>
+    <string name="tutorial_export_title">如何导出</string>
+    <string name="tutorial_export_p1">设置 → 构建包 可以导出任一游戏的配置:该行的导出(分享)按钮把配置文件夹(清单、profile/、overlay/,有攻关文档时带 spec.md)打成 &lt;title ID&gt;-config.zip,落在 下载/nx2android/gamespec/。导出的是快照,配置本身不动。</string>
+    <string name="tutorial_export_p2">全局配置(edge)不从这页导出;导出按钮只挂在各游戏的配置上。</string>
+    <string name="tutorial_upload_title">如何上传与贡献</string>
+    <string name="tutorial_upload_p1">标着 ai-fix 的配置由玩家手机上的 AI 助手修好:在游戏页打开助手描述问题,它读日志、改游戏档案或引擎文件,并在真机上验证。修好的包可以像任何配置一样分享。</string>
+    <string name="tutorial_upload_p2">分享你的修复:fork zFitness/nx2a-config-packages,改动 configs/ 下该游戏的目录(gamespec 包用 ingest 工具合并),用 python3 tools/config_unpack.py --dry-run 自检并把报告贴进 PR。一个 title ID 在仓库里至多一个配置。</string>
+    <string name="tutorial_upload_p3">门禁红线:不收密钥、不收游戏文件、不收越界路径;二进制 main 补丁不是源码修复,同样不收。</string>
+    <string name="tutorial_link_site">游戏列表与下载:zfitness.github.io/nx2a-config-packages</string>
+    <string name="tutorial_link_repo">贡献指南(README):github.com/zFitness/nx2a-config-packages</string>
 </resources>

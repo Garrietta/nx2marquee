@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -94,21 +95,32 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
     val locale = LocalAppLocale.current
     val zh = locale.resources().configuration.locales[0]?.language == "zh"
     val appVersion = remember { AppVersion.of(context) }
-    // 说明卡（AI 修复 / 上传）：只渲染文字，不做任何集成
-    var info by remember { mutableStateOf<Info?>(null) }
+    // 教程弹框：从哪个入口进来，打开就定位到哪章
+    var tutorial by remember { mutableStateOf<TutorialAnchor?>(null) }
 
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OutlinedTextField(
-            value = viewModel.query,
-            onValueChange = { viewModel.query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.community_search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
-            singleLine = true,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = viewModel.query,
+                onValueChange = { viewModel.query = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.community_search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
+                singleLine = true,
+            )
+            // 教程入口：页顶的「?」，打开全屏教程
+            IconButton(onClick = { tutorial = TutorialAnchor.TOP }) {
+                Icon(
+                    Icons.Filled.HelpOutline,
+                    stringResource(R.string.community_tutorial),
+                    Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         // 状态行：拉取中 / 离线回退 / 彻底失败，平常是数量与刷新
         when {
             viewModel.loading -> Row(
@@ -171,7 +183,7 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
                     onDownload = { viewModel.download(game) },
                     onCancel = { viewModel.cancel(game.tid) },
                     onGoBuilds = onGoBuilds,
-                    onInfo = { info = it },
+                    onTutorial = { tutorial = it },
                 )
             }
         }
@@ -195,27 +207,11 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
             },
         )
     }
-    info?.let { which ->
-        AlertDialog(
-            onDismissRequest = { info = null },
-            title = {
-                Text(
-                    stringResource(if (which == Info.AI_FIX) R.string.community_ai_fix_title else R.string.community_upload_title),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(stringResource(if (which == Info.AI_FIX) R.string.community_ai_fix_text else R.string.community_upload_text))
-            },
-            confirmButton = {
-                TextButton(onClick = { info = null }) { Text(stringResource(R.string.common_ok)) }
-            },
-        )
+    // 教程：全屏弹框，从哪个入口进来就定位到哪章
+    tutorial?.let { anchor ->
+        CommunityTutorialDialog(anchor = anchor, onClose = { tutorial = null })
     }
 }
-
-/** The info cards the page can show (text only; the flows themselves live in the repository) */
-private enum class Info { AI_FIX, UPLOAD }
 
 @Composable
 private fun GameCard(
@@ -227,7 +223,7 @@ private fun GameCard(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onGoBuilds: () -> Unit,
-    onInfo: (Info) -> Unit,
+    onTutorial: (TutorialAnchor) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
@@ -345,11 +341,11 @@ private fun GameCard(
                         }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.community_menu_ai_fix)) },
-                            onClick = { menuOpen = false; onInfo(Info.AI_FIX) },
+                            onClick = { menuOpen = false; onTutorial(TutorialAnchor.AI_FIX) },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.community_menu_upload)) },
-                            onClick = { menuOpen = false; onInfo(Info.UPLOAD) },
+                            onClick = { menuOpen = false; onTutorial(TutorialAnchor.UPLOAD) },
                         )
                     }
                 }

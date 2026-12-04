@@ -44,6 +44,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.nx.android.R
 import com.nx.android.data.AppVersion
 import com.nx.android.data.Configs
+import com.nx.android.feature.community.CommunityTutorialDialog
+import com.nx.android.feature.community.TutorialAnchor
 
 /**
  * 设置 → 构建核心：全局配置（configs/edge，存在时置顶）与全部游戏的构建配置都在这页管——
@@ -57,6 +59,8 @@ fun BuildCoresSection(
     val context = LocalContext.current
     val appVersion = remember { AppVersion.of(context) }
     var deleteCandidate by remember { mutableStateOf<Configs.Entry?>(null) }
+    // 使用教程的全屏弹框（安静的入口在这页头部）
+    var tutorial by remember { mutableStateOf<TutorialAnchor?>(null) }
     val sameWord = stringResource(R.string.build_core_import_same)
     val pickConfig = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -120,6 +124,16 @@ fun BuildCoresSection(
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Configs.PACKAGES_REPO_URL)))
                     }
                 }
+                .padding(vertical = 2.dp),
+        )
+        // 使用教程：全屏弹框（如何使用 / 导入 / 导出 / 上传）
+        Text(
+            stringResource(R.string.community_tutorial),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clickable { tutorial = TutorialAnchor.SETTINGS }
                 .padding(vertical = 2.dp),
         )
         HorizontalDivider(Modifier.fillMaxWidth())
@@ -217,6 +231,10 @@ fun BuildCoresSection(
                 TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
+    }
+    // 使用教程：全屏弹框，盖住设置页
+    tutorial?.let { anchor ->
+        CommunityTutorialDialog(anchor = anchor, onClose = { tutorial = null })
     }
 }
 
