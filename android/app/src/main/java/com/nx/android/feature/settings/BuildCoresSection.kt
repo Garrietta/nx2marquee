@@ -138,7 +138,7 @@ fun BuildCoresSection(
         )
         HorizontalDivider(Modifier.fillMaxWidth())
 
-        // 全局一节置顶：configs/edge 存在才显示；删除只删那个文件夹，所有游戏下次构建回落 main
+        // 全局一节置顶：configs/edge 存在才显示；edge 是发版物，不可删除（随应用更新），也不从这页导出
         viewModel.edge?.let { row ->
             Text(
                 stringResource(R.string.build_core_global),
@@ -150,7 +150,7 @@ fun BuildCoresSection(
                 row = row,
                 appVersion = appVersion,
                 onExport = null,   // 全局配置不从这页导出（导出入口留给各游戏的配置）
-                onDelete = { deleteCandidate = row.entry },
+                onDelete = null,   // 不可删除：它归发版管，升级时自动换新
             )
         }
 
@@ -205,9 +205,7 @@ fun BuildCoresSection(
             title = { Text(stringResource(R.string.build_core_delete_title)) },
             text = {
                 Column {
-                    Text(stringResource(
-                        if (entry.name == Configs.EDGE) R.string.build_core_delete_confirm_global
-                        else R.string.build_core_delete_confirm))
+                    Text(stringResource(R.string.build_core_delete_confirm))
                     Text(
                         entry.name,
                         style = MaterialTheme.typography.bodySmall,
@@ -244,7 +242,7 @@ private fun ConfigRow(
     row: BuildCoresViewModel.Row,
     appVersion: String,
     onExport: (() -> Unit)?,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     val e = row.entry
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -278,9 +276,11 @@ private fun ConfigRow(
                     Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Filled.Delete, stringResource(R.string.common_delete),
-                Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Delete, stringResource(R.string.common_delete),
+                    Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

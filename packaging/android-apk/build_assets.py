@@ -15,7 +15,9 @@ build takes as the app's assets:
 --payload-ref stages the tool tree (porter/, nxnative/, phone_tools/) and the game profiles from a ref
 instead of the checkout (git archive): the APK's payload is the frozen trunk even when the build runs on
 the edge line. --edge-ref names the ref the edge config carries over the payload (default arm-quick; a
-release build passes HEAD, the tag itself).
+release build passes HEAD, the tag itself) and the ref the rolling profiles package is cut from: the edge
+line's games tree goes into a second package beside the frozen one (skipped when the two trees are the
+same, as in a dev build or a main release).
 
     <apk>/payload.tar.gz   the environment in one archive: rootfs/ and tool/ (the tool's tree, the compiler, the
                            .NET runtime) and agent/ (the assistant's engine). The permissions travel with the
@@ -113,27 +115,118 @@ def profiles_out(cache: Path):
     return d
 
 
-def cut_profiles(games: Path, out: Path, revision: Path = None):
+def cut_profiles(games: Path, out: Path, revision: Path = None, commit: str = '', rolling: bool = False,
+                 manifest_name: str = 'profiles.json'):
     """Cuts the game profiles package and returns (its manifest, the package's path).
 
     The package is the app's second artifact: the app carries only the manifest (the package's name, its digest
     and its revision), so the player can tell whether the package they imported is the one this build made.
 
     [revision] is the porter/revision.py of the tree the profiles come from: with --payload-ref the profiles
-    are another ref's, and the package's label is that tree's, not this checkout's.
+    are another ref's, and the package's label is that tree's, not this checkout's. [commit] overrides the
+    commit the receipt names: the rolling package's receipt names the edge ref's own commit, not the upstream
+    sync the revision file records. [rolling] cuts the rolling package (the edge line's games tree, a superset
+    of the frozen one): its name says it is the rolling one, so the two packages of an edge release never
+    collide. [manifest_name] is the receipt beside the package (the rolling one's is profiles-rolling.json,
+    so it does not overwrite the frozen one's).
     """
     spec = importlib.util.spec_from_file_location('profiles_zip', REPO / 'devtools/profiles_zip.py')
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    rev, com = mod.PROFILES_REVISION, mod.PROFILES_COMMIT
     if revision is not None:
         spec_rev = importlib.util.spec_from_file_location('profiles_revision', revision)
         mod_rev = importlib.util.module_from_spec(spec_rev)
         spec_rev.loader.exec_module(mod_rev)
-        mod.PROFILES_REVISION = mod_rev.PROFILES_REVISION
-        mod.PROFILES_COMMIT = mod_rev.PROFILES_COMMIT
-    manifest, path = mod.cut(games, out / f'nx2arm-profiles-r{mod.PROFILES_REVISION}-{mod.PROFILES_COMMIT[:8]}.zip')
-    mod.write_manifest(manifest, out / 'profiles.json')
+        rev, com = mod_rev.PROFILES_REVISION, mod_rev.PROFILES_COMMIT
+    if commit:
+        com = commit
+    kind = 'rolling-' if rolling else ''
+    manifest, path = mod.cut(games, out / f'nx2arm-profiles-{kind}r{rev}-{com[:8]}.zip', revision=rev, commit=com)
+    mod.write_manifest(manifest, out / manifest_name)
     print(f'   {manifest["count"]} game profile(s), {manifest["size"] / 2**20:.1f} MB, sha256 {manifest["sha256"][:16]}')
+    return manifest, path
+
+
+# The game profiles folder inside a ref's tree: the frozen package is cut from the payload ref's, the
+# rolling one from the edge ref's.
+GAMES = 'nxnative/dm/games'
+
+
+def ref_hash(ref: str, repo: Path = REPO) -> str:
+    """What a rev-parse of [ref] gives ('' when it does not resolve): a commit's hash, or a subtree's
+    tree hash for a ref:path form. Two refs whose games trees hash the same hold the same profiles."""
+    r = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', '--quiet', ref],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ''
+
+
+def stage_games_ref(ref: str, staging: Path, repo: Path = REPO) -> Path:
+    """The games tree out of a ref, materialized into [staging] with git archive.
+
+    The rolling profiles package is cut from the edge ref's games tree, and only that subtree is needed:
+    the rest of the edge tool tree is the edge config's business (devtools/build_edge_config.py), not the
+    payload's. The caller checks the ref holds the games tree first (ref_hash), so the archive cannot
+    fail on a missing path."""
+    staging.mkdir(parents=True, exist_ok=True)
+    archive = subprocess.Popen(['git', '-C', str(repo), 'archive', ref, '--', GAMES], stdout=subprocess.PIPE)
+    untar = subprocess.run(['tar', '-x', '-C', str(staging)], stdin=archive.stdout)
+    archive.stdout.close()
+    if archive.wait() or untar.returncode:
+        raise SystemExit(f'android-apk: the games tree of {ref} could not be materialized (git archive | tar)')
+    return staging / GAMES
+
+
+def edge_revision(ref: str, staging: Path, repo: Path = REPO):
+    """The edge tree's own porter/revision.py, materialized (the rolling package's revision label is the
+    edge tree's, not this checkout's); None when the ref holds none (the checkout's label stays)."""
+    r = subprocess.run(['git', '-C', str(repo), 'show', f'{ref}:porter/revision.py'], capture_output=True)
+    if r.returncode:
+        return None
+    staging.mkdir(parents=True, exist_ok=True)
+    f = staging / 'revision.py'
+    f.write_bytes(r.stdout)
+    return f
+
+
+def cut_rolling_profiles(payload_ref: str, edge_ref: str, out: Path, work: Path, repo: Path = REPO):
+    """The rolling profiles package (the edge line's games tree) beside the frozen one, or None when skipped.
+
+    The edge config carries the shared core's diff and never the game profiles
+    (devtools/build_edge_config.py), so a game the edge line adds reaches the player only through this
+    package: an edge release ships two packages, the frozen one (the payload ref's games tree) and the
+    rolling one (the edge ref's, a superset). The receipt inside says what the package really is: the
+    edge ref's commit and the edge tree's own profile list.
+
+    Skipped - with the reason said - when there is no dual-source build (the payload is the checkout
+    itself, so the rolling tree would be the frozen tree) or when the edge ref's games tree is the
+    payload ref's (a main release: the tag is the frozen trunk's commit, and the second zip would be a
+    copy of the first)."""
+    if not payload_ref:
+        print('>> no rolling profiles package: the payload is the checkout itself (no --payload-ref), '
+              'the rolling tree would be the frozen tree')
+        return None
+    edge_commit = ref_hash(f'{edge_ref}^{{commit}}', repo)   # peeled: an annotated tag's own hash is not the commit's
+    if not edge_commit:
+        print(f'>> no rolling profiles package: the edge ref {edge_ref} is not in this checkout '
+              '(a tag checkout has no branches; the release then carries the frozen package alone)')
+        return None
+    edge_games = ref_hash(f'{edge_ref}:{GAMES}', repo)
+    if not edge_games:
+        print(f'>> no rolling profiles package: the edge ref {edge_ref} holds no {GAMES}')
+        return None
+    if edge_games == ref_hash(f'{payload_ref}:{GAMES}', repo):
+        print(f'>> no rolling profiles package: the {edge_ref} games tree is the {payload_ref} one '
+              '(the edge line adds no game over the payload)')
+        return None
+    games = stage_games_ref(edge_ref, work / 'edge-games', repo)
+    revision = edge_revision(edge_ref, work / 'edge-revision', repo)
+    print(f'>> the rolling profiles package (the {edge_ref} games tree)')
+    manifest, path = cut_profiles(games, out, revision=revision, commit=edge_commit, rolling=True,
+                                  manifest_name='profiles-rolling.json')
+    # staged for the cut (half a gigabyte of shader tables), not kept
+    shutil.rmtree(work / 'edge-games', ignore_errors=True)
+    shutil.rmtree(work / 'edge-revision', ignore_errors=True)
     return manifest, path
 
 
@@ -762,6 +855,12 @@ def main():
     (apk / 'profiles.json').write_text(json.dumps(profiles_manifest, indent=2) + '\n')
     if ref_tree:
         shutil.rmtree(ref_tree)   # staged for the cut (half a gigabyte of shader tables), not kept
+
+    # The rolling profiles package: the edge line's games tree as a second zip. The edge config carries
+    # no game profiles (devtools/build_edge_config.py), so a game the edge line adds reaches the player
+    # only through this package; the APK's own manifest (above) stays the frozen one's, the main
+    # channel's list. A dev build or a main release skips it (the rolling tree would be the frozen one).
+    cut_rolling_profiles(a.payload_ref, a.edge_ref, profiles_out(cache), out)
 
     # The global edge config: a loose asset (not part of the archive - the app reads it with the asset
     # manager and seeds it into files/configs), and small (the code diff's size), so it travels in

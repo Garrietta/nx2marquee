@@ -109,6 +109,15 @@ from the ref's games tree — the main-channel APK lists the trunk's games, not 
 The payload ref defaults to `arm`; a clone without the trunk branch falls back to the checkout (a dev
 build, no edge config). `--edge-ref <ref>` names the edge config's edge side (default `arm-quick`).
 
+An edge build cuts a second profiles package, the rolling one: the edge config carries the shared
+core's diff and never the game profiles, so a game the edge line adds reaches the player only through
+`nx2arm-profiles-rolling-r<revision>-<edge commit>.zip` — the edge ref's games tree (a superset of the
+frozen one), with a receipt that names the edge commit and the edge tree's own profile list. The APK's
+own `assets/profiles.json` stays the frozen package's manifest, and the two zips land in the same cache
+folder, so the release upload (a wildcard) carries both. A dev build (`--payload-ref HEAD` or no refs)
+or a main release (the tag is the frozen trunk's commit) skips the rolling package — its games tree
+would be the frozen one — and the build says so.
+
 CI builds every tag this way (`.github/workflows/android-apk.yml`): a tag's checkout has no branches,
 so the workflow fetches `arm` by name and builds with `--payload-ref arm --edge-ref HEAD`. A main
 release's tag is the frozen trunk's commit, so its edge diff is empty and the APK ships no edge

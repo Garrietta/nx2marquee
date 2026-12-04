@@ -488,7 +488,6 @@
     <string name="build_core_porter">patches the porter</string>
     <string name="build_core_deleted">deleted</string>
     <string name="build_core_delete_confirm">Delete this build pack? The built runtime keeps running; the next build of this game falls back to main.</string>
-    <string name="build_core_delete_confirm_global">Delete the global build pack? Built runtimes keep running; the next build of every game falls back to main.</string>
     <string name="build_core_delete_title">Delete build pack</string>
     <string name="build_core_delete_confirm_button">Delete build pack</string>
     <string name="build_core_export">Export</string>

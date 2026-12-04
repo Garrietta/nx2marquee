@@ -8,6 +8,89 @@ players on the released version are not pushed onto an alpha.
 
 The release page has the APK and the full notes: <https://github.com/zFitness/nx2androidX/releases>.
 
+## v0.4.1-alpha07 - 2026-12-04
+
+**一句话 · In one line**:社区页 + edge 构建包上线——别人修好的包直接下,AI 移植的新游戏直接用。**承诺:从这版起,AI 每移植好一个游戏,都会从这条线到你手上——更新应用就能玩到,不用等、不用重装。**
+
+**In one line**: the Community tab and the edge pack land — download the packs other players fixed, and play the games the AI ports. **Our promise: from this release on, every game the AI ports reaches you through this line — update the app and play. No waiting, no reinstalling.**
+
+### The app (the APK)
+
+#### Before you update · 更新之前(必读)
+
+- (EN) Android 9 phones can install the app again. On them, some big
+  Unreal-engine titles fail halfway through building (that step needs
+  Android 10); games on our own engine build fine. Use such a phone as a
+  build-test device.
+- (中文) 安卓 9 手机重新可以安装了。在这类手机上,部分虚幻引擎的
+  大作构建到一半会报错(那一步需要安卓 10);自家引擎管线的游戏
+  不受影响。这类手机适合当「构建测试机」用。
+
+#### New · 社区 + edge,一条线
+
+- (EN) The **Community** tab: packs other players fixed — search,
+  download, build. Downloads let you pick a route (direct connection or
+  one of four acceleration mirrors; the app remembers the one that
+  worked for you).
+- (中文) **社区**页:别人修好的游戏配置包——搜索、下载、直接构建。
+  下载前可选线路(直连或四条加速线路,应用记住你上次用得最顺的
+  那条)。
+- (EN) The **edge pack** ships inside the app: where the AI's new ports
+  and new features land first, before they are fully tested. The app
+  manages it — it cannot be deleted and it updates itself when the app
+  updates. Pick it and every game re-recognizes itself automatically:
+  "not yet adapted" flips to "adapted", and you just build.
+- (中文) 应用自带 **edge 包**:AI 的新移植、新功能先落在这里,尚未
+  充分测试。它由应用管理——删不掉,随应用更新自动换新。选中它,
+  所有游戏自动重新识别:「尚未适配」翻成「已适配」,直接构建就行。
+- (EN) A guided tutorial (the "?" on the community page) walks you
+  through packs end to end.
+- (中文) 新手引导(社区页顶栏「?」)把配置包从头到尾讲一遍。
+
+#### Fixed
+
+- (EN, in the edge pack) Two crashes are fixed: one during the rewrite
+  stage of building a game, one when setting the frame rate on screens
+  that lack the new API.
+- (中文,edge 包里)修了两个崩溃:一个出在构建游戏的改写阶段,一个
+  出在缺少新接口的屏幕上设置帧率时。
+
+### The game profiles (the packages the player imports)
+
+- (EN) The pack that ships with this APK adds one game: **Dead Cells**
+  is buildable now.
+- (中文) 随 APK 的档案包新增一个游戏:**死亡细胞(Dead Cells)**现在
+  可以构建了。
+- (EN) The **full pack for the edge line** (216 games) carries the AI's
+  new ports: newly added (11) — Pokémon Shining Pearl, MotoGP™18, APE
+  OUT, Webbed, Dying Light: Platinum Edition, DEAD OR ALIVE Xtreme 3
+  Scarlet, Tetris® Effect: Connected, TRIALS of MANA, ASTRONEER, Mortal
+  Kombat 11, Crash™ Team Racing Nitro-Fueled; newly buildable (5) —
+  Ace Attorney Investigations Collection, Atelier Ryza DX, DRAGON QUEST
+  III HD-2D Remake, ASTRAL CHAIN, Ori and the Will of the Wisps; updated
+  (10) — OCTOPATH TRAVELER 0, Pokémon Legends: Arceus, DRAGON QUEST VII
+  Reimagined, NieR:Automata (both releases), Digimon Story Time
+  Stranger, Dead Cells, DRAGON QUEST XI S, OCTOPATH TRAVELER II,
+  Catherine: Full Body (Korean / Chinese), Trails in the Sky the 2nd
+  (Korean). Import it when you build with the edge core.
+- (中文) **edge 线的完整档案包**(216 个游戏)装着 AI 的新移植:新收录
+  (11)宝可梦 晶灿钻石、MotoGP™18、APE OUT、Webbed、消逝的光芒 白金
+  版、生死格斗 Xtreme 3 绯红、Tetris® Effect: Connected、圣剑传说3
+  TRIALS of MANA、ASTRONEER、真人快打 11、Crash™ Team Racing
+  Nitro-Fueled;转为可构建(5)逆转检察官合集、莱莎的炼金工房 DX、
+  勇者斗恶龙 III HD-2D、异界锁链、奥日与精灵意志;有更新(10)歧路
+  旅人 0、宝可梦传说 阿尔宙斯、勇者斗恶龙 VII Reimagined、尼尔:
+  自动人形(两个版本)、数码宝贝物语 时间旅者、死亡细胞、勇者斗恶龙
+  XI S、歧路旅人 II、凯瑟琳 Full Body(韩/中文)、空之轨迹 the 2nd
+  (韩文)。用 edge 构建前请导入这份包。
+
+### Community ports
+
+- (EN) No new community pull requests in this release — the upstream
+  merges it carries were already credited in earlier releases.
+- (中文) 本版没有新的社区 PR——随版带来的上游合并已在更早的版本里
+  署名过。
+
 ## v0.4.1-alpha06 - 2026-12-02
 
 ### The app (the APK)
