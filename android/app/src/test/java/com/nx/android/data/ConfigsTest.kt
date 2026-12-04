@@ -188,7 +188,7 @@ class ConfigsTest {
         assertNull(Configs.edgeConfig(configs))   // schema 不认识
     }
 
-    // ---- 首启 seed（assets → configs/edge）----
+    // ---- seed（assets → configs/edge）：首启、升级覆盖、删除 tombstone ----
 
     /** 一份 assets 侧的 edge 配置：路径 → 内容（含清单） */
     private fun edgeAssets(files: Map<String, String>): Pair<List<String>, (String) -> ByteArray?> {
@@ -207,25 +207,72 @@ class ConfigsTest {
             "overlay/nxnative/dm/android/gfx.c" to "int gfx; // edge\n",
             "overlay/porter/pipeline.py" to "# edge\n"))
 
-        assertTrue(Configs.seedEdge(configsDir(), names, read))
+        val outcome = Configs.seedEdge(configsDir(), names, read)
 
         val entry = Configs.edgeConfig(configsDir())!!
         assertEquals("edge", entry.title)
         assertTrue(entry.porter)
         val copied = File(configsDir(), "edge/overlay/nxnative/dm/android/gfx.c")
         assertEquals("int gfx; // edge\n", copied.readText())
-        // 再 seed 一次：已有有效配置，不动（幂等）
-        assertFalse(Configs.seedEdge(configsDir(), names, read))
+        // 落盘的指纹随结果带出（调用方记进 prefs 的 edge_seeded）
+        assertEquals(Configs.SeedOutcome.Seeded(entry.digest), outcome)
     }
 
     @Test
-    fun `seedEdge never overwrites a valid local config`() {
-        anEdgeConfig(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // 玩家换过的\n"))
+    fun `seedEdge keeps the same version untouched`() {
+        val (names, read) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // edge\n"))
+        val first = Configs.seedEdge(configsDir(), names, read) as Configs.SeedOutcome.Seeded
+
+        // 同版再 seed：不动（一次清单读的廉价路径），prefs 记的与清单的指纹一致
+        assertEquals(Configs.SeedOutcome.Kept, Configs.seedEdge(configsDir(), names, read))
+        assertEquals(first.digest, Configs.edgeConfig(configsDir())!!.digest)
+    }
+
+    @Test
+    fun `seedEdge overwrites a local config whose digest differs`() {
+        anEdgeConfig(mapOf(
+            "overlay/nxnative/dm/android/gfx.c" to "int gfx; // 旧版\n",
+            "overlay/old.c" to "int old;\n"))
         val (names, read) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // shipped\n"))
 
-        assertFalse(Configs.seedEdge(configsDir(), names, read))
-        assertEquals("int gfx; // 玩家换过的\n",
+        // 升级覆盖：edge 是发版物，指纹不同就整份换掉，无需询问
+        val outcome = Configs.seedEdge(configsDir(), names, read)
+        assertTrue(outcome is Configs.SeedOutcome.Seeded)
+        assertEquals("int gfx; // shipped\n",
             File(configsDir(), "edge/overlay/nxnative/dm/android/gfx.c").readText())
+        // 旧目录整份清掉再落盘，旧版独有的文件不留
+        assertFalse(File(configsDir(), "edge/overlay/old.c").exists())
+        assertEquals(Configs.edgeConfig(configsDir())!!.digest, (outcome as Configs.SeedOutcome.Seeded).digest)
+    }
+
+    @Test
+    fun `a deleted edge is not seeded back at the same version`() {
+        val configs = configsDir()
+        val (names, read) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // edge\n"))
+        Configs.seedEdge(configs, names, read)
+        val deleted = Configs.edgeConfig(configs)!!.digest
+        Configs.delete(File(configs, "edge"))   // 玩家在设置里删除（tombstone 记下这个指纹）
+
+        // 同一版到来：tombstone 挡住，不复活
+        assertEquals(Configs.SeedOutcome.Kept, Configs.seedEdge(configs, names, read, tombstone = deleted))
+        assertNull(Configs.edgeConfig(configs))
+    }
+
+    @Test
+    fun `a deleted edge is seeded again when a new version arrives`() {
+        val configs = configsDir()
+        val (oldNames, oldRead) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // v1\n"))
+        Configs.seedEdge(configs, oldNames, oldRead)
+        val deleted = Configs.edgeConfig(configs)!!.digest
+        Configs.delete(File(configs, "edge"))
+
+        // 新版本到来（包内指纹 ≠ tombstone）：重新落盘；Seeded 结果让调用方清 tombstone、记新指纹
+        val (newNames, newRead) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // v2\n"))
+        val outcome = Configs.seedEdge(configs, newNames, newRead, tombstone = deleted)
+        val seeded = outcome as Configs.SeedOutcome.Seeded
+        assertEquals("int gfx; // v2\n", File(configs, "edge/overlay/nxnative/dm/android/gfx.c").readText())
+        assertEquals(Configs.edgeConfig(configs)!!.digest, seeded.digest)
+        assertTrue(seeded.digest != deleted)
     }
 
     @Test
@@ -236,7 +283,7 @@ class ConfigsTest {
         File(configs, "edge/overlay/leftover.c").writeText("int leftover;\n")
         val (names, read) = edgeAssets(mapOf("overlay/nxnative/dm/android/gfx.c" to "int gfx; // edge\n"))
 
-        assertTrue(Configs.seedEdge(configs, names, read))
+        assertTrue(Configs.seedEdge(configs, names, read) is Configs.SeedOutcome.Seeded)
         // 半成品被清掉，新的一份读得出来
         assertFalse(File(configs, "edge/overlay/leftover.c").exists())
         assertEquals("edge", Configs.edgeConfig(configs)?.title)
@@ -246,12 +293,14 @@ class ConfigsTest {
     fun `seedEdge refuses a broken shipped manifest and writes nothing`() {
         val configs = configsDir()
         // assets 侧清单坏了：不把坏配置拷出去
-        assertFalse(Configs.seedEdge(configs, listOf("manifest.json")) { "{ broken".toByteArray() })
+        assertEquals(Configs.SeedOutcome.None,
+            Configs.seedEdge(configs, listOf("manifest.json"), read = { "{ broken".toByteArray() }))
         // schema 不认识：同上
         val badSchema = JSONObject().put("schema", "nx2a.other.v9").toString()
-        assertFalse(Configs.seedEdge(configs, listOf("manifest.json")) { badSchema.toByteArray() })
+        assertEquals(Configs.SeedOutcome.None,
+            Configs.seedEdge(configs, listOf("manifest.json"), read = { badSchema.toByteArray() }))
         // assets 里根本没有 edge 配置（没有清单）：安静过去
-        assertFalse(Configs.seedEdge(configs, emptyList()) { null })
+        assertEquals(Configs.SeedOutcome.None, Configs.seedEdge(configs, emptyList(), read = { null }))
         assertFalse(File(configs, "edge").exists())
     }
 
@@ -262,7 +311,7 @@ class ConfigsTest {
             "../escape.c" to "int evil;\n",
             "/abs.c" to "int evil;\n"))
 
-        assertTrue(Configs.seedEdge(configsDir(), names, read))
+        assertTrue(Configs.seedEdge(configsDir(), names, read) is Configs.SeedOutcome.Seeded)
         assertFalse(File(configsDir(), "escape.c").exists())
         assertFalse(File(configsDir().parentFile, "escape.c").exists())
         assertTrue(File(configsDir(), "edge/overlay/nxnative/ok.c").isFile)

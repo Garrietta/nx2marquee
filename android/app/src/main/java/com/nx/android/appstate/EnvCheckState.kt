@@ -187,21 +187,27 @@ class EnvCheckState @Inject constructor(
     /**
      * The edge config the app ships, seeded into files/configs (the build core picker's global entry).
      *
-     * The rules live in Configs.seedEdge: a valid local one is never overwritten, a broken one counts
-     * as absent and is seeded over, and nothing happens at all when the app carries no edge config
-     * (a checkout without the refs builds without it). Silent and cheap: once a valid config is in
-     * place this is one manifest read per refresh.
+     * The edge config is the release's own, so the shipped manifest's digest decides (the rules live in
+     * Configs.seedEdge): a device copy with a different digest is replaced without asking - an app update
+     * brings a new edge; the same digest is left alone, one manifest read per refresh. A delete in the
+     * settings leaves a tombstone in the prefs (the deleted digest): the same version is not seeded back,
+     * a newer one is, and its seeding clears the tombstone. A broken local manifest counts as absent and
+     * is seeded over. Nothing happens at all when the app carries no edge config (a checkout without the
+     * refs builds without it).
      */
     private fun seedEdgeConfig() {
-        if (com.nx.android.data.Configs.edgeConfig(paths.configs) != null) return
         val root = "configs/edge"
         val files = mutableListOf<String>()
         collectAssetFiles(root, "", files)
         if (files.isEmpty()) return
-        runCatching {
-            com.nx.android.data.Configs.seedEdge(paths.configs, files) { rel ->
+        val outcome = runCatching {
+            com.nx.android.data.Configs.seedEdge(paths.configs, files, { rel ->
                 runCatching { app.assets.open("$root/$rel").use { it.readBytes() } }.getOrNull()
-            }
+            }, tombstone = prefs.str(PrefsStore.EDGE_DELETED))
+        }.getOrNull() ?: return
+        if (outcome is com.nx.android.data.Configs.SeedOutcome.Seeded) {
+            prefs.put(PrefsStore.EDGE_SEEDED, outcome.digest)
+            prefs.put(PrefsStore.EDGE_DELETED, "")
         }
     }
 
