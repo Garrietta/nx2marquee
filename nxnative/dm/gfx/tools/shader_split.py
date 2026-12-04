@@ -2222,8 +2222,7 @@ def scan_file(args):
         if cache != path and os.path.isfile(cache):
             stamp = cache.split(os.sep + 'ue3_shader_cache' + os.sep, 1)[0] + os.sep + 'ue3_shader_cache' + os.sep + 'stamp.json'
             if not os.path.isfile(stamp) or json.load(open(stamp, encoding='utf-8')).get('format') != 2: red(f'/{rel}: UE3 package cache is incomplete or stale')
-            import mmap
-            with open(cache, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+            with open(cache, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:   # mmap stays the module's: a local import here would shadow it for all of scan_file (the size-prefixed frame check below)
                 found = ue3_shaders(d, '/' + rel)
             return rel, uniq_keys(found), var_pairs(found), {}
         if ue3.shader_blocks(path) is not None: red(f'/{rel}: UE3 shader cache has not been decoded')
