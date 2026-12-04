@@ -52,6 +52,7 @@ DM_GL_STRAY_SEMI	bool	0	profile	start	gl_android.c	removes a ';' after a functio
 DM_GL_STUBS	str		debug,ios	?	hle_gl.m	
 DM_GL_SWAP_INTERVAL	int	0	profile	start	gl_android.c	the smallest swap interval eglSwapBuffers uses when the game sets none or a lower one (0..4; 2 = at most 30 fps on a 60 Hz display); 0 = the game's own
 DM_GPU_TURBO	str		profile	live	perf_android.c	"auto" or 1: ask the GPU for its high clocks while the game is GPU-bound; "need": only while the game is held below its target; unset or 0 = no
+DM_GUESTLOG	bool		debug	start	hle_offline.c	1 = copy the game's own log (nn::diag LogImpl: NN_LOG and engine report printers) into the host log, each line prefixed [guest]; a release SDK prints nothing
 DM_GUEST_SPAWN_TEST	int		debug	?	hle_guestthread.c	
 DM_HEAPTRACE	bool		debug	start	probe.c	starts the heap-trace thread: periodic dumps of the guest heap for leak hunts
 DM_HLECOUNT	str		debug	start	hle_count.c	count every HLE call and write a TSV (category, name, count) at exit; the `ctl.txt` line `hlecount <file>` writes the counts so far, so two dumps around one action show the calls it made
