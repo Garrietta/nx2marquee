@@ -643,6 +643,10 @@ static int touch_states_read(void *s, int max, int n) {
 HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
 // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
 HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEii", "connect to the hid touch screen (SDK 18 two-argument version); the host takes touch points from the front end", void, h_hid_InitTouch2, int a, int b) { (void)a; (void)b; }
+// SDK 9's touch panel configuration opens the hid service itself (Big Brain Academy: Brain vs. Brain 1.0.0 boot: Break
+// Result 0xe15 at sdk+0xfc4d0 after "[RED] sf: the game connects to service hid itself"); the host takes touch points
+// from the front end, so the panel configuration is accepted and ignored
+HLE_FORCE("_ZN2nn3hid32SetTouchScreenConfigurationForNxERKNS0_29TouchScreenConfigurationForNxE", "touch screen panel configuration; accepted, the host takes touch points from the front end", void, h_hid_TouchCfgNx, const void *cfg) { (void)cfg; }
 #define TOUCH(N) \
     HLE_FORCE("_ZN2nn3hid19GetTouchScreenStateILm" #N "EEEvPNS0_16TouchScreenStateIXT_EEE", "touch screen current state (touch points only in handheld mode)", void, h_hid_Touch1_##N, void *s) { touch_read(s, N); } \
     HLE_FORCE("_ZN2nn3hid20GetTouchScreenStatesILm" #N "EEEiPNS0_16TouchScreenStateIXT_EEEi", "touch screen states: 1 entry, DM_TOUCH_STATES entries if set (touch points only in handheld mode)", int, h_hid_TouchN_##N, void *s, int n) { if (n <= 0) return 0; return touch_states_read(s, N, n); }
