@@ -65,14 +65,14 @@ python3 devtools/build_edge_config.py                 # arm..arm-quick into the 
 python3 devtools/build_edge_config.py --base HEAD --edge arm-quick --out <dir>
 ```
 
-`build_assets.py` runs the same generator while staging the assets (base = the checkout the payload is
-staged from, so the config's base refs match the phone's tool tree; `--edge-config <dir>` hands in a
-folder generated earlier instead). A checkout without the refs — CI's tag checkout has no branches —
-ships no edge config, and the app reads a missing one as "no edge", not as an error. The config is a
-loose asset, not part of `payload.pkg`, and small (the code diff's size), so a `--no-payload` build
-carries it too: the Gradle build generates the same folder (`generateEdgeConfig`) and wires it into the
-assets for that variant. The app seeds it into `files/configs/edge` on the first start and never
-overwrites a valid local one — a broken manifest counts as absent and is seeded over.
+`build_assets.py` runs the same generator while staging the assets (base = the ref the payload is
+staged from — the checkout by default, `--payload-ref` otherwise — so the config's base refs match the
+phone's tool tree; `--edge-config <dir>` hands in a folder generated earlier instead). A checkout
+without the refs ships no edge config, and the app reads a missing one as "no edge", not as an error.
+The config is a loose asset, not part of `payload.pkg`, and small (the code diff's size), so a
+`--no-payload` build carries it too: the Gradle build generates the same folder (`generateEdgeConfig`)
+and wires it into the assets for that variant. The app seeds it into `files/configs/edge` on the first
+start and never overwrites a valid local one — a broken manifest counts as absent and is seeded over.
 
 Two bounds come from the device side, and the generator reports what they exclude: the overlay may only
 carry `nxnative/` and `porter/` paths (`porter/config_store.py`'s `OVERLAY_ROOTS`; a `phone_tools/`
@@ -89,6 +89,29 @@ bash packaging/android-apk/build_apk.sh release  # a release APK
 bash packaging/android-apk/build_apk.sh debug --no-payload
 cd android && ./gradlew :app:assembleDebug -PnoPayload
 ```
+
+### The dual-source build (the release's)
+
+A release APK is built from two refs: the payload's tool tree and game profiles come from the frozen
+`arm` branch (the trunk every release shares — the base the community's AI configs are written
+against), and the edge config is the diff of `arm` over the ref being released:
+
+```bash
+bash packaging/android-apk/build_apk.sh release --payload-ref arm --edge-ref HEAD
+```
+
+`--payload-ref <ref>` materializes `porter/`, `nxnative/` and `phone_tools/` from the ref with
+`git archive` (the KEEP/skip tables apply exactly as for the checkout's staging; the rootfs and the
+toolchain come from the download cache and do not depend on a ref), and cuts the game profiles package
+from the ref's games tree — the main-channel APK lists the trunk's games, not the edge line's new ones.
+`--edge-ref <ref>` names the edge config's edge side (default `arm-quick`). Without the flags the
+build is the development one: the checkout is the payload's source, and the edge config is
+`HEAD..arm-quick` (empty on the edge branch itself, so nothing ships).
+
+CI builds every tag this way (`.github/workflows/android-apk.yml`): a tag's checkout has no branches,
+so the workflow fetches `arm` by name and builds with `--payload-ref arm --edge-ref HEAD`. A main
+release's tag is the frozen trunk's commit, so its edge diff is empty and the APK ships no edge
+config; an edge release's tag is on the edge line, and its APK carries the merge channel.
 
 The payload is what makes the APK big (178 MB of it; the APK is 215 MB). The environment itself lives in the app's
 own folder, so a build that leaves the payload out keeps it: the app sees that the environment is there and only

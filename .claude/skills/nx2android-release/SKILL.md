@@ -30,6 +30,28 @@ The base changes only when the line picks up a new upstream base; an alpha never
 - The script takes `--since=<tag>` (with the equals sign) and it lists this repository's pull requests only.
 - **The device**: a change to a port, the host or the app needs the device (AGENTS.md §4). A release checks only the games it adds or fixes.
 
+## The two channels
+
+Every release build is dual-source: the workflow fetches the frozen `arm` branch and builds with
+`--payload-ref arm --edge-ref HEAD` (the mechanism is in `packaging/android-apk/README.md`). What that
+means for a release:
+
+- **The payload is the frozen trunk's.** The tool tree (`porter/`, `nxnative/`, `phone_tools/`) is
+  staged from `arm`, never from the tag's checkout — the base the community's AI configs are written
+  against does not move under a release.
+- **The edge config rides along.** It is generated from `arm` over the tag being released. A main
+  release's tag is the trunk's own commit: the diff is empty and the APK ships no edge config. An edge
+  release's tag is on the edge line: the APK carries `configs/edge`, and the app's build-core picker
+  offers the edge core over the trunk payload.
+- **The profiles package follows the payload.** The build cuts it from `arm` and the APK carries its
+  manifest, so the package a release attaches is the frozen one — a main release pins it, and an edge
+  release's APK expects it too. When an edge release should also bring the edge line's new games to
+  players, that is a rolling package cut from the edge checkout (`python3 devtools/profiles_zip.py`)
+  and attached by hand; it is a separate artifact from the build's, and the notes have to say which
+  package the release means (the app reads an imported package that is not its manifest's as "not this
+  build's"). Whether the edge channel ships its games that way is the maintainer's call — the build
+  does not cut it.
+
 ## The steps
 
 ```bash
