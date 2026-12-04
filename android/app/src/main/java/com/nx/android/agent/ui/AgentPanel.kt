@@ -758,6 +758,9 @@ fun AgentPanel(
                 session = state.sessionUsage,
                 subagents = state.subagentUsage,
                 subagentRuns = state.subagents.size,
+                compacting = state.compacting,
+                compactFailed = state.compactFailed,
+                onCompact = { conversation.compact() },
                 onDismiss = { usageOpen = false },
             )
         }
