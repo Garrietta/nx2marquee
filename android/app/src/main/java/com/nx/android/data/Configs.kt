@@ -121,6 +121,31 @@ object Configs {
     }.getOrDefault(BuiltFrom("", "", ""))
 
     /**
+     * 构建核心选择面的三组数据：本游戏配置、全局 edge（不存在或清单坏了为 null）、漂移集合
+     * （本游戏配置与 edge 都查）。重建运行库的弹窗与构建页的构建包卡共用这一组装。
+     */
+    data class CoreChoices(
+        val configs: List<Entry>,
+        val edge: Entry?,
+        val drifted: Set<String>,
+    )
+
+    /** 三组数据的组装（纯文件读取，调用方放 IO 线程）；titleId 为空时 configs 为空、edge 照读 */
+    fun coreChoices(configsDir: File, toolDir: File, titleId: String): CoreChoices {
+        val configs = list(configsDir, titleId)
+        val edge = edgeConfig(configsDir)
+        val drifted = (configs + listOfNotNull(edge))
+            .filter { drift(File(configsDir, it.name), toolDir).isNotEmpty() }
+            .mapTo(HashSet()) { it.name }
+        return CoreChoices(configs, edge, drifted)
+    }
+
+    /** 选中的构建核心还在不在：main（""）总在，edge 与本游戏配置按列表（弹窗与回落判定同一口径） */
+    fun coreKnown(name: String, configs: List<Entry>, edge: Entry?): Boolean =
+        name.isEmpty() || name == edge?.name || configs.any { it.name == name }
+
+
+    /**
      * 漂移：配置 overlay 覆盖的共享文件，自它记录 exact 基线以来被 APK 更新动过——这份配置可能不再适合新代码。
      * exact 基线：树文件消失或摘要变了算漂移；absent（overlay 新增文件）只在树凭空长出同路径文件时算
      * （新增开始遮挡真实树文件）；unknown（老包没有 orig，见 unknownBases）永远不算。

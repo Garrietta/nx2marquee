@@ -260,14 +260,13 @@ internal fun buildCoreChoice(
     pack: java.io.File,
     titleId: String,
 ): GameDetailViewModel.BuildCoreChoice {
-    val configs = com.nx.android.data.Configs.list(configsDir, titleId)
-    val edge = com.nx.android.data.Configs.edgeConfig(configsDir)
+    // 三组组装与构建页的构建包卡共用（Configs.coreChoices）；这里只再加包记录的判定
+    val choices = com.nx.android.data.Configs.coreChoices(configsDir, toolDir, titleId)
     val built = com.nx.android.data.Configs.builtFrom(pack)
     val recorded = if (built.kind == "config") built.folder else ""
-    val known = configs.mapTo(HashSet()) { it.name }.apply { edge?.let { add(it.name) } }
-    val drifted = (configs + listOfNotNull(edge))
-        .filter { com.nx.android.data.Configs.drift(java.io.File(configsDir, it.name), toolDir).isNotEmpty() }
-        .mapTo(HashSet()) { it.name }
-    return GameDetailViewModel.BuildCoreChoice(configs, edge, recorded,
-        recorded.isNotEmpty() && recorded !in known, drifted)
+    return GameDetailViewModel.BuildCoreChoice(
+        choices.configs, choices.edge, recorded,
+        recorded.isNotEmpty() && !com.nx.android.data.Configs.coreKnown(recorded, choices.configs, choices.edge),
+        choices.drifted,
+    )
 }

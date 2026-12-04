@@ -118,6 +118,10 @@ class BuildsViewModel @Inject constructor(
     /** 构建核心选择器的数据：目标游戏的全部配置（识别出 title ID 后读取），以及各有没有漂移 */
     var buildCores by mutableStateOf<List<com.nx.android.data.Configs.Entry>>(emptyList())
         private set
+
+    /** 全局配置（configs/edge）：存在时进选择弹框的「全局」组（与游戏无关，title ID 未识别也照读） */
+    var buildCoreEdge by mutableStateOf<com.nx.android.data.Configs.Entry?>(null)
+        private set
     var coreDrift by mutableStateOf<Set<String>>(emptySet())
         private set
 
@@ -157,16 +161,14 @@ class BuildsViewModel @Inject constructor(
         }
     }
 
-    /** 读这局有哪些构建包（纯文件读取，IO 线程）；没有 title ID（新游戏还没识别）就是空 */
+    /** 读这局有哪些构建包（纯文件读取，IO 线程）：本游戏配置 + 全局 edge + 漂移（edge 也查） */
     private fun loadBuildCores(titleId: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val list = if (titleId.isBlank()) emptyList()
-                else com.nx.android.data.Configs.list(paths.configs, titleId)
-            val drift = list
-                .filter { com.nx.android.data.Configs.drift(File(paths.configs, it.name), paths.tool).isNotEmpty() }
-                .map { it.name }.toSet()
-            buildCores = list
-            coreDrift = drift
+            // 三组组装与重建运行库的弹窗共用（Configs.coreChoices）：空 title ID 时 configs 为空、edge 照读
+            val choices = com.nx.android.data.Configs.coreChoices(paths.configs, paths.tool, titleId)
+            buildCores = choices.configs
+            buildCoreEdge = choices.edge
+            coreDrift = choices.drifted
         }
     }
 

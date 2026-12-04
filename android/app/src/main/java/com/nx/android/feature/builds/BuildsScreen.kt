@@ -26,8 +26,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -358,12 +356,15 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
             if (viewModel.preparedConfigWasMissing) Hint(stringResource(R.string.builds_config_missing_saved))
         }
 
-        // 构建包是一级选择（默认内置 main）：选中的配置被删了（下拉里有、列表里没有）就回落 main
-        if (cfg.buildCore.isNotEmpty() && viewModel.buildCores.none { it.name == cfg.buildCore }) {
+        // 构建包是一级选择（默认内置 main）：选中的配置被删了（选择器里有、列表里没有，edge 也算）就回落 main
+        if (cfg.buildCore.isNotEmpty() &&
+            !Configs.coreKnown(cfg.buildCore, viewModel.buildCores, viewModel.buildCoreEdge)) {
             cfg = cfg.copy(buildCore = ""); lib.setConfig(f, cfg)
         }
         BuildCoreCard(
             cores = viewModel.buildCores,
+            edge = viewModel.buildCoreEdge,
+            drifted = viewModel.coreDrift,
             current = cfg.buildCore,
             drift = cfg.buildCore in viewModel.coreDrift,
             importing = viewModel.importingCore,
@@ -835,12 +836,15 @@ private fun History(port: BuildsUiState, viewModel: BuildsViewModel) {
 }
 
 /**
- * 构建包卡（构建页最顶部）：用哪份代码构建这局——内置 main 或这局的某份配置。
- * 下拉选、导入配置档案包，都在这张卡上；管理（删除）在 设置 → 构建包，浏览与下载在社区页。
+ * 构建包卡（构建页最顶部）：用哪份代码构建这局——内置 main、全局 edge 或这局的某份配置。
+ * 选择行点开三组弹框（与重建运行库同一个 CoreChoiceDialog），导入配置档案包在这张卡上；
+ * 管理（删除）在 设置 → 构建包，浏览与下载在社区页。
  */
 @Composable
 private fun BuildCoreCard(
     cores: List<Configs.Entry>,
+    edge: Configs.Entry?,
+    drifted: Set<String>,
     current: String,
     drift: Boolean,
     importing: Boolean,
@@ -848,7 +852,7 @@ private fun BuildCoreCard(
     onImport: (Uri) -> Unit,
     onManage: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var chooserOpen by remember { mutableStateOf(false) }
     val mainLabel = stringResource(R.string.build_core_main)
     val selected = cores.firstOrNull { it.name == current }
     val pickConfig = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -859,54 +863,29 @@ private fun BuildCoreCard(
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // 下拉占满卡片可用宽：长配置名与描述都读得完（选中行与展开项都带描述）
-            Box(Modifier.weight(1f)) {
-                OutlinedButton(
-                    onClick = { open = !open },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            selected?.title ?: mainLabel,
-                            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        // 描述为空时退到文件夹名（时间戳标签也认得出是哪份）；main 没有副行
-                        val sub = selected?.let { it.description.ifEmpty { it.name } }
-                        if (!sub.isNullOrEmpty()) {
-                            Text(
-                                sub,
-                                fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.fillMaxWidth()) {
-                    DropdownMenuItem(
-                        text = { Text(mainLabel, fontWeight = if (current.isEmpty()) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        onClick = { open = false; onSelect("") },
+            // 选择行占满卡片可用宽：当前选中项的标题与描述副行都读得完，点开三组弹框
+            OutlinedButton(
+                onClick = { chooserOpen = true },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        selected?.title ?: edge?.takeIf { it.name == current }?.title ?: mainLabel,
+                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    for (c in cores) {
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(c.title, fontWeight = if (c.name == current) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        c.description.ifEmpty { c.name },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            onClick = { open = false; onSelect(c.name) },
+                    // 描述为空时退到文件夹名（时间戳标签也认得出是哪份）；main 没有副行
+                    val sub = (selected ?: edge?.takeIf { it.name == current })
+                        ?.let { it.description.ifEmpty { it.name } }
+                    if (!sub.isNullOrEmpty()) {
+                        Text(
+                            sub,
+                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
             }
             TextButton(
                 enabled = !importing,
@@ -918,6 +897,17 @@ private fun BuildCoreCard(
                     Text(stringResource(R.string.build_core_import), fontSize = 12.sp)
                 }
             }
+        }
+        // 三组选择弹框：main / 全局 edge / 本游戏配置（与重建运行库同一个）
+        if (chooserOpen) {
+            CoreChoiceDialog(
+                configs = cores,
+                edge = edge,
+                drifted = drifted,
+                initial = current,
+                onConfirm = { chooserOpen = false; onSelect(it) },
+                onDismiss = { chooserOpen = false },
+            )
         }
         // 什么时候需要这张卡：内置构建包不行时，去网上找别人修复好的
         Spacer(Modifier.height(4.dp))
