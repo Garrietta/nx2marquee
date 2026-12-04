@@ -3,9 +3,11 @@
 #
 #   bash packaging/android-apk/build_apk.sh [debug|release] [--no-payload] [--payload-ref <ref>] [--edge-ref <ref>]
 #
-# --payload-ref stages the payload's tool tree and game profiles from a ref (the frozen trunk) instead of
-# the checkout; --edge-ref names the ref the edge config carries over the payload (default: arm-quick).
-# A release build is the dual-source one: --payload-ref arm --edge-ref HEAD (the tag itself).
+# **The default build is the dual-source release shape**: the payload's tool tree and game profiles
+# are staged from the frozen trunk (`arm`), and the edge config carries `arm..arm-quick` over it — so
+# every APK lists main and edge in the build-core picker. `--payload-ref HEAD` turns it into a dev
+# build whose payload is the checkout itself (the edge diff goes empty and is skipped). --edge-ref
+# names the ref the edge config carries (default arm-quick; a release build passes HEAD, the tag).
 #
 # The steps:
 #   1. the rootfs from the nixport payload release (the patched glibc, Python and the rest of the runtime)
@@ -26,8 +28,8 @@ die() { echo "android-apk: $*" >&2; exit 1; }
 variant=debug
 # --no-payload: only the app, without the rootfs and the build tools (the phone already has them unpacked)
 payload_flag=""
-payload_ref=""
-edge_ref=""
+payload_ref="arm"    # the frozen trunk; --payload-ref HEAD turns this into a checkout-payload dev build
+edge_ref="arm-quick"
 while [[ $# -gt 0 ]]; do
     case $1 in
         debug|release) variant=$1 ;;
@@ -38,10 +40,15 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
-# the dual-source build's refs, handed to build_assets.py (empty: the checkout is the payload's source)
+# the dual-source build's refs, handed to build_assets.py
 ref_args=()
 [[ -n $payload_ref ]] && ref_args+=(--payload-ref "$payload_ref")
 [[ -n $edge_ref ]] && ref_args+=(--edge-ref "$edge_ref")
+# a clone without the trunk branch falls back to the checkout: a dev build whose edge diff goes empty
+if [[ -n $payload_ref ]] && ! git rev-parse --verify --quiet "$payload_ref" >/dev/null; then
+    echo ">> warning: $payload_ref is not in this checkout, staging the payload from the checkout (dev build, no edge config)"
+    ref_args=()
+fi
 
 command -v gh >/dev/null || die "the gh CLI is needed (the rootfs comes from the nixport payload release)"
 # The scripts need Python 3.11+: macOS's /usr/bin/python3 is 3.9, whose TLS stack stalls on the Debian index.

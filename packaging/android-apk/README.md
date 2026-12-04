@@ -90,23 +90,24 @@ bash packaging/android-apk/build_apk.sh debug --no-payload
 cd android && ./gradlew :app:assembleDebug -PnoPayload
 ```
 
-### The dual-source build (the release's)
+### The dual-source build (the default)
 
-A release APK is built from two refs: the payload's tool tree and game profiles come from the frozen
+Every APK is built from two refs: the payload's tool tree and game profiles come from the frozen
 `arm` branch (the trunk every release shares — the base the community's AI configs are written
 against), and the edge config is the diff of `arm` over the ref being released:
 
 ```bash
-bash packaging/android-apk/build_apk.sh release --payload-ref arm --edge-ref HEAD
+bash packaging/android-apk/build_apk.sh release            # the flags are the defaults
+# a dev build whose payload is the checkout itself (the edge diff goes empty, main only):
+bash packaging/android-apk/build_apk.sh debug --payload-ref HEAD
 ```
 
 `--payload-ref <ref>` materializes `porter/`, `nxnative/` and `phone_tools/` from the ref with
 `git archive` (the KEEP/skip tables apply exactly as for the checkout's staging; the rootfs and the
 toolchain come from the download cache and do not depend on a ref), and cuts the game profiles package
 from the ref's games tree — the main-channel APK lists the trunk's games, not the edge line's new ones.
-`--edge-ref <ref>` names the edge config's edge side (default `arm-quick`). Without the flags the
-build is the development one: the checkout is the payload's source, and the edge config is
-`HEAD..arm-quick` (empty on the edge branch itself, so nothing ships).
+The payload ref defaults to `arm`; a clone without the trunk branch falls back to the checkout (a dev
+build, no edge config). `--edge-ref <ref>` names the edge config's edge side (default `arm-quick`).
 
 CI builds every tag this way (`.github/workflows/android-apk.yml`): a tag's checkout has no branches,
 so the workflow fetches `arm` by name and builds with `--payload-ref arm --edge-ref HEAD`. A main
