@@ -1,6 +1,7 @@
 package com.nx.android.feature.community
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -180,7 +182,7 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
                     appVersion = appVersion,
                     progress = viewModel.downloads[game.tid],
                     installed = game.tid in viewModel.installed,
-                    onDownload = { viewModel.download(game) },
+                    onDownload = { viewModel.requestDownload(game) },
                     onCancel = { viewModel.cancel(game.tid) },
                     onGoBuilds = onGoBuilds,
                     onTutorial = { tutorial = it },
@@ -207,11 +209,73 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
             },
         )
     }
+    // 下载线路:点下载先选线(默认勾上次成功的那条),点某条即开始;取消 = 不下载
+    viewModel.pendingDownload?.let { game ->
+        val routes = remember(game.tid) { CommunityPackages.routes(game.download) }
+        val savedId = viewModel.savedRouteId
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingDownload() },
+            title = { Text(stringResource(R.string.community_route_title)) },
+            text = {
+                Column {
+                    for (route in routes) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.startDownload(game, route) },
+                        ) {
+                            RadioButton(
+                                selected = route.id == savedId,
+                                onClick = { viewModel.startDownload(game, route) },
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    routeLabel(route),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    routeCaption(route),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelPendingDownload() }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
     // 教程：全屏弹框，从哪个入口进来就定位到哪章
     tutorial?.let { anchor ->
         CommunityTutorialDialog(anchor = anchor, onClose = { tutorial = null })
     }
 }
+
+/** 线路名:自动与直连走文案,代理线用发布站清单里的名字 */
+@Composable
+private fun routeLabel(route: CommunityPackages.Route): String = when (route.id) {
+    CommunityPackages.AUTO_ROUTE_ID -> stringResource(R.string.community_route_auto)
+    CommunityPackages.DIRECT_ROUTE_ID -> stringResource(R.string.community_route_direct)
+    else -> route.id
+}
+
+/** 线路副行:自动是行为说明,具体线路是它的 host */
+@Composable
+private fun routeCaption(route: CommunityPackages.Route): String =
+    if (route.auto) stringResource(R.string.community_route_auto_hint) else route.host
 
 @Composable
 private fun GameCard(

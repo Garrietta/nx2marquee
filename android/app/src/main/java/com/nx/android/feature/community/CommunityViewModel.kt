@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 @HiltViewModel
 class CommunityViewModel @Inject constructor(
     private val repo: CommunityRepository,
+    private val prefs: com.nx.android.data.PrefsStore,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice */
@@ -82,6 +83,13 @@ class CommunityViewModel @Inject constructor(
     var conflict by mutableStateOf<String?>(null)
         private set
 
+    /** The game whose download waits on the route picker (the dialog is open); null = no dialog */
+    var pendingDownload by mutableStateOf<CommunityPackages.Game?>(null)
+        private set
+
+    /** The route the picker pre-selects: the one that last succeeded ("" = never downloaded) */
+    val savedRouteId: String get() = prefs.str(com.nx.android.data.PrefsStore.COMMUNITY_ROUTE)
+
     var notice by mutableStateOf<Notice?>(null)
         private set
     var noticeSeq by mutableIntStateOf(0)
@@ -111,8 +119,20 @@ class CommunityViewModel @Inject constructor(
         }
     }
 
-    /** Download a package and land it; a second tap on the same card while it runs is ignored */
-    fun download(game: CommunityPackages.Game) {
+    /** A card's download button: the route picker opens first (a download starts from a picked route) */
+    fun requestDownload(game: CommunityPackages.Game) {
+        if (downloads.containsKey(game.tid)) return
+        pendingDownload = game
+    }
+
+    /** The picker was dismissed: nothing downloads */
+    fun cancelPendingDownload() {
+        pendingDownload = null
+    }
+
+    /** A route was picked: the download starts on it. Success remembers the route for the next picker */
+    fun startDownload(game: CommunityPackages.Game, route: CommunityPackages.Route) {
+        pendingDownload = null
         if (downloads.containsKey(game.tid)) return
         cancelFlags[game.tid] = false
         downloads = downloads + (game.tid to 0f)
@@ -120,6 +140,7 @@ class CommunityViewModel @Inject constructor(
             val result = withContext(Dispatchers.IO) {
                 repo.download(
                     game,
+                    route,
                     // 进度按 1% 节流：传输按块回报，每个块都进状态会让整列白重组
                     onProgress = { p ->
                         val old = downloads[game.tid] ?: 0f
@@ -131,7 +152,10 @@ class CommunityViewModel @Inject constructor(
             downloads = downloads - game.tid
             cancelFlags.remove(game.tid)
             result
-                .onSuccess { land(game.tid, replace = false) }
+                .onSuccess {
+                    prefs.put(com.nx.android.data.PrefsStore.COMMUNITY_ROUTE, route.id)
+                    land(game.tid, replace = false)
+                }
                 .onFailure {
                     if (it.message != "cancelled") {
                         notice = Notice.DownloadFailed(it.message.orEmpty())

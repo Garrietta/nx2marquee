@@ -51,6 +51,9 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val OB_COMPLETED = "ob.completed"
         // the open-source notice: the player has seen it (once is enough)
         const val OSS_NOTICE_SHOWN = "oss.notice.shown"
+
+        /** 社区页下载:上次成功使用的线路 id(下次弹框默认选中它) */
+        const val COMMUNITY_ROUTE = "community.route"
         // the port: the interruption marker and the history
         const val PORT_RUNNING = "port.running"
         const val PLAYER_LAST_START = "player.lastStart"

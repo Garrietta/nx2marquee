@@ -475,6 +475,8 @@
     <string name="lib_export_build_core_confirm">Export the build pack this game was built with? The archive lands in Downloads and can be imported on another phone as a sibling config.</string>
     <string name="build_core_title">Choose the build pack</string>
     <string name="build_core_main">Built-in (main)</string>
+    <string name="build_core_main_desc">The frozen trunk — every AI porting config builds on it</string>
+    <string name="build_core_edge_desc">The aggressive line — new games and features, not fully tested</string>
     <string name="build_core_global">Global</string>
     <string name="build_core_browse_all">Browse all</string>
     <string name="build_core_card_hint">If the built-in pack fails to build or the game crashes, try a build pack fixed by someone else — tap Browse all to download one. Manage and delete in Settings → Build packs.</string>
@@ -968,6 +970,10 @@
     <string name="community_load_failed">The list could not be fetched. Check the network and retry.</string>
     <string name="community_retry">Retry</string>
     <string name="community_no_match">No games match the search</string>
+    <string name="community_route_title">Choose a download route</string>
+    <string name="community_route_auto">Auto</string>
+    <string name="community_route_auto_hint">Direct first, the proxies when it fails</string>
+    <string name="community_route_direct">Direct</string>
     <string name="community_download">Download</string>
     <string name="community_imported">Imported</string>
     <string name="community_go_builds">Pick it on the Builds page</string>

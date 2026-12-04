@@ -32,13 +32,16 @@ object CommunityPackages {
     /** The manifest schema the site publishes; anything else is not a config package (the gate migrates v1, the app does not) */
     const val SCHEMA = "nx2a.config.v2"
 
-    /** URL-prefix proxies the site offers for a download (its Akams entry is a paste-the-link page, not a prefix) */
-    val PROXY_PREFIXES = listOf(
-        "https://ghproxy.com/",
-        "https://ghproxy.net/",
-        "https://gh.llkk.cc/",
-        "https://hub.gitmirror.com/",
+    /** The URL-prefix proxies the site offers for a download, with their names (its Akams entry is a paste-the-link page, not a prefix) */
+    val PROXIES = listOf(
+        "GH-Proxy" to "https://ghproxy.com/",
+        "GH-Proxy 2" to "https://ghproxy.net/",
+        "LLKK" to "https://gh.llkk.cc/",
+        "GitMirror" to "https://hub.gitmirror.com/",
     )
+
+    /** The proxies' prefixes alone (the download chain's fallback order) */
+    val PROXY_PREFIXES = PROXIES.map { it.second }
 
     const val STATUS_VERIFIED = "verified"
     const val STATUS_COMPILE_VERIFIED = "compile-verified"
@@ -108,6 +111,34 @@ object CommunityPackages {
 
     /** The URLs a download is tried at: the direct one first, the proxy mirrors after it */
     fun downloadUrls(direct: String): List<String> = listOf(direct) + PROXY_PREFIXES.map { it + direct }
+
+    // ---- the download routes (the picker before a download starts) ----
+
+    const val AUTO_ROUTE_ID = "auto"
+    const val DIRECT_ROUTE_ID = "direct"
+
+    /**
+     * One download route. [urls] is what the transfer tries in order: the auto route carries the
+     * whole fallback chain (direct first, the proxies after it), a picked route carries its one
+     * URL - a failure there is the answer (the player picks another route themselves).
+     */
+    data class Route(val id: String, val host: String, val urls: List<String>) {
+        val auto: Boolean get() = id == AUTO_ROUTE_ID
+    }
+
+    /** The picker's routes: auto first, then the direct link, then every proxy line */
+    fun routes(direct: String): List<Route> =
+        listOf(Route(AUTO_ROUTE_ID, "", downloadUrls(direct))) +
+            Route(DIRECT_ROUTE_ID, hostOf(direct), listOf(direct)) +
+            PROXIES.map { (name, prefix) -> Route(name, hostOf(prefix), listOf(prefix + direct)) }
+
+    /** The route the picker pre-selects: the one that last succeeded, or auto when it is unknown */
+    fun defaultRoute(routes: List<Route>, savedId: String): Route =
+        routes.firstOrNull { it.id == savedId } ?: routes.first { it.id == AUTO_ROUTE_ID }
+
+    /** A URL's host, for the route's caption ("https://ghproxy.com/" -> "ghproxy.com") */
+    private fun hostOf(url: String): String =
+        url.removePrefix("https://").removePrefix("http://").substringBefore('/')
 
     // ---- the package itself ----
 

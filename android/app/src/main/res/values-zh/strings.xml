@@ -474,6 +474,8 @@
     <string name="lib_export_build_core_confirm">导出这局正在用的构建包？包落到下载目录，别的手机导入后并存为一份配置。</string>
     <string name="build_core_title">选择构建包</string>
     <string name="build_core_main">内置（main）</string>
+    <string name="build_core_main_desc">冻结的主干代码，所有 AI 移植配置均基于此</string>
+    <string name="build_core_edge_desc">激进的开发线，收录新游戏与新功能，尚未充分测试</string>
     <string name="build_core_global">全局</string>
     <string name="build_core_browse_all">浏览全部</string>
     <string name="build_core_card_hint">如果内置构建包无法构建或闪退，可以试试网上别人修复好的构建包——点「浏览全部」去下载。管理与删除在 设置 → 构建包。</string>
@@ -967,6 +969,10 @@
     <string name="community_load_failed">列表拉取失败，请检查网络后重试</string>
     <string name="community_retry">重试</string>
     <string name="community_no_match">没有匹配的游戏</string>
+    <string name="community_route_title">选择下载线路</string>
+    <string name="community_route_auto">自动</string>
+    <string name="community_route_auto_hint">直连优先,失败自动换线</string>
+    <string name="community_route_direct">直连</string>
     <string name="community_download">下载</string>
     <string name="community_imported">已导入</string>
     <string name="community_go_builds">去构建页选择</string>

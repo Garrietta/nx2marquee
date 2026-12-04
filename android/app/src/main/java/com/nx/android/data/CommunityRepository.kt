@@ -82,17 +82,20 @@ class CommunityRepository(
     }
 
     /**
-     * Download a game's package into the work folder: the direct URL first, the proxy mirrors after
-     * it. A cancelled download stops the chain at once; the last failure is the answer.
+     * Download a game's package into the work folder over the picked route: the auto route tries
+     * the direct URL first and the proxy mirrors after it; a picked route tries its one URL only -
+     * a failure there is the answer (the player picks another route themselves). A cancelled
+     * download stops the chain at once; the last failure is the answer.
      */
     fun download(
         game: CommunityPackages.Game,
+        route: CommunityPackages.Route,
         onProgress: (Float) -> Unit,
         cancelled: () -> Boolean,
     ): Result<File> {
         val dest = File(workDir, "${game.tid}.zip")
         var last: Result<File>? = null
-        for (url in CommunityPackages.downloadUrls(game.download)) {
+        for (url in route.urls) {
             if (cancelled()) break
             val result = fetchFile(url, dest, onProgress, cancelled)
             if (result.isSuccess) return result

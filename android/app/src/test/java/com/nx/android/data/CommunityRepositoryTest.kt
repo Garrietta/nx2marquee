@@ -34,6 +34,8 @@ class CommunityRepositoryTest {
         File(tmp.root, "work"),
     )
 
+    private fun autoRoute(game: CommunityPackages.Game) = CommunityPackages.routes(game.download).first()
+
     private fun aGame(tid: String = this.tid, download: String = "https://direct.test/$tid.zip") =
         CommunityPackages.Game(
             tid = tid, nameEn = "Brotato", nameZh = "土豆兄弟", description = "",
@@ -170,7 +172,7 @@ class CommunityRepositoryTest {
                     dest.parentFile?.mkdirs(); dest.writeBytes(aPackage()); Result.success(dest)
                 }
             }) { now }
-        val result = repo.download(aGame(), {}, { false })
+        val result = aGame().let { repo.download(it, autoRoute(it), {}, { false }) }
         assertTrue(result.isSuccess)
         assertEquals("https://direct.test/$tid.zip", fetchedUrls.first())
         assertEquals("https://ghproxy.com/https://direct.test/$tid.zip", fetchedUrls[1])
@@ -187,7 +189,7 @@ class CommunityRepositoryTest {
                 Result.failure(IOException("cancelled"))
             }) { now }
         // 第一次尝试后被取消：不再试代理
-        val result = repo.download(aGame(), {}, { fetchedUrls.isNotEmpty() })
+        val result = aGame().let { repo.download(it, autoRoute(it), {}, { fetchedUrls.isNotEmpty() }) }
         assertTrue(result.isFailure)
         assertEquals(1, fetchedUrls.size)
     }
@@ -201,8 +203,41 @@ class CommunityRepositoryTest {
                 fetchedUrls += url
                 Result.failure(IOException("cancelled"))
             }) { now }
-        assertTrue(repo.download(aGame(), {}, { true }).isFailure)
+        assertTrue(aGame().let { repo.download(it, autoRoute(it), {}, { true }) }.isFailure)
         assertTrue(fetchedUrls.isEmpty())
+    }
+
+    @Test
+    fun `a picked route is the only url tried - no fallback`() {
+        val (cache, configs, work) = dirs()
+        val repo = CommunityRepository(cache, configs, work,
+            fetchText = { null },
+            fetchFile = { url, _, _, _ ->
+                fetchedUrls += url
+                Result.failure(IOException("HTTP 403"))
+            }) { now }
+        val game = aGame()
+        val direct = CommunityPackages.routes(game.download).first { it.id == CommunityPackages.DIRECT_ROUTE_ID }
+        val result = repo.download(game, direct, {}, { false })
+        assertTrue(result.isFailure)
+        // 选了具体线路就只走它:失败即答案,不自动换线(玩家自己再选)
+        assertEquals(listOf("https://direct.test/$tid.zip"), fetchedUrls)
+    }
+
+    @Test
+    fun `a picked proxy route goes to that proxy only`() {
+        val (cache, configs, work) = dirs()
+        val repo = CommunityRepository(cache, configs, work,
+            fetchText = { null },
+            fetchFile = { url, dest, _, _ ->
+                fetchedUrls += url
+                dest.parentFile?.mkdirs(); dest.writeBytes(aPackage()); Result.success(dest)
+            }) { now }
+        val game = aGame()
+        val llkk = CommunityPackages.routes(game.download).first { it.id == "LLKK" }
+        val result = repo.download(game, llkk, {}, { false })
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("https://gh.llkk.cc/https://direct.test/$tid.zip"), fetchedUrls)
     }
 
     // ---- the import ----
@@ -211,7 +246,7 @@ class CommunityRepositoryTest {
     fun `a sound package parks as the community config`() {
         val repo = repository(fetchText = { null })
         val (cache, configs, work) = dirs()
-        repo.download(aGame(), {}, { false })
+        aGame().let { repo.download(it, autoRoute(it), {}, { false }) }
         val outcome = repo.import(tid, replace = false)
         assertTrue(outcome is CommunityRepository.Imported.Parked)
         assertEquals("$tid--community", (outcome as CommunityRepository.Imported.Parked).folder)
@@ -224,9 +259,9 @@ class CommunityRepositoryTest {
     @Test
     fun `the same content twice is a same, not a second folder`() {
         val repo = repository(fetchText = { null })
-        repo.download(aGame(), {}, { false })
+        aGame().let { repo.download(it, autoRoute(it), {}, { false }) }
         assertTrue(repo.import(tid, replace = false) is CommunityRepository.Imported.Parked)
-        repo.download(aGame(), {}, { false })
+        aGame().let { repo.download(it, autoRoute(it), {}, { false }) }
         val outcome = repo.import(tid, replace = false)
         assertTrue(outcome is CommunityRepository.Imported.Same)
         assertEquals(1, Configs.list(dirs().second, tid).size)
@@ -235,7 +270,7 @@ class CommunityRepositoryTest {
     @Test
     fun `a taken slot is a conflict until the player says replace`() {
         val repo = repository(fetchText = { null })
-        repo.download(aGame(), {}, { false })
+        aGame().let { repo.download(it, autoRoute(it), {}, { false }) }
         assertTrue(repo.import(tid, replace = false) is CommunityRepository.Imported.Parked)
         val configs = dirs().second
         val work = dirs().third

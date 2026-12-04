@@ -189,6 +189,37 @@ class CommunityPackagesTest {
         assertTrue(urls.drop(1).all { it.endsWith("https://example.test/pkg.zip") })
     }
 
+    // ---- the download routes ----
+
+    @Test
+    fun `the picker offers auto, the direct link and every proxy`() {
+        val routes = CommunityPackages.routes("https://github.com/x/pkg.zip")
+        assertEquals(2 + CommunityPackages.PROXIES.size, routes.size)
+        assertEquals(CommunityPackages.AUTO_ROUTE_ID, routes.first().id)
+        // 自动 = 整条回退链;直连与每条代理各只有自己的一条 URL
+        assertEquals(CommunityPackages.downloadUrls("https://github.com/x/pkg.zip"), routes.first().urls)
+        val direct = routes.first { it.id == CommunityPackages.DIRECT_ROUTE_ID }
+        assertEquals(listOf("https://github.com/x/pkg.zip"), direct.urls)
+        assertEquals("github.com", direct.host)
+        val proxies = routes.drop(2)
+        assertEquals(CommunityPackages.PROXIES.map { it.first }, proxies.map { it.id })
+        for ((route, proxy) in proxies.zip(CommunityPackages.PROXIES)) {
+            assertEquals(listOf(proxy.second + "https://github.com/x/pkg.zip"), route.urls)
+            assertEquals(proxy.second.removePrefix("https://").substringBefore('/'), route.host)
+        }
+    }
+
+    @Test
+    fun `the default route is the saved one, or auto when it is unknown`() {
+        val routes = CommunityPackages.routes("https://github.com/x/pkg.zip")
+        assertEquals("LLKK", CommunityPackages.defaultRoute(routes, "LLKK").id)
+        assertEquals(CommunityPackages.DIRECT_ROUTE_ID,
+            CommunityPackages.defaultRoute(routes, CommunityPackages.DIRECT_ROUTE_ID).id)
+        // 没存过(空串)或存了一条已经不存在的线:回自动
+        assertEquals(CommunityPackages.AUTO_ROUTE_ID, CommunityPackages.defaultRoute(routes, "").id)
+        assertEquals(CommunityPackages.AUTO_ROUTE_ID, CommunityPackages.defaultRoute(routes, "gone-proxy").id)
+    }
+
     // ---- the package's red lines ----
 
     @Test
