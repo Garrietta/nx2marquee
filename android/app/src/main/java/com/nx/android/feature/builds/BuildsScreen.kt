@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,6 +106,7 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 actions: AppActions, onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                 onOpenProfiles: () -> Unit, onOpenGameList: () -> Unit, onOpenAgent: () -> Unit = {},
                 onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
+                onOpenCommunity: () -> Unit = {},
                 agentVisible: Boolean = true) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
@@ -126,7 +126,8 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
     BuildsScreen(viewModel.library, viewModel, uiState, keys, envReady, actions, onRequest, onLog,
         onImportProfiles = onOpenProfiles, onOpenGameList = onOpenGameList,
         onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings,
-        onManageBuildCores = onManageBuildCores, agentVisible = agentVisible)
+        onManageBuildCores = onManageBuildCores, onOpenCommunity = onOpenCommunity,
+        agentVisible = agentVisible)
 }
 
 @Composable
@@ -135,7 +136,8 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
                          onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
-                         onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true) {
+                         onManageBuildCores: () -> Unit = {}, onOpenCommunity: () -> Unit = {},
+                         agentVisible: Boolean = true) {
     val locale = LocalAppLocale.current
     val running = uiState.running
     val target = uiState.target?.let(::File) ?: uiState.gameFile.takeIf { running }?.let { File(it) }
@@ -158,7 +160,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
             )
             target != null && viewModel.preparing && !running ->
                 TargetCard(lib, uiState, viewModel, keys, envReady, target, actions, onRequest, onOpenSettings,
-                    onManageBuildCores)
+                    onManageBuildCores, onOpenCommunity)
             current != null -> TaskDetail(
                 lib, current, viewModel, actions, onLog,
                 active = running,
@@ -316,7 +318,8 @@ private fun CancelConfirmDialog(onCancel: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                        f: File, actions: AppActions, onRequest: (PickerRequest) -> Unit,
-                       onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {}) {
+                       onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
+                       onOpenCommunity: () -> Unit = {}) {
     val locale = LocalAppLocale.current
     val context = LocalContext.current
     val status = lib.statusOf(f)
@@ -392,6 +395,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                 }
             },
             onManage = onManageBuildCores,
+            onBrowse = onOpenCommunity,
         )
 
         // 识别到的文件：移植器认出了什么、从哪认出的、这一轮打哪个版本，以及文件该怎么放
@@ -847,8 +851,8 @@ private fun BuildCoreCard(
     onSelect: (String) -> Unit,
     onImport: (Uri) -> Unit,
     onManage: () -> Unit,
+    onBrowse: () -> Unit,
 ) {
-    val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val mainLabel = stringResource(R.string.build_core_main)
     val shown = cores.firstOrNull { it.name == current }?.title ?: mainLabel
@@ -879,9 +883,8 @@ private fun BuildCoreCard(
                     }
                 }
             }
-            TextButton(onClick = {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Configs.PACKAGES_URL))) }
-            }) {
+            // 「浏览全部」进社区页（应用内浏览与下载），不再跳浏览器
+            TextButton(onClick = onBrowse) {
                 Text(stringResource(R.string.build_core_browse_all), fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))

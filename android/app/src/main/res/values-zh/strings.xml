@@ -956,4 +956,38 @@
     <string name="agent_copied">已复制</string>
     <string name="agent_panel_collapse">收起助手</string>
     <string name="agent_panel_expand">打开完整对话</string>
+
+    <!-- 社区页：浏览并下载构建配置包 -->
+    <string name="app_tab_community">社区</string>
+    <string name="community_search_hint">搜索游戏名 / title ID…</string>
+    <string name="community_count">共 %1$d 个配置</string>
+    <string name="community_refresh">刷新列表</string>
+    <string name="community_loading">正在拉取列表…</string>
+    <string name="community_offline">当前离线：显示上次拉取的列表</string>
+    <string name="community_load_failed">列表拉取失败，请检查网络后重试</string>
+    <string name="community_retry">重试</string>
+    <string name="community_no_match">没有匹配的游戏</string>
+    <string name="community_download">下载</string>
+    <string name="community_imported">已导入</string>
+    <string name="community_go_builds">去构建页选择</string>
+    <string name="community_import_done">已导入为 %1$s</string>
+    <string name="community_import_same">本机已有内容相同的配置</string>
+    <string name="community_import_rejected">包被红线拒之门外：%1$s</string>
+    <string name="community_download_failed">下载失败：%1$s</string>
+    <string name="community_conflict_title">替换已有配置？</string>
+    <string name="community_conflict_text">%1$s 已有社区配置，要用刚下载的这份替换它吗？</string>
+    <string name="community_replace">替换</string>
+    <string name="community_status_verified">已验证</string>
+    <string name="community_status_compile_verified">编译通过</string>
+    <string name="community_status_pending">待验证</string>
+    <string name="community_source_user">用户修复上传</string>
+    <string name="community_base">适配基线 %1$s</string>
+    <string name="community_base_mismatch">适配 nx2Arm %1$s 版本</string>
+    <string name="community_menu_redownload">重新下载</string>
+    <string name="community_menu_ai_fix">AI 修复说明</string>
+    <string name="community_menu_upload">上传你的修复</string>
+    <string name="community_ai_fix_title">AI 修复</string>
+    <string name="community_ai_fix_text">标着 ai-fix 的配置由玩家手机上的 AI 助手修好：助手读崩溃日志、改游戏档案或引擎文件，并在真机上验证。想自己修一个游戏，在游戏页打开助手描述问题即可；修好的包可以像其他配置一样分享。具体流程见配置包仓库。</string>
+    <string name="community_upload_title">上传你的配置</string>
+    <string name="community_upload_text">自己修好了游戏？把配置分享出来让所有玩家受益：fork zFitness/nx2a-config-packages，改动该游戏的目录（一个 title ID 至多一个配置），跑 dry-run 自检后提 PR。门禁红线：不收密钥（prod.keys）、不收游戏文件（NSP/XCI/NSO 等）、不收越界路径。完整检查单见仓库 README。</string>
 </resources>

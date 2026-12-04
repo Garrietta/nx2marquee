@@ -109,7 +109,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    actions: AppActions, onRequest: (PickerRequest) -> Unit,
                    onDrivers: () -> Unit,
                    section: SettingsSection, onSelectSection: (SettingsSection) -> Unit,
-                   onClose: () -> Unit, navActive: Boolean = false) {
+                   onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -152,7 +152,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
-                        SettingsSection.BUILD_CORES -> BuildCoresSection()
+                        SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
                         SettingsSection.ABOUT -> AboutSection(ob, update, actions)

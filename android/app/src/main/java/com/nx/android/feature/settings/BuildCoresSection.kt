@@ -47,10 +47,13 @@ import com.nx.android.data.Configs
 
 /**
  * 设置 → 构建核心：全局配置（configs/edge，存在时置顶）与全部游戏的构建配置都在这页管——
- * 导入配置档案包、删除、去发布站看看。重建运行库的弹窗只是选择器；增删只在这里。
+ * 导入配置档案包、删除、去社区页看看。重建运行库的弹窗只是选择器；增删只在这里。
  */
 @Composable
-fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
+fun BuildCoresSection(
+    viewModel: BuildCoresViewModel = hiltViewModel(),
+    onOpenCommunity: () -> Unit = {},
+) {
     val context = LocalContext.current
     val appVersion = remember { AppVersion.of(context) }
     var deleteCandidate by remember { mutableStateOf<Configs.Entry?>(null) }
@@ -92,11 +95,8 @@ fun BuildCoresSection(viewModel: BuildCoresViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.build_core_import))
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Configs.PACKAGES_URL)))
-                }
-            }) {
+            // 「浏览全部」进社区页（应用内浏览与下载），不再跳浏览器
+            TextButton(onClick = onOpenCommunity) {
                 Text(stringResource(R.string.build_core_browse_all))
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Filled.OpenInNew, null, Modifier.size(14.dp))

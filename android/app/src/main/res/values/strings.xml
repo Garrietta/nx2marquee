@@ -957,4 +957,38 @@
     <string name="agent_copied">Copied</string>
     <string name="agent_panel_collapse">Collapse the assistant</string>
     <string name="agent_panel_expand">Open the full chat</string>
+
+    <!-- The community page: browse and download the config packages -->
+    <string name="app_tab_community">Community</string>
+    <string name="community_search_hint">Search name / title ID…</string>
+    <string name="community_count">%1$d configs</string>
+    <string name="community_refresh">Refresh the list</string>
+    <string name="community_loading">Fetching the list…</string>
+    <string name="community_offline">Offline: showing the last fetched list</string>
+    <string name="community_load_failed">The list could not be fetched. Check the network and retry.</string>
+    <string name="community_retry">Retry</string>
+    <string name="community_no_match">No games match the search</string>
+    <string name="community_download">Download</string>
+    <string name="community_imported">Imported</string>
+    <string name="community_go_builds">Pick it on the Builds page</string>
+    <string name="community_import_done">Imported as %1$s</string>
+    <string name="community_import_same">The same config is already here</string>
+    <string name="community_import_rejected">The package was refused: %1$s</string>
+    <string name="community_download_failed">The download failed: %1$s</string>
+    <string name="community_conflict_title">Replace the config?</string>
+    <string name="community_conflict_text">%1$s already has a community config. Replace it with the downloaded one?</string>
+    <string name="community_replace">Replace</string>
+    <string name="community_status_verified">verified</string>
+    <string name="community_status_compile_verified">compile-verified</string>
+    <string name="community_status_pending">pending</string>
+    <string name="community_source_user">User submission</string>
+    <string name="community_base">base %1$s</string>
+    <string name="community_base_mismatch">Adapts to nx2Arm %1$s</string>
+    <string name="community_menu_redownload">Download again</string>
+    <string name="community_menu_ai_fix">About AI fixes</string>
+    <string name="community_menu_upload">Share your fix</string>
+    <string name="community_ai_fix_title">AI-assisted fixes</string>
+    <string name="community_ai_fix_text">A config marked ai-fix was repaired by the AI assistant on a player\'s phone: the assistant reads the crash, patches the game\'s profile or the engine, and the fix is verified on the device. To fix a game yourself, open the assistant on the game\'s page and describe the problem; the repaired package can then be shared like any other config. The flow lives in the config packages repository.</string>
+    <string name="community_upload_title">Share your config</string>
+    <string name="community_upload_text">Fixed a game yourself? Share the config so every player gets it: fork zFitness/nx2a-config-packages, update the game\'s folder (one config per title ID), run the dry-run check and open a pull request. The gate\'s red lines: no keys (prod.keys), no game files (NSP/XCI/NSO…), no paths escaping the package. The full checklist is in the repository README.</string>
 </resources>
