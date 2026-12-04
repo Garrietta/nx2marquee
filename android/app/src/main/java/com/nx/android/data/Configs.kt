@@ -17,6 +17,9 @@ object Configs {
     /** 配置档案的发布站（游戏列表、单配置下载）；构建页与管理页都链到它 */
     const val PACKAGES_URL = "https://zfitness.github.io/nx2a-config-packages/"
 
+    /** 发布站给 SPA 与社区页共用的索引（一个 title ID 一条，含下载直连） */
+    const val PACKAGES_INDEX_URL = "${PACKAGES_URL}games.json"
+
     /** 配置仓库（玩家提交自己修好的构建包的地方） */
     const val PACKAGES_REPO_URL = "https://github.com/zFitness/nx2a-config-packages"
 
