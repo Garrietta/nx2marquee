@@ -129,15 +129,18 @@ documents the slot as the app's; on P (API 28) and earlier the same word is bion
 P30 Pro (API 28) proved the boundary over three rounds: the port compiles, links and initializes NVN, and every
 dmhost run — the UE shader decode's Oodle tool host included — still dies at runtime. The two candidate fixes
 were moving the loader's slot contract (which the guest code's addressing depends on) or raising the floor; the
-mainline chose the floor: **minSdk 29**, and the phone left the support matrix.
+mainline chose the floor for the **app**: **minSdk 29** (`fc871b8f`). The build farm keeps the phone, though —
+the third round showed compiling never runs the host (202 sources, 0 failures on API 28), so an API ≤ 28 phone
+still builds games with no host-run stage (`nvn_only`, `references/device-ops.md`).
 
 **This class belongs to the mainline, not to the farm's auto-fix flow.** Cases 1 and 2 were one-commit code
 fixes with a gate that catches them (compile, link); an ABI-contract conflict is neither — no overlay repairs
-it, and the "fix" is a support decision. The farm's only part is the filter: `device_env.py`'s `sdk` field,
-`sdk < 29` = unsupported, judged at probe time so such a phone is never dispatched (SKILL.md's failure table).
-Lesson for the matrix: a runtime ABI conflict only shows on the oldest API you run — keep the oldest supported
-phone in the farm, and treat "works on the new phones, dies on the old one at runtime" as a floor question
-first, a code question second.
+it, and the "fix" is a support decision. The farm's only part is the dispatch split: `device_env.py`'s
+`build_class` (`full` | `nvn_only`, from `sdk`), matched against the game's build chain so an Oodle/UE-decode
+game never lands on an API ≤ 28 phone (SKILL.md's assign rule). Lesson for the matrix: a runtime ABI conflict
+only shows on the oldest API you run — keep the oldest phone in the farm even when it is class-limited, and
+treat "compiles everywhere, dies at runtime on the old one" as a contract question first, a code question
+second.
 
 ## The failure case library
 

@@ -46,7 +46,10 @@ and the game/device ids. Everything else they read themselves.
 2. **Download.** The download agent fetches the next pending game into `.gamedump/<Game>/` (hard links, size
    verified) and records `status=downloaded`.
 3. **Assign.** The main agent picks an idle phone (`set-device <serial> status=busy current=<tid>`) and hands the
-   device agent the game. One build per phone at a time, always.
+   device agent the game. One build per phone at a time, always. The match is by build class
+   (`references/device-ops.md`): a game with an Oodle/UE decode job goes only to an API ≥ 29 phone (`full`); a
+   game with no host-run stage (NVN+GLSLC) may go to any phone, API ≤ 28 (`nvn_only`) included. In doubt: by
+   engine type, conservatively.
 4. **Build.** The device agent stages the push if the download agent has not (`quark-flow.md` §Push), runs
    `run_build.py <serial> <tid> <dump> --timeout 90`, then `verify_pack.py`. Success: `set-build` + `status=done`,
    the pack stays on the phone for the app to use.
@@ -60,7 +63,7 @@ and the game/device ids. Everything else they read themselves.
 |---|---|---|
 | Disk / transient | `check_space` refusal (the Redmi's 12.1 GiB extract line), a truncated push, an adb drop | Clean the staging (`files/work/<tid>_build` leftovers, `files/tmp`), re-push if the sizes disagree, retry **once**. A second failure is environment. |
 | Source bug | Compiler/linker error in tool-tree sources, a host crash with a code cause in the tail | The fix flow: `references/fix-mr-flow.md` (worktree → Mac gate → overlay → rerun → PR → CR). |
-| Environment | `run-as` refused, tool tree incomplete, keys unreadable, rootfs broken, a second disk failure | **Stop that phone**, mark `set-device status=broken`, report to the user with the probe JSON. Never improvise a repair on a farm phone. A probe with `sdk` < 29 is not broken but **unsupported** (the TLS floor, `references/device-ops.md`): mark `status=unsupported`, never dispatch to it. |
+| Environment | `run-as` refused, tool tree incomplete, keys unreadable, rootfs broken, a second disk failure | **Stop that phone**, mark `set-device status=broken`, report to the user with the probe JSON. Never improvise a repair on a farm phone. A probe with `sdk` < 29 is not broken but **limited** (`nvn_only`, the TLS contract, `references/device-ops.md`): mark `status=limited` with its class noted — it keeps building games with no host-run stage; only Oodle/UE-decode games are withheld from it. |
 
 The four cases the farm has actually met, with their first moves, are the failure case library in
 `references/device-ops.md`.

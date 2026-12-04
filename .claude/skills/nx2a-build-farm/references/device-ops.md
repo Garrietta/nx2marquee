@@ -11,16 +11,29 @@ a script fails or a step has to be run by hand.
 - Package: `com.nx.arm`. The app's files: `F=/data/user/0/com.nx.arm/files` (via `run-as com.nx.arm`, never
   `adb root`).
 
-## The device floor: `min_api: 29`
+## Two build classes: `full` (API ≥ 29) and `nvn_only` (API ≤ 28)
 
-A farm phone must be **API 29 (Android 10) or newer**. The host's TLS contract puts the guest thread slot block
-in bionic's `TLS_SLOT_APP` (`tpidr_el0[2]`, `loader.c:106`, with the in-use check at `loader.c:124`); bionic Q is
-the first that documents the slot as the app's — on P (API 28) and earlier the same word is bionic's **errno
-slot**, so every dmhost run dies there at runtime (the Huawei P30 Pro, API 28, proved it over three rounds: it
-compiles, it links, NVN initializes, and any dmhost run — the UE decode's Oodle tool host included — still
-dies). This is a support boundary, not a bug to fix (`references/fix-mr-flow.md`, case study 3): the mainline
-raised the floor (`fc871b8f`, minSdk 29). The farm's filter is `device_env.py`'s **`sdk`** field: `sdk < 29`
-means unsupported — judged at probe time, before any dispatch.
+Every farm phone builds, but not every phone builds everything:
+
+- **API ≥ 29 → `full`**: builds every game.
+- **API ≤ 28 → `nvn_only`**: builds only games whose port has **no host-run stage** — the NVN+GLSLC kind
+  (Silver Pines is the proven one), where the phone only compiles and never runs a dmhost tool. Games with an
+  **Oodle/UE decode job** need a dmhost run (the game's own Oodle decoder, `DM_OODLE_JOB` / the uepak host) and
+  are `full`-only.
+
+The root cause, kept from the P30 Pro's three rounds (API 28): the host's TLS contract puts the guest thread
+slot block in bionic's `TLS_SLOT_APP` (`tpidr_el0[2]`, `loader.c:106`, in-use check at `loader.c:124`); bionic Q
+is the first that documents the slot as the app's, on P and earlier it is bionic's **errno slot**. So the API 28
+phone **compiles** fine (202 sources, 0 failures) and initializes NVN — what dies is every *run* of a dmhost
+tool host, decoder init hitting the errno slot. Compiling never runs the host; Oodle/UE decode always does.
+
+Telling a game's class: look for an Oodle/UE decode job in its build chain (the profile's engine, the port log's
+Oodle/uepak stages). When in doubt, treat the game as `full`-only — the conservative dispatch rule is the main
+agent's, by engine type (SKILL.md). `device_env.py` reports `sdk` and the derived **`build_class`**
+(`full` | `nvn_only`).
+
+The app's **minSdk 29 stays** (`fc871b8f`): it gates where the app can *run* a game, a different question from
+which phone can *build* one.
 - The tool tree is `$F/tool/` (`porter/phone_cli.py`, `nxnative/dm/**`, `toolchain/`, `pylibs/`, `tools/`), the
   rootfs `$F/rootfs/`. Packs land in `$F/ports/<name>-data/` (`nx2a-data.json`, `shaders.dmsv`, the profile, the
   icon); a game's runtime lands in `$F/runtimes/<tid>/` (`libdmhost.so` + the adrenotools hooks).

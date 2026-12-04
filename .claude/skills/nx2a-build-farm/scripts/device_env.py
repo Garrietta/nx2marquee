@@ -5,6 +5,9 @@
 
 Probes (all read-only, nothing on the device changes):
   model / android / sdk / abi     getprop
+  build_class                     derived from sdk: "full" (API >= 29, builds every game) or "nvn_only"
+                                  (API <= 28: builds only games with no host-run stage - the TLS_SLOT_APP
+                                  contract, references/device-ops.md); null when the sdk is unknown
   installed                       pm path <package>
   run_as                          run-as <package> id works
   keys                            /sdcard/Download/prod.keys readable by shell and by run-as, and the app's
@@ -58,6 +61,11 @@ def probe(dev, serial):
         if key == 'sdk':
             try: out[key] = int(out[key])
             except ValueError: pass
+    # the farm's dispatch classes (references/device-ops.md): full builds every game; nvn_only (API <= 28)
+    # builds only games with no host-run stage, because running a dmhost tool host dies on the TLS_SLOT_APP
+    # errno slot of bionic P and earlier
+    sdk = out['sdk']
+    out['build_class'] = ('full' if sdk >= 29 else 'nvn_only') if isinstance(sdk, int) else None
     rc, pm = dev.shell(f'pm path {dev.pkg}')
     out['installed'] = rc == 0 and pm.startswith('package:')
     rc, _ = dev.run_as('id')
