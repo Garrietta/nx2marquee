@@ -46,6 +46,14 @@ class ResolveTest(unittest.TestCase):
     def test_an_explicit_folder_wins(self):
         self.assertEqual(_resolve_config(self.folder.name, {}), self.folder)
 
+    def test_the_global_edge_folder_resolves_by_its_plain_name(self):
+        # the app offers the global config as the literal folder name 'edge': an explicit choice
+        # and a pack's recorded built_from both resolve to configs/edge like any other folder
+        edge = self.configs / 'edge'
+        edge.mkdir()
+        self.assertEqual(_resolve_config('edge', {}), edge)
+        self.assertEqual(_resolve_config('', {'built_from': {'kind': 'config', 'folder': 'edge'}}), edge)
+
     def test_a_deleted_record_errors_instead_of_falling_back(self):
         man = {'built_from': {'kind': 'config', 'folder': f'{TID}--19990101-000000'}}
         with self.assertRaises(ValueError):

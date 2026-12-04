@@ -234,6 +234,27 @@ class ConfigStoreTest(unittest.TestCase):
         (stage / 'nxnative/dm/games/game.py').write_text('# build wrote here\n')
         self.assertEqual((self.tool / 'nxnative/dm/games/game.py').read_text(), '# machinery\n')
 
+    def test_the_global_edge_folder_works_without_a_game_prefix(self):
+        # configs/edge: the global config - one folder bound to that plain name, no <tid>-- prefix.
+        # stage/digest/drift are folder-level and work unchanged; the per-game listing skips it.
+        edge = self.root / 'edge'
+        (edge / 'overlay/nxnative/dm/android').mkdir(parents=True)
+        (edge / 'overlay/nxnative/dm/android/gfx.c').write_text('int gfx; // global fix\n')
+        cs.write_manifest(edge, {'schema': cs.SCHEMA, 'title': 'global fix', 'files': {}, 'base_refs': {}})
+        man = cs.record_files(edge, tool=self.tool)
+        self.assertEqual(man['title'], 'global fix')
+        self.assertEqual(cs.config_digest(edge), cs.digest_of(man['files']))
+        self.assertEqual(cs.drift(edge, self.tool), [])
+        # an APK update touching the overlaid file drifts the global config too
+        (self.tool / 'nxnative/dm/android/gfx.c').write_text('int gfx; // upstream changed\n')
+        self.assertEqual(cs.drift(edge, self.tool), ['nxnative/dm/android/gfx.c'])
+        stage = cs.stage_for_build(edge, self.tool, self.tmp)
+        self.addCleanup(lambda: __import__('shutil').rmtree(stage, ignore_errors=True))
+        self.assertEqual((stage / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx; // global fix\n')
+        self.assertEqual((self.tool / 'nxnative/dm/android/gfx.c').read_text(), 'int gfx; // upstream changed\n')
+        # the per-game listing never shows it (no <tid>-- prefix)
+        self.assertEqual(cs.list_configs(self.root, TID), [])
+
 
 if __name__ == '__main__':
     unittest.main()
