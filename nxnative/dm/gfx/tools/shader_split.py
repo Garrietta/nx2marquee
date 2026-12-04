@@ -1479,8 +1479,9 @@ UE_LEGACY = 'UE legacy pak'
 def ue_legacy_jobs(files, parts=64, *, archive_paks=()):
     """Legacy Unreal paks (version 4, DRAGON QUEST XI S: pakchunk0-Switch.pak and pakchunk1-Switch.pak, 13.8 GB, and the update's *_0_P.pak) and the inline paks of UE 4.27 (one pak with the
     shaders in its cooked packages, cooked with the shared material shader code off): the engine mounts them all as one view, and a patch pak (name ending in _P.pak) wins over the others
-    for the same path. Version 8 reads only shader archives (Unreal 4.22, Minecraft Dungeons) and orders patches by the numeric suffix before _P. A pak of an archive version
-    (archive_paks) is left to the archive step: a cook shares its material shader code or does not for the whole cook, so a pak beside an archive pak keeps its shaders in the archives too.
+    for the same path. Version 8 reads shader archives (Unreal 4.22, Minecraft Dungeons) and the shaders a game keeps inline instead (Trials of Mana: .uexp and GlobalShaderCache-*.bin),
+    and orders patches by the numeric suffix before _P. A pak of an archive version (archive_paks) is left to the archive step: a cook shares its material shader code or does not for the
+    whole cook, so a pak beside an archive pak keeps its shaders in the archives too.
     → ([(pak path, rel, (UE_LEGACY, names)), …] in about equal raw sizes, the pak paths taken)"""
     def pak_priority(p, rel):
         try:
@@ -1533,7 +1534,7 @@ def ue_legacy_shaders(path, rel, names, out):
         # Android device (dec) keep forward slashes when the porter runs on Windows
         normpath = os.path.normpath if pk.version == 4 and dec is None else posixpath.normpath
         label = re.sub(r"^(\.\./)+", "", normpath(pk.mount + name))
-        if pk.version == 8:
+        if pk.version == 8 and name.endswith('.ushaderbytecode'):
             # A version 8 pak holds a version 1 shader library (UE 4.22): the library says so, and a file that does not is a red line, not a traceback out of a forked child
             try: out.extend(ue_shaders(d, f'/{rel}#{label}', version=1))
             except ValueError as e: red(f'{label}: {e}: an Unreal version 8 pak holds a version 1 shader library, and this file does not read as one')

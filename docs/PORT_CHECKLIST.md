@@ -13,7 +13,7 @@ with — the game is not missing on Android.
 
 These have an official Android release too, and are ported here anyway: Unpacking.
 
-**99 / 205 ported**
+**115 / 216 ported**
 
 This file is generated: `python3 docs/gen_tables.py` reads the profiles and writes it. The facts
 in a row are the profile's own — the name and the version from `game.tsv`, the status, the note
@@ -27,15 +27,17 @@ the author of the commit that introduced them.
 - [x] 13 Sentinels: Aegis Rim (Asia) · `01008D7016438000` · playable · base game 1.00 · 60 fps · the Asian release (Japanese, Korean, Chinese) · tested on the Xiaomi 23117RK66C (Android 16) · ported by @zfitness
 - [ ] 13 Sentinels: Aegis Rim (Japan) · `010045C014650000` · 1.00
 - [ ] Absolum · `0100A83022A22000` · 1.1.1
-- [ ] Ace Attorney Investigations Collection · `010005501E68C000` · 1.0.0.2
+- [x] Ace Attorney Investigations Collection · `010005501E68C000` · experimental · v131072 OnePlus 8 IN2010 (Snapdragon 865, Adreno 650, Android 16; Turnip 25.99.99)
 - [x] Advance Wars 1+2: Re-Boot Camp · `0100300012F2A000` · playable · base game 1.0.0 · 60 fps (30 in battle on Switch) · ported by @shirai91
 - [ ] AI: THE SOMNIUM FILES · `010089B00D09C000` · 1.0.1
 - [ ] AI: THE SOMNIUM FILES - nirvanA Initiative · `0100713016CCC000` · 1.0.2
 - [x] Animal Crossing: New Horizons · `01006F8002326000` · playable · update 3.0.3 · 30 fps (as on Switch) · local play over Wi-Fi with Switches that run ldn_mitm (Atmosphère 1.11.2 needs ldn_mitm 1.21.2) · ported by @shirai91
 - [ ] ANIMAL WELL · `010020D01AD24000` · 1.0.10
+- [x] APE OUT · `01005B100C268000` · experimental · v262144 Retroid Pocket Nova RPN (Snapdragon 8 Gen 2, Adreno 740, Android 16)
 - [x] Apollo Justice: Ace Attorney Trilogy · `010020D01B890000` · wip · v0 OnePlus 8 IN2010 (Snapdragon 865, Adreno 650) · ported by @armyja
-- [ ] ASTRAL CHAIN · `01007300020FA000` · 1.0.1 · 60 fps
-- [ ] Atelier Ryza: Ever Darkness & the Secret Hideout DX · `0100199023B2E000` · 1.2.0
+- [x] ASTRAL CHAIN · `01007300020FA000` · experimental · 1.0.1 AYN Odin 2 (Adreno 740, Android 13, Turnip)
+- [x] ASTRONEER · `0100E63013E60000` · playable · v2359296 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
+- [x] Atelier Ryza: Ever Darkness & the Secret Hideout DX · `0100199023B2E000` · playable · v65536 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8)
 - [ ] Balatro · `0100CD801CE5E000` · 1.1.3
 - [ ] Bastion · `010038600B27E000` · 1.0.0
 - [ ] Batman: Arkham Knight · `0100ACD0163D0000` · 1.0.5
@@ -49,15 +51,17 @@ the author of the commit that introduced them.
 - [x] Captain Toad: Treasure Tracker · `01009BF0072D4000` · playable · update 1.4.2 · 60 fps · ported by @shirai91
 - [x] Cardfight!! Vanguard Dear Days 2 · `0100B6F01DAF6000` · playable · update 1.7.2 · 30 fps, 60 with the 60 fps box · tested on the AYN Odin 2 with a Turnip driver · ported by @rospec14
 - [x] Castlevania: Belmont's Curse · `0100BA4026E94000` · playable · update 1.1.0 · 60 fps · ported by @shirai91
-- [x] Catherine: Full Body · `0100BC4010896000` · experimental · v0 Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zFitness
 - [ ] Catherine: Full Body · `0100BF00112C0000` · 1.0.1a
+- [x] Catherine: Full Body (Korean / Chinese release) · `0100BC4010896000` · experimental · v0 Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zFitness
 - [x] Celeste · `01002B30028F6000` · playable · update 1.4.1.1 · 60 fps · ported by @shirai91
 - [ ] Chained Echoes · `0100C510166F0000` · 1.1.1
+- [x] Crash™ Team Racing Nitro-Fueled · `0100F9F00C696000` · boots · v983040 Samsung Galaxy S23+ SM-S916B (Snapdragon 8 Gen 2, Adreno 740, Android 16)
 - [ ] Cult of the Lamb · `01002E7016C46000` · 1.5.28
 - [ ] Cuphead · `0100A5C00D162000` · 1.3.7
 - [x] Dark Souls: Remastered · `01004AB00A260000` · playable · update 1.0.3 · 30 fps · ported by @shirai91
 - [ ] DAVE THE DIVER · `010097F018538000` · v1.0.6.1267
 - [x] Dead Cells · `0100646009FBE000` · playable · 1.25.0 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
+- [x] DEAD OR ALIVE Xtreme 3 Scarlet · `01009CC00C97C000` · boots · v393216 Retroid Pocket Nova RPN (Snapdragon 8 Gen 2, Adreno 740, Android 16)
 - [ ] Diablo II: Resurrected · `0100726014352000` · 1.0.34.0
 - [ ] Diablo III: Eternal Collection · `01001B300B9BE000` · 2.7.7.92380
 - [ ] Digimon Story Cyber Sleuth: Complete Edition · `010014E00DB56000` · 1.0.3
@@ -70,10 +74,11 @@ the author of the commit that introduced them.
 - [ ] DRAGON BALL: Sparking! ZERO · `010035F022078000` · 2.0.76 · 60 fps
 - [ ] DRAGON QUEST BUILDERS 2 · `010042000A986000` · 1.7.3d
 - [x] DRAGON QUEST I & II HD-2D Remake · `0100D7C01F254000` · experimental · v131072 Xiaomi 15 (Adreno 830) · ported by @ErPeiGuo
-- [ ] DRAGON QUEST III HD-2D Remake · `01003E601E324000` · 1.1.2 · 60 fps
+- [x] DRAGON QUEST III HD-2D Remake · `01003E601E324000` · experimental · 1.1.2 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16, Turnip 26.2.3)
 - [x] DRAGON QUEST VII Reimagined · `0100505021440000` · experimental · v65536 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @mijuu
 - [ ] DRAGON QUEST VII Reimagined · `0100A9D01C446000` · 1.2.0 · 60 fps
-- [x] DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition · `01006C300E9F0000` · experimental · v262144 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13, Turnip) · ported by @rospec14
+- [x] DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition · `01006C300E9F0000` · playable · v262144 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13, Turnip) · ported by @rospec14
+- [x] Dying Light: Platinum Edition · `01008C8012920000` · playable · v327680 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
 - [ ] EA SPORTS FC 27 · `0100C49025D3E000` · 1.8d.310c · 60 fps
 - [x] Fate/Samurai Remnant · `01003AE01AA76000` · experimental · 1.3.2 AYN Odin 2 · ported by @rospec14
 - [x] FIFA 21 Legacy Edition · `01000A001171A000` · experimental · v0 Xiaomi 17 (Adreno 840, Android 17) · ported by @yidefu2012-cloud
@@ -118,9 +123,11 @@ the author of the commit that introduced them.
 - [ ] Minecraft Dungeons II · `0100A7C01B792000` · 1.1.3.0 · 60 fps
 - [ ] Monster Hunter Rise · `0100B04011742000` · 16.0.2 · 60 fps
 - [ ] Monster Train 2 · `010051701FB46000` · 1.1.1
+- [x] Mortal Kombat 11 · `0100F2200C984000` · experimental
+- [x] MotoGP™18 · `0100361007268000` · playable · base game (v0) Redmi Turbo 3 (Snapdragon 8s Gen 3, Adreno 735)
 - [ ] Need For Speed™ Hot Pursuit Remastered · `010029B0118E8000` · 1.0.3 · 60 fps
 - [x] NEO: The World Ends with You · `010043B013C5C000` · playable · update 1.03 · ported by @shirai91
-- [x] NieR:Automata The End of YoRHa Edition · `010056B015FE8000` · boots · v131072 Xiaomi POCO F5 23049PCD8G (Snapdragon 7+ Gen 2 SM7475, Adreno 725, Android 15; Mesa Turnip v26 R8); Xiaomi Pad 7 2410CRP4CG (Snapdragon 7+ Gen 3 SM7675; Mesa Turnip v26 R8) · ported by @poweron0102
+- [x] NieR:Automata The End of YoRHa Edition · `010056B015FE8000` · experimental · v131072 Xiaomi POCO F5 23049PCD8G (Snapdragon 7+ Gen 2 SM7475, Adreno 725, Android 15; Mesa Turnip v26 R8); Xiaomi Pad 7 2410CRP4CG (Snapdragon 7+ Gen 3 SM7675; Mesa Turnip v26 R8); Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @poweron0102
 - [x] NieR:Automata The End of YoRHa Edition · `0100B8E016F76000` · experimental · v65536 Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @AlanConstantino
 - [x] NOBUNAGA'S AMBITION: Shinsei · `01007AB012872000` · playable · v65536 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @mijuu
 - [x] OCTOPATH TRAVELER · `010057D006492000` · boots · v327680 Red Magic Astra NP05J (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @sid350
@@ -128,7 +135,7 @@ the author of the commit that introduced them.
 - [x] OCTOPATH TRAVELER 0 (Chinese release) · `01001300232F4000` · playable · update 1.0.5 · 60 fps · the Chinese and Korean release · tested on the Xiaomi 23117RK66C (Android 16) · port with Game language: Chinese (Simplified) (`--language zh-Hans`) · ported by @zFitness
 - [x] OCTOPATH TRAVELER II · `0100A3501946E000` · playable · update 1.1.1 · 30 fps (the game's own cap) · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver · ported by @zfitness
 - [ ] Ori and the Blind Forest: Definitive Edition · `010061D00DB74000` · 1.0.2
-- [ ] Ori and the Will of the Wisps · `01008DD013200000` · 1.2.1
+- [x] Ori and the Will of the Wisps · `01008DD013200000` · experimental · v196608 POCO X3 Pro (Snapdragon 860, Adreno 640, Android 13), community test
 - [ ] Overcooked! All You Can Eat · `0100F28011892000` · 1.0.12 · 60 fps
 - [x] Paper Mario: The Origami King · `0100A3900C3E2000` · playable · update 1.0.1 · 60 fps (30 on Switch) · ported by @shirai91
 - [x] Paper Mario: The Thousand-Year Door · `0100ECD018EBE000` · wip · update 1.0.1 · 60 fps (30 on Switch) · **work in progress**: playable, but lighting flickers (walls go black for single frames after a fall) · ported by @shirai91
@@ -138,11 +145,12 @@ the author of the commit that introduced them.
 - [x] Picross S+ · `0100D7B01AE58000` · playable · update 1.0.1 · Retroid Pocket 6 / PurpleVK · menu and puzzle verified; **Mali rendering issues** · ported by @alexsg91
 - [ ] Pikmin 4 · `0100B7C00933A000` · 1.1.1 · 60 fps
 - [x] Pokémon Brilliant Diamond · `0100000011D90000` · playable · update 1.3.0 · 60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @intermission88
-- [x] Pokémon Legends: Arceus · `01001F5010DFA000` · playable · update 1.1.1 · 30 fps (as on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @shirai91
+- [x] Pokémon Legends: Arceus · `01001F5010DFA000` · playable · update 1.1.1 · 60 fps (corrected delta patch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @shirai91
 - [x] Pokémon Legends: Z-A · `0100F43008C44000` · playable · update 2.0.2 · 30 fps (as on Switch) · **tested to Lumiose station**: the city and battles not checked yet · ported by @shirai91
 - [x] Pokémon Mystery Dungeon Rescue Team DX · `01003D200BAA2000` · playable · update 1.0.2 · 30 fps (as on Switch), 60 with the 60 fps option · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · ported by @rospec14
 - [x] Pokémon Scarlet · `0100A3D008C5C000` · experimental · update 4.0.0 · 50–60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · **work in progress**: tested in the opening and the South Province fields · ported by @minhoag
 - [x] Pokémon Shield · `01008DB008C2C000` · playable · update 1.3.2 · 30 fps (as on Switch; 60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · **tested to Postwick** and in wild battles · ported by @rospec14
+- [x] Pokémon Shining Pearl · `010018E011D92000` · playable · v393216 2410DPN6CC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Pokémon Sword · `0100ABF008968000` · playable · update 1.3.2 · 30 fps (as on Switch; 60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · **tested to the Wild Area**, wild battles included; handheld mode draws blurred (docked is the default) · ported by @rospec14
 - [x] Pokémon Violet · `01008F6008C5E000` · playable · 4.0.0 AYN Odin 2 (Adreno 740, Android 13, Turnip) · ported by @rospec14
 - [ ] Portal · `01007BB017812000` · 1.0.3
@@ -194,6 +202,7 @@ the author of the commit that introduced them.
 - [x] Tales of Eternia Remastered · `010006E0230AC000` · playable · update 2.0.0 · 60 fps · ported by @shirai91
 - [ ] Team Sonic Racing · `010092B0091D0000` · 1.0.3
 - [x] Teenage Mutant Ninja Turtles: Shredder's Revenge · `0100BB8017F24000` · playable · v589824 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
+- [x] Tetris® Effect: Connected · `0100DE501433A000` · wip · v1310720 AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13)
 - [x] The Binding of Isaac: Afterbirth+ · `010021C000B6A000` · playable · v524288 OnePlus 11 CPH2449 (Snapdragon 8 Gen 2, Adreno 740, Android 15) · ported by @randall-liao
 - [ ] The Binding of Isaac: Rebirth · `01009BC00C38A000` · 1.0
 - [ ] The Great Ace Attorney Chronicles · `010036E00FB20000` · 1.0.0
@@ -209,6 +218,7 @@ the author of the commit that introduced them.
 - [x] Toy Story 3 Complete Edition · `01001DC025BC4000` · playable · v196608 Samsung Galaxy S23 Ultra SM-S918B (Snapdragon 8 Gen 2, Adreno 740, Android 17) · ported by @christianoguedes
 - [ ] Trails in the Sky 2nd Chapter · `01007A2027548000` · 1.0.4
 - [x] Trails in the Sky the 2nd (Korean release) · `0100E8B028B54000` · playable · update 1.0.3a · 60 fps in the opening scene · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver · ported by @zFitness
+- [x] Trials of Mana · `0100E2D00FE90000` · playable · 1.1.1 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16, Turnip 26.2.3)
 - [ ] TRIANGLE STRATEGY · `0100CC80140F8000` · 1.1.1 · 60 fps
 - [ ] TUNIC · `0100DA801624E000` · 1.0.3 · 60 fps
 - [x] Ultra Kaiju Monster Rancher · `01008E0019388000` · playable · update 1.0.1 · 30 fps (60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · handheld 3D resolution by default, docked in the app menu · tested through the tutorials and battles · ported by @rospec14
@@ -220,6 +230,7 @@ the author of the commit that introduced them.
 - [x] Untitled Goose Game · `010082400BCC6000` · playable · update 1.1.2 · 60 fps · ported by @christianoguedes
 - [x] Viractal: Will You Trust Your Party? · `0100FD501F95A000` · playable · update 1.4.5 · ported by @shirai91
 - [ ] Warhammer Survivors · `0100CAA026246000` · 1.0.0
+- [x] Webbed · `0100842014E72000` · playable · v0 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
 - [ ] Well Dweller · `0100217023F6C000` · 1.0.0
 - [ ] Xenoblade Chronicles 2 · `0100E95004038000` · 2.1.0
 - [x] Xenoblade Chronicles 3 · `010074F013262000` · wip · update 2.2.0 · 30 fps · **work in progress**: some effects and models don't draw yet · ported by @shirai91

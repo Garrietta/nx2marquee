@@ -254,6 +254,8 @@ Shaders captured on the device: a game can set shaders whose code is in no game 
 | `env` | `<KEY>=<VALUE>`: a host switch the game needs on Android, written to the data pack's `env.txt`; only switches of scope `profile` in the settings registry (Settings, above) |
 | `overlay` | `<tablet\|phone> <control> <x> <y>`: moves one on-screen control of that layout (`dm/android/overlay_default.tsv`) to x, y as fractions of the window, compiled into `android_profile.h` |
 
+The shared `game.tsv` key `online_sdk 1` packs the game's online SDK NRO (Epic Online Services) instead of refusing it, for a game that crashes without it (Teenage Mutant Ninja Turtles: Shredder's Revenge calls a null online object at its start-up); the profile's `env` row `DM_ONLINE_SDK=1` then lets the host load it (`hle_ro.c`). Other games keep the refusal.
+
 Per-build knowledge stays where upstream keeps it: the rewriter's cuts in `patches.py` / `dm/tools/sdk_patches.py`, keyed by build ID.
 
 The rewrite warns when an external (including provisional) profile contains a
@@ -279,6 +281,14 @@ no panel for them. A cheat file written on the phone has nothing to run it - the
 fetching one. The host keeps the pieces other things use (the tables of the places a cheat must not write, the
 write path into the code pages); they are upstream's code and stay as they are.
 
+### Observation gates after removed calls
+
+Observation gates require a function entry, a preceding `BL` call boundary, or a proof that x9–x17 are unread before the next call. A build-keyed cut that replaces a checked original `BL` with a `NOP` retains the original call boundary; a different replacement does not. The rewriter records only the original boundary at registered observation sites before applying cuts, and still checks the cut bytes, observation instruction and rewrite-site conflicts. This lets an allocator observation replace a removed constructor call without treating arbitrary NOPs as safe gate sites.
+
+### Unreal heap alignment
+
+The host Unreal allocator (`dm/host/hle_uemalloc.c`) provides at least 16-byte alignment, including requests smaller than 16 bytes. Android jemalloc has an eight-byte tiny size class, so on Android every allocation and nonzero reallocation goes through the aligned allocation path (`zone_alignment_suffices`), whatever the requested size; elsewhere a 16-byte request uses the native allocator directly. Shrinking a block preserves that minimum too, and reallocating an existing block to zero still frees it. This matters for PhysX, whose allocator wrapper can report a misaligned non-null result and return null to a caller that expects allocation to succeed.
+
 ## The port
 
 `python -m porter port <game file> -k <prod.keys>` (the phone app's **Port** action) runs these stages. The slow ones (extraction, rewrite, shader split, the translator build, the Vulkan shaders) keep their output with a key of their inputs and are skipped on the next run when the key is unchanged; the host build is incremental (`build.py`), and the data pack is made again each time. The manifest records `profile_h` (the hash of the `game_profile.h` the host was built from — the alias headroom is in there) and the RomFS's place: together these are the pack's **build fingerprint**; the runtimes folder's `build.json` carries the same. The fingerprint is a record, not a gate: the app loads a runtime whose marker is in place and **never rebuilds it for a version difference — an app update leaves every installed game alone**. A rebuild happens only when the runtime is missing or incomplete (the host or a hook is gone, so nothing can load), or when the player asks for one, during the game page's loading phase - there is no separate update button or foreground service any more. Completed packs run without source files or a build workspace.
@@ -294,6 +304,13 @@ module at a time. Direct callers that omit `J` retain the CPU-based default
 (at least two workers, or four if the CPU count is unavailable). This limits
 concurrent processes, not the memory used by one module. Changing the count
 does not invalidate completed rewrite outputs.
+
+The shared rewriter recognizes indirect `br x18` tail calls after fixed-size
+stack frames as well as the existing terminal and post-index frame-pop forms.
+The fixed-frame form requires matching stack allocation/deallocation and saved
+frame/link registers, an unclobbered pointer load (`ldr` or `ldp`), and control
+flow that cannot skip the load or frame restore. Unproven frame aliases, stack
+stores and control flow remain rejected; unknown jumps still stop rewriting.
 
 Shader reuse checks the generated bundle against its receipt. Windows uses size
 and modification time for the fast path. POSIX also checks change time and file
