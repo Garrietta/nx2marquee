@@ -321,6 +321,9 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
     var cfg by remember(f.absolutePath, viewModel.preparedConfig) {
         mutableStateOf(viewModel.preparedConfig ?: lib.configOf(f))
     }
+    // 切换构建包后重跑轻量 inspect：所选配置自带 profile/<tid>/ 时生效树里就有了这局的档案，
+    // 「尚未适配」的判定要按新树重算（首轮与同一核心由 VM 的门去重，不循环）
+    LaunchedEffect(cfg.buildCore) { viewModel.reinspectForConfig(f, cfg.buildCore) }
     // 配置默认展开：选中游戏后玩家一眼看到当前选项
     var configOpen by remember(f.absolutePath) { mutableStateOf(true) }
     val storageOk = actions.storageOk()

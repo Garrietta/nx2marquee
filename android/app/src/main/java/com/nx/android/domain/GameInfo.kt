@@ -87,8 +87,14 @@ sealed interface GameRead {
 
 /** Reads what a game file holds. The app's own reading of it is the porter's. */
 interface GameInspector {
-    /** What the file holds and whether it can be ported, or why that could not be read. */
-    suspend fun inspect(gameFile: String, keys: String): GameRead
+    /**
+     * What the file holds and whether it can be ported, or why that could not be read.
+     *
+     * [config] is the build core the answer should reflect (a configs/ folder name, "" = main):
+     * a config carries the game's profile in its profile/ folder, so the adapted verdict changes
+     * with it - the read looks the profile up in the tree as the build would see it.
+     */
+    suspend fun inspect(gameFile: String, keys: String, config: String = ""): GameRead
 }
 
 /**

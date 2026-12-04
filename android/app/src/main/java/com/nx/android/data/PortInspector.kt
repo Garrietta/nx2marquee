@@ -1,5 +1,6 @@
 package com.nx.android.data
 
+import com.nx.android.core.storage.AppPaths
 import com.nx.android.domain.GameInfoJson
 import com.nx.android.domain.GameInspector
 import com.nx.android.domain.GameRead
@@ -9,6 +10,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.util.concurrent.TimeUnit
@@ -23,20 +25,25 @@ import kotlinx.coroutines.withContext
  * and does not ask twice for the same file.
  */
 @Singleton
-class PortInspector @Inject constructor(
+class PortInspector internal constructor(
     private val launcher: GuestProcessLauncher,
     private val environment: EnvironmentSetup,
+    private val configsDir: File,
 ) : GameInspector {
+
+    @Inject
+    constructor(launcher: GuestProcessLauncher, environment: EnvironmentSetup, paths: AppPaths) :
+        this(launcher, environment, paths.configs)
 
     /** The read's time limit; a var so a test can shorten it. */
     internal var timeoutMs: Long = TIMEOUT_MS
 
-    override suspend fun inspect(gameFile: String, keys: String): GameRead = withContext(Dispatchers.IO) {
+    override suspend fun inspect(gameFile: String, keys: String, config: String): GameRead = withContext(Dispatchers.IO) {
         // the guest cannot start without the environment: say so instead of coming back with nothing
         if (!environment.ready) return@withContext GameRead.Failed("", GameRead.Kind.ENV_NOT_READY)
         val args = mutableListOf("-m", "porter.phone_cli", "inspect", gameFile, "--json")
         if (keys.isNotBlank()) args += listOf("-k", keys)
-        val process = runCatching { launcher.guest(args) }.getOrElse { e ->
+        val process = runCatching { launcher.guest(args, configEnv(configsDir, config)) }.getOrElse { e ->
             return@withContext GameRead.Failed(e.message.orEmpty(), GameRead.Kind.NO_ANSWER)
         }
         val output = readOutput(process, timeoutMs) ?: return@withContext GameRead.Failed("", GameRead.Kind.TIMEOUT)
@@ -69,6 +76,19 @@ class PortInspector @Inject constructor(
     companion object {
         /** The guest Python starts in seconds; a read that takes longer than this is not going to arrive. */
         const val TIMEOUT_MS = 90_000L
+
+        /**
+         * The effective tree of the chosen build core, for the profile lookup only: the config's
+         * profile/ folder joins the search (first), the same pair of variables a port sets when it
+         * stages the config (porter's _staged_reexec). An inspect never compiles, so the overlay
+         * needs no staging; "" (main) adds nothing.
+         */
+        internal fun configEnv(configsDir: File, config: String): Map<String, String> =
+            if (config.isBlank()) emptyMap()
+            else mapOf(
+                "DM_GAMES_DIR" to File(configsDir, "$config/profile").absolutePath,
+                "DM_GAMES_FIRST" to "1",
+            )
     }
 }
 

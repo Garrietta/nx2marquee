@@ -14,6 +14,20 @@ import org.junit.Test
 class GameInfoReaderTest {
 
     @Test
+    fun `the build core rides along to the inspector`() = runTest {
+        val inspector = FakeInspector()
+        inspector.answers["/games/one.nsp"] = GameRead.Report(GameInfo(titleId = "0100AAAA00000000"))
+        val reader = GameInfoReader(inspector, backgroundScope)
+
+        reader.read(File("/games/one.nsp"), "", "edge")
+        runCurrent()
+        reader.read(File("/games/one.nsp"), "")
+        runCurrent()
+        // 切换构建包的重读:核心原样传给 inspect(生效树口径);默认 main 是空串
+        assertEquals(listOf("edge", ""), inspector.configs)
+    }
+
+    @Test
     fun `the same file is read again, so a changed game folder is seen`() = runTest {
         val inspector = FakeInspector()
         inspector.answers["/games/one.nsp"] = GameRead.Report(GameInfo(titleId = "0100AAAA00000000", packVersion = "v0"))
@@ -111,11 +125,13 @@ class GameInfoReaderTest {
 
     private class FakeInspector : GameInspector {
         val calls = mutableListOf<String>()
+        val configs = mutableListOf<String>()
         val answers = HashMap<String, GameRead>()
         val gates = HashMap<String, CompletableDeferred<GameRead>>()
 
-        override suspend fun inspect(gameFile: String, keys: String): GameRead {
+        override suspend fun inspect(gameFile: String, keys: String, config: String): GameRead {
             calls += gameFile
+            configs += config
             gates[gameFile]?.let { return it.await() }
             return answers[gameFile] ?: GameRead.Failed("", GameRead.Kind.NO_ANSWER)
         }
