@@ -33,6 +33,9 @@ title.keys
 # The tools' local caches (the credits the checklist generator resolved, and the like)
 /.cache/
 
+# The build farm's local state, when NX2A_FARM_DIR points into the checkout
+/.farm/
+
 # The phone app: the payload it ships (the rootfs, the build tools) and the Gradle build
 /packaging/android-apk/.cache/
 /android/build/
