@@ -51,8 +51,8 @@ the author of the commit that introduced them.
 - [x] Captain Toad: Treasure Tracker · `01009BF0072D4000` · playable · update 1.4.2 · 60 fps · ported by @shirai91
 - [x] Cardfight!! Vanguard Dear Days 2 · `0100B6F01DAF6000` · playable · update 1.7.2 · 30 fps, 60 with the 60 fps box · tested on the AYN Odin 2 with a Turnip driver · ported by @rospec14
 - [x] Castlevania: Belmont's Curse · `0100BA4026E94000` · playable · update 1.1.0 · 60 fps · ported by @shirai91
-- [x] Catherine: Full Body · `0100BC4010896000` · experimental · v0 Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zFitness
 - [ ] Catherine: Full Body · `0100BF00112C0000` · 1.0.1a
+- [x] Catherine: Full Body (Korean / Chinese release) · `0100BC4010896000` · experimental · v0 Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zFitness
 - [x] Celeste · `01002B30028F6000` · playable · update 1.4.1.1 · 60 fps · ported by @shirai91
 - [ ] Chained Echoes · `0100C510166F0000` · 1.1.1
 - [x] Crash™ Team Racing Nitro-Fueled · `0100F9F00C696000` · boots · v983040 Samsung Galaxy S23+ SM-S916B (Snapdragon 8 Gen 2, Adreno 740, Android 16)
