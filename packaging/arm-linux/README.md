@@ -100,6 +100,7 @@ removal:
 | Porter config (incl. prod.keys reference) | `~/.config/nx2a/porter/config.json` |
 | Library of ported games | `~/.local/share/nx2a/library` |
 | Porter working resources | `~/.local/share/nx2a/work` |
+| Build configs (edge, imported) | `~/.local/share/nx2a/configs` |
 | Caches | `~/.local/share/nx2a/cache` |
 | Logs (one per game run) | `~/.local/state/nx2a/logs` |
 
@@ -172,6 +173,13 @@ no PySide6.
   the Linux build — see `nxnative/dm/android/build.py`.
 - `launcher/settings.py` `PACKAGE_ROOT` is what makes the frozen package find its own pieces:
   `__file__` lives inside `_internal/` there, so the root is the executable's folder.
+- The AppDir also stages `configs/edge` — the built-in edge build config the launcher seeds
+  into `~/.local/share/nx2a/configs/` on the first run (an existing local edge is never
+  overwritten; `main` needs no folder and always builds). The build generates it with
+  `devtools/build_edge_config.py --base <ref> --edge <ref>` (`--edge-base`/`--edge-ref`,
+  default `arm..arm-quick`; an empty diff stages nothing). A machine without the script or
+  the refs — CI builds from a tag — gets a warning and no edge config: generate the folder
+  ahead and pass it with `--edge-config DIR` there.
 
 The descriptions above stay true of `build_appimage.py` (the AppDir + `AppRun` + system
 python3 chain); they are not the shape of the frozen package.

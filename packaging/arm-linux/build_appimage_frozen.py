@@ -133,6 +133,42 @@ def stage_payload(appdir: Path, source: Path) -> None:
         shutil.copytree(source / piece, appdir / piece, symlinks=True, ignore=EXCLUDE)
 
 
+def stage_edge_config(appdir: Path, a, work: Path) -> None:
+    """The built-in edge build config, staged as configs/edge: the launcher seeds it into
+    the player's configs folder on the first run (main needs no folder and always builds).
+
+    --edge-config hands a ready-made folder (CI: generated ahead with
+    devtools/build_edge_config.py, where the tag's checkout has no arm/arm-quick refs);
+    without it the build runs the generator on --edge-base..--edge-ref.  A checkout
+    without the script, or refs that do not resolve, gets a warning and no edge config —
+    the edge is an enhancement, never a build blocker."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))   # for porter.config_store's manifest reading
+    from porter import config_store
+    source = a.edge_config.resolve() if a.edge_config is not None else None
+    if source is None:
+        script = ROOT / 'devtools' / 'build_edge_config.py'
+        if not script.is_file():
+            note('[RED] devtools/build_edge_config.py is not in this tree: the package carries no edge config')
+            return
+        generated = work / 'edge-config' / 'edge'
+        run = subprocess.run([sys.executable, str(script), '--base', a.edge_base,
+                              '--edge', a.edge_ref, '--out', str(generated), '--skip-empty'],
+                             cwd=str(ROOT))
+        if run.returncode:
+            note(f'[RED] the edge config generator failed ({a.edge_base}..{a.edge_ref}): '
+                 'the package carries no edge config')
+            return
+        if not (generated / 'manifest.json').is_file():
+            note(f'>> no edge config: {a.edge_base} is {a.edge_ref} (nothing the overlay could carry)')
+            return
+        source = generated
+    if not config_store.read_manifest(source):
+        sys.exit(f'{source} is not an edge config folder (no readable manifest.json with a known schema)')
+    note(f'configs/edge from {source}')
+    shutil.copytree(source, appdir / 'configs' / 'edge', symlinks=True, ignore=EXCLUDE)
+
+
 def stage_entry(appdir: Path, version: str) -> None:
     """What makes the folder an AppDir: the entry, the version, the menu entry, the icon."""
     apprun = appdir / 'AppRun'
@@ -253,6 +289,14 @@ def main() -> int:
                         help='the python PyInstaller runs with (default: this one)')
     parser.add_argument('--out', type=Path, default=ROOT / 'dist', help='where the AppImage is written')
     parser.add_argument('--label', default='', help='append -<label> to the file name (a candidate build)')
+    parser.add_argument('--edge-config', type=Path, default=None,
+                        help='a ready-made edge config folder to ship as configs/edge (CI: generated ahead '
+                             'with devtools/build_edge_config.py); without it the build runs the generator '
+                             'on --edge-base..--edge-ref')
+    parser.add_argument('--edge-base', default='arm',
+                        help='the base ref the generated edge config diffs against (default: %(default)s)')
+    parser.add_argument('--edge-ref', default='arm-quick',
+                        help='the ref the generated edge config carries (default: %(default)s)')
     a = parser.parse_args()
 
     if os.uname().machine != 'aarch64':
@@ -284,6 +328,7 @@ def main() -> int:
         note(f'staged program: {appdir}')
         stage_engine(appdir, a.with_profiles)
         stage_payload(appdir, payload_source(payload, work))
+        stage_edge_config(appdir, a, work)
         stage_entry(appdir, version)
         squash(appdir, out, runtime, work)
 
