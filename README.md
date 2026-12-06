@@ -22,6 +22,11 @@ Not an emulator. Porting, building and running all happen on the device — no c
 
 </div>
 
+> **This fork (nx2marquee)** adds a **Discover** tab: every game the porter knows, searchable, with the
+> game files you already have for each one — on the phone, in your own Premiumize cloud, or on your own
+> server (a directory listing or a JSON file list) — matched by title ID or by name, downloaded into
+> one folder per game, and handed to the Builds tab to port. See [docs/DISCOVER.md](docs/DISCOVER.md).
+
 Port your own Switch games to Android, natively: the game's own arm64 code runs on the device, with the Switch's system services stood in for by a host and NVN graphics replayed on Vulkan. Pick the game's file, click **Port**, and get the game's data pack, which the nx2Arm app on the phone runs. Bring your own game files and keys; this repository holds no game content and no keys.
 
 This repository is nx2Arm, built on nx2android — the PC tool that ports a Switch game and packages the APK. nx2Arm moves that to the phone: give it the game's files and it compiles and runs them on the device itself, with no computer in the loop.

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
@@ -107,6 +108,7 @@ import com.nx.android.feature.builds.BuildsRoute
 import com.nx.android.feature.builds.SupportedGamesOverlay
 import com.nx.android.feature.builds.BuildsViewModel
 import com.nx.android.feature.community.CommunityRoute
+import com.nx.android.feature.discover.DiscoverRoute
 import com.nx.android.feature.drivers.DriverRoute
 import com.nx.android.feature.environment.EnvBuildDialog
 import com.nx.android.feature.environment.EnvBuildViewModel
@@ -153,6 +155,9 @@ enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
     LIBRARY(R.string.app_tab_library, Icons.Filled.SportsEsports),
     BUILDS(R.string.app_tab_builds, Icons.Filled.Inventory2),
     COMMUNITY(R.string.app_tab_community, Icons.Filled.Public),
+    // the games the porter knows, and the player's own files for them (feature/discover): last, so the
+    // tabs' numbers the notifications carry (EXTRA_TAB) stay what they were
+    DISCOVER(R.string.app_tab_discover, Icons.Filled.TravelExplore),
 }
 
 /**
@@ -632,6 +637,14 @@ fun MainScreen(
                     Tab.COMMUNITY -> CommunityRoute(
                         onGoBuilds = { tab = Tab.BUILDS.ordinal },
                     )
+
+                    // a dump on the phone goes to the builds page as its target, the same door the
+                    // library's "build" takes; the folder picker is the shell's (it covers the screen)
+                    Tab.DISCOVER -> DiscoverRoute(
+                        onPort = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
+                        onRequest = onRequest,
+                        navActive = navHost == NavHost.LIBRARY,
+                    )
                 }
             }
             if (port.running || buildsViewModel.gameInfo.reading) {
@@ -747,6 +760,7 @@ fun MainScreen(
                 Tab.LIBRARY -> PageState("library", hero?.titleId.orEmpty(), hero?.label.orEmpty(), facts)
                 Tab.BUILDS -> PageState("builds", buildGame?.titleId.orEmpty(), buildGame?.name.orEmpty(), facts)
                 Tab.COMMUNITY -> PageState("community", "", "", facts)
+                Tab.DISCOVER -> PageState("discover", "", "", facts)
             }
             pageState.setMain(state)
         }

@@ -73,6 +73,13 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val FILE_PROVIDER = "file.provider"
         // the assistant's in-game entry: the slim handle on the game screen's left edge (on by default)
         const val AGENT_BADGE = "agent.badge"
+        // the Discover page's sources (data/discover/DiscoverSources.kt): the player's own servers (a JSON
+        // list of id, name, URL, user), the folders on the phone it looks in, and the secrets - each
+        // server's password and the Premiumize API key, encrypted with a key of the phone's keystore
+        const val DISCOVER_SERVERS = "discover.servers"
+        const val DISCOVER_FOLDERS = "discover.folders"
+        const val DISCOVER_PREMIUMIZE = "discover.premiumize"
+        const val DISCOVER_SECRET_PREFIX = "discover.secret."
     }
 
     val prefs: SharedPreferences = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
