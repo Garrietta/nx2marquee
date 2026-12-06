@@ -41,4 +41,11 @@ jobs:
         run: |
           echo "::add-matcher::.github/matchers/kotlin.json"
           cd android
-          ./gradlew :app:compileReleaseKotlin :app:testReleaseUnitTest -PnoPayload --console=plain --continue
+          set +e
+          ./gradlew :app:compileReleaseKotlin :app:testReleaseUnitTest -PnoPayload --console=plain --continue 2>&1 | tee ../gradle.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # the end of Gradle's own output as one annotation: what went wrong, readable without the log
+            grep -v '^\s*$' ../gradle.log | tail -n 70 | python3 -c "import sys; t=sys.stdin.read(); print('::error title=gradle (last lines)::' + t.replace('%','%25').replace('\r','').replace('\n','%0A'))"
+          fi
+          exit $status
