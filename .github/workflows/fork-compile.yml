@@ -1,0 +1,44 @@
+name: Compile (fork)
+
+# This fork (nx2marquee) changes the app's Kotlin a lot, and the full APK build takes the payload with it.
+# This is the quick check: the app's Kotlin compiled and its unit tests run, without the payload, with the
+# compiler's errors and the failed tests as annotations on the commit (.github/matchers/kotlin.json).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['nx2marquee', 'nx2marquee-wip']
+
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: the SDK parts the build needs
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          yes | sdkmanager --licenses > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: nx2a-gradle-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: nx2a-gradle-
+      - name: the Kotlin and the unit tests
+        run: |
+          echo "::add-matcher::.github/matchers/kotlin.json"
+          cd android
+          ./gradlew :app:compileReleaseKotlin :app:testReleaseUnitTest -PnoPayload --console=plain --continue

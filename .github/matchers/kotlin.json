@@ -1,0 +1,38 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "kotlin-error",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^e: file://(?:/home/runner/work/[^/]+/[^/]+/)?(.+?):(\\d+):(\\d+) (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
+      ]
+    },
+    {
+      "owner": "kotlin-error-plain",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^e: (?!file://)(.*)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "junit-failure",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(\\S+Test) > (.+) FAILED$",
+          "message": 2,
+          "code": 1
+        }
+      ]
+    }
+  ]
+}
