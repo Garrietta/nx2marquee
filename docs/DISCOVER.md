@@ -75,6 +75,19 @@ times). A downloaded `.zip` is unpacked into the same folder and removed. A fore
 (`DownloadService`) keeps the process alive while anything is downloading, with the progress in its
 notification.
 
+## Building this fork
+
+This fork is its own app, so it installs beside the official nx2arm: the id is `com.nx.arm.marquee`
+and the home screen calls it **nx2marquee**. Every build is signed with the fork's key,
+`android/signing/nx2marquee.p12` (a PKCS#12 keystore, alias `nx2marquee`, its key encrypted with a
+random password), so each build installs over the one before it. The password is not in the
+repository: it is the repository secret `NX2A_KEYSTORE_PASSWORD`, and a build without it stops rather
+than ship an APK signed with a throwaway key.
+
+A push of the `nx2marquee` branch (or *Run workflow* on the *Android app* workflow) builds the APK;
+it is the run's artifact `nx2arm-android-apk`. The fork's app keeps the upstream's version name, so it
+takes its game profiles package from the upstream release of that version.
+
 ## What is verified, and what is not
 
 - Unit tests cover the catalog, the title IDs, the matching, the listings and the file names

@@ -60,7 +60,7 @@ python -m porter tools --download                        # missing toolchains, a
 
 - Rebuild the host/shaders: `nxnative/dm/android/build.py`.
 - The device is in `devtools/device.json`; prefer `tools/platform-tools/adb`, or `~/Library/Android/sdk/platform-tools/adb` when present.
-- CI `.github/workflows/android-apk.yml` is triggered only by tags or manually; pushing a branch builds nothing.
+- CI `.github/workflows/android-apk.yml` is triggered only by tags or manually; pushing a branch builds nothing. This fork (`Garrietta/nx2marquee`) also builds on a push of its `nx2marquee` branch, as its own app (`com.nx.arm.marquee`, signed with `android/signing/nx2marquee.p12` and the secret `NX2A_KEYSTORE_PASSWORD`); see `docs/DISCOVER.md`.
 
 ### Tablet Droidspaces: ARM Linux
 

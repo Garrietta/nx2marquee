@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">nx2arm</string>
+    <!-- The fork's name on the home screen and in the app list: it installs beside the official nx2arm -->
+    <string name="launcher_name" translatable="false">nx2marquee</string>
     <string name="app_tab_library">Library</string>
     <string name="app_tab_builds">Builds</string>
     <string name="app_tab_settings">Settings</string>

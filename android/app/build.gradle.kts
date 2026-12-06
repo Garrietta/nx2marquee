@@ -24,12 +24,17 @@ val jniLibsDir = rootProject.layout.projectDirectory.dir("../packaging/android-a
 // The app's own signing key: a keystore of the project's, so that every build of the app (this machine, CI, the
 // release) carries the same signature and installs over the one before it. Android refuses an update whose
 // signature differs (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the debug keystore of a machine is that machine's:
-// two builds from two machines can never replace each other. The keystore is not in the repository: it lives in
-// ~/.android/nx2android.keystore (or wherever NX2A_KEYSTORE points), and CI gets it from the secret
-// NX2A_KEYSTORE_B64. Without it the build falls back to the machine's debug key, which is good enough for a
-// build nobody installs over another.
+// two builds from two machines can never replace each other. Without the key the build falls back to the
+// machine's debug key, which is good enough for a build nobody installs over another.
 fun envOf(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
-val nx2aKeystore = File(envOf("NX2A_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/nx2android.keystore")
+
+// This fork (nx2marquee) signs with a key of its own, the same for every build of the fork, so each one
+// installs over the one before it: android/signing/nx2marquee.p12, a PKCS#12 keystore whose
+// key is encrypted (PBKDF2 + AES-256) with a random password that is NOT in the repository - CI gets it
+// from the secret NX2A_KEYSTORE_PASSWORD. Without the password (a local build) the machine's debug key
+// signs instead. NX2A_KEYSTORE still points at another keystore when it is set.
+val nx2aKeystore = File(envOf("NX2A_KEYSTORE") ?: rootProject.file("signing/nx2marquee.p12").path)
+val nx2aKeystoreReady = nx2aKeystore.isFile && envOf("NX2A_KEYSTORE_PASSWORD") != null
 
 
 // The list of the games the porter knows (docs/PORT_CHECKLIST.md): the build page shows it, so the
@@ -84,18 +89,20 @@ android {
     compileSdk = 37
 
     signingConfigs {
-        if (nx2aKeystore.isFile) {
+        if (nx2aKeystoreReady) {
             create("nx2android") {
                 storeFile = nx2aKeystore
-                storePassword = envOf("NX2A_KEYSTORE_PASSWORD") ?: "nx2android"
-                keyAlias = envOf("NX2A_KEYSTORE_ALIAS") ?: "nx2android"
-                keyPassword = envOf("NX2A_KEY_PASSWORD") ?: envOf("NX2A_KEYSTORE_PASSWORD") ?: "nx2android"
+                storePassword = envOf("NX2A_KEYSTORE_PASSWORD")
+                keyAlias = envOf("NX2A_KEYSTORE_ALIAS") ?: "nx2marquee"
+                keyPassword = envOf("NX2A_KEY_PASSWORD") ?: envOf("NX2A_KEYSTORE_PASSWORD")
             }
         }
     }
 
     defaultConfig {
-        applicationId = "com.nx.arm"
+        // The fork's own id (nx2marquee): it installs beside the official com.nx.arm, each with its own data
+        // (environment, ported games, settings). The code's namespace stays com.nx.android.
+        applicationId = "com.nx.arm.marquee"
         minSdk = 28   // the P30 Pro (API 28) is the user's build-test device: some games error on it (the host's TLS contract needs Android 10 to RUN), accepted
         // SDK 29 from the platform enforces W^X for app data: the guest programs under files/rootfs could not
         // be exec'd at all. The app is not on Google Play (it ships as an APK from the project's releases).

@@ -18,8 +18,8 @@
 # game profiles (nx2arm-profiles-r<version>-<commit>.zip), which the app does not carry - the player imports it
 # into their own folder (the app's environment check has the button).
 #
-# Only a tag builds: a push of the branch builds nothing. The tag is pushed right before the release is made,
-# and the build waits for that release to appear before it attaches the APK to it.
+# A tag builds the release: the tag is pushed right before the release is made, and the build waits for that
+# release to appear before it attaches the APK to it. In this fork a push of the nx2marquee branch builds as well.
 #
 # A tag's build also tells the QQ group: the announcement (the version, the release's Chinese changelog, the
 # release's page and the netdisk link) goes out once the APK is attached. It is an extra: it never fails the
@@ -29,7 +29,14 @@ name: Android app
 on:
   workflow_dispatch:   # a build of the branch, kept as the run's artifact
   push:
-    tags: ['v*']      # a tag only: a branch push builds nothing
+    tags: ['v*']      # a tag: the release's APK
+    # This fork (nx2marquee): a push of its own branch builds the APK too, kept as the run's artifact
+    # (nx2arm-android-apk) - the fork's builds are installed from there, not from a release
+    branches: ['nx2marquee']
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true   # a newer push to the same branch replaces the build
 
 permissions:
   contents: write   # the release's assets (the APK)
@@ -73,17 +80,18 @@ jobs:
           key: nx2a-android-payload-v1
       - name: the app's signing key
         run: |
-          # A release is signed with the project's own key: it must be the key every earlier build was signed
-          # with, or a phone that installed one can never install this one over it. Without the secret the
-          # build falls back to the runner's throwaway debug key - fine for a look, useless for a player.
-          if [ -n "$NX2A_KEYSTORE_B64" ]; then
-            echo "$NX2A_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nx2arm.keystore"
-            echo "NX2A_KEYSTORE=$RUNNER_TEMP/nx2arm.keystore" >> "$GITHUB_ENV"
-          else
-            echo "::warning::the secret NX2A_KEYSTORE_B64 is missing: the APK carries the runner's debug key and cannot be installed over an earlier one"
+          # This fork (nx2marquee) signs every build with its own key, android/signing/nx2marquee.p12, so each
+          # build installs over the one before it. The keystore is in the repository, encrypted; its password
+          # is the secret NX2A_KEYSTORE_PASSWORD (the app step below reads it). A build without it would carry
+          # the runner's throwaway debug key, which no later build could install over - so it stops here.
+          if [ -z "$NX2A_KEYSTORE_PASSWORD" ]; then
+            echo "::error::the secret NX2A_KEYSTORE_PASSWORD is missing (Settings > Secrets and variables > Actions)"
+            exit 1
           fi
+          echo "NX2A_KEYSTORE=$GITHUB_WORKSPACE/android/signing/nx2marquee.p12" >> "$GITHUB_ENV"
+          echo "NX2A_KEYSTORE_ALIAS=nx2marquee" >> "$GITHUB_ENV"
         env:
-          NX2A_KEYSTORE_B64: ${{ secrets.NX2A_KEYSTORE_B64 }}
+          NX2A_KEYSTORE_PASSWORD: ${{ secrets.NX2A_KEYSTORE_PASSWORD }}
       - name: the tests
         # A targeted subset: the pieces this build touches. The full suite is `tests.yml`'s
         # job (every push, this tag's push included).
@@ -106,6 +114,7 @@ jobs:
           bash packaging/android-apk/build_apk.sh release --payload-ref arm --edge-ref HEAD
         env:
           GH_TOKEN: ${{ github.token }}   # the payload release is public
+          NX2A_KEYSTORE_PASSWORD: ${{ secrets.NX2A_KEYSTORE_PASSWORD }}   # the fork's signing key (above)
       - name: the game profiles package
         # The app does not carry the game profiles (half a gigabyte of shader tables): the player imports a package into
         # their own folder (the environment check has the button). The APK build cuts it beside the assets (the cache) and
@@ -155,8 +164,8 @@ jobs:
           done
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: startsWith(github.ref, 'refs/tags/')
-        name: the QQ group's announcement
+      - if: startsWith(github.ref, 'refs/tags/') && github.repository == 'zFitness/nx2androidX'
+        name: the QQ group's announcement   # the upstream project's group: a fork announces nothing
         # The announcement is an extra: a refused token, a group that took the bot out, a link the platform
         # refuses - none of it may fail the release's build.
         continue-on-error: true

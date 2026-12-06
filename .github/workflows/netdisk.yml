@@ -25,6 +25,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.repository == 'zFitness/nx2androidX'   # the upstream project's netdisks: a fork publishes nowhere
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
