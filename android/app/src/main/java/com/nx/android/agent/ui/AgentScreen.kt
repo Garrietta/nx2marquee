@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -174,8 +175,10 @@ fun AgentScreen(
     // the light sheet: everything inside resolves ink-on-white, whatever the app's dark theme says
     MaterialTheme(colorScheme = AgentLightScheme, typography = AgentTypography) {
     Box(Modifier.fillMaxSize().background(AgentPalette.Ground)) {
+        // The page turns with the phone now (it used to force portrait): on a wide window - a foldable's
+        // inner screen, a phone on its side - the conversation keeps a reading width, centered
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            Modifier.align(Alignment.TopCenter).widthIn(max = 820.dp).fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AgentTopBar(

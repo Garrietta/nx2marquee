@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import com.nx.android.core.ui.layout.LocalWindowLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HelpOutline
@@ -101,7 +103,7 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
     var tutorial by remember { mutableStateOf<TutorialAnchor?>(null) }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().padding(horizontal = LocalWindowLayout.current.gutter, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,8 +173,12 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
         if (!viewModel.loading && !viewModel.failed && viewModel.shown.isEmpty()) {
             Hint(stringResource(R.string.community_no_match))
         }
-        LazyColumn(
+        // One column of cards on a phone; on a wide window (a foldable's inner screen, a tablet) as many
+        // columns as fit 420dp cards, so a card does not stretch across the whole screen
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(viewModel.shown, key = { it.tid }) { game ->

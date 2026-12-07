@@ -1,29 +1,54 @@
 # Discover: the games you can port, and your files for them
 
-The **Discover** tab (the fourth tab of the phone app, `feature/discover/`) lists every game the porter
-knows — the rows of [PORT_CHECKLIST.md](PORT_CHECKLIST.md), the same list the Builds page's
-"supported games" cover shows — and ties the player's own game files to them: the dumps on the
-phone, in the player's own Premiumize cloud and on the player's own server. It is Marquee's library
-search and file linking (`Garrietta/ONE-Launcher`, branch `marquee-redesign`) carried over to nx2Arm's
-catalog and look.
+The **Discover** tab (the second tab of the phone app, after the library; `feature/discover/`) lists
+every game the porter knows — the rows of [PORT_CHECKLIST.md](PORT_CHECKLIST.md) — and ties the
+player's own game files to them: the dumps on the phone, in the player's own Premiumize cloud and on
+the player's own server. It is Marquee's library search and file linking (`Garrietta/ONE-Launcher`,
+branch `marquee-redesign`) carried over to nx2Arm's catalog and look. The tab's code number stays the
+last one (`Tab.DISCOVER`), so the numbers the notifications carry did not move; only the shown order
+(`Tab.displayOrder`) puts it second.
 
 ## What the page shows
 
-- **The list** (left): every game, with its status dot (green playable, yellow work in progress or
+- **The list**: every game, with its status dot (green playable, yellow work in progress or
   boots, orange experimental, grey profile only), its title ID, and a chip for every source that has
   a file for it. Search by name or title ID; filter by *All*, *Ported* (has an `android.tsv`), *Has
   files*, *Ready to port* (ported and a base game dump is somewhere).
-- **The game** (right): its status and the checklist's facts, its files (base game, update, DLC; where
+- **The game**: its status and the checklist's facts, its files (base game, update, DLC; where
   each is; matched by title ID or by name), and the three things a port needs — the base game's dump
-  on the phone, `prod.keys`, and the port on the Builds tab.
+  on the phone, `prod.keys`, and the port on the Builds tab. A game already in the library has
+  *Open in library*.
+- On a wide window the list and the game sit side by side; on a narrow one (a phone upright, a
+  foldable's cover screen) the list fills the page and the game opens over it, closed by its back
+  arrow, the system back or the gamepad's back.
 - **The actions**: *Download* fetches a file from a server or the cloud; *Unpack* takes the dumps out
   of a `.zip`; *Port* hands a dump on the phone to the Builds page as its target (the same door the
   library's build button uses). The gamepad works too: up/down walk the list, confirm takes the first
   action.
 
+## The same files elsewhere in the app
+
+The sources are read once (`DiscoverViewModel`, shared by the whole main screen) and shown where the
+player already is, not only on the Discover tab:
+
+- **Library**: a *Ready to port* shelf under the selected game (one line above the details on a
+  short window, such as a phone on its side): games not yet in the library with a base game dump in
+  a source, the ones on this phone first. A tile ports a dump on the phone in one tap, downloads one
+  elsewhere, and opens the game on Discover otherwise. An empty library shows the shelf too.
+- **A game's panel** (the library's details): the game's files from the sources — the base game,
+  its update and DLC — with the same Download / Unpack / Port buttons and their progress.
+- **Builds**: *From your sources* under *Start a port*: the same ready games, so a port can start
+  without browsing the phone for the file. *Browse games* (the old *Game list*) opens the Discover
+  tab.
+- **The top bar**: a downloads chip while anything downloads (tapping it opens Discover), and a line
+  per download in the activity bar under it. A download that lands or fails is said once, wherever
+  the player is.
+- **Settings → Game sources**: where the sources are added and removed (below).
+
 ## Sources
 
-Opened with **Sources** on the page. Everything is the player's own; nothing is prefilled.
+In **Settings → Game sources** (the Discover tab's tune button opens it). Everything is the player's
+own; nothing is prefilled.
 
 | Source | What is read | Kept where |
 |---|---|---|
@@ -75,6 +100,25 @@ times). A downloaded `.zip` is unpacked into the same folder and removed. A fore
 (`DownloadService`) keeps the process alive while anything is downloading, with the progress in its
 notification.
 
+## Window sizes (foldables)
+
+The main screen turns with the phone (`android:screenOrientation="fullUser"`; the game's own screen
+keeps its landscape) and lays out by the window's size, not the device:
+`core/ui/layout/WindowLayout.kt` reads the window (`ProvideWindowLayout`, at the app's root) and the
+screens ask it (`LocalWindowLayout`). Width and height classes break at 600 / 840 dp and 480 / 900 dp.
+A fold, unfold or turn only lays the screen out again (the activity's `configChanges`), so nothing is
+reloaded.
+
+| Window (Galaxy Z Fold 8, about) | What changes |
+|---|---|
+| Cover, upright (475 x 750 dp) | Tabs in a bottom bar; the top bar keeps the title, the environment dot and a *More* menu (import, refresh, FAQ). Discover shows one pane at a time; a game's panel, the settings' sections (as a scrolling row) and the source fields go full width. The assistant opens as a full page. |
+| Cover, on its side (750 x 475 dp) | Tabs in the top bar, labels smaller, the rest in *More*. A short window: the library's ready games as one line. Discover in two panes; the assistant still a full page. |
+| Inner, upright (700 x 930 dp) | As on the cover's side, but tall: the library's shelf under the selected game. The community's cards in one column. |
+| Inner, on its side (930 x 700 dp) | The assistant as a side drawer, the community's cards in two columns, the builds and settings pages capped at a reading width and centered. The clock and the top bar's own buttons return from 1000 dp up. |
+
+The assistant's chat page no longer forces portrait: on a wide window it keeps a reading width
+(820 dp), centered. `WindowLayoutTest` pins each posture's decisions.
+
 ## Building this fork
 
 This fork is its own app, so it installs beside the official nx2arm: the id is `com.nx.arm.marquee`
@@ -94,7 +138,8 @@ takes its game profiles package from the upstream release of that version.
   (`android/app/src/test/java/com/nx/android/domain/discover/`); every one of the checklist's 217
   games matches a file named after it, and only regional twins share a file.
 - The directory-listing parser was run against a real Python `http.server` page.
-- The data layer, the service and the view model were type-checked against the platform's
-  `android.jar`; the Compose screens only against stand-ins of the Compose API. A Gradle build
-  (the *Android app* workflow, or `build_apk.sh`) is the real compile check.
-- Nothing has run on a device yet.
+- The whole app compiles in Gradle and its unit tests run there: the fork's *Compile (fork)*
+  workflow (`./gradlew :app:testDebugUnitTest -PnoPayload`) on every push of `nx2marquee` or
+  `nx2marquee-wip`, and the APK on a push of `nx2marquee`.
+- The window layouts were reasoned from the Fold 8's screen sizes and pinned in unit tests; they
+  have not been looked at on a device, and nothing of this page has run on a device yet.
