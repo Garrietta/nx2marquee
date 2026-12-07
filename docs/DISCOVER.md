@@ -1,8 +1,9 @@
 # Discover: the games you can port, and your files for them
 
 The **Discover** tab (the second tab of the phone app, after the library; `feature/discover/`) lists
-every game the porter knows — the rows of [PORT_CHECKLIST.md](PORT_CHECKLIST.md) — and ties the
-player's own game files to them: the dumps on the phone, in the player's own Premiumize cloud and on
+every game the porter knows — the rows of [PORT_CHECKLIST.md](PORT_CHECKLIST.md) — and every game
+another native Android port plays (Marquee's port catalog, below), and ties the player's own game
+files to them: the dumps on the phone, in the player's own Premiumize cloud and on
 the player's own server. It is Marquee's library search and file linking (`Garrietta/ONE-Launcher`,
 branch `marquee-redesign`) carried over to nx2Arm's catalog and look. The tab's code number stays the
 last one (`Tab.DISCOVER`), so the numbers the notifications carry did not move; only the shown order
@@ -26,20 +27,52 @@ last one (`Tab.DISCOVER`), so the numbers the notifications carry did not move; 
   library's build button uses). The gamepad works too: up/down walk the list, confirm takes the first
   action.
 
+## Other systems' games (Marquee's port catalog)
+
+Beside the Switch games nx2arm builds, the list holds every game Marquee lists: the native Android
+ports of other systems' games — N64 recompilations, decompilations, PC source ports and the rest —
+from the [Recompa](https://recompa.app) catalog (`https://recompa.app/index.json`, a GPL-3.0 index of
+ports; it lists ports and never hosts game files) merged with Marquee's five curated ports
+(`assets/discover/ports_curated.json`), grouped into games by title and platform, emulators left out.
+`data/ports/PortCatalog.kt` keeps the index on disk with its ETag and asks for a newer one at most
+twice a day (every time the player taps refresh); with no network and no kept copy the curated ports
+are the catalog.
+
+- **Matching is Marquee's own**, copied into `domain/ports/` (`PortMatcher`, `GameExtensions`,
+  `RecompaCatalog`, `Port`) with its tests, so a file lands on the same game in both apps: the file's
+  extension must be a game file for the port's platform, a platform tag in its name (`(Wii U)`) must
+  agree, and its name must hit the game's hints — or, for the many ports the catalog lists no formats
+  for, a distinctive hint plus the 90% title-similarity gate (a *by name* match, labelled so).
+- **The sources keep every system's files** now (`DiscoverFiles.keeps`): Switch dumps and zips as
+  before, plus Marquee's game extensions and `.7z` / `.rar`.
+- **The page**: platform chips under the search (all systems, the Switch first, then by size). A
+  port's game shows its port type, its app (Open when installed, *Get app* otherwise), the player's
+  files with Download (into `Download/nx2arm/<title> (<platform>)/`; a zip holding the port's file has
+  that one file taken out, as Marquee does) and the catalog's own words on what the port needs.
+- **Port apps** (`data/ports/PortApps.kt`): installed apps are found by the packages the catalog
+  lists (the manifest's launcher `<queries>`); *Get app* downloads the fork's latest release APK, checks
+  it against the catalog's SHA-256 when it gives one, and hands it to the system installer
+  (`REQUEST_INSTALL_PACKAGES`, which the player allows once in the system settings). A fork with no APK
+  in the catalog opens its GitHub releases page instead.
+- **Ready**: a port's game is ready when a file for it is in a source; on the *Ready* filter and the
+  library's shelf it sits beside the Switch games ready to port.
+
 ## The same files elsewhere in the app
 
 The sources are read once (`DiscoverViewModel`, shared by the whole main screen) and shown where the
 player already is, not only on the Discover tab:
 
-- **Library**: a *Ready to port* shelf under the selected game (one line above the details on a
-  short window, such as a phone on its side): games not yet in the library with a base game dump in
-  a source, the ones on this phone first. A tile ports a dump on the phone in one tap, downloads one
-  elsewhere, and opens the game on Discover otherwise. An empty library shows the shelf too.
+- **Library**: a *Ready from your sources* shelf under the selected game (one line above the details
+  on a short window, such as a phone on its side): the Switch games not yet in the library that have
+  an Android profile and a base game dump in a source, then the other systems' games with a file in a
+  source. A Switch tile ports a dump on the phone in one tap or downloads one; a port's tile plays
+  (app and file on the phone), gets the app, or downloads the file. An empty library shows the shelf
+  too.
 - **A game's panel** (the library's details): the game's files from the sources — the base game,
   its update and DLC — with the same Download / Unpack / Port buttons and their progress.
-- **Builds**: *From your sources* under *Start a port*: the same ready games, so a port can start
-  without browsing the phone for the file. *Browse games* (the old *Game list*) opens the Discover
-  tab.
+- **Builds**: *From your sources* under *Start a port*: the same ready Switch games (only the ones
+  with an Android profile: the others cannot be built), so a port can start without browsing the
+  phone for the file. *Browse games* (the old *Game list*) opens the Discover tab on the Switch.
 - **The top bar**: a downloads chip while anything downloads (tapping it opens Discover), and a line
   per download in the activity bar under it. A download that lands or fails is said once, wherever
   the player is.
@@ -137,6 +170,9 @@ takes its game profiles package from the upstream release of that version.
 - Unit tests cover the catalog, the title IDs, the matching, the listings and the file names
   (`android/app/src/test/java/com/nx/android/domain/discover/`); every one of the checklist's 217
   games matches a file named after it, and only regional twins share a file.
+- Marquee's own matcher, extension and catalog tests run against the copied code
+  (`android/app/src/test/java/com/nx/android/domain/ports/`), with new ones for the grouping, the
+  linking and the org.json reader. The live Recompa index has not been read by the app on a device.
 - The directory-listing parser was run against a real Python `http.server` page.
 - The whole app compiles in Gradle and its unit tests run there: the fork's *Compile (fork)*
   workflow (`./gradlew :app:testDebugUnitTest -PnoPayload`) on every push of `nx2marquee` or
