@@ -1,5 +1,10 @@
 package com.nx.android.feature.builds
 
+import androidx.compose.foundation.layout.widthIn
+import com.nx.android.feature.discover.SourceSuggestions
+import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.core.ui.layout.WidthClass
+import com.nx.android.core.ui.layout.LocalWindowLayout
 import androidx.compose.material3.Checkbox
 import com.nx.android.domain.porting.PortPhase
 
@@ -105,7 +110,9 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 actions: AppActions, onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                 onOpenProfiles: () -> Unit, onOpenGameList: () -> Unit, onOpenAgent: () -> Unit = {},
                 onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
-                agentVisible: Boolean = true) {
+                agentVisible: Boolean = true,
+                discover: DiscoverViewModel? = null,
+                onOpenDiscoverGame: (String) -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
     LaunchedEffect(uiState.running) { if (uiState.running) viewModel.buildStarted() }
@@ -124,7 +131,14 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
     BuildsScreen(viewModel.library, viewModel, uiState, keys, envReady, actions, onRequest, onLog,
         onImportProfiles = onOpenProfiles, onOpenGameList = onOpenGameList,
         onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings,
-        onManageBuildCores = onManageBuildCores, agentVisible = agentVisible)
+        onManageBuildCores = onManageBuildCores, agentVisible = agentVisible,
+        // the games the player can port now, from their sources: right under "pick a file"
+        suggestions = discover?.let { d ->
+            @Composable {
+                SourceSuggestions(d, onPortFile = { viewModel.setTarget(it) }, onOpenGame = onOpenDiscoverGame,
+                    onSeeAll = onOpenGameList)
+            }
+        })
 }
 
 @Composable
@@ -133,8 +147,10 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          onRequest: (PickerRequest) -> Unit, onLog: (String) -> Unit,
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
                          onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
-                         onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true) {
+                         onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true,
+                         suggestions: (@Composable () -> Unit)? = null) {
     val locale = LocalAppLocale.current
+    val layout = LocalWindowLayout.current
     val running = uiState.running
     val target = uiState.target?.let(::File) ?: uiState.gameFile.takeIf { running }?.let { File(it) }
     val selected = uiState.history.firstOrNull { it.id == viewModel.selectedBuildId }
@@ -144,8 +160,10 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
     val pageScroll = rememberPageScroll()
     // 换了目标游戏就滚回顶部：构建包卡在最上面，别让玩家自己找
     LaunchedEffect(target?.absolutePath) { pageScroll.scrollTo(0) }
+    // a tablet's width is not stretched across: the cards keep a readable width, centered
     Column(
-        Modifier.fillMaxWidth().verticalScroll(pageScroll).padding(horizontal = 12.dp),
+        Modifier.align(Alignment.TopCenter).widthIn(max = 880.dp).fillMaxWidth().verticalScroll(pageScroll)
+            .padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 10.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when {
@@ -215,13 +233,14 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                         QuietButton(stringResource(R.string.builds_game_list), onClick = onOpenGameList)
                     }
                 }
+                suggestions?.invoke()
                 if (uiState.history.isNotEmpty()) History(uiState, viewModel)
             }
         }
         Spacer(Modifier.height(12.dp))
     }
     // 助手的入口：贴在页面的右下角，不拖。它在滚动列外面，滚到哪儿都在那儿
-    Box(Modifier.align(Alignment.BottomEnd).padding(24.dp)) {
+    Box(Modifier.align(Alignment.BottomEnd).padding(layout.gutter)) {
         if (agentVisible) {
             AgentEntry(onClick = onOpenAgent)
         }

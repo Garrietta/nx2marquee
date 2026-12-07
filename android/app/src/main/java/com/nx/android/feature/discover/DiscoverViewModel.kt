@@ -74,8 +74,13 @@ class DiscoverViewModel @Inject constructor(
     var selectedId by mutableStateOf<String?>(null)
         private set
 
-    /** The sources page is open in place of the list. */
-    var sourcesOpen by mutableStateOf(false)
+    /**
+     * The game's detail is open over the list: in one pane (a narrow window) the list and the game take
+     * turns; in two panes the game is always beside the list and this only says which one the player
+     * opened last.
+     */
+    var detailOpen by mutableStateOf(false)
+        private set
 
     var notice by mutableStateOf<Notice?>(null)
         private set
@@ -97,6 +102,33 @@ class DiscoverViewModel @Inject constructor(
 
     /** A game's files, in the order the page shows them. */
     fun filesOf(titleId: String): List<LinkedFile> = snapshot.links[titleId].orEmpty()
+
+    /**
+     * The games the player can port now: a base game's file is in one of their sources and the game is
+     * not in the library yet. The ones whose file is on this phone first (Port is one tap), then the
+     * ones with an Android profile, then by name - the library's shelf and the builds page show these.
+     */
+    val readyToPort: List<CatalogGame> by derivedStateOf {
+        val inLibrary = library.games.filter { it.pack != null }.map { it.titleId.uppercase() }.toSet()
+        games.filter { game ->
+            game.titleId !in inLibrary && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
+        }.sortedWith(
+            compareByDescending<CatalogGame> { localBase(it.titleId) != null }
+                .thenByDescending { it.ported }
+                .thenBy { it.name.lowercase() },
+        )
+    }
+
+    /** A base game's dump on this phone for the game (the file Port hands to the builds page), or null. */
+    fun localBase(titleId: String): LinkedFile? =
+        snapshot.links[titleId].orEmpty().firstOrNull {
+            it.file.kind == SourceKind.LOCAL && it.content == ContentKind.BASE && !it.archive
+        }
+
+    /** Some source is set up (a server, the cloud, or a folder of the player's own). */
+    val hasSources: Boolean
+        get() = sources.servers.isNotEmpty() || sources.premiumizeLinked || sources.folders.isNotEmpty() ||
+            snapshot.links.isNotEmpty()
 
     /** The game is in the player's library already (the app ported it). */
     fun inLibrary(titleId: String): Boolean =
@@ -152,6 +184,30 @@ class DiscoverViewModel @Inject constructor(
 
     fun select(titleId: String) {
         selectedId = titleId
+        detailOpen = true
+    }
+
+    /** Back from the game to the list (one pane). */
+    fun closeDetail() {
+        detailOpen = false
+    }
+
+    /**
+     * Opens a game from another page (the library's shelf, the builds page, the game's panel): the
+     * search and the filter make way so the game is in the list, and its detail is open.
+     */
+    fun openGame(titleId: String, filter: DiscoverFilter = DiscoverFilter.ALL) {
+        query = ""
+        this.filter = filter
+        selectedId = titleId
+        detailOpen = true
+    }
+
+    /** Opens the list itself with a filter (the shelf's "see all"). */
+    fun openList(filter: DiscoverFilter) {
+        query = ""
+        this.filter = filter
+        detailOpen = false
     }
 
     /** The gamepad's up and down: the next or the previous game of the list. */

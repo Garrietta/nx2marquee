@@ -1,5 +1,12 @@
 package com.nx.android.feature.settings
 
+import com.nx.android.feature.discover.GameSourcesSection
+import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.core.ui.layout.WidthClass
+import com.nx.android.core.ui.layout.LocalWindowLayout
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -96,6 +103,9 @@ import java.io.File
  */
 enum class SettingsSection(@StringRes val title: Int) {
     ENVIRONMENT(R.string.env_section),
+    // where the player's game files are (feature/discover): the Discover page, the library's shelf and the
+    // builds page read them
+    SOURCES(R.string.set_section_sources),
     STORAGE(R.string.set_section_storage),
     DRIVERS(R.string.driver_section),
     BUILD_CORES(R.string.set_section_build_cores),
@@ -109,7 +119,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    actions: AppActions, onRequest: (PickerRequest) -> Unit,
                    onDrivers: () -> Unit,
                    section: SettingsSection, onSelectSection: (SettingsSection) -> Unit,
-                   onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false) {
+                   onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false,
+                   discover: DiscoverViewModel? = null) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -118,10 +129,11 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
         if (key == NavKey.Back) onClose()
     }
 
+    val layout = LocalWindowLayout.current
     // 它是一页，不是一个浮在上面的东西：整块盖住，连边框圆角都不留
     Box(Modifier.fillMaxSize().background(NxPalette.Surface)) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 14.dp else 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 页头：这一页自己的名字与出去的入口
@@ -134,23 +146,16 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                 )
                 CloseIcon(onClose)
             }
-            Row(Modifier.fillMaxSize()) {
-                // 左栏：分区条目（圆角 10，选中是奶油底 + 深色字，与 App 里的选择药丸同一套）
+            // the sections the page has (Game sources only where the Discover page's state is at hand)
+            val sections = SettingsSection.entries.filter { it != SettingsSection.SOURCES || discover != null }
+            val content = @Composable { modifier: Modifier ->
                 Column(
-                    Modifier.width(150.dp).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    SettingsSection.entries.forEach { s ->
-                        RailItem(stringResource(s.title), s == section) { onSelectSection(s) }
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll),
+                    modifier.verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
+                        SettingsSection.SOURCES -> discover?.let { GameSourcesSection(it, onRequest) }
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
@@ -159,21 +164,48 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                     }
                 }
             }
+            if (layout.widthClass == WidthClass.COMPACT) {
+                // A narrow window (the cover screen held upright): the sections become a row of pills that
+                // scrolls sideways above the content, which then has the whole width
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    sections.forEach { s ->
+                        RailItem(stringResource(s.title), s == section, Modifier) { onSelectSection(s) }
+                    }
+                }
+                content(Modifier.fillMaxWidth().weight(1f))
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    // 左栏：分区条目（圆角 10，选中是奶油底 + 深色字，与 App 里的选择药丸同一套）
+                    Column(
+                        Modifier.width(150.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        sections.forEach { s ->
+                            RailItem(stringResource(s.title), s == section, Modifier.fillMaxWidth()) { onSelectSection(s) }
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    // a tablet's width is not stretched across: the rows keep a reading width
+                    content(Modifier.weight(1f).widthIn(max = layout.readingWidth).fillMaxHeight())
+                }
+            }
         }
     }
 }
 
 /** 左栏的一个分区条目 */
 @Composable
-private fun RailItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RailItem(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Text(
         label,
         style = MaterialTheme.typography.titleMedium,
         color = if (selected) NxPalette.Background else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) NxPalette.Cream else Color.Transparent)
             .clickable { onClick() }

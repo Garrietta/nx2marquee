@@ -1,5 +1,9 @@
 package com.nx.android.feature.gamedetail
 
+import com.nx.android.core.ui.components.CloseIcon
+import com.nx.android.feature.discover.GameFilesCard
+import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.core.ui.layout.LocalWindowLayout
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -240,7 +244,10 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
                     e: GameEntry, installedDrivers: List<Driver>, actions: AppActions, onGoBuilds: () -> Unit,
                     onRequest: (PickerRequest) -> Unit, onClose: () -> Unit, navActive: Boolean = false,
                     onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true,
-                     onExportBuildCore: ((String, String) -> Unit)? = null) {
+                     onExportBuildCore: ((String, String) -> Unit)? = null,
+                    discover: DiscoverViewModel? = null,
+                    onPortFile: (File) -> Unit = {},
+                    onOpenDiscoverGame: (String) -> Unit = {}) {
     val viewModel: GameDetailViewModel = hiltViewModel(key = "game-detail-${e.key}")
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(e.titleId, e.pack?.pack) { viewModel.open(e.titleId, e.pack?.pack) }
@@ -268,7 +275,11 @@ fun GameDetailRoute(lib: LibraryState, port: PortState,
         actions, onGoBuilds, onRequest, onClose,
         navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
         onExportBuildCore = onExportBuildCore,
-        onRebuildRequest = { pack, label -> rebuildCoreFor = pack to label })
+        onRebuildRequest = { pack, label -> rebuildCoreFor = pack to label },
+        // this game's files in the player's sources (feature/discover): on the overview
+        filesCard = discover?.let { d ->
+            @Composable { id: String -> GameFilesCard(d, id, e.label, onPortFile, onOpenDiscoverGame) }
+        })
 }
 
 @Composable
@@ -290,8 +301,13 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         navActive: Boolean = false, onOpenAgent: () -> Unit = {},
                         agentVisible: Boolean = true,
                         onExportBuildCore: ((String, String) -> Unit)? = null,
-                        onRebuildRequest: (File, String) -> Unit = { _, _ -> }) {
+                        onRebuildRequest: (File, String) -> Unit = { _, _ -> },
+                        filesCard: (@Composable (String) -> Unit)? = null) {
     val locale = LocalAppLocale.current
+    // the window's shape: on a narrow window (the cover screen held upright) the panel is the whole
+    // screen, with a close button of its own (there is no page beside it to tap)
+    val layout = LocalWindowLayout.current
+    val pad = if (layout.fullWidthSheets) 16.dp else 24.dp
     val status = lib.statusOf(e)
     // Title ID：游戏的身份（还没构建过的还没有）
     val titleId = detailState.titleId ?: e.titleId
@@ -729,12 +745,12 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
     ) {
         Box(
             Modifier
-                .width(460.dp)
+                .then(if (layout.fullWidthSheets) Modifier.fillMaxWidth() else Modifier.width(layout.sheetWidth))
                 .fillMaxHeight()
                 .background(NxPalette.Surface),
         ) {
             Column(Modifier.fillMaxSize().clickable(enabled = false) {}) {
-                Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (layout.short) 16.dp else 24.dp)) {
                 // 头部固定：标题与元信息；管理动作留在原来的下拉里
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
@@ -750,6 +766,10 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         )
                     }
                     // 管理动作仍走原来的下拉：不占一整页，页面也就不挤
+                    if (layout.fullWidthSheets) {
+                        // the panel covers the screen: its own way out (Back works too)
+                        CloseIcon(onClose)
+                    }
                     Box {
                         QuietButton(locale.str(R.string.lib_manage), onClick = { menuOpen = !menuOpen },
                             modifier = Modifier.width(112.dp),
@@ -863,7 +883,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                     }
                 }
                 }
-                Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (layout.short) 12.dp else 18.dp)) {
                 DetailTabStrip(
                     current = DetailTab.values()[tab],
                     labels = listOf(
@@ -889,7 +909,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                         .weight(1f)
                         .verticalScroll(contentScroll)
                         // 底部多留一截：右下角那个入口占着的地方，滚到最后一项时不被它压住
-                        .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 90.dp),
+                        .padding(start = pad, end = pad, top = 18.dp, bottom = 90.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (DetailTab.values()[tab]) {
@@ -935,6 +955,8 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                 }
                             }
                           }
+                          // the game's files in the player's sources: an update or a DLC to fetch, the base again
+                          if (titleId.isNotEmpty()) filesCard?.invoke(titleId)
                         }
                         DetailTab.RUN -> {
                             if (status == GameStatus.DONE && ported != null) {

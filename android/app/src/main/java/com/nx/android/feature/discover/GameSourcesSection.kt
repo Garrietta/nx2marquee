@@ -1,16 +1,11 @@
 package com.nx.android.feature.discover
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,10 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.components.CapsuleButton
-import com.nx.android.core.ui.components.CloseIcon
 import com.nx.android.core.ui.components.Hint
+import com.nx.android.core.ui.components.InfoRow
+import com.nx.android.core.ui.components.NoteRow
 import com.nx.android.core.ui.components.QuietButton
-import com.nx.android.core.ui.components.Section
+import com.nx.android.core.ui.components.SubtitleRow
+import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.core.ui.layout.WidthClass
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.domain.discover.SourceStatus
@@ -44,74 +41,44 @@ import com.nx.android.feature.filepicker.PickerRequest
 import java.io.File
 
 /**
- * Where the Discover page looks: the player's own servers, their Premiumize cloud, and folders on
- * this phone. It opens in place of the list (the tab's content; the top bar stays above it) and every
- * change reads the sources again.
+ * Settings > Game sources: where the Discover page, the library's "ready to port" shelf and the builds
+ * page look for the player's game files - their own servers, their own Premiumize cloud, and folders on
+ * this phone. Drawn with the settings page's own rows; every change reads the sources again.
  *
- * Two columns, as the settings page has them: the servers on the left, the cloud and the phone's
- * folders on the right. The secrets typed here are encrypted on the phone before they are kept.
+ * The secrets typed here (a server's password, the API key) are encrypted on the phone before they are
+ * kept (data/discover/DiscoverSources.kt).
  */
 @Composable
-fun SourcesPage(viewModel: DiscoverViewModel, onRequest: (PickerRequest) -> Unit, onClose: () -> Unit) {
-    BackHandler { onClose() }
+fun GameSourcesSection(viewModel: DiscoverViewModel, onRequest: (PickerRequest) -> Unit) {
     val statuses = viewModel.snapshot.statuses
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.discover_sources_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            CloseIcon(onClose)
-        }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ServersSection(viewModel, statuses)
-            }
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PremiumizeSection(viewModel, statuses.firstOrNull { it.kind == SourceKind.PREMIUMIZE })
-                FoldersSection(viewModel, statuses.firstOrNull { it.kind == SourceKind.LOCAL }, onRequest)
-            }
-        }
-    }
+    NoteRow(stringResource(R.string.discover_sources_note))
+    ServersBlock(viewModel, statuses)
+    PremiumizeBlock(viewModel, statuses.firstOrNull { it.kind == SourceKind.PREMIUMIZE })
+    FoldersBlock(viewModel, statuses.firstOrNull { it.kind == SourceKind.LOCAL }, onRequest)
 }
 
 @Composable
-private fun ServersSection(viewModel: DiscoverViewModel, statuses: List<SourceStatus>) {
+private fun ServersBlock(viewModel: DiscoverViewModel, statuses: List<SourceStatus>) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    Section(stringResource(R.string.discover_servers_title)) {
-        Hint(stringResource(R.string.discover_servers_hint))
-        for (server in viewModel.sources.servers) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(server.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        server.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    StatusText(statuses.firstOrNull { it.kind == SourceKind.SERVER && it.sourceId == server.id })
-                }
+    val narrow = LocalWindowLayout.current.widthClass == WidthClass.COMPACT
+    SubtitleRow(stringResource(R.string.discover_servers_title))
+    NoteRow(stringResource(R.string.discover_servers_hint))
+    for (server in viewModel.sources.servers) {
+        InfoRow(
+            title = server.name,
+            note = server.url,
+            trailing = {
                 TextButton(onClick = { viewModel.removeServer(server.id) }) {
                     Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                 }
-            }
-        }
+            },
+        )
+        StatusText(statuses.firstOrNull { it.kind == SourceKind.SERVER && it.sourceId == server.id })
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -128,14 +95,16 @@ private fun ServersSection(viewModel: DiscoverViewModel, statuses: List<SourceSt
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val userField = @Composable { modifier: Modifier ->
             OutlinedTextField(
                 value = user,
                 onValueChange = { user = it },
                 label = { Text(stringResource(R.string.discover_server_user)) },
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
+        }
+        val passwordField = @Composable { modifier: Modifier ->
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
@@ -143,8 +112,18 @@ private fun ServersSection(viewModel: DiscoverViewModel, statuses: List<SourceSt
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
             )
+        }
+        // the user and the password side by side where they fit, one under the other on a narrow window
+        if (narrow) {
+            userField(Modifier.fillMaxWidth())
+            passwordField(Modifier.fillMaxWidth())
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                userField(Modifier.weight(1f))
+                passwordField(Modifier.weight(1f))
+            }
         }
         CapsuleButton(
             stringResource(R.string.discover_server_add),
@@ -159,24 +138,20 @@ private fun ServersSection(viewModel: DiscoverViewModel, statuses: List<SourceSt
 }
 
 @Composable
-private fun PremiumizeSection(viewModel: DiscoverViewModel, status: SourceStatus?) {
+private fun PremiumizeBlock(viewModel: DiscoverViewModel, status: SourceStatus?) {
     var key by rememberSaveable { mutableStateOf("") }
-    Section(stringResource(R.string.discover_source_premiumize)) {
-        Hint(stringResource(R.string.discover_premiumize_hint))
-        if (viewModel.sources.premiumizeLinked) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.discover_premiumize_linked),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NxPalette.Ready,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    StatusText(status)
-                }
+    SubtitleRow(stringResource(R.string.discover_source_premiumize))
+    NoteRow(stringResource(R.string.discover_premiumize_hint))
+    if (viewModel.sources.premiumizeLinked) {
+        InfoRow(
+            title = stringResource(R.string.discover_premiumize_linked),
+            trailing = {
                 QuietButton(stringResource(R.string.discover_premiumize_unlink), onClick = { viewModel.removePremiumize() })
-            }
-        } else {
+            },
+        )
+        StatusText(status)
+    } else {
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = key,
                 onValueChange = { key = it },
@@ -196,27 +171,25 @@ private fun PremiumizeSection(viewModel: DiscoverViewModel, status: SourceStatus
 }
 
 @Composable
-private fun FoldersSection(viewModel: DiscoverViewModel, status: SourceStatus?, onRequest: (PickerRequest) -> Unit) {
+private fun FoldersBlock(viewModel: DiscoverViewModel, status: SourceStatus?, onRequest: (PickerRequest) -> Unit) {
     val pickTitle = stringResource(R.string.discover_folder_pick)
     // the downloads folder is worked out once (it asks the system about the storage access)
     val downloads = remember { viewModel.sources.downloadRoot().absolutePath }
-    Section(stringResource(R.string.discover_folders_title)) {
-        Hint(stringResource(R.string.discover_downloads_to, downloads))
-        for (path in viewModel.sources.folders) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    path,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+    SubtitleRow(stringResource(R.string.discover_folders_title))
+    InfoRow(title = stringResource(R.string.discover_downloads_folder), note = downloads)
+    for (path in viewModel.sources.folders) {
+        InfoRow(
+            title = File(path).name.ifEmpty { path },
+            note = path,
+            trailing = {
                 TextButton(onClick = { viewModel.removeFolder(path) }) {
                     Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                 }
-            }
-        }
-        StatusText(status)
+            },
+        )
+    }
+    StatusText(status)
+    Row(Modifier.padding(vertical = 6.dp)) {
         QuietButton(
             stringResource(R.string.discover_folder_add),
             onClick = {
@@ -241,10 +214,13 @@ private fun StatusText(status: SourceStatus?) {
             fontSize = 11.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
     } else {
         val files = stringResource(R.string.discover_status_files, status.files)
         val magnets = if (status.magnets > 0) " · " + stringResource(R.string.discover_status_magnets, status.magnets) else ""
-        Hint(files + magnets, size = 11.sp)
+        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Hint(files + magnets, size = 11.sp)
+        }
     }
 }

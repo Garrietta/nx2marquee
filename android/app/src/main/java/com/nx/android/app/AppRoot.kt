@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Public
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -105,10 +110,16 @@ import com.nx.android.domain.drivers.DriverRepository
 import com.nx.android.domain.environment.EnvironmentSetup
 import com.nx.android.agent.ui.AgentScreen
 import com.nx.android.feature.builds.BuildsRoute
-import com.nx.android.feature.builds.SupportedGamesOverlay
 import com.nx.android.feature.builds.BuildsViewModel
 import com.nx.android.feature.community.CommunityRoute
 import com.nx.android.feature.discover.DiscoverRoute
+import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.feature.discover.noticeText
+import com.nx.android.domain.discover.DiscoverFilter
+import com.nx.android.data.discover.DownloadProgress
+import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.core.ui.layout.ProvideWindowLayout
+import com.nx.android.core.ui.layout.WindowLayout
 import com.nx.android.feature.drivers.DriverRoute
 import com.nx.android.feature.environment.EnvBuildDialog
 import com.nx.android.feature.environment.EnvBuildViewModel
@@ -157,7 +168,21 @@ enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
     COMMUNITY(R.string.app_tab_community, Icons.Filled.Public),
     // the games the porter knows, and the player's own files for them (feature/discover): last, so the
     // tabs' numbers the notifications carry (EXTRA_TAB) stay what they were
-    DISCOVER(R.string.app_tab_discover, Icons.Filled.TravelExplore),
+    DISCOVER(R.string.app_tab_discover, Icons.Filled.TravelExplore);
+
+    companion object {
+        /**
+         * The order the tabs are shown in (the ordinals stay what the notifications carry): the library,
+         * then where the games come from, then the port, then the community's builds.
+         */
+        val displayOrder = listOf(LIBRARY, DISCOVER, BUILDS, COMMUNITY)
+
+        /** The tab [delta] steps from [current] in the shown order (the shoulder keys). */
+        fun step(current: Int, delta: Int): Int {
+            val at = displayOrder.indexOf(entries[current])
+            return displayOrder[(at + delta).coerceIn(0, displayOrder.lastIndex)].ordinal
+        }
+    }
 }
 
 /**
@@ -238,6 +263,8 @@ fun AppRoot(
     NxTheme {
         // 界面语言：整棵树读同一份资源，玩家在设置里换语言时这里跟着换
         ProvideAppLocale(locale) {
+          // the window's shape (folded, unfolded, upright, on its side): every page reads it
+          ProvideWindowLayout {
             var pickerReq by remember { mutableStateOf<PickerRequest?>(null) }
             var driversOpen by remember { mutableStateOf(false) }
             var buildLogId by remember { mutableStateOf("") }
@@ -456,6 +483,7 @@ fun AppRoot(
                     )
                 }
             }
+          }
         }
     }
 }
@@ -507,6 +535,7 @@ fun MainScreen(
     onExportBuildCore: ((String, String) -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
+    val layout = LocalWindowLayout.current
     // 设置是一整页，盖住顶栏与下面的页面：从顶栏的设置图标进来，关掉才回到底下的页面
     var settingsOpen by remember { mutableStateOf(false) }
     var settingsSection by remember { mutableStateOf(SettingsSection.ENVIRONMENT) }
@@ -526,14 +555,11 @@ fun MainScreen(
     // 它盖住整屏，所以画在这一层（页面里画的遮罩只盖得到顶栏下面那一条缝）
     var profilesOpen by remember { mutableStateOf(false) }
     val padCtx = LocalContext.current
-    // The list of the games the porter knows: a full cover too (the top bar is under it), and the
-    // builds page only reports the intent — a cover drawn in the page covers the strip under the top bar
-    var gameListOpen by remember { mutableStateOf(false) }
     val lib = library
     // 手柄导航归谁：谁在最上面，谁拿走手柄。
     // 外面盖着东西的时候（设置页、资料库、档案面板），手柄的键就不发给这一层。
     val navHost = when {
-        outerOverlayOpen || profilesOpen || gameListOpen -> NavHost.NONE
+        outerOverlayOpen || profilesOpen -> NavHost.NONE
         agentFullOpen -> NavHost.AGENT
         settingsOpen -> NavHost.SETTINGS
         faqOpen -> NavHost.FAQ
@@ -544,13 +570,52 @@ fun MainScreen(
     // 肩键切页签：页签的状态在这一层，所以切页也在这里做（浮层开着时不切）。
     OnNavKey(enabled = navHost == NavHost.LIBRARY) { key ->
         when (key) {
-            NavKey.TabLeft -> tab = (tab - 1).coerceAtLeast(0)
-            NavKey.TabRight -> tab = (tab + 1).coerceAtMost(Tab.entries.lastIndex)
+            NavKey.TabLeft -> tab = Tab.step(tab, -1)
+            NavKey.TabRight -> tab = Tab.step(tab, +1)
             else -> {}
         }
     }
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val buildsViewModel: BuildsViewModel = hiltViewModel()
+    // The player's game files (feature/discover): one state for every page that shows them - the
+    // Discover tab, the library's "ready to port" shelf, the builds page, the game's panel, the
+    // settings' sources and the downloads in the top bar and the activity bar
+    val discoverViewModel: DiscoverViewModel = hiltViewModel()
+    val downloads = discoverViewModel.downloads
+    // a download that ends is said wherever the player is (not only on the Discover tab)
+    LaunchedEffect(discoverViewModel.noticeSeq) {
+        val word = noticeText(padCtx, discoverViewModel.notice)
+        if (word != null) {
+            actions.onToast(word)
+            discoverViewModel.clearNotice()
+        }
+    }
+    // The assistant: the drawer beside the page where the window has the room for it (700dp), its full
+    // page otherwise - and an open drawer becomes the full page when the window narrows (folding)
+    fun openAgent() {
+        if (layout.agentDrawer) agentPanelOpen = true else onAgentFull(true)
+    }
+    LaunchedEffect(layout.agentDrawer) {
+        if (!layout.agentDrawer && agentPanelOpen) {
+            agentPanelOpen = false
+            onAgentFull(true)
+        }
+    }
+    /** Opens a game of the library: the Discover page's "open in library", the shelf's own games. */
+    fun openInLibrary(titleId: String) {
+        val visible = lib.visible()
+        val index = visible.indexOfFirst { it.titleId.equals(titleId, ignoreCase = true) }
+        tab = Tab.LIBRARY.ordinal
+        if (index >= 0) {
+            lib.selectHero(index, visible.size)
+            lib.selected = visible[index]
+        }
+    }
+    /** Opens a game on the Discover page (from the library's shelf, the builds page, the game's panel). */
+    fun openOnDiscover(titleId: String) {
+        discoverViewModel.openGame(titleId)
+        tab = Tab.DISCOVER.ordinal
+    }
     LaunchedEffect(launchBuildId) {
         if (launchBuildId.isNotBlank()) {
             tab = Tab.BUILDS.ordinal
@@ -577,14 +642,17 @@ fun MainScreen(
         HeroBackground(lib.visible().getOrNull(lib.heroIndex), Modifier.hazeSource(agentHaze))
         Column(Modifier.fillMaxSize().hazeSource(agentHaze)) {
             TopBar(
+                layout = layout,
                 selected = tab,
                 onSelect = { tab = it.ordinal },
-                onRefresh = { lib.rescan() },
+                onRefresh = { lib.rescan(); discoverViewModel.refresh() },
                 onImportPack = { importPackHelp = true },
                 onSettings = { settingsOpen = true },
                 onFaq = { faqOpen = true },
                 chip = environmentCheckUiState.chip,
                 onChip = onEnvCheck,
+                downloads = downloads.active.values.toList(),
+                onDownloads = { tab = Tab.DISCOVER.ordinal },
             )
             // 有新版本时的弹框：冷启动查到了新版本才出现
             UpdatePopup(updateViewModel)
@@ -609,9 +677,16 @@ fun MainScreen(
                             buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
                         }, onRequest = onRequest,
                         // 助手的入口由页面自己画（右下角，不拖）：这一层只报意图
-                        onOpenAgent = { agentPanelOpen = true },
+                        onOpenAgent = { openAgent() },
                         agentVisible = agentReady,
-                        navActive = navHost == NavHost.LIBRARY
+                        navActive = navHost == NavHost.LIBRARY,
+                        // the games the player can port now: the shelf under the library's own
+                        discover = discoverViewModel,
+                        onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
+                        onSeeAllReady = {
+                            discoverViewModel.openList(DiscoverFilter.READY); tab = Tab.DISCOVER.ordinal
+                        },
+                        onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
                     )
 
                     Tab.BUILDS -> BuildsRoute(
@@ -623,15 +698,19 @@ fun MainScreen(
                         onLog,
                         // 档案的弹框盖整屏，所以画在这一层：页面只报意图
                         onOpenProfiles = { profilesOpen = true },
-                        // The list of the games covers the whole screen too: it is drawn here, not in the page
-                        onOpenGameList = { gameListOpen = true },
-                        onOpenAgent = { agentPanelOpen = true },
+                        // the list of the games the porter knows is the Discover page (with the player's files)
+                        onOpenGameList = {
+                            discoverViewModel.openList(DiscoverFilter.ALL); tab = Tab.DISCOVER.ordinal
+                        },
+                        onOpenAgent = { openAgent() },
                         onOpenSettings = { settingsOpen = true },
                         onManageBuildCores = {
                             settingsSection = SettingsSection.BUILD_CORES
                             settingsOpen = true
                         },
                         agentVisible = agentReady,
+                        discover = discoverViewModel,
+                        onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
                     )
 
                     Tab.COMMUNITY -> CommunityRoute(
@@ -642,16 +721,34 @@ fun MainScreen(
                     // library's "build" takes; the folder picker is the shell's (it covers the screen)
                     Tab.DISCOVER -> DiscoverRoute(
                         onPort = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
-                        onRequest = onRequest,
+                        // the sources are set in Settings > Game sources
+                        onOpenSources = {
+                            settingsSection = SettingsSection.SOURCES
+                            settingsOpen = true
+                        },
+                        onOpenInLibrary = { titleId -> openInLibrary(titleId) },
                         navActive = navHost == NavHost.LIBRARY,
+                        viewModel = discoverViewModel,
                     )
                 }
             }
-            if (port.running || buildsViewModel.gameInfo.reading) {
+            if (port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty()) {
                 ActivityBar(
                     port,
                     reading = buildsViewModel.gameInfo.reading,
-                    openBuilds = { tab = Tab.BUILDS.ordinal })
+                    downloads = downloads.active.values.toList(),
+                    downloadName = downloads.names.values.firstOrNull().orEmpty(),
+                    openBuilds = { tab = Tab.BUILDS.ordinal },
+                    openDownloads = { tab = Tab.DISCOVER.ordinal },
+                )
+            }
+            // the cover screen held upright: the tabs at the bottom, under the thumb
+            if (layout.bottomTabs) {
+                BottomTabs(
+                    selected = Tab.entries[tab],
+                    onSelect = { tab = it.ordinal },
+                    downloading = downloads.active.isNotEmpty(),
+                )
             }
         }
         // 配置面板画在最上层：它的遮罩要盖住顶栏与整块页面
@@ -670,7 +767,14 @@ fun MainScreen(
                         buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
                     }, onRequest = onRequest,
                     // 面板盖住页面的右下角，所以入口由面板自己带
-                    onOpenAgent = { agentPanelOpen = true },
+                    onOpenAgent = { openAgent() },
+                    // this game's files in the player's sources (an update, a DLC, the base game again)
+                    discover = discoverViewModel,
+                    onPortFile = { file ->
+                        lib.selected = null
+                        buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal
+                    },
+                    onOpenDiscoverGame = { titleId -> lib.selected = null; openOnDiscover(titleId) },
                     agentVisible = agentReady,
                     onClose = { lib.selected = null },
                     navActive = navHost == NavHost.PANEL
@@ -706,7 +810,8 @@ fun MainScreen(
                         onClose = { settingsOpen = false },
                 // 构建核心页的「浏览全部」：关掉设置进社区页
                 onOpenCommunity = { settingsOpen = false; tab = Tab.COMMUNITY.ordinal },
-                navActive = navHost == NavHost.SETTINGS
+                navActive = navHost == NavHost.SETTINGS,
+                discover = discoverViewModel,
             )
         }
         // 常见问题页：也是盖住整屏（顶栏也在下面），关掉才回到底下的页面
@@ -789,12 +894,6 @@ fun MainScreen(
                 onRunGame = { titleId -> actions.onRunByTitleId(titleId) },
             )
         }
-        // The list of the games the porter knows: a full cover, drawn above the page and the top bar
-        // (the builds page reports the intent, a cover drawn in the page reaches only the strip under
-        // the top bar). Closed with the system back key, the pad's back key, or the close button.
-        if (gameListOpen) {
-            SupportedGamesOverlay(onClose = { gameListOpen = false })
-        }
         // 导入的说明框：顶栏那个加号先进这里，框里的按钮再去选文件夹
         if (importPackHelp) {
             AlertDialog(
@@ -873,11 +972,14 @@ private fun importFailureText(code: String?): Int = when (code) {
 
 @Composable
 private fun TopBar(
+    layout: WindowLayout,
     selected: Int, onSelect: (Tab) -> Unit, onRefresh: () -> Unit,
     onImportPack: () -> Unit,
     onSettings: () -> Unit,
     onFaq: () -> Unit,
-    chip: EnvCheck.Chip, onChip: () -> Unit
+    chip: EnvCheck.Chip, onChip: () -> Unit,
+    downloads: List<DownloadProgress> = emptyList(),
+    onDownloads: () -> Unit = {},
 ) {
     val time by produceState(initialValue = "") {
         val format = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -886,59 +988,172 @@ private fun TopBar(
             delay(10_000)
         }
     }
+    // The bar fits the window: a tablet on its side has every icon and the clock; a narrower window
+    // folds the secondary actions into a menu and drops the clock (the system shows it when swiped in);
+    // the cover screen held upright moves the tabs to the bottom bar and keeps only the brand here.
+    val condensed = layout.condensedTopBar
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = layout.gutter, vertical = if (layout.short) 8.dp else 14.dp),
     ) {
-        Image(painterResource(R.drawable.ic_launcher_mark), null, Modifier.size(32.dp))
+        Image(painterResource(R.drawable.ic_launcher_mark), null, Modifier.size(if (condensed) 28.dp else 32.dp))
         // 品牌：名字只有 app_name 一处，末位的标记（X）单独用品牌色
         val brand = stringResource(R.string.app_name)
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground)) {
-                    append(
-                        brand.dropLast(
-                            1
-                        )
-                    )
-                }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground)) { append(brand.dropLast(1)) }
                 withStyle(SpanStyle(color = NxPalette.Brand)) { append(brand.takeLast(1)) }
             },
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(start = 8.dp, end = 30.dp),
+            maxLines = 1,
+            modifier = Modifier.padding(start = 8.dp, end = if (condensed) 18.dp else 30.dp),
         )
-        Tab.entries.forEachIndexed { i, t ->
-            Text(
-                stringResource(t.label),
-                style = MaterialTheme.typography.titleLarge,
-                color = if (i == selected) MaterialTheme.colorScheme.onBackground else NxPalette.Unbuilt,
-                modifier = Modifier
-                    .clickable { onSelect(t) }
-                    .padding(end = 26.dp),
-            )
+        if (!layout.bottomTabs) {
+            Tab.displayOrder.forEach { t ->
+                Text(
+                    stringResource(t.label),
+                    style = if (condensed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    color = if (t.ordinal == selected) MaterialTheme.colorScheme.onBackground else NxPalette.Unbuilt,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(t) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .padding(end = if (condensed) 10.dp else 22.dp),
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
-        // 所以这里不插额外的间隔，否则图标会被撑得松散
-        // 导入一个别人导出的数据包：先看一句说明，再去选文件夹
-        TopIcon(Icons.Filled.Add, stringResource(R.string.lib_pack_import_action), onImportPack)
-        // 重新扫描资料库
-        TopIcon(Icons.Filled.Refresh, stringResource(R.string.app_refresh_library), onRefresh)
+        // the downloads on their way: a chip with the count and the progress, a tap opens Discover
+        if (downloads.isNotEmpty()) {
+            DownloadsChip(downloads, onDownloads)
+            Spacer(Modifier.width(6.dp))
+        }
+        if (!condensed) {
+            // 导入一个别人导出的数据包：先看一句说明，再去选文件夹
+            TopIcon(Icons.Filled.Add, stringResource(R.string.lib_pack_import_action), onImportPack)
+            // 重新扫描资料库（以及玩家的游戏来源）
+            TopIcon(Icons.Filled.Refresh, stringResource(R.string.app_refresh_library), onRefresh)
+        }
         // 设置：它是一整页，从这个图标进来
         TopIcon(Icons.Filled.Settings, stringResource(R.string.app_tab_settings), onSettings)
-        // 常见问题：也是一整页，紧挨着设置图标
-        TopIcon(Icons.Filled.HelpOutline, stringResource(R.string.app_faq), onFaq)
-        // The assistant: its chat page, also a full cover (the screen turns portrait for it)
+        if (!condensed) {
+            // 常见问题：也是一整页，紧挨着设置图标
+            TopIcon(Icons.Filled.HelpOutline, stringResource(R.string.app_faq), onFaq)
+        } else {
+            // the secondary actions, folded into a menu where the bar has no room for them
+            Box {
+                TopIcon(Icons.Filled.MoreVert, stringResource(R.string.app_more), onClick = { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.lib_pack_import_action)) },
+                        leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) },
+                        onClick = { menuOpen = false; onImportPack() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.app_refresh_library)) },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)) },
+                        onClick = { menuOpen = false; onRefresh() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.app_faq)) },
+                        leadingIcon = { Icon(Icons.Filled.HelpOutline, null, Modifier.size(18.dp)) },
+                        onClick = { menuOpen = false; onFaq() },
+                    )
+                }
+            }
+        }
         // 按钮簇到这里结束：环境状态胶囊是状态不是按钮，隔开一点
         Spacer(Modifier.width(6.dp))
-        EnvChip(chip, onChip)
+        // the chip says its word where there is room; on a narrow window its colored dot says it
+        EnvChip(chip, onChip, compact = layout.widthDp < 720f)
+        if (!condensed) {
+            Text(
+                time,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
+    }
+}
+
+/** The downloads in the top bar: how many, and how far along they are together. */
+@Composable
+private fun DownloadsChip(downloads: List<DownloadProgress>, onClick: () -> Unit) {
+    val totals = downloads.filter { it.total > 0 }
+    val percent = if (totals.isEmpty()) null
+    else ((totals.sumOf { it.done } * 100) / totals.sumOf { it.total }.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+    Row(
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick)
+            .background(NxPalette.Building.copy(alpha = 0.16f)).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Filled.Download, stringResource(R.string.app_downloads), Modifier.size(16.dp), tint = NxPalette.Building)
         Text(
-            time,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 6.dp)
+            if (percent != null) "${downloads.size} · $percent%" else "${downloads.size}",
+            style = MaterialTheme.typography.labelLarge,
+            color = NxPalette.Building,
+            maxLines = 1,
         )
+    }
+}
+
+/**
+ * The tabs at the bottom of a narrow window (the cover screen held upright): each tab's icon and name,
+ * the chosen one on the app's cream pill - the same selection the settings' sections and the filters
+ * use. A dot on Discover while a download is on its way.
+ */
+@Composable
+private fun BottomTabs(selected: Tab, onSelect: (Tab) -> Unit, downloading: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(NxPalette.Surface.copy(alpha = 0.94f))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+    ) {
+        Tab.displayOrder.forEach { t ->
+            val chosen = t == selected
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(t) }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Box {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (chosen) NxPalette.Cream else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            t.icon, null, Modifier.size(22.dp),
+                            tint = if (chosen) NxPalette.Background else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (t == Tab.DISCOVER && downloading) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(8.dp)
+                                .clip(RoundedCornerShape(4.dp)).background(NxPalette.Building),
+                        )
+                    }
+                }
+                Text(
+                    stringResource(t.label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (chosen) MaterialTheme.colorScheme.onBackground else NxPalette.Unbuilt,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -956,14 +1171,26 @@ private fun TopIcon(icon: ImageVector, description: String, onClick: () -> Unit)
     }
 }
 
-/** The port's progress, always in sight at the bottom while it runs; tapping opens the builds page */
+/**
+ * What the app is busy with, always in sight at the bottom: the port (a tap opens the builds page) and
+ * the downloads of game files (a tap opens Discover) - one sheet, a line for each.
+ */
 @Composable
-private fun ActivityBar(port: PortState, reading: Boolean, openBuilds: () -> Unit) {
+private fun ActivityBar(
+    port: PortState,
+    reading: Boolean,
+    downloads: List<DownloadProgress>,
+    downloadName: String,
+    openBuilds: () -> Unit,
+    openDownloads: () -> Unit,
+) {
     val secs = elapsedSecs(port.startedAt)
+    val layout = LocalWindowLayout.current
     GlassSheet(modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Column(
+        .padding(horizontal = 12.dp, vertical = if (layout.short) 4.dp else 8.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+        if (port.running || reading) Column(
             Modifier
                 .fillMaxWidth()
                 .clickable { openBuilds() }
@@ -1016,6 +1243,43 @@ private fun ActivityBar(port: PortState, reading: Boolean, openBuilds: () -> Uni
                     color = NxPalette.Building,
                 )
             }
+        }
+        if (downloads.isNotEmpty()) {
+            val totals = downloads.filter { it.total > 0 }
+            val fraction = if (totals.isEmpty()) null
+            else (totals.sumOf { it.done }.toFloat() / totals.sumOf { it.total }.coerceAtLeast(1)).coerceIn(0f, 1f)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { openDownloads() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp), tint = NxPalette.Building)
+                    Text(
+                        downloadName,
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f), maxLines = 1,
+                    )
+                    Text(
+                        stringResource(R.string.app_downloads_count, downloads.size) +
+                            (fraction?.let { " · ${(it * 100).toInt()}%" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                        color = NxPalette.Building,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = NxPalette.Building)
+                }
+            }
+        }
         }
     }
 }

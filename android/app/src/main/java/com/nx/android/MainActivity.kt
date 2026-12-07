@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.input.InputManager
@@ -186,16 +185,11 @@ class MainActivity : ComponentActivity() {
                 crash = crash, onCrashHandled = { crash = null },
                 onExportBuildCore = { titleId, config -> exportBuildCore(titleId, config) })
         }
-        // The chat page is portrait: while it is open the screen turns; closed, the sensor landscape lock
-        // returns. orientation sits in the manifest's configChanges, so this only re-lays the tree out —
-        // no page is rebuilt, nothing restarts.
-        lifecycleScope.launch {
-            snapshotFlow { agentFullOpen }.collect { open ->
-                requestedOrientation =
-                    if (open) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-        }
+        // The app turns with the phone (the manifest's fullUser: the player's auto-rotate setting decides),
+        // so a foldable's cover screen can be held upright and its inner screen either way; every page lays
+        // itself out for the window it gets (core/ui/layout/WindowLayout.kt). orientation and the screen's
+        // size sit in the manifest's configChanges: turning, folding and unfolding only re-lay the tree
+        // out, no page is rebuilt. The chat page used to force portrait; it now fits whatever window it has.
         // the assistant's own facts (the engine that is installed, the models that are configured)
         Thread {
             agentSetup.refresh()

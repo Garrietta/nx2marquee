@@ -1,9 +1,10 @@
 package com.nx.android.feature.discover
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,28 +24,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,86 +51,90 @@ import com.nx.android.R
 import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.components.StatusDot
-import com.nx.android.core.ui.components.sizeText
+import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.core.ui.layout.WidthClass
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.GlassPanel
 import com.nx.android.core.ui.theme.NxPalette
-import com.nx.android.data.discover.DownloadProgress
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.ContentKind
 import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.DiscoverMatcher
 import com.nx.android.domain.discover.LinkedFile
-import com.nx.android.domain.discover.MatchBy
 import com.nx.android.domain.discover.Readiness
-import com.nx.android.domain.discover.SourceError
-import com.nx.android.domain.discover.SourceFile
 import com.nx.android.domain.discover.SourceKind
-import com.nx.android.domain.discover.SourceStatus
-import com.nx.android.feature.filepicker.PickerRequest
 import java.io.File
 
 /**
- * The Discover page: every game the porter knows - the list the builds page's "supported games"
- * cover shows - searchable, with what the player has for each: the dumps on this phone, in their own
- * Premiumize cloud and on their own server, tied to the game by title ID or by name (Marquee's
- * library search and file linking, on nx2Arm's catalog).
+ * The Discover page: every game the porter knows - searchable - with what the player has for each:
+ * the dumps on this phone, in their own Premiumize cloud and on their own server, tied to the game by
+ * title ID or by name (Marquee's library search and file linking, on nx2Arm's catalog).
  *
- * The list is on the left, the selected game on the right: its status for Android, its files with
- * the way to each (download, unpack, port), and the three things a port needs. The sources page
- * opens in place of the two (it is a tab's content: the top bar stays above it).
+ * It lays itself out for the window ([LocalWindowLayout]): two panes - the list and the selected game
+ * side by side - when there is the width for them (the inner screen either way, the cover screen on
+ * its side); one pane on the cover screen held upright, where the list and the game take turns and
+ * Back returns to the list. The sources themselves are set in Settings > Game sources.
  *
  * @param onPort a dump on this phone goes to the builds page as its target
+ * @param onOpenInLibrary a game already ported opens in the library
  */
 @Composable
 fun DiscoverRoute(
     onPort: (File) -> Unit,
-    onRequest: (PickerRequest) -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenInLibrary: (String) -> Unit,
     navActive: Boolean,
     viewModel: DiscoverViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
-    // one-shot words (a download landed / failed, a URL that is not one): said once, then cleared
-    LaunchedEffect(viewModel.noticeSeq) {
-        val word = when (val n = viewModel.notice) {
-            is DiscoverViewModel.Notice.Downloaded -> context.getString(R.string.discover_downloaded, n.name)
-            is DiscoverViewModel.Notice.Failed -> context.getString(R.string.discover_download_failed, n.name, n.reason)
-            DiscoverViewModel.Notice.BadServerUrl -> context.getString(R.string.discover_bad_url)
-            DiscoverViewModel.Notice.FileGone -> context.getString(R.string.discover_file_gone)
-            null -> null
-        }
-        if (word != null) {
-            Toast.makeText(context, word, Toast.LENGTH_LONG).show()
-            viewModel.clearNotice()
-        }
-    }
-    if (viewModel.sourcesOpen) {
-        SourcesPage(viewModel, onRequest, onClose = { viewModel.sourcesOpen = false })
-    } else {
-        DiscoverScreen(viewModel, onPort, navActive)
-    }
+    // the page's one-shot words (a download landed or failed) are said by the shell (app/AppRoot.kt),
+    // wherever the player is when the download ends
+    DiscoverScreen(viewModel, onPort, onOpenSources, onOpenInLibrary, navActive)
 }
 
+/** What a notice says (the Discover page and the shell both put it on screen). */
+internal fun noticeText(context: android.content.Context, notice: DiscoverViewModel.Notice?): String? =
+    when (notice) {
+        is DiscoverViewModel.Notice.Downloaded -> context.getString(R.string.discover_downloaded, notice.name)
+        is DiscoverViewModel.Notice.Failed -> context.getString(R.string.discover_download_failed, notice.name, notice.reason)
+        DiscoverViewModel.Notice.BadServerUrl -> context.getString(R.string.discover_bad_url)
+        DiscoverViewModel.Notice.FileGone -> context.getString(R.string.discover_file_gone)
+        null -> null
+    }
+
 @Composable
-private fun DiscoverScreen(viewModel: DiscoverViewModel, onPort: (File) -> Unit, navActive: Boolean) {
+private fun DiscoverScreen(
+    viewModel: DiscoverViewModel,
+    onPort: (File) -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenInLibrary: (String) -> Unit,
+    navActive: Boolean,
+) {
+    val layout = LocalWindowLayout.current
+    val twoPane = layout.twoPane
     val shown = viewModel.shown
     val selected = viewModel.selected
     val listState = rememberLazyListState()
+    // one pane: the game is on top of the list, and Back goes back to the list
+    val showingDetail = !twoPane && viewModel.detailOpen && selected != null
+    BackHandler(enabled = showingDetail) { viewModel.closeDetail() }
 
-    // the gamepad: up and down walk the list, the confirm key takes the selected game's first action
+    // the gamepad: up and down walk the list, confirm takes the game's first action, back leaves the game
     OnNavKey(enabled = navActive) { key ->
         when (key) {
-            NavKey.Up -> viewModel.move(-1)
-            NavKey.Down -> viewModel.move(1)
+            NavKey.Up -> if (!showingDetail) viewModel.move(-1)
+            NavKey.Down -> if (!showingDetail) viewModel.move(1)
             NavKey.Confirm -> selected?.let { game ->
-                viewModel.primaryLink(game)?.let { viewModel.act(game, it, onPort) }
+                if (!twoPane && !viewModel.detailOpen) viewModel.select(game.titleId)
+                else viewModel.primaryLink(game)?.let { viewModel.act(game, it, onPort) }
             }
+            NavKey.Back -> if (showingDetail) viewModel.closeDetail()
             else -> {}
         }
     }
     // the selected row stays in sight when the gamepad moves it
-    LaunchedEffect(selected?.titleId) {
+    LaunchedEffect(selected?.titleId, showingDetail) {
+        if (showingDetail) return@LaunchedEffect
         val index = shown.indexOfFirst { it.titleId == selected?.titleId }
         val visible = listState.layoutInfo.visibleItemsInfo
         if (index >= 0 && visible.isNotEmpty() && (index < visible.first().index || index > visible.last().index)) {
@@ -145,38 +143,29 @@ private fun DiscoverScreen(viewModel: DiscoverViewModel, onPort: (File) -> Unit,
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().padding(horizontal = layout.gutter, vertical = if (layout.short) 6.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (layout.short) 8.dp else 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                value = viewModel.query,
-                onValueChange = { viewModel.query = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.discover_search_hint)) },
-                leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
-                singleLine = true,
-            )
-            for (f in DiscoverFilter.entries) {
-                Pill(stringResource(filterLabel(f)), selected = viewModel.filter == f) { viewModel.filter = f }
-            }
-            if (viewModel.refreshing) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        if (showingDetail) {
+            // one pane, the game: its own header with the way back to the list
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { viewModel.closeDetail() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
                 }
-            } else {
-                IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        stringResource(R.string.discover_refresh),
-                        Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    stringResource(R.string.app_tab_discover),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            QuietButton(stringResource(R.string.discover_sources), onClick = { viewModel.sourcesOpen = true })
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                selected?.let { GameDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
+            }
+            return@Column
         }
-        SummaryLine(viewModel)
+
+        SearchAndFilters(viewModel, onOpenSources, compact = layout.widthClass == WidthClass.COMPACT)
+        SummaryLine(viewModel, onOpenSources)
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1.25f).fillMaxHeight()) {
                 when {
@@ -186,6 +175,7 @@ private fun DiscoverScreen(viewModel: DiscoverViewModel, onPort: (File) -> Unit,
                     else -> LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(shown, key = { it.titleId }) { game ->
@@ -193,49 +183,115 @@ private fun DiscoverScreen(viewModel: DiscoverViewModel, onPort: (File) -> Unit,
                                 game = game,
                                 links = viewModel.filesOf(game.titleId),
                                 inLibrary = viewModel.inLibrary(game.titleId),
-                                selected = game.titleId == selected?.titleId,
+                                selected = twoPane && game.titleId == selected?.titleId,
+                                maxChips = if (layout.widthClass == WidthClass.COMPACT) 2 else 3,
                                 onClick = { viewModel.select(game.titleId) },
                             )
                         }
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (selected != null) {
-                    GameDetail(viewModel, selected, onPort)
+            if (twoPane) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    selected?.let { GameDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
                 }
             }
         }
     }
 }
 
-/** The counts, and a word for every source that gave no list. */
+/**
+ * The search, the filters, the refresh and the way to the sources. One row where it fits; on a narrow
+ * window the search has its own row and the filters scroll sideways under it.
+ */
 @Composable
-private fun SummaryLine(viewModel: DiscoverViewModel) {
-    val noSources = viewModel.sources.servers.isEmpty() && !viewModel.sources.premiumizeLinked &&
-        viewModel.sources.folders.isEmpty()
+private fun SearchAndFilters(viewModel: DiscoverViewModel, onOpenSources: () -> Unit, compact: Boolean) {
+    val search = @Composable { modifier: Modifier ->
+        OutlinedTextField(
+            value = viewModel.query,
+            onValueChange = { viewModel.query = it },
+            modifier = modifier,
+            placeholder = { Text(stringResource(R.string.discover_search_hint), maxLines = 1) },
+            leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
+            singleLine = true,
+        )
+    }
+    val trailing = @Composable {
+        if (viewModel.refreshing) {
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
+        } else {
+            IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    stringResource(R.string.discover_refresh),
+                    Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(onClick = onOpenSources, modifier = Modifier.size(40.dp)) {
+            Icon(
+                Icons.Filled.Tune,
+                stringResource(R.string.discover_sources),
+                Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (compact) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            search(Modifier.weight(1f))
+            trailing()
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (f in DiscoverFilter.entries) {
+                Pill(stringResource(filterLabel(f)), selected = viewModel.filter == f) { viewModel.filter = f }
+            }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            search(Modifier.weight(1f))
+            for (f in DiscoverFilter.entries) {
+                Pill(stringResource(filterLabel(f)), selected = viewModel.filter == f) { viewModel.filter = f }
+            }
+            trailing()
+        }
+    }
+}
+
+/** The counts, and a word for every source that gave no list (a tap on it opens the sources). */
+@Composable
+private fun SummaryLine(viewModel: DiscoverViewModel, onOpenSources: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Hint(
             stringResource(R.string.discover_summary, viewModel.games.size, viewModel.ported, viewModel.withFiles),
             Modifier.weight(1f),
         )
         val failed = viewModel.snapshot.statuses.filter { it.error != null }
-        for (s in failed.take(3)) {
+        for (s in failed.take(2)) {
             Text(
                 "${statusName(s)}: ${stringResource(errorLabel(s.error))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = NxPalette.Danger,
                 fontSize = 11.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(onClick = onOpenSources),
             )
         }
-        if (noSources) {
+        if (!viewModel.hasSources) {
             Text(
                 stringResource(R.string.discover_add_sources),
                 style = MaterialTheme.typography.bodySmall,
                 color = NxPalette.Brand,
                 fontSize = 12.sp,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { viewModel.sourcesOpen = true }
+                maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenSources)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
@@ -249,6 +305,7 @@ private fun GameRow(
     links: List<LinkedFile>,
     inLibrary: Boolean,
     selected: Boolean,
+    maxChips: Int,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
@@ -281,28 +338,20 @@ private fun GameRow(
                     fontSize = 11.sp,
                 )
                 Text(
-                    stringResource(readinessLabel(game)),
+                    stringResource(if (inLibrary) R.string.discover_in_library else readinessLabel(game)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = readinessColor(game.readiness),
+                    color = if (inLibrary) NxPalette.Ready else readinessColor(game.readiness),
                     fontSize = 11.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (inLibrary) {
-                    Text(
-                        stringResource(R.string.discover_in_library),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NxPalette.Ready,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                    )
-                }
             }
         }
         val sources = DiscoverMatcher.sources(links)
         if (sources.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in sources.take(3)) SourceChip(sourceLabel(s), s.kind)
+                for (s in sources.take(maxChips)) SourceChip(sourceLabel(s), s.kind)
             }
         }
     }
@@ -310,9 +359,16 @@ private fun GameRow(
 
 /** The selected game: what the port can do with it, its files, and what the player still needs. */
 @Composable
-private fun GameDetail(viewModel: DiscoverViewModel, game: CatalogGame, onPort: (File) -> Unit) {
+private fun GameDetail(
+    viewModel: DiscoverViewModel,
+    game: CatalogGame,
+    onPort: (File) -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenInLibrary: (String) -> Unit,
+) {
     val links = viewModel.filesOf(game.titleId)
-    val scroll = rememberScrollState()
+    val scroll = remember(game.titleId) { androidx.compose.foundation.ScrollState(0) }
+    val inLibrary = viewModel.inLibrary(game.titleId)
     GlassPanel(modifier = Modifier.fillMaxSize(), contentPadding = 16.dp) {
         Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(game.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -333,12 +389,18 @@ private fun GameDetail(viewModel: DiscoverViewModel, game: CatalogGame, onPort: 
             }
             if (game.facts.isNotEmpty()) Hint(game.facts.joinToString(" · "))
             if (game.readiness == Readiness.PROFILE_ONLY) Hint(stringResource(R.string.discover_profile_only_note))
-            if (viewModel.inLibrary(game.titleId)) {
-                Text(
-                    stringResource(R.string.discover_in_library_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NxPalette.Ready,
-                )
+            if (inLibrary) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        stringResource(R.string.discover_in_library_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NxPalette.Ready,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SmallCapsule(stringResource(R.string.discover_open_in_library), primary = true) {
+                        onOpenInLibrary(game.titleId)
+                    }
+                }
             }
 
             Text(
@@ -349,9 +411,10 @@ private fun GameDetail(viewModel: DiscoverViewModel, game: CatalogGame, onPort: 
             )
             if (links.isEmpty()) {
                 Hint(stringResource(R.string.discover_no_files))
+                if (!viewModel.hasSources) QuietButton(stringResource(R.string.discover_add_sources), onClick = onOpenSources)
             } else {
                 for (link in links) {
-                    FileRow(
+                    GameFileRow(
                         link = link,
                         progress = viewModel.downloads.active[link.file.key],
                         onAct = { viewModel.act(game, link, onPort) },
@@ -369,216 +432,9 @@ private fun GameDetail(viewModel: DiscoverViewModel, game: CatalogGame, onPort: 
                 modifier = Modifier.padding(top = 4.dp),
             )
             val dumpHere = links.any { it.file.kind == SourceKind.LOCAL && it.content == ContentKind.BASE && !it.archive }
-            Step(dumpHere, stringResource(R.string.discover_step_dump))
-            Step(viewModel.keysReady, stringResource(R.string.discover_step_keys))
-            Step(viewModel.inLibrary(game.titleId), stringResource(R.string.discover_step_port))
+            ReadyStep(dumpHere, stringResource(R.string.discover_step_dump))
+            ReadyStep(viewModel.keysReady, stringResource(R.string.discover_step_keys))
+            ReadyStep(inLibrary, stringResource(R.string.discover_step_port))
         }
     }
-}
-
-/** One file of the game: what it is, where it is, and the one thing to do with it. */
-@Composable
-private fun FileRow(link: LinkedFile, progress: DownloadProgress?, onAct: () -> Unit, onCancel: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KindTag(link.content)
-            Text(
-                link.file.name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SourceChip(sourceLabel(link.file), link.file.kind)
-            link.file.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 11.sp) }
-            if (link.by == MatchBy.NAME) Hint(stringResource(R.string.discover_by_name), size = 11.sp)
-            if (link.archive) Hint(stringResource(R.string.discover_zip), size = 11.sp)
-            Spacer(Modifier.weight(1f))
-            when {
-                progress != null -> TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
-                }
-                link.file.kind == SourceKind.LOCAL && link.archive ->
-                    SmallCapsule(stringResource(R.string.discover_unpack), primary = false, onClick = onAct)
-                link.file.kind == SourceKind.LOCAL && link.content == ContentKind.BASE ->
-                    SmallCapsule(stringResource(R.string.discover_port), primary = true, onClick = onAct)
-                link.file.kind == SourceKind.LOCAL ->
-                    Hint(stringResource(R.string.discover_beside_base), size = 11.sp)
-                else -> SmallCapsule(stringResource(R.string.common_download), primary = false, onClick = onAct)
-            }
-        }
-        if (progress != null) {
-            val fraction = progress.fraction
-            if (fraction != null) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = NxPalette.Building,
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = NxPalette.Building)
-            }
-            val amount = if (progress.total > 0) "${sizeText(progress.done)} / ${sizeText(progress.total)}" else sizeText(progress.done)
-            Hint(
-                if (progress.unpacking) stringResource(R.string.discover_unpacking, amount)
-                else stringResource(R.string.discover_downloading, amount),
-                size = 11.sp,
-            )
-        }
-    }
-}
-
-/** One of the three things a port needs, ticked when it is there. */
-@Composable
-private fun Step(done: Boolean, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(
-            if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-            null,
-            Modifier.size(16.dp),
-            tint = if (done) NxPalette.Ready else NxPalette.Unbuilt,
-        )
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (done) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** A filter: the app's selection pill (cream when chosen, the quiet ground otherwise). */
-@Composable
-internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) NxPalette.Cream else NxPalette.Surface.copy(alpha = 0.7f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
-}
-
-/** Where a file is: a small tinted capsule (this phone green, the cloud orange, a server cream). */
-@Composable
-private fun SourceChip(text: String, kind: SourceKind) {
-    val color = when (kind) {
-        SourceKind.LOCAL -> NxPalette.Ready
-        SourceKind.PREMIUMIZE -> NxPalette.Brand
-        SourceKind.SERVER -> NxPalette.Cream
-    }
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
-
-/** What a file is: base game, update or DLC. */
-@Composable
-private fun KindTag(kind: ContentKind) {
-    val text = stringResource(
-        when (kind) {
-            ContentKind.BASE -> R.string.discover_kind_base
-            ContentKind.UPDATE -> R.string.discover_kind_update
-            ContentKind.DLC -> R.string.discover_kind_dlc
-        },
-    )
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
-}
-
-/** A row's action: a small capsule, cream for the main one (Port), quiet for the rest. */
-@Composable
-private fun SmallCapsule(text: String, primary: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-        colors = if (primary) {
-            ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        } else {
-            ButtonDefaults.buttonColors(
-                containerColor = NxPalette.Cream.copy(alpha = 0.16f),
-                contentColor = NxPalette.Cream,
-            )
-        },
-        modifier = Modifier.height(32.dp),
-    ) {
-        Text(text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-    }
-}
-
-/** A source's name on the page: this phone and Premiumize by kind, a server by its own name. */
-@Composable
-internal fun sourceLabel(file: SourceFile): String = when (file.kind) {
-    SourceKind.LOCAL -> stringResource(R.string.discover_source_local)
-    SourceKind.PREMIUMIZE -> stringResource(R.string.discover_source_premiumize)
-    SourceKind.SERVER -> file.sourceName
-}
-
-@Composable
-internal fun statusName(status: SourceStatus): String = when (status.kind) {
-    SourceKind.LOCAL -> stringResource(R.string.discover_source_local)
-    SourceKind.PREMIUMIZE -> stringResource(R.string.discover_source_premiumize)
-    SourceKind.SERVER -> status.name
-}
-
-internal fun errorLabel(error: SourceError?): Int = when (error) {
-    SourceError.AUTH -> R.string.discover_error_auth
-    SourceError.NOT_A_LISTING -> R.string.discover_error_listing
-    SourceError.HTTP -> R.string.discover_error_http
-    SourceError.NETWORK, null -> R.string.discover_error_network
-}
-
-private fun filterLabel(filter: DiscoverFilter): Int = when (filter) {
-    DiscoverFilter.ALL -> R.string.discover_filter_all
-    DiscoverFilter.PORTED -> R.string.discover_filter_ported
-    DiscoverFilter.HAS_FILES -> R.string.discover_filter_files
-    DiscoverFilter.READY -> R.string.discover_filter_ready
-}
-
-/** One status color per kind of row, the same palette the library and the builds page use. */
-private fun readinessColor(readiness: Readiness): Color = when (readiness) {
-    Readiness.PLAYABLE -> NxPalette.Ready
-    Readiness.IN_PROGRESS -> NxPalette.Building
-    Readiness.EXPERIMENTAL -> NxPalette.Brand
-    Readiness.PROFILE_ONLY -> NxPalette.Unbuilt
-}
-
-private fun readinessLabel(game: CatalogGame): Int = when (game.readiness) {
-    Readiness.PLAYABLE -> R.string.discover_status_playable
-    Readiness.EXPERIMENTAL -> R.string.discover_status_experimental
-    Readiness.PROFILE_ONLY -> R.string.discover_status_profile
-    Readiness.IN_PROGRESS -> if (game.status == "boots") R.string.discover_status_boots else R.string.discover_status_wip
 }

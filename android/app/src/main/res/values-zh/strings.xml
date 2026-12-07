@@ -318,7 +318,7 @@
     <string name="builds_start_title">开始一次移植</string>
     <string name="builds_start_hint">选择一个游戏文件开始移植；同目录的更新与 DLC 会自动带上。构建完成后它会在游戏库里出现。</string>
     <string name="builds_choose_game_file">选择游戏文件</string>
-    <string name="builds_game_list">游戏名单</string>
+    <string name="builds_game_list">浏览游戏</string>
     <string name="builds_game_list_title">支持的游戏</string>
     <string name="builds_game_list_empty">这个版本没有带上游戏名单。</string>
     <string name="builds_profiles_ready">已有 %1$d 个游戏档案</string>
@@ -1068,7 +1068,6 @@
     <string name="discover_download_failed">%1$s 下载失败：%2$s</string>
     <string name="discover_bad_url">这个地址不是 http 或 https 网址。</string>
     <string name="discover_file_gone">文件已经不在了：正在重新读取来源。</string>
-    <string name="discover_sources_title">游戏来源</string>
     <string name="discover_servers_title">你的服务器</string>
     <string name="discover_servers_hint">目录列表（Apache、nginx、Python 的 http.server）或 {name, url} 的 JSON 列表。子文件夹会向下读几层；磁力链接会跳过。密码在本机加密保存。</string>
     <string name="discover_server_name">名称</string>
@@ -1082,7 +1081,6 @@
     <string name="discover_premiumize_linked">已关联</string>
     <string name="discover_premiumize_unlink">取消关联</string>
     <string name="discover_folders_title">本机</string>
-    <string name="discover_downloads_to">下载保存到 %1$s，这个文件夹始终会被读取。</string>
     <string name="discover_folder_add">添加文件夹</string>
     <string name="discover_folder_pick">选择放游戏文件的文件夹</string>
     <string name="discover_status_files">%1$d 个游戏文件</string>
@@ -1091,4 +1089,19 @@
     <string name="discover_notification_running">正在下载 %1$d 个游戏文件</string>
     <string name="discover_notification_unpacking">正在解压 %1$d 个游戏文件</string>
     <string name="discover_notification_idle">下载完成</string>
+    <string name="app_more">更多</string>
+    <string name="app_downloads">下载</string>
+    <string name="app_downloads_count">%1$d 个正在下载</string>
+    <string name="set_section_sources">游戏来源</string>
+    <string name="discover_sources_note">App 在这里找你的游戏文件：发现页、游戏库的「可移植」一栏与构建页都读它们。</string>
+    <string name="discover_open_in_library">在游戏库打开</string>
+    <string name="discover_downloads_folder">下载文件夹（始终读取）</string>
+    <string name="lib_ready_title">可移植</string>
+    <string name="lib_ready_see_all">全部</string>
+    <string name="lib_ready_line">你的来源里有 %1$d 个游戏可以移植</string>
+    <string name="lib_files_all">全部文件</string>
+    <string name="lib_files_hint">在你的来源里找到的更新、DLC 与本体。</string>
+    <string name="builds_from_sources">来自你的来源</string>
+    <string name="builds_from_sources_hint">你有文件的游戏：本机上的一点就能移植，其他的先下载。</string>
+    <string name="builds_from_sources_more">发现页还有 %1$d 个</string>
 </resources>

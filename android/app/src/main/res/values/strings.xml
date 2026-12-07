@@ -321,7 +321,7 @@
     <string name="builds_start_title">Start a port</string>
     <string name="builds_start_hint">Pick a game file to start a port; the updates and the DLC next to it are taken along. It appears in the library when the build is done.</string>
     <string name="builds_choose_game_file">Choose a game file</string>
-    <string name="builds_game_list">Game list</string>
+    <string name="builds_game_list">Browse games</string>
     <string name="builds_game_list_title">Supported games</string>
     <string name="builds_game_list_empty">The list of the games did not come with this build.</string>
     <string name="builds_profiles_ready">%1$d game profile(s) imported</string>
@@ -1071,7 +1071,6 @@
     <string name="discover_download_failed">%1$s did not download: %2$s</string>
     <string name="discover_bad_url">That address is not an http or https URL.</string>
     <string name="discover_file_gone">The file is not there any more: reading the sources again.</string>
-    <string name="discover_sources_title">Game sources</string>
     <string name="discover_servers_title">Your servers</string>
     <string name="discover_servers_hint">A directory listing (Apache, nginx, Python\'s http.server) or a JSON list of {name, url}. Subfolders are read a few levels down; magnet links are skipped. The password is encrypted on this phone.</string>
     <string name="discover_server_name">Name</string>
@@ -1085,7 +1084,6 @@
     <string name="discover_premiumize_linked">Linked</string>
     <string name="discover_premiumize_unlink">Unlink</string>
     <string name="discover_folders_title">On this phone</string>
-    <string name="discover_downloads_to">Downloads go to %1$s, and that folder is always read.</string>
     <string name="discover_folder_add">Add a folder</string>
     <string name="discover_folder_pick">Choose a folder with your game files</string>
     <string name="discover_status_files">%1$d game files</string>
@@ -1094,4 +1092,19 @@
     <string name="discover_notification_running">Downloading %1$d game files</string>
     <string name="discover_notification_unpacking">Unpacking %1$d game files</string>
     <string name="discover_notification_idle">Downloads finished</string>
+    <string name="app_more">More</string>
+    <string name="app_downloads">Downloads</string>
+    <string name="app_downloads_count">%1$d downloading</string>
+    <string name="set_section_sources">Game sources</string>
+    <string name="discover_sources_note">Where the app looks for your game files: the Discover tab, the library\'s ready-to-port shelf and the builds page all read these.</string>
+    <string name="discover_open_in_library">Open in library</string>
+    <string name="discover_downloads_folder">Downloads folder (always read)</string>
+    <string name="lib_ready_title">Ready to port</string>
+    <string name="lib_ready_see_all">See all</string>
+    <string name="lib_ready_line">%1$d games ready to port from your sources</string>
+    <string name="lib_files_all">All files</string>
+    <string name="lib_files_hint">Updates, DLC and the base game found in your sources.</string>
+    <string name="builds_from_sources">From your sources</string>
+    <string name="builds_from_sources_hint">Games you have a file for: port the ones on this phone in one tap, download the others first.</string>
+    <string name="builds_from_sources_more">%1$d more on the Discover tab</string>
 </resources>

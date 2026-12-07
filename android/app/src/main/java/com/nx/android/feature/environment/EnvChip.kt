@@ -1,5 +1,7 @@
 package com.nx.android.feature.environment
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,7 @@ import com.nx.android.core.ui.theme.NxPalette
  * as it stands - and the colour says how much of it is missing; the checklist says what.
  */
 @Composable
-fun EnvChip(chip: EnvCheck.Chip, onClick: () -> Unit) {
+fun EnvChip(chip: EnvCheck.Chip, onClick: () -> Unit, compact: Boolean = false) {
     val (text, tint) = when (chip) {
         EnvCheck.Chip.CHECKING -> stringResource(R.string.env_chip_checking) to NxPalette.Unbuilt
         EnvCheck.Chip.READY -> stringResource(R.string.env_chip_ready) to NxPalette.Ready
@@ -48,13 +50,19 @@ fun EnvChip(chip: EnvCheck.Chip, onClick: () -> Unit) {
             .background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(tint))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+        Box(
+            Modifier.size(if (compact) 10.dp else 8.dp).clip(RoundedCornerShape(5.dp)).background(tint)
+                // a narrow window shows the dot alone: its word is still what a screen reader says
+                .semantics { contentDescription = text },
         )
+        if (!compact) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }

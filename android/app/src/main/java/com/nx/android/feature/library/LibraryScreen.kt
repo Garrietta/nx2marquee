@@ -1,5 +1,9 @@
 package com.nx.android.feature.library
 
+import com.nx.android.feature.discover.ReadyShelf
+import com.nx.android.feature.discover.ReadyLine
+import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.core.ui.layout.LocalWindowLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,7 +65,9 @@ import java.io.File
 fun LibraryScreen(lib: LibraryState, port: PortState, actions: AppActions,
                   onGoBuilds: () -> Unit, onRequest: (PickerRequest) -> Unit, uiState: LibraryUiState? = null,
                   viewModel: LibraryViewModel? = null, navActive: Boolean = false,
-                  onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true) {
+                  onOpenAgent: () -> Unit = {}, agentVisible: Boolean = true,
+                  readyShelf: (@Composable (Modifier) -> Unit)? = null,
+                  readyLine: (@Composable (Modifier) -> Unit)? = null) {
 
     // a port ends: the cards' statuses are re-read
     LaunchedEffect(port.phase) { viewModel?.refresh() ?: lib.rescan() }
@@ -174,6 +180,8 @@ fun LibraryScreen(lib: LibraryState, port: PortState, actions: AppActions,
         padConnected = padConnected,
         onOpenAgent = onOpenAgent,
         agentVisible = agentVisible,
+        readyShelf = readyShelf,
+        readyLine = readyLine,
     )
 
     // 配置面板不在这里画：它要盖住顶栏，所以由页面的根（MainScreen）在最上层画（见 ui/App.kt）
@@ -184,10 +192,23 @@ fun LibraryRoute(viewModel: LibraryViewModel, port: PortState,
                  actions: AppActions,
                  onGoBuilds: () -> Unit, onRequest: (PickerRequest) -> Unit,
                  navActive: Boolean = false, onOpenAgent: () -> Unit = {},
-                 agentVisible: Boolean = true) {
+                 agentVisible: Boolean = true,
+                 discover: DiscoverViewModel? = null,
+                 onOpenDiscoverGame: (String) -> Unit = {},
+                 onSeeAllReady: () -> Unit = {},
+                 onPortFile: (File) -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // The games the player can port now (their files are in the player's sources): a shelf of their own
+    // under the library's games where the window is tall, one line where it is short
+    val readyShelf: (@Composable (Modifier) -> Unit)? = discover?.let { d ->
+        @Composable { m: Modifier -> ReadyShelf(d, onOpenDiscoverGame, onSeeAllReady, onPortFile, m) }
+    }
+    val readyLine: (@Composable (Modifier) -> Unit)? = discover?.let { d ->
+        @Composable { m: Modifier -> ReadyLine(d, onSeeAllReady, m) }
+    }
     LibraryScreen(viewModel.library, port, actions, onGoBuilds, onRequest, uiState, viewModel,
-        navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible)
+        navActive = navActive, onOpenAgent = onOpenAgent, agentVisible = agentVisible,
+        readyShelf = readyShelf, readyLine = readyLine)
 }
 
 /** 页面上的动作：选一个游戏、构建、运行、看正在跑的构建、开配置 */
@@ -217,13 +238,17 @@ internal fun LibraryContent(
     padConnected: Boolean = false,
     onOpenAgent: () -> Unit = {},
     agentVisible: Boolean = true,
+    readyShelf: (@Composable (Modifier) -> Unit)? = null,
+    readyLine: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val sel = entries.getOrNull(heroIndex)
+    // the window's shape: the shelf of ready games where it is tall, its one line where it is short
+    val layout = LocalWindowLayout.current
     // 提示条上确认键那一项写的文案：与左下角主按钮完全一样（同一个 mainActionOf）
     val mainLabel = sel?.let { e -> mainActionLabel(mainActionOf(statusOf(e))) }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = layout.gutter)) {
         if (entries.isEmpty()) {
             // 空态：架子上的几个空位、一句提示、支持的格式。没有按钮——加游戏的路只有构建页那一条
             // 插画在左、文案在右（这 app 只横屏）。竖排的话中间那一小坨浮在一大片黑里，
@@ -250,12 +275,22 @@ internal fun LibraryContent(
                         }
                     }
                 }
+                // an empty library with files in the player's sources: the games they can port, right here
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 18.dp)) {
+                    if (layout.short) readyLine?.invoke(Modifier) else readyShelf?.invoke(Modifier.fillMaxWidth())
+                }
             }
             return@Column
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (layout.short) 6.dp else 10.dp))
         HeroRow(entries, heroIndex, statusOf, portProgress) { i -> actions.onSelect(i) }
+        if (layout.tallLibrary) {
+            // a tall window: the games the player can port now, as a shelf of their own under the library's
+            Spacer(Modifier.height(18.dp))
+            readyShelf?.invoke(Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.weight(1f))
+        if (!layout.tallLibrary) readyLine?.invoke(Modifier.padding(bottom = 10.dp))
         sel?.let { entry ->
             HeroDetails(
                 entry = entry,
@@ -268,12 +303,12 @@ internal fun LibraryContent(
                 onConfigure = { actions.onConfigure(entry) },
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(if (layout.short) 10.dp else 18.dp))
     }
     // 右下角这一摞：助手的入口在最下面，贴着角；按键提示在它上面一行。
     // 提示条比入口宽，所以入口靠右对齐（Column 宽的是提示条），右边缘始终在角上。
     // 按键提示：接了手柄才浮出来，靠右下角（不占地方：插上手柄时页面别的东西也不挪）
-    Box(Modifier.align(Alignment.BottomEnd).padding(24.dp)) {
+    Box(Modifier.align(Alignment.BottomEnd).padding(layout.gutter)) {
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp),
