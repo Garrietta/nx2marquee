@@ -66,7 +66,8 @@ object ForkBuilds {
 
     /** The build from the release's asset page: the APK named nx2marquee-build-<number>.apk. */
     fun parseAssetsPage(html: String): ForkBuild? {
-        val match = Regex("""/${Regex.escape(REPO)}/releases/download/${Regex.escape(TAG)}/([^"/]*?(\d+)[^"/]*\.apk)""", RegexOption.IGNORE_CASE)
+        // the number is the one right before ".apk" ("nx2marquee" has a digit of its own)
+        val match = Regex("""/${Regex.escape(REPO)}/releases/download/${Regex.escape(TAG)}/([^"/]*?-(\d+)\.apk)""", RegexOption.IGNORE_CASE)
             .find(html) ?: return null
         val build = match.groupValues[2].toIntOrNull() ?: return null
         return ForkBuild(build, "Build $build", "", "https://github.com" + match.value, 0L, "", PAGE_URL)

@@ -99,8 +99,11 @@ The JSON file list is the shape Marquee reads (and its `json-adapter.py` writes)
 ```
 
 `name` and `url` are needed (a relative `url` resolves against the list's own address); `size` and
-`kind` are optional, other fields are ignored. A **magnet entry is skipped** and only counted: the
-porter needs the dump on the phone, and the app is not a torrent client. A JSON object (a catalog
+`kind` are optional, other fields are ignored. A **magnet entry** (`kind: "magnet"`, or a `magnet:`
+URL) whose name is a game file's is matched to games like a file — by its name alone, as Marquee
+does — and listed on the game's page under *Magnet links* with **Copy**, which puts the link on the
+clipboard for the player's torrent app. It is never downloaded here (the app is not a torrent
+client); it counts for the *Has files* filter, not for *Ready*. A JSON object (a catalog
 feed) or a web page that is not a directory listing is refused, with the reason shown on the source.
 
 Plain `http://` is allowed (the manifest's `usesCleartextTraffic`): a home server usually serves it.
@@ -162,7 +165,19 @@ repository: it is the repository secret `NX2A_KEYSTORE_PASSWORD`, and a build wi
 than ship an APK signed with a throwaway key.
 
 A push of the `nx2marquee` branch (or *Run workflow* on the *Android app* workflow) builds the APK;
-it is the run's artifact `nx2arm-android-apk`. The fork's app keeps the upstream's version name, so it
+it is the run's artifact `nx2arm-android-apk`. A push also replaces one pre-release of the fork,
+tagged `nx2marquee-build`, with the APK (`nx2marquee-build-<run number>.apk`) and a `Build: <run
+number>` line in its notes — the in-app updater's source (the same scheme as the owner's Haven app).
+The run number is stamped into the app (`BuildConfig.FORK_BUILD`, from `NX2A_FORK_BUILD`; 0 for a
+build made anywhere else), and *Check for updates* in Settings — and a quiet check at every cold
+start — offers a build with a higher number: **Update** downloads it (checked against the digest
+GitHub gives), and the system installer installs it over this one (same key). `domain/ForkBuild.kt`
+reads the release; when GitHub's API limit for the network is used up it reads the release's asset
+page instead. The tag is not a version tag (`v*`), so it starts no release build; issues and case
+files still go to the upstream project.
+
+The assistant's floating button (and its intro popup) is off in this fork: `agentButton` in
+`app/AppRoot.kt`. The fork's app keeps the upstream's version name, so it
 takes its game profiles package from the upstream release of that version.
 
 ## What is verified, and what is not
