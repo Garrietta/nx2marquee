@@ -9,6 +9,9 @@ branch `marquee-redesign`) carried over to nx2Arm's catalog and look. The tab's 
 last one (`Tab.DISCOVER`), so the numbers the notifications carry did not move; only the shown order
 (`Tab.displayOrder`) puts it second.
 
+The games already on the phone (ROMs, Android games, installed ports, nx2arm's builds) are on the
+[Games tab](GAMES.md).
+
 ## What the page shows
 
 - **The list**: every game, with its status dot (green playable, yellow work in progress or
