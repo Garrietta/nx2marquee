@@ -313,8 +313,9 @@ class DiscoverViewModel @Inject constructor(
         viewModelScope.launch {
             // the port catalog is asked for a newer index beside the sources (at most twice a day on
             // its own; every time the player refreshes)
-            val catalog = launch { refreshPortCatalog(force = forceCatalog) }
+            val force = forceCatalog
             forceCatalog = false
+            val catalog = launch { refreshPortCatalog(force) }
             do {
                 again = false
                 snapshot = runCatching { repo.refresh() }.getOrDefault(snapshot)

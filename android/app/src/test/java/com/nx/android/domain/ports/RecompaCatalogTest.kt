@@ -541,15 +541,15 @@ class RecompaCatalogTest {
         assertNull(CURATED_CATALOG_IDS["zelda3"])
     }
 
+    // Marquee's streaming-decode test checks kotlinx.serialization's stream codec; nx2Arm reads the
+    // index with org.json (RecompaJson), so the same canned index is checked through that reader.
     @Test
-    fun indexDecodesFromStreamIdentically() {
-        val fromString = RecompaJson.parseIndex(cannedIndex)
-        val fromStream = streamDecode(cannedIndex)
-        assertNotNull(fromString)
-        assertEquals(fromString, fromStream)
-        assertEquals(4, fromStream!!.ports.size)
-        assertEquals(2, fromStream.platforms.size)
-        assertEquals("soh", fromStream.ports[0].id)
-        assertEquals("2026-11-16T00:18:07Z", fromStream.generated_at)
+    fun indexReadsTheCannedIndex() {
+        val index = RecompaJson.parseIndex(cannedIndex)
+        assertNotNull(index)
+        assertEquals(4, index!!.ports.size)
+        assertEquals(2, index.platforms.size)
+        assertEquals("soh", index.ports[0].id)
+        assertEquals("2026-11-16T00:18:07Z", index.generated_at)
     }
 }
