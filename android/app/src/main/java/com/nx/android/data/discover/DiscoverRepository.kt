@@ -10,6 +10,9 @@ import com.nx.android.domain.discover.SourceError
 import com.nx.android.domain.discover.SourceFile
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.domain.discover.SourceStatus
+import com.nx.android.domain.ports.PortFileLink
+import com.nx.android.domain.ports.PortGame
+import com.nx.android.domain.ports.PortGames
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -31,11 +34,14 @@ data class DiscoverSnapshot(
     val links: Map<String, List<LinkedFile>> = emptyMap(),
     val statuses: List<SourceStatus> = emptyList(),
     val at: Long = 0L,
+    /** The files other Android ports read, by the port game's key ([PortGame.key]). */
+    val portLinks: Map<String, List<PortFileLink>> = emptyMap(),
 )
 
 /**
  * The Discover page's data: the games the porter knows (the checklist the build carries) and the
- * files the player's sources list, tied together by [DiscoverMatcher].
+ * files the player's sources list, tied together by [DiscoverMatcher] - and the same files tied to the
+ * games other Android ports play ([PortGames], Marquee's matching).
  *
  * The sources are read together, each on its own: one server that is down does not hold the others
  * back, and its status says why. The files that tied to a game are kept on disk, so the page opens
@@ -67,6 +73,16 @@ class DiscoverRepository @Inject constructor(
 
     private val matcher by lazy { DiscoverMatcher(catalog) }
 
+    /**
+     * The games other Android ports play ([com.nx.android.data.ports.PortCatalog]): set by the page when
+     * the catalog is read or refreshed; the files are tied to them as well as to the porter's games.
+     */
+    @Volatile var portGames: List<PortGame> = emptyList()
+
+    /** Every file of the last answer (what [relinkPorts] ties again when the port catalog changes). */
+    @Volatile private var lastFiles: List<SourceFile> = emptyList()
+    @Volatile private var last: DiscoverSnapshot = DiscoverSnapshot()
+
     /** The files the remote sources listed on the last refresh (what a local-only rescan keeps). */
     @Volatile private var remote: List<SourceFile> = emptyList()
     @Volatile private var remoteStatuses: List<SourceStatus> = emptyList()
@@ -82,7 +98,9 @@ class DiscoverRepository @Inject constructor(
                 remote = files.filter { it.kind != SourceKind.LOCAL }
                 remoteStatuses = statuses.filter { it.kind != SourceKind.LOCAL }
             }
-            DiscoverSnapshot(matcher.linkAll(files), statuses, o.optLong("at"))
+            lastFiles = files
+            DiscoverSnapshot(matcher.linkAll(files), statuses, o.optLong("at"), PortGames.linkAll(files, portGames))
+                .also { last = it }
         }.getOrNull()
     }
 
@@ -113,11 +131,18 @@ class DiscoverRepository @Inject constructor(
         publish(local.scan(sources.scanFolders()))
     }
 
+    /** The port catalog changed: the last answer's files are tied to the new [portGames]. */
+    suspend fun relinkPorts(): DiscoverSnapshot = withContext(Dispatchers.Default) {
+        last.copy(portLinks = PortGames.linkAll(lastFiles, portGames)).also { last = it }
+    }
+
     private fun publish(localListing: SourceListing): DiscoverSnapshot {
         val all = localListing.files + remote
         val links = matcher.linkAll(all)
         val statuses = listOf(localListing.status) + remoteStatuses
-        val snapshot = DiscoverSnapshot(links, statuses, System.currentTimeMillis())
+        val snapshot = DiscoverSnapshot(links, statuses, System.currentTimeMillis(), PortGames.linkAll(all, portGames))
+        lastFiles = all
+        last = snapshot
         save(snapshot)
         return snapshot
     }
@@ -125,7 +150,9 @@ class DiscoverRepository @Inject constructor(
     private fun save(snapshot: DiscoverSnapshot) {
         runCatching {
             val files = JSONArray()
-            snapshot.links.values.flatten().map { it.file }.distinctBy { it.key }.forEach { f ->
+            // the files that tied to a game: the porter's or a port's (the rest are not worth keeping)
+            (snapshot.links.values.flatten().map { it.file } + snapshot.portLinks.values.flatten().map { it.file })
+                .distinctBy { it.key }.forEach { f ->
                 files.put(
                     JSONObject().put("n", f.name).put("k", f.kind.name).put("s", f.sourceId)
                         .put("sn", f.sourceName).put("l", f.location).put("z", f.sizeBytes ?: -1L),

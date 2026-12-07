@@ -21,6 +21,14 @@ import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.DiscoverMatcher
 import com.nx.android.domain.discover.LinkedFile
 import com.nx.android.domain.discover.SourceKind
+import com.nx.android.data.ports.PortApps
+import com.nx.android.data.ports.PortCatalog
+import com.nx.android.domain.ports.MatchKind
+import com.nx.android.domain.ports.Port
+import com.nx.android.domain.ports.PortFileLink
+import com.nx.android.domain.ports.PortFork
+import com.nx.android.domain.ports.PortGame
+import com.nx.android.domain.ports.PortGames
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -29,9 +37,43 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Discover page: every game the porter knows, which of them are ported to Android, and which of
- * them the player has the files for - on this phone, in the Premiumize cloud, on the player's own
- * server - with the way from a file to a port: download it, then hand it to the builds page.
+ * One game of the Discover list: a Switch game the porter builds ([Switch], keyed by its title ID), or
+ * a game another Android port plays ([Ported]: an N64 recompilation, a PC source port..., keyed with
+ * [PortGames.ENTRY_PREFIX]).
+ */
+sealed interface DiscoverEntry {
+    val key: String
+    val name: String
+
+    /** The catalog's platform id ("switch" for the porter's games). */
+    val platformId: String
+
+    data class Switch(val game: CatalogGame) : DiscoverEntry {
+        override val key: String get() = game.titleId
+        override val name: String get() = game.name
+        override val platformId: String get() = SWITCH
+    }
+
+    data class Ported(val game: PortGame) : DiscoverEntry {
+        override val key: String get() = PortGames.ENTRY_PREFIX + game.key
+        override val name: String get() = game.title
+        override val platformId: String get() = game.platformId.ifEmpty { OTHER }
+    }
+
+    companion object {
+        const val SWITCH = "switch"
+        const val OTHER = "other"
+    }
+}
+
+/** A platform chip: the catalog's id, the name it shows, and how many games it holds. */
+data class PlatformChip(val id: String, val name: String, val count: Int)
+
+/**
+ * The Discover page: every game the porter knows and every game another Android port plays (Marquee's
+ * catalog), which of them the player has the files for - on this phone, in the Premiumize cloud, on the
+ * player's own server - with the way from a file to a game: for a Switch game, download it and hand it
+ * to the builds page; for a port's game, download it and get the port's app.
  *
  * The data is the repository's ([DiscoverRepository]); the downloads are [GameDownloads]'s, which
  * outlive the page. This class turns them into what the page shows and the page's taps into calls.
@@ -43,6 +85,8 @@ class DiscoverViewModel @Inject constructor(
     val downloads: GameDownloads,
     private val library: LibraryState,
     private val prefs: PrefsStore,
+    private val portCatalog: PortCatalog,
+    val apps: PortApps,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -51,10 +95,26 @@ class DiscoverViewModel @Inject constructor(
         data class Failed(val name: String, val reason: String) : Notice
         data object BadServerUrl : Notice
         data object FileGone : Notice
+
+        /** The system does not let the app install yet: the settings are open. */
+        data object AllowInstalls : Notice
+
+        /** A port's app is not on the phone (it was uninstalled), or opening it failed. */
+        data class AppGone(val name: String) : Notice
+
+        /** The catalog has no APK for the port: its releases page is open in the browser. */
+        data object NoApk : Notice
     }
 
     var games by mutableStateOf<List<CatalogGame>>(emptyList())
         private set
+
+    /** The games other Android ports play (Marquee's catalog: Recompa merged with its curated ports). */
+    var portGames by mutableStateOf<List<PortGame>>(emptyList())
+        private set
+
+    /** The platform chip that is on (null: every platform). */
+    var platform by mutableStateOf<String?>(null)
 
     var snapshot by mutableStateOf(DiscoverSnapshot())
         private set
@@ -87,34 +147,100 @@ class DiscoverViewModel @Inject constructor(
     var noticeSeq by mutableIntStateOf(0)
         private set
 
-    /** The list as the page shows it: the filter and the search over the catalog. */
-    val shown: List<CatalogGame> by derivedStateOf {
-        DiscoverMatcher.filter(games, snapshot.links, query, filter)
+    /** Every game: the porter's Switch games and the ports' games, by name. */
+    val entries: List<DiscoverEntry> by derivedStateOf {
+        (games.map { DiscoverEntry.Switch(it) } + portGames.map { DiscoverEntry.Ported(it) })
+            .sortedWith(compareBy<DiscoverEntry> { it.name.lowercase() }.thenBy { it.platformId })
     }
 
-    /** The games with at least one file, and the ported ones among them (the header's counts). */
-    val withFiles: Int by derivedStateOf { games.count { snapshot.links[it.titleId].orEmpty().isNotEmpty() } }
-    val ported: Int by derivedStateOf { games.count { it.ported } }
+    /** The platforms of the list, the Switch first (the porter's own), then by how many games each has. */
+    val platforms: List<PlatformChip> by derivedStateOf {
+        val names = HashMap<String, String>()
+        for (g in portGames) names.putIfAbsent(g.platformId.ifEmpty { DiscoverEntry.OTHER }, g.platform)
+        entries.groupingBy { it.platformId }.eachCount()
+            .map { (id, count) -> PlatformChip(id, if (id == DiscoverEntry.SWITCH) "Switch" else names[id] ?: id, count) }
+            .sortedWith(compareByDescending<PlatformChip> { it.id == DiscoverEntry.SWITCH }.thenByDescending { it.count })
+    }
+
+    /** The list as the page shows it: the platform, the filter and the search. */
+    val shown: List<DiscoverEntry> by derivedStateOf {
+        val q = query.trim()
+        val switchShown = DiscoverMatcher.filter(games, snapshot.links, q, filter).map { it.titleId }.toHashSet()
+        entries.filter { entry ->
+            (platform == null || entry.platformId == platform) && when (entry) {
+                is DiscoverEntry.Switch -> entry.game.titleId in switchShown
+                is DiscoverEntry.Ported -> {
+                    val files = snapshot.portLinks[entry.game.key].orEmpty()
+                    val passes = when (filter) {
+                        // a port's game is ported by definition; "ready" is having its file somewhere
+                        DiscoverFilter.ALL, DiscoverFilter.PORTED -> true
+                        DiscoverFilter.HAS_FILES, DiscoverFilter.READY -> files.isNotEmpty()
+                    }
+                    passes && (q.isEmpty() || entry.game.title.contains(q, ignoreCase = true) ||
+                        entry.game.platform.contains(q, ignoreCase = true) ||
+                        entry.game.ports.any { it.title.contains(q, ignoreCase = true) })
+                }
+            }
+        }
+    }
+
+    /** The games with at least one file, and the ported ones (the header's counts). */
+    val withFiles: Int by derivedStateOf {
+        games.count { snapshot.links[it.titleId].orEmpty().isNotEmpty() } + snapshot.portLinks.count { it.value.isNotEmpty() }
+    }
+    val ported: Int by derivedStateOf { games.count { it.ported } + portGames.size }
 
     /** The game on the detail side. */
-    val selected: CatalogGame?
-        get() = shown.firstOrNull { it.titleId == selectedId } ?: shown.firstOrNull()
+    val selected: DiscoverEntry?
+        get() = shown.firstOrNull { it.key == selectedId } ?: shown.firstOrNull()
 
-    /** A game's files, in the order the page shows them. */
+    /** A Switch game's files, in the order the page shows them. */
     fun filesOf(titleId: String): List<LinkedFile> = snapshot.links[titleId].orEmpty()
 
+    /** A port game's files, in the order the page shows them. */
+    fun portFilesOf(game: PortGame): List<PortFileLink> = snapshot.portLinks[game.key].orEmpty()
+
+    /** The port a file of the game was matched to. */
+    fun portOf(game: PortGame, link: PortFileLink): Port = game.ports.firstOrNull { it.id == link.portId } ?: game.ports.first()
+
+    /** The first of the game's ports whose app is on this phone, with its package. */
+    fun installedPort(game: PortGame): Pair<Port, String>? =
+        game.ports.firstNotNullOfOrNull { port -> apps.installed[port.id]?.let { port to it } }
+
+    /** A file of the game on this phone that the port reads as it is (not an archive). */
+    fun localPortFile(game: PortGame): PortFileLink? =
+        portFilesOf(game).firstOrNull { it.file.kind == SourceKind.LOCAL && !it.archive }
+
     /**
-     * The games the player can port now: a base game's file is in one of their sources and the game is
-     * not in the library yet. The ones whose file is on this phone first (Port is one tap), then the
-     * ones with an Android profile, then by name - the library's shelf and the builds page show these.
+     * The port games the player can play once the port's app is on the phone: a file for them is in a
+     * source. The ones whose app and file are both on the phone first, then a file on the phone, then
+     * by name.
+     */
+    val readyPorts: List<PortGame> by derivedStateOf {
+        portGames.filter { snapshot.portLinks[it.key].orEmpty().isNotEmpty() }.sortedWith(
+            compareByDescending<PortGame> { installedPort(it) != null && localPortFile(it) != null }
+                .thenByDescending { localPortFile(it) != null }
+                .thenBy { it.title.lowercase() },
+        )
+    }
+
+    /** The library's shelf: the Switch games ready to port, then the port games ready to play. */
+    val readyEntries: List<DiscoverEntry> by derivedStateOf {
+        readyToPort.map { DiscoverEntry.Switch(it) } + readyPorts.map { DiscoverEntry.Ported(it) }
+    }
+
+    /**
+     * The Switch games the player can port now: the game has an Android profile (only those can be
+     * built), a base game's file is in one of their sources, and it is not in the library yet. The ones
+     * whose file is on this phone first (Port is one tap), then by name - the library's shelf and the
+     * builds page show these.
      */
     val readyToPort: List<CatalogGame> by derivedStateOf {
         val inLibrary = library.games.filter { it.pack != null }.map { it.titleId.uppercase() }.toSet()
         games.filter { game ->
-            game.titleId !in inLibrary && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
+            game.ported && game.titleId !in inLibrary && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
         }.sortedWith(
             compareByDescending<CatalogGame> { localBase(it.titleId) != null }
-                .thenByDescending { it.ported }
                 .thenBy { it.name.lowercase() },
         )
     }
@@ -140,8 +266,13 @@ class DiscoverViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             games = withContext(Dispatchers.IO) { repo.catalog }
+            // the ports' games from the kept index (or the curated ports): the files are tied to them too
+            val ports = portCatalog.cached().games
+            repo.portGames = ports
+            portGames = ports
             repo.cached()?.let { snapshot = it }
             loading = false
+            refreshInstalled()
             refresh()
         }
         // a download that ended: this phone's folders are read again (the file is a local one now)
@@ -151,7 +282,13 @@ class DiscoverViewModel @Inject constructor(
                 if (seq == seen) return@collect
                 seen = seq
                 val ended = downloads.lastResult ?: return@collect
-                when (val result = ended.result) {
+                val result = ended.result
+                // a port app's APK: straight to the system installer
+                if (result is DownloadResult.Done && ended.key.startsWith(APK_KEY)) {
+                    install(result.file)
+                    return@collect
+                }
+                when (result) {
                     is DownloadResult.Done -> {
                         snapshot = repo.refreshLocal()
                         say(Notice.Downloaded(result.file.name))
@@ -174,16 +311,43 @@ class DiscoverViewModel @Inject constructor(
         }
         refreshing = true
         viewModelScope.launch {
+            // the port catalog is asked for a newer index beside the sources (at most twice a day on
+            // its own; every time the player refreshes)
+            val catalog = launch { refreshPortCatalog(force = forceCatalog) }
+            forceCatalog = false
             do {
                 again = false
                 snapshot = runCatching { repo.refresh() }.getOrDefault(snapshot)
             } while (again)
+            catalog.join()
             refreshing = false
         }
     }
 
-    fun select(titleId: String) {
-        selectedId = titleId
+    /** The first refresh may wait for the index's age; the player's own refresh does not. */
+    private var forceCatalog = false
+
+    /** The player's refresh: the sources and the port catalog, now. */
+    fun refreshAll() {
+        forceCatalog = true
+        refresh()
+    }
+
+    private suspend fun refreshPortCatalog(force: Boolean) {
+        val state = runCatching { portCatalog.refresh(force) }.getOrNull() ?: return
+        repo.portGames = state.games
+        portGames = state.games
+        snapshot = repo.relinkPorts()
+        refreshInstalled()
+    }
+
+    /** Looks again for the port apps on this phone (the page comes back to the front, an install ended). */
+    fun refreshInstalled() {
+        viewModelScope.launch { apps.refresh(portGames.flatMap { it.ports }) }
+    }
+
+    fun select(key: String) {
+        selectedId = key
         detailOpen = true
     }
 
@@ -196,16 +360,18 @@ class DiscoverViewModel @Inject constructor(
      * Opens a game from another page (the library's shelf, the builds page, the game's panel): the
      * search and the filter make way so the game is in the list, and its detail is open.
      */
-    fun openGame(titleId: String, filter: DiscoverFilter = DiscoverFilter.ALL) {
+    fun openGame(key: String, filter: DiscoverFilter = DiscoverFilter.ALL) {
         query = ""
+        platform = null
         this.filter = filter
-        selectedId = titleId
+        selectedId = key
         detailOpen = true
     }
 
-    /** Opens the list itself with a filter (the shelf's "see all"). */
-    fun openList(filter: DiscoverFilter) {
+    /** Opens the list itself with a filter, on one platform or all (the shelf's "see all", the builds page's list). */
+    fun openList(filter: DiscoverFilter, platform: String? = null) {
         query = ""
+        this.platform = platform
         this.filter = filter
         detailOpen = false
     }
@@ -214,8 +380,8 @@ class DiscoverViewModel @Inject constructor(
     fun move(delta: Int) {
         val list = shown
         if (list.isEmpty()) return
-        val at = list.indexOfFirst { it.titleId == selected?.titleId }.coerceAtLeast(0)
-        selectedId = list[(at + delta).coerceIn(0, list.lastIndex)].titleId
+        val at = list.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
+        selectedId = list[(at + delta).coerceIn(0, list.lastIndex)].key
     }
 
     /**
@@ -252,6 +418,68 @@ class DiscoverViewModel @Inject constructor(
                 else -> link.archive || link.content == ContentKind.BASE
             }
         }
+
+    // ---- the ports' games ----
+
+    /**
+     * A port game's file row: a file elsewhere is downloaded into the game's folder; a zip on this
+     * phone has the port's file taken out; a file on this phone opens the port's app (which asks for
+     * the file itself, as each port does) - or, without the app, nothing is done here (Get app is).
+     */
+    fun actPort(game: PortGame, link: PortFileLink) {
+        val port = portOf(game, link)
+        when {
+            link.file.kind != SourceKind.LOCAL -> downloads.startPortFile(game, port, link)
+            link.archive -> downloads.unpackPortLocal(game, port, link)
+            else -> installedPort(game)?.let { (p, pkg) -> openApp(p, pkg) }
+        }
+    }
+
+    fun cancelPort(link: PortFileLink) = downloads.cancel(link.file.key)
+
+    /** Opens a port's app; a word when it is gone. */
+    fun openApp(port: Port, pkg: String) {
+        if (!apps.launch(pkg)) {
+            say(Notice.AppGone(port.title))
+            refreshInstalled()
+        }
+    }
+
+    /**
+     * Gets a port's app: its APK (the fork's latest release, as the catalog lists it) is downloaded and
+     * handed to the system installer; one already downloaded is handed over at once. A fork without an
+     * APK in the catalog opens its releases page instead.
+     */
+    fun getApp(port: Port, fork: PortFork) {
+        if (!fork.latestAssetUrl.endsWith(".apk", ignoreCase = true)) {
+            val page = fork.repo.takeIf { it.isNotBlank() }?.let { "https://github.com/$it/releases" } ?: port.releasesUrl
+            if (page.isNotBlank()) apps.openUrl(page)
+            say(Notice.NoApk)
+            return
+        }
+        val name = PortApps.apkName(fork)
+        val file = downloads.apkFile(name)
+        if (file.isFile && (fork.latestAssetSize <= 0 || file.length() == fork.latestAssetSize)) {
+            install(file)
+            return
+        }
+        downloads.startApk(APK_KEY + PortApps.apkKey(port, fork), name, fork.latestAssetUrl, fork.latestAssetSize, fork.latestAssetSha256)
+    }
+
+    /** The download key of a port app's APK, for the page's progress. */
+    fun apkProgressKey(port: Port, fork: PortFork): String = APK_KEY + PortApps.apkKey(port, fork)
+
+    private fun install(apk: File) {
+        if (!apps.canInstall()) {
+            apps.openInstallSettings()
+            say(Notice.AllowInstalls)
+            return
+        }
+        apps.install(apk)
+    }
+
+    /** A port game's surest match kind among its files (the row's "by name" tag reads this). */
+    fun bestKind(game: PortGame): MatchKind? = portFilesOf(game).minOfOrNull { it.kind }
 
     // ---- the sources page ----
 
@@ -293,6 +521,11 @@ class DiscoverViewModel @Inject constructor(
 
     fun clearNotice() {
         notice = null
+    }
+
+    private companion object {
+        /** The prefix of an APK download's key (the game files' keys are the files' own). */
+        const val APK_KEY = "apk|"
     }
 
     private fun say(n: Notice) {

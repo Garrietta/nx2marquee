@@ -44,6 +44,21 @@ object DiscoverFiles {
     private val SPACES = Regex("""\s+""")
     private val SPACE_BEFORE_EXTENSION = Regex("""\s+\.(?=[A-Za-z0-9]{1,5}$)""")
 
+    /**
+     * A file the sources keep: a Switch dump or a zip (what the porter reads), or another system's game
+     * file or archive (what a port reads: Marquee's extensions, [com.nx.android.domain.ports.ALL_GAME_EXTENSIONS],
+     * and .7z / .rar). Either the name or the URL may carry the extension.
+     */
+    fun keeps(name: String, url: String = ""): Boolean =
+        listOf(name, url).any { side ->
+            val ext = SwitchTitles.extensionOf(side)
+            ext.isNotEmpty() && (
+                ext in SwitchTitles.GAME_EXTENSIONS || ext in SwitchTitles.ARCHIVE_EXTENSIONS ||
+                    ext in com.nx.android.domain.ports.ALL_GAME_EXTENSIONS ||
+                    com.nx.android.domain.ports.isArchiveExtension(ext)
+                )
+        }
+
     /** A file or folder name every storage the phone may have accepts (FAT and exFAT included). */
     fun safeName(raw: String, fallback: String = "file"): String {
         val cleaned = raw.substringAfterLast('/').substringAfterLast('\\')

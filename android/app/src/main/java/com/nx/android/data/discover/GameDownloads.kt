@@ -11,6 +11,11 @@ import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.DiscoverFiles
 import com.nx.android.domain.discover.LinkedFile
 import com.nx.android.domain.discover.SourceKind
+import com.nx.android.domain.ports.Port
+import com.nx.android.domain.ports.PortFileLink
+import com.nx.android.domain.ports.PortGame
+import com.nx.android.domain.ports.PortGames
+import com.nx.android.domain.ports.PortMatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -157,6 +162,95 @@ class GameDownloads @Inject constructor(
         }
     }
 
+    // ---- the games other Android ports play, and the port apps ----
+
+    /** The folder a port game's files are written to: "<title> (<platform>)" under the downloads folder. */
+    fun folderOf(game: PortGame): File = File(sources.downloadRoot(), DiscoverFiles.safeName(PortGames.folderName(game), "game"))
+
+    /**
+     * Downloads a port game's file from a server or the cloud into the game's folder. A .zip that holds
+     * a file in the port's own format has that one file taken out (Marquee's single-entry extraction,
+     * [PortMatcher.extractZipEntry]) and the zip goes; any other archive stays as it is.
+     */
+    fun startPortFile(game: PortGame, port: Port, link: PortFileLink) {
+        val file = link.file
+        if (file.kind == SourceKind.LOCAL) return
+        inBackground(file.key, file.name, DownloadProgress(0, file.sizeBytes ?: 0)) { key ->
+            val folder = folderOf(game).apply { mkdirs() }
+            val (url, user, pass) = remote(file.kind, file.sourceId, file.location)
+            val dest = File(folder, DiscoverFiles.safeName(file.name))
+            transfer(url, user, pass, dest, key, file.sizeBytes ?: 0L)
+            if (dest.name.endsWith(".zip", ignoreCase = true)) {
+                val entry = PortMatcher.inspectZip(dest, port)
+                val out = entry?.let { PortMatcher.extractZipEntry(dest, it, folder) }
+                if (out != null) {
+                    dest.delete()
+                    return@inBackground DownloadResult.Done(out)
+                }
+            }
+            DownloadResult.Done(dest)
+        }
+    }
+
+    /**
+     * A zip on this phone: the port's file is taken out of it into the game's folder (the zip stays
+     * where the player keeps it); a zip without one says so.
+     */
+    fun unpackPortLocal(game: PortGame, port: Port, link: PortFileLink) {
+        inBackground(link.file.key, link.file.name, DownloadProgress(0, 0, unpacking = true)) {
+            val zip = File(link.file.location)
+            val entry = PortMatcher.inspectZip(zip, port)
+                ?: return@inBackground DownloadResult.Failed("the archive holds no ${port.fileExtensions.joinToString("/").ifEmpty { "game" }} file for ${port.title}")
+            val out = PortMatcher.extractZipEntry(zip, entry, folderOf(game).apply { mkdirs() })
+                ?: return@inBackground DownloadResult.Failed("the file could not be taken out of the archive")
+            DownloadResult.Done(out)
+        }
+    }
+
+    /**
+     * Downloads a port app's APK (its fork's release asset, as the catalog lists it) into the app's
+     * cache, where the installer is handed it ([apkFile]). When the catalog gives a SHA-256 the file must
+     * match it, or it is deleted - the same rule Marquee keeps.
+     */
+    fun startApk(key: String, name: String, url: String, size: Long, sha256: String) {
+        inBackground(key, name, DownloadProgress(0, size)) { k ->
+            val dest = apkFile(name)
+            dest.parentFile?.mkdirs()
+            transfer(url, "", "", dest, k, size)
+            if (sha256.isNotBlank() && !Sha256.matches(dest, sha256)) {
+                dest.delete()
+                return@inBackground DownloadResult.Failed("the download did not match the catalog's checksum, so it was not installed")
+            }
+            DownloadResult.Done(dest)
+        }
+    }
+
+    /** Where a port app's APK is kept until it is installed (the FileProvider shares this folder). */
+    fun apkFile(name: String): File = File(File(ctx.cacheDir, "port-apks"), DiscoverFiles.safeName(name, "port.apk"))
+
+    /** One transfer in the background under [key] (a second start of the same key does nothing). */
+    private fun inBackground(key: String, name: String, start: DownloadProgress, work: (String) -> DownloadResult) {
+        if (!begin(key, name, start)) return
+        DownloadService.sync(ctx)
+        scope.launch {
+            val result = try {
+                work(key)
+            } catch (e: Exception) {
+                if (cancelled[key] == true) DownloadResult.Cancelled
+                else DownloadResult.Failed(e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName)
+            }
+            finish(key, result)
+        }
+    }
+
+    /** The URL and the credentials a remote file is fetched with. */
+    private fun remote(kind: SourceKind, sourceId: String, location: String): Triple<String, String, String> = when (kind) {
+        SourceKind.PREMIUMIZE -> Triple(premiumize.linkOf(sources.premiumizeKey(), location), "", "")
+        SourceKind.SERVER -> sources.servers.firstOrNull { it.id == sourceId }
+            ?.let { Triple(location, it.username, sources.passwordOf(it.id)) } ?: Triple(location, "", "")
+        SourceKind.LOCAL -> Triple(location, "", "")
+    }
+
     /** Calls a download off: it stops at the next chunk, and its .part file goes. */
     fun cancel(key: String) {
         cancelled[key] = true
@@ -291,5 +385,22 @@ class GameDownloads @Inject constructor(
         }
         if (deleteZip) zip.delete()
         return DownloadResult.Done(out.first())
+    }
+}
+
+/** A file's SHA-256 against a hex digest (any case). */
+internal object Sha256 {
+    fun matches(file: File, expected: String): Boolean {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val hex = digest.digest().joinToString("") { "%02x".format(it) }
+        return hex.equals(expected.trim(), ignoreCase = true)
     }
 }

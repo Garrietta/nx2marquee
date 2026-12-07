@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.nx.android.R
 import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.QuietButton
@@ -67,9 +69,10 @@ import com.nx.android.domain.discover.SourceKind
 import java.io.File
 
 /**
- * The Discover page: every game the porter knows - searchable - with what the player has for each:
- * the dumps on this phone, in their own Premiumize cloud and on their own server, tied to the game by
- * title ID or by name (Marquee's library search and file linking, on nx2Arm's catalog).
+ * The Discover page: every game the porter knows and every game another Android port plays (Marquee's
+ * catalog: N64 recompilations, decompilations, PC source ports...) - searchable, by platform - with
+ * what the player has for each: the files on this phone, in their own Premiumize cloud and on their own
+ * server (Marquee's library search and file linking, on nx2Arm's catalog and look).
  *
  * It lays itself out for the window ([LocalWindowLayout]): two panes - the list and the selected game
  * side by side - when there is the width for them (the inner screen either way, the cover screen on
@@ -89,6 +92,8 @@ fun DiscoverRoute(
 ) {
     // the page's one-shot words (a download landed or failed) are said by the shell (app/AppRoot.kt),
     // wherever the player is when the download ends
+    // a port app installed or removed while the app was away: looked for again on the way back
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshInstalled() }
     DiscoverScreen(viewModel, onPort, onOpenSources, onOpenInLibrary, navActive)
 }
 
@@ -99,6 +104,9 @@ internal fun noticeText(context: android.content.Context, notice: DiscoverViewMo
         is DiscoverViewModel.Notice.Failed -> context.getString(R.string.discover_download_failed, notice.name, notice.reason)
         DiscoverViewModel.Notice.BadServerUrl -> context.getString(R.string.discover_bad_url)
         DiscoverViewModel.Notice.FileGone -> context.getString(R.string.discover_file_gone)
+        DiscoverViewModel.Notice.AllowInstalls -> context.getString(R.string.port_allow_installs)
+        is DiscoverViewModel.Notice.AppGone -> context.getString(R.string.port_app_gone, notice.name)
+        DiscoverViewModel.Notice.NoApk -> context.getString(R.string.port_no_apk)
         null -> null
     }
 
@@ -124,18 +132,24 @@ private fun DiscoverScreen(
         when (key) {
             NavKey.Up -> if (!showingDetail) viewModel.move(-1)
             NavKey.Down -> if (!showingDetail) viewModel.move(1)
-            NavKey.Confirm -> selected?.let { game ->
-                if (!twoPane && !viewModel.detailOpen) viewModel.select(game.titleId)
-                else viewModel.primaryLink(game)?.let { viewModel.act(game, it, onPort) }
+            NavKey.Confirm -> selected?.let { entry ->
+                if (!twoPane && !viewModel.detailOpen) viewModel.select(entry.key)
+                else when (entry) {
+                    is DiscoverEntry.Switch -> viewModel.primaryLink(entry.game)?.let { viewModel.act(entry.game, it, onPort) }
+                    // a port game: its first file that is not on its way already
+                    is DiscoverEntry.Ported -> viewModel.portFilesOf(entry.game)
+                        .firstOrNull { it.file.key !in viewModel.downloads.active }
+                        ?.let { viewModel.actPort(entry.game, it) }
+                }
             }
             NavKey.Back -> if (showingDetail) viewModel.closeDetail()
             else -> {}
         }
     }
     // the selected row stays in sight when the gamepad moves it
-    LaunchedEffect(selected?.titleId, showingDetail) {
+    LaunchedEffect(selected?.key, showingDetail) {
         if (showingDetail) return@LaunchedEffect
-        val index = shown.indexOfFirst { it.titleId == selected?.titleId }
+        val index = shown.indexOfFirst { it.key == selected?.key }
         val visible = listState.layoutInfo.visibleItemsInfo
         if (index >= 0 && visible.isNotEmpty() && (index < visible.first().index || index > visible.last().index)) {
             listState.animateScrollToItem(index)
@@ -159,7 +173,7 @@ private fun DiscoverScreen(
                 )
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                selected?.let { GameDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
+                selected?.let { EntryDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
             }
             return@Column
         }
@@ -170,7 +184,7 @@ private fun DiscoverScreen(
             Box(Modifier.weight(1.25f).fillMaxHeight()) {
                 when {
                     viewModel.loading -> Hint(stringResource(R.string.discover_loading))
-                    viewModel.games.isEmpty() -> Hint(stringResource(R.string.builds_game_list_empty))
+                    viewModel.entries.isEmpty() -> Hint(stringResource(R.string.builds_game_list_empty))
                     shown.isEmpty() -> Hint(stringResource(R.string.discover_no_match))
                     else -> LazyColumn(
                         state = listState,
@@ -178,22 +192,33 @@ private fun DiscoverScreen(
                         contentPadding = PaddingValues(bottom = 12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(shown, key = { it.titleId }) { game ->
-                            GameRow(
-                                game = game,
-                                links = viewModel.filesOf(game.titleId),
-                                inLibrary = viewModel.inLibrary(game.titleId),
-                                selected = twoPane && game.titleId == selected?.titleId,
-                                maxChips = if (layout.widthClass == WidthClass.COMPACT) 2 else 3,
-                                onClick = { viewModel.select(game.titleId) },
-                            )
+                        items(shown, key = { it.key }) { entry ->
+                            val maxChips = if (layout.widthClass == WidthClass.COMPACT) 2 else 3
+                            val isSelected = twoPane && entry.key == selected?.key
+                            when (entry) {
+                                is DiscoverEntry.Switch -> GameRow(
+                                    game = entry.game,
+                                    links = viewModel.filesOf(entry.game.titleId),
+                                    inLibrary = viewModel.inLibrary(entry.game.titleId),
+                                    selected = isSelected,
+                                    maxChips = maxChips,
+                                    onClick = { viewModel.select(entry.key) },
+                                )
+                                is DiscoverEntry.Ported -> PortGameRow(
+                                    viewModel = viewModel,
+                                    game = entry.game,
+                                    selected = isSelected,
+                                    maxChips = maxChips,
+                                    onClick = { viewModel.select(entry.key) },
+                                )
+                            }
                         }
                     }
                 }
             }
             if (twoPane) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    selected?.let { GameDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
+                    selected?.let { EntryDetail(viewModel, it, onPort, onOpenSources, onOpenInLibrary) }
                 }
             }
         }
@@ -222,7 +247,7 @@ private fun SearchAndFilters(viewModel: DiscoverViewModel, onOpenSources: () -> 
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
         } else {
-            IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = { viewModel.refreshAll() }, modifier = Modifier.size(40.dp)) {
                 Icon(
                     Icons.Filled.Refresh,
                     stringResource(R.string.discover_refresh),
@@ -245,6 +270,7 @@ private fun SearchAndFilters(viewModel: DiscoverViewModel, onOpenSources: () -> 
             search(Modifier.weight(1f))
             trailing()
         }
+        PlatformChips(viewModel)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -261,6 +287,28 @@ private fun SearchAndFilters(viewModel: DiscoverViewModel, onOpenSources: () -> 
             }
             trailing()
         }
+        PlatformChips(viewModel)
+    }
+}
+
+/**
+ * The platforms, as one sideways-scrolling row: every system, the Switch (the porter's own and the
+ * Switch ports), then the others by how many games each has.
+ */
+@Composable
+private fun PlatformChips(viewModel: DiscoverViewModel) {
+    val chips = viewModel.platforms
+    if (chips.size < 2) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Pill(stringResource(R.string.discover_all_systems), selected = viewModel.platform == null) { viewModel.platform = null }
+        for (chip in chips) {
+            Pill("${chip.name} ${chip.count}", selected = viewModel.platform == chip.id) {
+                viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
+            }
+        }
     }
 }
 
@@ -269,7 +317,7 @@ private fun SearchAndFilters(viewModel: DiscoverViewModel, onOpenSources: () -> 
 private fun SummaryLine(viewModel: DiscoverViewModel, onOpenSources: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Hint(
-            stringResource(R.string.discover_summary, viewModel.games.size, viewModel.ported, viewModel.withFiles),
+            stringResource(R.string.discover_summary, viewModel.entries.size, viewModel.ported, viewModel.withFiles),
             Modifier.weight(1f),
         )
         val failed = viewModel.snapshot.statuses.filter { it.error != null }
@@ -357,7 +405,22 @@ private fun GameRow(
     }
 }
 
-/** The selected game: what the port can do with it, its files, and what the player still needs. */
+/** The selected game's detail: a Switch game's ([GameDetail]) or a port game's ([PortGameDetail]). */
+@Composable
+private fun EntryDetail(
+    viewModel: DiscoverViewModel,
+    entry: DiscoverEntry,
+    onPort: (File) -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenInLibrary: (String) -> Unit,
+) {
+    when (entry) {
+        is DiscoverEntry.Switch -> GameDetail(viewModel, entry.game, onPort, onOpenSources, onOpenInLibrary)
+        is DiscoverEntry.Ported -> PortGameDetail(viewModel, entry.game, onOpenSources)
+    }
+}
+
+/** The selected Switch game: what the port can do with it, its files, and what the player still needs. */
 @Composable
 private fun GameDetail(
     viewModel: DiscoverViewModel,

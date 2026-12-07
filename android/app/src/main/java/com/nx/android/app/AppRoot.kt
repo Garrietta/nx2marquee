@@ -113,6 +113,7 @@ import com.nx.android.feature.builds.BuildsRoute
 import com.nx.android.feature.builds.BuildsViewModel
 import com.nx.android.feature.community.CommunityRoute
 import com.nx.android.feature.discover.DiscoverRoute
+import com.nx.android.feature.discover.DiscoverEntry
 import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.feature.discover.noticeText
 import com.nx.android.domain.discover.DiscoverFilter
@@ -700,7 +701,7 @@ fun MainScreen(
                         onOpenProfiles = { profilesOpen = true },
                         // the list of the games the porter knows is the Discover page (with the player's files)
                         onOpenGameList = {
-                            discoverViewModel.openList(DiscoverFilter.ALL); tab = Tab.DISCOVER.ordinal
+                            discoverViewModel.openList(DiscoverFilter.ALL, DiscoverEntry.SWITCH); tab = Tab.DISCOVER.ordinal
                         },
                         onOpenAgent = { openAgent() },
                         onOpenSettings = { settingsOpen = true },

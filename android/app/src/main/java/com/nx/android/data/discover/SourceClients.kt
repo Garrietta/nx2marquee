@@ -2,6 +2,7 @@ package com.nx.android.data.discover
 
 import android.util.JsonReader
 import android.util.JsonToken
+import com.nx.android.domain.discover.DiscoverFiles
 import com.nx.android.domain.discover.JsonRow
 import com.nx.android.domain.discover.ServerEntry
 import com.nx.android.domain.discover.ServerListings
@@ -9,7 +10,6 @@ import com.nx.android.domain.discover.SourceError
 import com.nx.android.domain.discover.SourceFile
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.domain.discover.SourceStatus
-import com.nx.android.domain.discover.SwitchTitles
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -63,7 +63,7 @@ class ServerClient @Inject constructor() {
 
     private class Failure(val error: SourceError, val detail: String = "") : Exception(detail)
 
-    /** The server's dumps (and zips). Blocking: call it off the main thread. */
+    /** The server's game files (Switch dumps, other systems' files, archives). Blocking: call it off the main thread. */
     fun list(source: ServerSource, password: String): SourceListing {
         val files = ArrayList<SourceFile>()
         var magnets = 0
@@ -71,8 +71,7 @@ class ServerClient @Inject constructor() {
             for (e in entries) {
                 if (e.isFolder) continue
                 if (e.magnet) { magnets++; continue }
-                val ext = SwitchTitles.extensionOf(e.name).ifEmpty { SwitchTitles.extensionOf(e.url) }
-                if (ext !in SwitchTitles.GAME_EXTENSIONS && ext !in SwitchTitles.ARCHIVE_EXTENSIONS) continue
+                if (!DiscoverFiles.keeps(e.name, e.url)) continue
                 files += SourceFile(e.name, SourceKind.SERVER, source.id, source.name, e.url, e.sizeBytes)
             }
         }
@@ -251,8 +250,7 @@ class PremiumizeClient @Inject constructor() {
                 val id = o.optString("id")
                 val name = o.optString("name")
                 if (id.isEmpty() || name.isEmpty()) continue
-                val ext = SwitchTitles.extensionOf(name)
-                if (ext !in SwitchTitles.GAME_EXTENSIONS && ext !in SwitchTitles.ARCHIVE_EXTENSIONS) continue
+                if (!DiscoverFiles.keeps(name)) continue
                 val size = o.optLong("size", -1L).takeIf { it >= 0 }
                 files += SourceFile(name, SourceKind.PREMIUMIZE, SourceFile.PREMIUMIZE_ID, NAME, id, size)
             }
@@ -325,7 +323,7 @@ class LocalScanner @Inject constructor() {
         const val MAX_FILES = 5000
     }
 
-    /** Every dump in [folders] (a few levels down; hidden folders and the app's own staging are skipped). */
+    /** Every game file in [folders] (a few levels down; hidden folders and the app's own staging are skipped). */
     fun scan(folders: List<File>): SourceListing {
         val files = ArrayList<SourceFile>()
         for (folder in folders) {
@@ -334,10 +332,7 @@ class LocalScanner @Inject constructor() {
                 .maxDepth(MAX_DEPTH)
                 .onEnter { it == folder || !it.name.startsWith(".") }
                 .filter { it.isFile && !it.name.endsWith(".part") }
-                .filter {
-                    val ext = SwitchTitles.extensionOf(it.name)
-                    ext in SwitchTitles.GAME_EXTENSIONS || ext in SwitchTitles.ARCHIVE_EXTENSIONS
-                }
+                .filter { DiscoverFiles.keeps(it.name) }
                 .take(MAX_FILES - files.size)
                 .forEach { f ->
                     files += SourceFile(f.name, SourceKind.LOCAL, folder.absolutePath, "", f.absolutePath, f.length())
