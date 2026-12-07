@@ -256,7 +256,10 @@ internal fun LibraryContent(
             // 窗口窄到并排放不下（分屏）时，退回竖排居中。
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth > maxHeight * 1.25f
-                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                // the empty state above, the ready shelf under it: stacked, so the shelf never draws over the
+                // empty state's lines (it used to sit on top of them, aligned to the bottom)
+                Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     if (wide) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -276,8 +279,9 @@ internal fun LibraryContent(
                     }
                 }
                 // an empty library with files in the player's sources: the games they can port, right here
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp)) {
                     if (layout.short) readyLine?.invoke(Modifier) else readyShelf?.invoke(Modifier.fillMaxWidth())
+                }
                 }
             }
             return@Column

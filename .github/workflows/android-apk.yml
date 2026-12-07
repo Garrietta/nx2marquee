@@ -115,6 +115,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}   # the payload release is public
           NX2A_KEYSTORE_PASSWORD: ${{ secrets.NX2A_KEYSTORE_PASSWORD }}   # the fork's signing key (above)
+          # the fork's build number (BuildConfig.FORK_BUILD): the in-app updater compares it with the newest build's
+          NX2A_FORK_BUILD: ${{ github.repository == 'Garrietta/nx2marquee' && github.run_number || 0 }}
       - name: the game profiles package
         # The app does not carry the game profiles (half a gigabyte of shader tables): the player imports a package into
         # their own folder (the environment check has the button). The APK build cuts it beside the assets (the cache) and
@@ -144,6 +146,26 @@ jobs:
           name: nx2arm-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+      - if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref == 'refs/heads/nx2marquee'
+        name: the fork's rolling build (the in-app updater's source)
+        # nx2marquee: every build of the branch replaces one pre-release, tagged nx2marquee-build, with its APK
+        # (nx2marquee-build-<run number>.apk) and a "Build: <run number>" line in its notes. The app's updater
+        # (domain/ForkBuild.kt) compares that number with its own BuildConfig.FORK_BUILD and installs a newer
+        # one. The tag is not a version tag (v*), so it starts no release build of its own.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="nx2marquee-build-$RUN.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          subject=$(git log -1 --format=%s "$SHA" 2>/dev/null || true)
+          notes=$(printf 'Build: %s\nCommit: %s %s\n\nThe newest build of the nx2marquee branch, replaced by each new one. The app installs it from Settings (Check for updates).\n' "$RUN" "${SHA:0:7}" "$subject")
+          gh release delete nx2marquee-build --repo "$REPO" --cleanup-tag --yes || true
+          gh release create nx2marquee-build "$apk" --repo "$REPO" --prerelease \
+            --target "$SHA" --title "nx2marquee build $RUN" --notes "$notes"
       - if: startsWith(github.ref, 'refs/tags/')
         run: |
           # The release is made right after the tag is pushed, so it may not be there yet: wait for it, then

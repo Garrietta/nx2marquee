@@ -1,5 +1,8 @@
 package com.nx.android.data
 
+import org.json.JSONObject
+import com.nx.android.domain.ForkBuilds
+import com.nx.android.domain.ForkBuild
 import com.nx.android.domain.UpdateVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,7 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Which release is the newest one.
+ * Which release is the newest one - and, for this fork (nx2marquee), its newest build ([forkBuild]):
+ * the app's updates come from the fork's own repository.
  *
  * Not the GitHub API: an unauthenticated API gives 60 requests per hour per address, and the phones sit
  * behind the same address more often than not - the driver catalogue stopped using the API for the same
@@ -34,6 +38,36 @@ object UpdateChecker {
                 ?: get(UpdateVersion.RELEASES_LATEST_URL)
                 ?: throw IOException("no answer")
             UpdateVersion.tagFromUrl(finalUrl) ?: throw IOException("no tag in $finalUrl")
+        }
+    }
+
+    /**
+     * This fork's newest build ([ForkBuilds]): the API first; when its hourly allowance for this network
+     * is used up (403, 429), the release's asset page on github.com, which is not counted against it.
+     * Null when the repository has no build yet.
+     */
+    suspend fun forkBuild(): Result<ForkBuild?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(ForkBuilds.API_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", UA)
+                setRequestProperty("Accept", "application/vnd.github+json")
+            }
+            try {
+                when (conn.responseCode) {
+                    HttpURLConnection.HTTP_OK -> {
+                        val text = String(readCapped(conn.inputStream, MAX_BODY), Charsets.UTF_8)
+                        ForkBuilds.parseRelease(JSONObject(text)) ?: throw IOException("the build does not say which build it is")
+                    }
+                    HttpURLConnection.HTTP_NOT_FOUND -> null
+                    403, 429 -> body(ForkBuilds.ASSETS_PAGE_URL)?.let(ForkBuilds::parseAssetsPage)
+                        ?: throw IOException("GitHub is limiting requests from this network")
+                    else -> throw IOException("HTTP ${conn.responseCode}")
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
     }
 

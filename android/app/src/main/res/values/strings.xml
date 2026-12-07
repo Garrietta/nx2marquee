@@ -695,15 +695,15 @@
     <string name="storage_measure_action">Measure again</string>
     <string name="storage_note_scope">Only the build cache and the data packs are counted. The environment, the drivers, the logs and the saves are not.</string>
     <string name="storage_note_rules">Symbolic links count as themselves only; the same content behind hard links is counted once per copy.</string>
-    <string name="update_available">A newer version is available: %1$s</string>
-    <string name="update_your_version">You have %1$s</string>
+    <string name="update_available">Build %1$s of nx2marquee is available</string>
+    <string name="update_your_version">You have build %1$s</string>
     <string name="update_later">Later</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_check_hint">The app looks on the release page for a newer version.</string>
+    <string name="update_check_hint">The app looks for a newer build of nx2marquee on its GitHub repository (Garrietta/nx2marquee) and installs it here.</string>
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">You are on the newest version.</string>
-    <string name="update_failed">The check failed: no network, or the release page could not be reached.</string>
-    <string name="update_download">Get it</string>
+    <string name="update_failed">The check failed: no network, or GitHub could not be reached.</string>
+    <string name="update_download">Update</string>
     <string name="runtime_rebuilding">Rebuilding the game\'s runtime. This takes about a minute.</string>
     <string name="runtime_rebuild_hint">If the game crashes or misbehaves after this rebuild, port it again from its original files.</string>
     <string name="runtime_promoting">Copying the pack\'s runtime into the app\'s folder.</string>
@@ -1072,7 +1072,7 @@
     <string name="discover_bad_url">That address is not an http or https URL.</string>
     <string name="discover_file_gone">The file is not there any more: reading the sources again.</string>
     <string name="discover_servers_title">Your servers</string>
-    <string name="discover_servers_hint">A directory listing (Apache, nginx, Python\'s http.server) or a JSON list of {name, url}. Subfolders are read a few levels down; magnet links are skipped. The password is encrypted on this phone.</string>
+    <string name="discover_servers_hint">A directory listing (Apache, nginx, Python\'s http.server) or a JSON list of {name, url}. Subfolders are read a few levels down; magnet links are listed on each game\'s page with a Copy button. The password is encrypted on this phone.</string>
     <string name="discover_server_name">Name</string>
     <string name="discover_server_url">Address</string>
     <string name="discover_server_user">User (optional)</string>
@@ -1087,7 +1087,7 @@
     <string name="discover_folder_add">Add a folder</string>
     <string name="discover_folder_pick">Choose a folder with your game files</string>
     <string name="discover_status_files">%1$d game files</string>
-    <string name="discover_status_magnets">%1$d magnet links skipped</string>
+    <string name="discover_status_magnets">%1$d magnet links</string>
     <string name="discover_notification_channel">Game downloads</string>
     <string name="discover_notification_running">Downloading %1$d game files</string>
     <string name="discover_notification_unpacking">Unpacking %1$d game files</string>
@@ -1131,4 +1131,12 @@
     <string name="port_allow_installs">Allow nx2marquee to install apps, then tap Get app again.</string>
     <string name="port_app_gone">%1$s is not on this phone any more.</string>
     <string name="port_no_apk">The catalog lists no APK for this port, so its releases page is open.</string>
+    <string name="discover_magnets_title">Magnet links</string>
+    <string name="discover_magnets_hint">Copy a link into your torrent app (the app does not download torrents). Once the file is in a folder your sources read, it shows up as a file.</string>
+    <string name="discover_copy_link">Copy</string>
+    <string name="discover_link_copied">Link copied</string>
+    <string name="discover_magnet">magnet</string>
+    <string name="discover_only_magnets">No file yet, only magnet links (below).</string>
+    <string name="update_page">Build page</string>
+    <string name="update_downloading">Downloading…</string>
 </resources>

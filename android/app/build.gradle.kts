@@ -112,6 +112,10 @@ android {
         versionCode = 27
         versionName = "0.4.1-alpha07"
         ndk { abiFilters += listOf("arm64-v8a") }
+        // nx2marquee: the fork's build number - CI's run number (NX2A_FORK_BUILD, .github/workflows/android-apk.yml),
+        // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a
+        // higher number (domain/ForkBuild.kt).
+        buildConfigField("int", "FORK_BUILD", (System.getenv("NX2A_FORK_BUILD")?.toIntOrNull() ?: 0).toString())
     }
 
     sourceSets {

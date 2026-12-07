@@ -113,10 +113,12 @@ internal fun PortGameRow(
             }
         }
         val sources = files.map { it.file }.distinctBy { it.sourceId }
-        if (sources.isNotEmpty()) {
+        val hasMagnets = viewModel.portMagnetsOf(game).isNotEmpty()
+        if (sources.isNotEmpty() || hasMagnets) {
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (s in sources.take(maxChips)) SourceChip(sourceLabel(s), s.kind)
+                if (hasMagnets) MagnetChip()
             }
         }
     }
@@ -162,7 +164,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
 
             SectionTitle(stringResource(R.string.discover_files_title))
             if (files.isEmpty()) {
-                Hint(stringResource(R.string.port_no_files))
+                Hint(stringResource(if (viewModel.portMagnetsOf(game).isEmpty()) R.string.port_no_files else R.string.discover_only_magnets))
                 if (!viewModel.hasSources) QuietButton(stringResource(R.string.discover_add_sources), onClick = onOpenSources)
             } else {
                 for (link in files) {
@@ -177,6 +179,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
                 val folder = remember(game.key) { viewModel.downloads.folderOf(game).absolutePath }
                 Hint(stringResource(R.string.discover_folder_hint, folder), size = 11.sp)
             }
+            MagnetLinks(viewModel.portMagnetsOf(game).map { it.file })
 
             // what the port reads, in the catalog's own words (never made up here)
             val needs = game.ports.firstOrNull()

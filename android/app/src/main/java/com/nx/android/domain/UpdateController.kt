@@ -12,4 +12,10 @@ interface UpdateController {
 
     fun checkNow()
     fun postpone()
+
+    /** How far the update's download is: null when none runs, -1 when its size is not known yet. */
+    val downloading: Float? get() = null
+
+    /** Downloads the new build and hands it to the system installer (it installs over this one). */
+    fun install() {}
 }

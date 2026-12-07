@@ -1,5 +1,7 @@
 package com.nx.android.feature.updates
 
+import androidx.compose.material3.LinearProgressIndicator
+import com.nx.android.domain.ForkBuilds
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -47,7 +49,8 @@ import com.nx.android.core.ui.theme.NxPalette
  */
 fun openReleases(context: Context) {
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateVersion.RELEASES_LATEST_URL)))
+        // nx2marquee: the fork's rolling build (the updater installs it in the app; this is its page)
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ForkBuilds.PAGE_URL)))
     } catch (e: Exception) {
         // 没有浏览器：App 里没有别的路可以走到那里，安静地过去
     }
@@ -58,7 +61,8 @@ fun openReleases(context: Context) {
  */
 fun openRepo(context: Context) {
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateVersion.REPO_URL)))
+        // nx2marquee: this app's own source is the fork's repository (the issues stay upstream's)
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ForkBuilds.REPO_URL)))
     } catch (e: Exception) {
         // 没有浏览器：App 里没有别的路可以走到那里，安静地过去
     }
@@ -112,7 +116,8 @@ fun UpdatePopup(viewModel: UpdateViewModel, modifier: Modifier = Modifier) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { openReleases(ctx) }) {
+            // nx2marquee: the build is downloaded and installed here (its progress is in the top bar)
+            TextButton(onClick = { viewModel.install() }) {
                 Text(stringResource(R.string.update_download), color = NxPalette.Building)
             }
         },
@@ -188,13 +193,23 @@ fun UpdateCheckRow(viewModel: UpdateViewModel, modifier: Modifier = Modifier) {
             UpdatePhase.UP_TO_DATE ->
                 Text(stringResource(R.string.update_up_to_date), style = MaterialTheme.typography.bodySmall,
                      color = MaterialTheme.colorScheme.onSurfaceVariant)
-            UpdatePhase.AVAILABLE ->
+            UpdatePhase.AVAILABLE -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.update_available, state.latest),
                          style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold,
                          modifier = Modifier.weight(1f))
-                    QuietButton(stringResource(R.string.update_download), { openReleases(ctx) })
+                    QuietButton(stringResource(R.string.update_page), { openReleases(ctx) })
+                    QuietButton(
+                        stringResource(if (state.downloading != null) R.string.update_downloading else R.string.update_download),
+                        { viewModel.install() },
+                        enabled = state.downloading == null,
+                    )
                 }
+                state.downloading?.let { f ->
+                    if (f >= 0f) LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth(), color = NxPalette.Building)
+                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = NxPalette.Building)
+                }
+            }
             UpdatePhase.FAILED ->
                 Text(stringResource(R.string.update_failed), style = MaterialTheme.typography.bodySmall,
                      color = NxPalette.Danger)

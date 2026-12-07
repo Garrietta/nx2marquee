@@ -17,6 +17,8 @@ data class UpdateUiState(
     val mine: String = "",
     val notes: String = "",
     val later: Boolean = false,
+    /** The update's download: null when none runs, -1 when its size is not known yet. */
+    val downloading: Float? = null,
 )
 
 @HiltViewModel
@@ -24,9 +26,10 @@ class UpdateViewModel @Inject constructor(
     val update: UpdateController,
 ) : ViewModel() {
     val uiState: StateFlow<UpdateUiState> = snapshotFlow {
-        UpdateUiState(update.phase, update.latest, update.mine, update.notes, update.later)
+        UpdateUiState(update.phase, update.latest, update.mine, update.notes, update.later, update.downloading)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpdateUiState())
 
     fun checkNow() = update.checkNow()
     fun postpone() = update.postpone()
+    fun install() = update.install()
 }

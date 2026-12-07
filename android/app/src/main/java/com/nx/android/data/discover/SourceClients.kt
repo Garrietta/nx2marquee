@@ -70,13 +70,20 @@ class ServerClient @Inject constructor() {
         fun take(entries: List<ServerEntry>) {
             for (e in entries) {
                 if (e.isFolder) continue
-                if (e.magnet) { magnets++; continue }
+                if (e.magnet) {
+                    magnets++
+                    // kept as a link to copy (the game's page offers it), when its name is a game file's
+                    if (DiscoverFiles.keeps(e.name)) {
+                        files += SourceFile(e.name, SourceKind.SERVER, source.id, source.name, e.url, e.sizeBytes, magnet = true)
+                    }
+                    continue
+                }
                 if (!DiscoverFiles.keeps(e.name, e.url)) continue
                 files += SourceFile(e.name, SourceKind.SERVER, source.id, source.name, e.url, e.sizeBytes)
             }
         }
         val status = { error: SourceError?, detail: String ->
-            SourceStatus(source.id, SourceKind.SERVER, source.name, files.size, magnets, error, detail)
+            SourceStatus(source.id, SourceKind.SERVER, source.name, files.count { !it.magnet }, magnets, error, detail)
         }
         val root = try {
             page(source.url, source.username, password)

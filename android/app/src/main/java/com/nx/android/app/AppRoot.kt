@@ -630,7 +630,9 @@ fun MainScreen(
     val agentSettingsViewModel: AgentSettingsViewModel = hiltViewModel()
     val installedDrivers by drivers.drivers.collectAsStateWithLifecycle()
     // 助手准备好了才有入口：开关、引擎与模型都齐了才是
-    val agentReady = agentSetup.ready
+    // nx2marquee: the assistant's floating button is gone from the library, the builds page and the game
+    // panel (the owner's choice); the assistant's settings stay where they are.
+    val agentButton = false
     // 引擎随环境来：环境换过（新装的、覆盖安装的），助手的事实要重读一遍，入口才跟着出现
     LaunchedEffect(environmentCheckViewModel.checks.preparing) {
         if (!environmentCheckViewModel.checks.preparing) agentSetup.refresh()
@@ -660,7 +662,8 @@ fun MainScreen(
             // 助手的引导框：排在更新框之后（两个框不叠在一起），助手还没配好时每个版本问一次
             val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
             val updateShowing = updateState.phase == UpdatePhase.AVAILABLE && !updateState.later
-            if (!updateShowing && agentSetup.shouldIntroduce && prefs.bool(PrefsStore.OB_COMPLETED)) {
+            // nx2marquee: with the assistant's button gone, its intro is not offered either
+            if (agentButton && !updateShowing && agentSetup.shouldIntroduce && prefs.bool(PrefsStore.OB_COMPLETED)) {
                 AgentIntroDialog(
                     onOpenSettings = {
                         agentSetup.markIntroduced()
@@ -679,7 +682,7 @@ fun MainScreen(
                         }, onRequest = onRequest,
                         // 助手的入口由页面自己画（右下角，不拖）：这一层只报意图
                         onOpenAgent = { openAgent() },
-                        agentVisible = agentReady,
+                        agentVisible = agentButton,
                         navActive = navHost == NavHost.LIBRARY,
                         // the games the player can port now: the shelf under the library's own
                         discover = discoverViewModel,
@@ -709,7 +712,7 @@ fun MainScreen(
                             settingsSection = SettingsSection.BUILD_CORES
                             settingsOpen = true
                         },
-                        agentVisible = agentReady,
+                        agentVisible = agentButton,
                         discover = discoverViewModel,
                         onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
                     )
@@ -776,7 +779,7 @@ fun MainScreen(
                         buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal
                     },
                     onOpenDiscoverGame = { titleId -> lib.selected = null; openOnDiscover(titleId) },
-                    agentVisible = agentReady,
+                    agentVisible = agentButton,
                     onClose = { lib.selected = null },
                     navActive = navHost == NavHost.PANEL
                 )

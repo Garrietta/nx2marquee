@@ -199,6 +199,7 @@ private fun DiscoverScreen(
                                 is DiscoverEntry.Switch -> GameRow(
                                     game = entry.game,
                                     links = viewModel.filesOf(entry.game.titleId),
+                                    hasMagnets = viewModel.magnetsOf(entry.game.titleId).isNotEmpty(),
                                     inLibrary = viewModel.inLibrary(entry.game.titleId),
                                     selected = isSelected,
                                     maxChips = maxChips,
@@ -351,6 +352,7 @@ private fun SummaryLine(viewModel: DiscoverViewModel, onOpenSources: () -> Unit)
 private fun GameRow(
     game: CatalogGame,
     links: List<LinkedFile>,
+    hasMagnets: Boolean,
     inLibrary: Boolean,
     selected: Boolean,
     maxChips: Int,
@@ -396,10 +398,11 @@ private fun GameRow(
             }
         }
         val sources = DiscoverMatcher.sources(links)
-        if (sources.isNotEmpty()) {
+        if (sources.isNotEmpty() || hasMagnets) {
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (s in sources.take(maxChips)) SourceChip(sourceLabel(s), s.kind)
+                if (hasMagnets) MagnetChip()
             }
         }
     }
@@ -473,7 +476,7 @@ private fun GameDetail(
                 modifier = Modifier.padding(top = 4.dp),
             )
             if (links.isEmpty()) {
-                Hint(stringResource(R.string.discover_no_files))
+                Hint(stringResource(if (viewModel.magnetsOf(game.titleId).isEmpty()) R.string.discover_no_files else R.string.discover_only_magnets))
                 if (!viewModel.hasSources) QuietButton(stringResource(R.string.discover_add_sources), onClick = onOpenSources)
             } else {
                 for (link in links) {
@@ -487,6 +490,7 @@ private fun GameDetail(
                 val folder = remember(game.titleId) { viewModel.downloads.folderOf(game).absolutePath }
                 Hint(stringResource(R.string.discover_folder_hint, folder), size = 11.sp)
             }
+            MagnetLinks(viewModel.magnetsOf(game.titleId).map { it.file })
 
             Text(
                 stringResource(R.string.discover_steps_title),

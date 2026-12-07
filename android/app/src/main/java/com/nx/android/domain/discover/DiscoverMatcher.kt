@@ -17,6 +17,12 @@ data class SourceFile(
     val sourceName: String,
     val location: String,
     val sizeBytes: Long? = null,
+    /**
+     * A magnet link from the player's server list: [location] is the magnet URI. It is matched to games
+     * like a file, but it is a link to copy into a torrent app, never a download - the app is not a
+     * torrent client.
+     */
+    val magnet: Boolean = false,
 ) {
     /** The key a download and a link are known by: one per place a file is. */
     val key: String get() = "${kind.name}|$sourceId|$location"

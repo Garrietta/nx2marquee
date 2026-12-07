@@ -91,8 +91,7 @@ fun ReadyShelf(
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            // the last tile scrolls clear of the assistant's button in the corner
-            contentPadding = PaddingValues(end = 80.dp),
+            contentPadding = PaddingValues(end = 8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             items(ready.take(MAX_TILES), key = { it.key }) { entry ->

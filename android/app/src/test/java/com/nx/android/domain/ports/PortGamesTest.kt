@@ -89,6 +89,19 @@ class PortGamesTest {
     }
 
     @Test
+    fun `a magnet link is matched by its name alone, as Marquee does`() {
+        val magnet = SourceFile(
+            "Super Mario 64 (USA).zip", SourceKind.SERVER, "s1", "Home",
+            "magnet:?xt=urn:btih:0123456789abcdef&dn=Super+Mario+64", null, magnet = true,
+        )
+        val links = PortGames.linkAll(listOf(magnet), games)
+        val mario = games.first { it.title == "Super Mario 64" }
+        val link = links.getValue(mario.key).single()
+        assertEquals(MatchKind.ARCHIVE_PROVISIONAL, link.kind)
+        assertTrue(link.file.magnet)
+    }
+
+    @Test
     fun `download folders name the game and its platform`() {
         val mario = games.first { it.title == "Super Mario 64" }
         assertEquals("Super Mario 64 (Nintendo 64)", PortGames.folderName(mario))

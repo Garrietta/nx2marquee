@@ -165,7 +165,9 @@ class DiscoverViewModel @Inject constructor(
     /** The list as the page shows it: the platform, the filter and the search. */
     val shown: List<DiscoverEntry> by derivedStateOf {
         val q = query.trim()
-        val switchShown = DiscoverMatcher.filter(games, snapshot.links, q, filter).map { it.titleId }.toHashSet()
+        // "has files" counts a magnet link too (Marquee does); "ready" needs a file
+        val switchLinks = if (filter == DiscoverFilter.HAS_FILES) withMagnets(snapshot.links, snapshot.magnets) else snapshot.links
+        val switchShown = DiscoverMatcher.filter(games, switchLinks, q, filter).map { it.titleId }.toHashSet()
         entries.filter { entry ->
             (platform == null || entry.platformId == platform) && when (entry) {
                 is DiscoverEntry.Switch -> entry.game.titleId in switchShown
@@ -174,7 +176,8 @@ class DiscoverViewModel @Inject constructor(
                     val passes = when (filter) {
                         // a port's game is ported by definition; "ready" is having its file somewhere
                         DiscoverFilter.ALL, DiscoverFilter.PORTED -> true
-                        DiscoverFilter.HAS_FILES, DiscoverFilter.READY -> files.isNotEmpty()
+                        DiscoverFilter.HAS_FILES -> files.isNotEmpty() || snapshot.portMagnets[entry.game.key].orEmpty().isNotEmpty()
+                        DiscoverFilter.READY -> files.isNotEmpty()
                     }
                     passes && (q.isEmpty() || entry.game.title.contains(q, ignoreCase = true) ||
                         entry.game.platform.contains(q, ignoreCase = true) ||
@@ -186,7 +189,7 @@ class DiscoverViewModel @Inject constructor(
 
     /** The games with at least one file, and the ported ones (the header's counts). */
     val withFiles: Int by derivedStateOf {
-        games.count { snapshot.links[it.titleId].orEmpty().isNotEmpty() } + snapshot.portLinks.count { it.value.isNotEmpty() }
+        (snapshot.links.keys + snapshot.magnets.keys).size + (snapshot.portLinks.keys + snapshot.portMagnets.keys).size
     }
     val ported: Int by derivedStateOf { games.count { it.ported } + portGames.size }
 
@@ -196,6 +199,12 @@ class DiscoverViewModel @Inject constructor(
 
     /** A Switch game's files, in the order the page shows them. */
     fun filesOf(titleId: String): List<LinkedFile> = snapshot.links[titleId].orEmpty()
+
+    /** A Switch game's magnet links (links to copy into a torrent app, not files). */
+    fun magnetsOf(titleId: String): List<LinkedFile> = snapshot.magnets[titleId].orEmpty()
+
+    /** A port game's magnet links. */
+    fun portMagnetsOf(game: PortGame): List<PortFileLink> = snapshot.portMagnets[game.key].orEmpty()
 
     /** A port game's files, in the order the page shows them. */
     fun portFilesOf(game: PortGame): List<PortFileLink> = snapshot.portLinks[game.key].orEmpty()
@@ -523,6 +532,11 @@ class DiscoverViewModel @Inject constructor(
     fun clearNotice() {
         notice = null
     }
+
+    private fun withMagnets(
+        links: Map<String, List<LinkedFile>>,
+        magnets: Map<String, List<LinkedFile>>,
+    ): Map<String, List<LinkedFile>> = (links.keys + magnets.keys).associateWith { links[it].orEmpty() + magnets[it].orEmpty() }
 
     private companion object {
         /** The prefix of an APK download's key (the game files' keys are the files' own). */

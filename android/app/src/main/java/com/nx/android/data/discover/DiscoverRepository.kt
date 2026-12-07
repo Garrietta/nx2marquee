@@ -36,6 +36,10 @@ data class DiscoverSnapshot(
     val at: Long = 0L,
     /** The files other Android ports read, by the port game's key ([PortGame.key]). */
     val portLinks: Map<String, List<PortFileLink>> = emptyMap(),
+    /** The magnet links tied to the porter's games (title ID) - links to copy, not files. */
+    val magnets: Map<String, List<LinkedFile>> = emptyMap(),
+    /** The magnet links tied to the ports' games. */
+    val portMagnets: Map<String, List<PortFileLink>> = emptyMap(),
 )
 
 /**
@@ -99,8 +103,7 @@ class DiscoverRepository @Inject constructor(
                 remoteStatuses = statuses.filter { it.kind != SourceKind.LOCAL }
             }
             lastFiles = files
-            DiscoverSnapshot(matcher.linkAll(files), statuses, o.optLong("at"), PortGames.linkAll(files, portGames))
-                .also { last = it }
+            link(files, statuses, o.optLong("at")).also { last = it }
         }.getOrNull()
     }
 
@@ -133,29 +136,46 @@ class DiscoverRepository @Inject constructor(
 
     /** The port catalog changed: the last answer's files are tied to the new [portGames]. */
     suspend fun relinkPorts(): DiscoverSnapshot = withContext(Dispatchers.Default) {
-        last.copy(portLinks = PortGames.linkAll(lastFiles, portGames)).also { last = it }
+        val (files, magnets) = lastFiles.partition { !it.magnet }
+        last.copy(portLinks = PortGames.linkAll(files, portGames), portMagnets = PortGames.linkAll(magnets, portGames))
+            .also { last = it }
     }
 
     private fun publish(localListing: SourceListing): DiscoverSnapshot {
         val all = localListing.files + remote
-        val links = matcher.linkAll(all)
         val statuses = listOf(localListing.status) + remoteStatuses
-        val snapshot = DiscoverSnapshot(links, statuses, System.currentTimeMillis(), PortGames.linkAll(all, portGames))
+        val snapshot = link(all, statuses, System.currentTimeMillis())
         lastFiles = all
         last = snapshot
         save(snapshot)
         return snapshot
     }
 
+    /** The files and the magnet links tied to both kinds of game. */
+    private fun link(all: List<SourceFile>, statuses: List<SourceStatus>, at: Long): DiscoverSnapshot {
+        val (files, magnets) = all.partition { !it.magnet }
+        return DiscoverSnapshot(
+            links = matcher.linkAll(files),
+            statuses = statuses,
+            at = at,
+            portLinks = PortGames.linkAll(files, portGames),
+            magnets = matcher.linkAll(magnets),
+            portMagnets = PortGames.linkAll(magnets, portGames),
+        )
+    }
+
     private fun save(snapshot: DiscoverSnapshot) {
         runCatching {
             val files = JSONArray()
             // the files that tied to a game: the porter's or a port's (the rest are not worth keeping)
-            (snapshot.links.values.flatten().map { it.file } + snapshot.portLinks.values.flatten().map { it.file })
-                .distinctBy { it.key }.forEach { f ->
+            (
+                snapshot.links.values.flatten().map { it.file } + snapshot.portLinks.values.flatten().map { it.file } +
+                    snapshot.magnets.values.flatten().map { it.file } + snapshot.portMagnets.values.flatten().map { it.file }
+                ).distinctBy { it.key }.forEach { f ->
                 files.put(
                     JSONObject().put("n", f.name).put("k", f.kind.name).put("s", f.sourceId)
-                        .put("sn", f.sourceName).put("l", f.location).put("z", f.sizeBytes ?: -1L),
+                        .put("sn", f.sourceName).put("l", f.location).put("z", f.sizeBytes ?: -1L)
+                        .put("mg", f.magnet),
                 )
             }
             val statuses = JSONArray()
@@ -184,6 +204,7 @@ class DiscoverRepository @Inject constructor(
                 sourceName = o.optString("sn"),
                 location = o.optString("l"),
                 sizeBytes = o.optLong("z", -1L).takeIf { it >= 0 },
+                magnet = o.optBoolean("mg", false),
             ).takeIf { it.name.isNotEmpty() && it.location.isNotEmpty() }
         }
     }

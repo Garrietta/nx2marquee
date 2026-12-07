@@ -96,8 +96,9 @@ object PortGames {
         ports.forEachIndexed { i, port -> rank.putIfAbsent(port.id, i) }
         val out = LinkedHashMap<String, MutableList<PortFileLink>>()
         for (file in files) {
-            // a server's file is known by its URL too: either side may carry the extension
-            val url = file.location.takeIf { file.kind == SourceKind.SERVER }
+            // a server's file is known by its URL too: either side may carry the extension (a magnet's
+            // URI is not a file's address: it is matched by its name alone, as Marquee does)
+            val url = file.location.takeIf { file.kind == SourceKind.SERVER && !file.magnet }
             val byGame = LinkedHashMap<String, PortFileLink>()
             for (port in index.candidatesFor(file.name)) {
                 val game = gameOf[port.id] ?: continue
