@@ -1,0 +1,180 @@
+package com.nx.android.feature.games
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import com.nx.android.appstate.LibraryState
+import com.nx.android.data.catalog.AndroidGames
+import com.nx.android.data.catalog.ArtRequest
+import com.nx.android.data.catalog.EmulatorLauncher
+import com.nx.android.data.catalog.GameArt
+import com.nx.android.data.catalog.LaunchResult
+import com.nx.android.data.catalog.RomLibrary
+import com.nx.android.data.ports.PortApps
+import com.nx.android.domain.catalog.AndroidGame
+import com.nx.android.domain.catalog.GameInfo
+import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.RomFile
+import com.nx.android.domain.ports.Port
+import com.nx.android.domain.ports.PortGame
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+/**
+ * One game of the Games tab: a Switch game nx2arm built ([Built]), a ROM on the phone ([Rom]), an
+ * Android game the player added ([App]), or a native port whose app is installed ([Ported]).
+ */
+sealed interface GameItem {
+    val key: String
+    val title: String
+
+    /** The chip it is under: a system id, or [GamesViewModel.NX2ARM], [GamesViewModel.ANDROID], [GamesViewModel.PORTS]. */
+    val group: String
+    val artKey: String
+
+    data class Built(val titleId: String, val name: String) : GameItem {
+        override val key get() = "built:$titleId"
+        override val title get() = name
+        override val group get() = GamesViewModel.NX2ARM
+        override val artKey get() = "switch:${titleId.uppercase()}"
+    }
+
+    data class Rom(val rom: RomFile) : GameItem {
+        override val key get() = "rom:${rom.path}"
+        override val title get() = rom.title
+        override val group get() = rom.systemId
+        override val artKey get() = rom.artKey
+    }
+
+    data class App(val game: AndroidGame) : GameItem {
+        override val key get() = game.artKey
+        override val title get() = game.label
+        override val group get() = GamesViewModel.ANDROID
+        override val artKey get() = game.artKey
+    }
+
+    data class Ported(val game: PortGame, val port: Port, val packageName: String) : GameItem {
+        override val key get() = "port:${game.key}"
+        override val title get() = game.title
+        override val group get() = GamesViewModel.PORTS
+        override val artKey get() = key
+    }
+}
+
+/** A chip of the tab: what it shows and how many games it holds. */
+data class GroupChip(val id: String, val name: String, val count: Int)
+
+/**
+ * The Games tab: every game on this phone in one list - nx2arm's builds, the ROMs a scan found, the
+ * Android games the player added, the native ports installed - by system, with covers and info from
+ * the art services, and Play.
+ */
+@HiltViewModel
+class GamesViewModel @Inject constructor(
+    private val library: LibraryState,
+    val roms: RomLibrary,
+    val apps: AndroidGames,
+    val emulators: EmulatorLauncher,
+    val art: GameArt,
+    private val portApps: PortApps,
+) : ViewModel() {
+
+    companion object {
+        const val ALL = "all"
+        const val NX2ARM = "nx2arm"
+        const val ANDROID = "android"
+        const val PORTS = "ports"
+    }
+
+    /** The chip that is on. */
+    var group by mutableStateOf(ALL)
+    var query by mutableStateOf("")
+    var selectedKey by mutableStateOf<String?>(null)
+
+    /** A one-shot word for the screen (Play's outcome); [noticeSeq] counts them. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+    var noticeSeq by mutableIntStateOf(0)
+        private set
+
+    /** The names of the porter's games by title ID (the Discover catalog's), for the built games' tiles. */
+    var switchNames by mutableStateOf<Map<String, String>>(emptyMap())
+
+    /** The port games (Discover's catalog), for the installed ports. */
+    var portGames by mutableStateOf<List<PortGame>>(emptyList())
+
+    val items: List<GameItem> by derivedStateOf {
+        val built = library.games.filter { it.pack != null || it.isImported }.map {
+            GameItem.Built(it.titleId, switchNames[it.titleId.uppercase()] ?: it.titleId)
+        }
+        val ported = portGames.mapNotNull { g ->
+            g.ports.firstNotNullOfOrNull { p -> portApps.installed[p.id]?.let { GameItem.Ported(g, p, it) } }
+        }
+        (built + roms.roms.map { GameItem.Rom(it) } + apps.games.map { GameItem.App(it) } + ported)
+            .sortedBy { it.title.lowercase() }
+    }
+
+    val chips: List<GroupChip> by derivedStateOf {
+        val counts = items.groupingBy { it.group }.eachCount()
+        val fixed = listOf(NX2ARM, ANDROID, PORTS)
+        listOf(GroupChip(ALL, "", items.size)) +
+            listOfNotNull(GroupChip(NX2ARM, "nx2arm", counts[NX2ARM] ?: 0)) +
+            counts.filterKeys { it !in fixed }.map { (id, n) -> GroupChip(id, GameSystems.byId(id)?.name ?: id, n) }
+                .sortedByDescending { it.count } +
+            listOfNotNull(
+                counts[ANDROID]?.let { GroupChip(ANDROID, "Android", it) },
+                counts[PORTS]?.let { GroupChip(PORTS, "", it) },
+            )
+    }
+
+    val shown: List<GameItem> by derivedStateOf {
+        val q = query.trim()
+        items.filter { (group == ALL || it.group == group) && (q.isEmpty() || it.title.contains(q, ignoreCase = true)) }
+    }
+
+    val selected: GameItem? get() = shown.firstOrNull { it.key == selectedKey }
+
+    fun infoOf(item: GameItem): GameInfo? = art.info[item.artKey]
+
+    /** What the art services are asked about a game. */
+    fun artRequest(item: GameItem): ArtRequest = when (item) {
+        is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.rom.title, GameSystems.byId(item.rom.systemId), item.rom.size)
+        is GameItem.App -> ArtRequest(item.artKey, "${item.game.label}.apk", item.game.label, null, android = true)
+        is GameItem.Ported -> ArtRequest(item.artKey, item.game.title, item.game.title, null)
+        is GameItem.Built -> ArtRequest(item.artKey, "${item.name}.nsp", item.name, GameSystems.byId("switch"))
+    }
+
+    /** Covers for every game without one (the tab's "Fetch art"). */
+    fun fetchMissingArt() = art.fetch(items.map(::artRequest))
+
+    /** One game's cover and info, asked again. */
+    fun fetchAgain(item: GameItem) {
+        art.forget(item.artKey)
+        art.fetch(listOf(artRequest(item)), force = true)
+    }
+
+    /** Play: a ROM to its emulator, an app or a port opened. */
+    fun play(item: GameItem, words: (LaunchResult) -> String?) {
+        when (item) {
+            is GameItem.Rom -> say(words(emulators.launch(item.rom)))
+            is GameItem.App -> if (!apps.launch(item.game.packageName)) say(words(LaunchResult.Gone))
+            is GameItem.Ported -> if (!portApps.launch(item.packageName)) say(words(LaunchResult.Gone))
+            is GameItem.Built -> Unit
+        }
+    }
+
+    /** Looks again for the apps and emulators (the tab comes back to the front). */
+    fun refreshApps() {
+        apps.refresh()
+        emulators.refresh()
+    }
+
+    private fun say(word: String?) {
+        if (word == null) return
+        notice = word
+        noticeSeq++
+    }
+}

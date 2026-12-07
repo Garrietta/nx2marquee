@@ -53,6 +53,7 @@ class DiscoverSources @Inject constructor(
     private companion object {
         const val ALIAS = "nx2a-discover-keys"
         const val PROVIDER = "AndroidKeyStore"
+        const val SECRET_PREFIX = "secret."
         const val DOWNLOAD_FOLDER = "nx2arm"
     }
 
@@ -176,6 +177,17 @@ class DiscoverSources @Inject constructor(
 
     private fun writeFolders() {
         prefs.putArray(PrefsStore.DISCOVER_FOLDERS, JSONArray(folders))
+    }
+
+    /**
+     * One of the app's other secrets (an API key, a service password: the Games catalog's art services),
+     * kept encrypted with the same key as the sources' passwords. "" when none is set.
+     */
+    fun secret(name: String): String = prefs.str(SECRET_PREFIX + name).takeIf { it.isNotEmpty() }?.let(::decrypt).orEmpty()
+
+    /** Sets (or, blank, clears) one of the app's other secrets. */
+    fun putSecret(name: String, value: String) {
+        prefs.put(SECRET_PREFIX + name, value.trim().takeIf { it.isNotEmpty() }?.let(::encrypt))
     }
 
     /** The keystore's key: made once, used for every secret of this page. */

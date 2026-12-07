@@ -1,5 +1,7 @@
 package com.nx.android.feature.settings
 
+import com.nx.android.feature.games.GamesSettingsSection
+import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.discover.GameSourcesSection
 import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.core.ui.layout.WidthClass
@@ -103,6 +105,8 @@ import java.io.File
  */
 enum class SettingsSection(@StringRes val title: Int) {
     ENVIRONMENT(R.string.env_section),
+    // nx2marquee: the Games tab's ROMs, Android games, emulators and art services (feature/games)
+    GAMES(R.string.set_section_games),
     // where the player's game files are (feature/discover): the Discover page, the library's shelf and the
     // builds page read them
     SOURCES(R.string.set_section_sources),
@@ -120,7 +124,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    onDrivers: () -> Unit,
                    section: SettingsSection, onSelectSection: (SettingsSection) -> Unit,
                    onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false,
-                   discover: DiscoverViewModel? = null) {
+                   discover: DiscoverViewModel? = null,
+                   games: GamesViewModel? = null) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -156,6 +161,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
                         SettingsSection.SOURCES -> discover?.let { GameSourcesSection(it, onRequest) }
+                        SettingsSection.GAMES -> games?.let { GamesSettingsSection(it, onRequest) }
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)

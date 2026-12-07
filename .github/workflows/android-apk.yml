@@ -117,6 +117,9 @@ jobs:
           NX2A_KEYSTORE_PASSWORD: ${{ secrets.NX2A_KEYSTORE_PASSWORD }}   # the fork's signing key (above)
           # the fork's build number (BuildConfig.FORK_BUILD): the in-app updater compares it with the newest build's
           NX2A_FORK_BUILD: ${{ github.repository == 'Garrietta/nx2marquee' && github.run_number || 0 }}
+          # a ScreenScraper developer identity for the Games tab's art (optional repository secrets)
+          NX2A_SS_DEVID: ${{ secrets.SCREENSCRAPER_DEVID }}
+          NX2A_SS_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEVPASSWORD }}
       - name: the game profiles package
         # The app does not carry the game profiles (half a gigabyte of shader tables): the player imports a package into
         # their own folder (the environment check has the button). The APK build cuts it beside the assets (the cache) and

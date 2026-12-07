@@ -114,6 +114,8 @@ import com.nx.android.feature.builds.BuildsViewModel
 import com.nx.android.feature.community.CommunityRoute
 import com.nx.android.feature.discover.DiscoverRoute
 import com.nx.android.feature.discover.DiscoverEntry
+import com.nx.android.feature.games.GamesRoute
+import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.feature.discover.noticeText
 import com.nx.android.domain.discover.DiscoverFilter
@@ -582,6 +584,8 @@ fun MainScreen(
     // Discover tab, the library's "ready to port" shelf, the builds page, the game's panel, the
     // settings' sources and the downloads in the top bar and the activity bar
     val discoverViewModel: DiscoverViewModel = hiltViewModel()
+    // nx2marquee: the Games tab's view model, shared with Settings -> Games
+    val gamesViewModel: GamesViewModel = hiltViewModel()
     val downloads = discoverViewModel.downloads
     // a download that ends is said wherever the player is (not only on the Discover tab)
     LaunchedEffect(discoverViewModel.noticeSeq) {
@@ -675,7 +679,15 @@ fun MainScreen(
             }
             Box(Modifier.weight(1f)) {
                 when (Tab.entries[tab]) {
-                    Tab.LIBRARY -> LibraryRoute(
+                    // nx2marquee: the library tab is the Games tab - every game on the phone by system; its
+                        // "nx2arm" chip keeps the library page as it was (feature/games)
+                    Tab.LIBRARY -> GamesRoute(
+                        viewModel = gamesViewModel,
+                        discover = discoverViewModel,
+                        onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
+                        onOpenSettings = { settingsSection = SettingsSection.GAMES; settingsOpen = true },
+                        onOpenOnDiscover = { key -> openOnDiscover(key) },
+                    ) { LibraryRoute(
                         libraryViewModel, port, actions,
                         onGoBuilds = {
                             buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
@@ -691,7 +703,7 @@ fun MainScreen(
                             discoverViewModel.openList(DiscoverFilter.READY); tab = Tab.DISCOVER.ordinal
                         },
                         onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
-                    )
+                    ) }
 
                     Tab.BUILDS -> BuildsRoute(
                         buildsViewModel,
@@ -816,6 +828,7 @@ fun MainScreen(
                 onOpenCommunity = { settingsOpen = false; tab = Tab.COMMUNITY.ordinal },
                 navActive = navHost == NavHost.SETTINGS,
                 discover = discoverViewModel,
+                games = gamesViewModel,
             )
         }
         // 常见问题页：也是盖住整屏（顶栏也在下面），关掉才回到底下的页面

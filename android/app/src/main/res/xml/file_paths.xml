@@ -9,4 +9,8 @@
     <cache-path name="port-apks" path="port-apks/" />
     <external-path name="downloads" path="Download/nx2android/" />
     <external-files-path name="external-files" path="nx2android/" />
+    <!-- nx2marquee: a ROM handed to an emulator (the Games tab): it can be anywhere the player keeps it, an
+         SD card included, so the whole file system is shared - one file at a time, read-only, to the
+         emulator the player picked -->
+    <root-path name="roms" path="." />
 </paths>

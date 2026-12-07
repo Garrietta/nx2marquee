@@ -1,0 +1,174 @@
+package com.nx.android.data.catalog
+
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
+import android.webkit.MimeTypeMap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
+import com.nx.android.core.di.ApplicationCoroutineScope
+import com.nx.android.data.PrefsStore
+import com.nx.android.domain.catalog.EmulatorRecipe
+import com.nx.android.domain.catalog.EmulatorRecipes
+import com.nx.android.domain.catalog.GameSystem
+import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.RomFile
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** An emulator the player can pick for a system: a known one ([recipe]) or any app ("app:<package>"). */
+data class EmulatorChoice(val id: String, val name: String, val packageName: String, val recipe: EmulatorRecipe?)
+
+/** What Play did. */
+sealed interface LaunchResult {
+    data class Started(val emulator: String) : LaunchResult
+
+    /** The emulator would not take the ROM: it is open, and the player picks the file in it. */
+    data class OpenedOnly(val emulator: String) : LaunchResult
+
+    data object NoEmulator : LaunchResult
+    data object Gone : LaunchResult
+}
+
+/**
+ * The emulators on the phone and the player's pick per system, and Play: a ROM handed to its system's
+ * emulator - RetroArch with the system's core, a standalone emulator the way it takes a file, or any
+ * app the player picked.
+ */
+@Singleton
+class EmulatorLauncher @Inject constructor(
+    @ApplicationContext private val ctx: Context,
+    private val prefs: PrefsStore,
+    @ApplicationCoroutineScope private val scope: CoroutineScope,
+) {
+    private companion object {
+        const val CHOICES = "catalog.emulators"
+    }
+
+    /** The installed package of each known emulator, by its recipe id. */
+    var installed by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** The player's pick per system id: a recipe id, or "app:<package>". */
+    var choices by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    init {
+        val o = prefs.json(CHOICES)
+        choices = o.keys().asSequence().associateWith { o.optString(it) }
+        refresh()
+    }
+
+    /** Looks for the emulators again (the tab calls this when it comes back to the front). */
+    fun refresh() {
+        scope.launch(Dispatchers.IO) {
+            val pm = ctx.packageManager
+            installed = EmulatorRecipes.ALL.mapNotNull { r ->
+                r.packages.firstOrNull { pkg -> runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess }?.let { r.id to it }
+            }.toMap()
+        }
+    }
+
+    /** The emulators on the phone that play [system], in the order they are offered. */
+    fun candidates(system: GameSystem): List<EmulatorChoice> =
+        EmulatorRecipes.forSystem(system).mapNotNull { r -> installed[r.id]?.let { EmulatorChoice(r.id, r.name, it, r) } }
+
+    /** The player's pick for [system] when it is still installed, else the first that plays it. */
+    fun choiceFor(system: GameSystem): EmulatorChoice? {
+        val picked = choices[system.id]
+        if (picked != null) {
+            if (picked.startsWith(EmulatorRecipes.APP_PREFIX)) {
+                val pkg = picked.removePrefix(EmulatorRecipes.APP_PREFIX)
+                appLabel(pkg)?.let { return EmulatorChoice(picked, it, pkg, null) }
+            } else {
+                val recipe = EmulatorRecipes.byId(picked)
+                val pkg = installed[picked]
+                if (recipe != null && pkg != null) return EmulatorChoice(recipe.id, recipe.name, pkg, recipe)
+            }
+        }
+        return candidates(system).firstOrNull()
+    }
+
+    fun choose(systemId: String, choiceId: String?) {
+        choices = if (choiceId == null) choices - systemId else choices + (systemId to choiceId)
+        prefs.putJson(CHOICES, JSONObject(choices))
+    }
+
+    fun appLabel(pkg: String): String? = runCatching {
+        ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull()
+
+    /** Hands [rom] to its system's emulator. */
+    fun launch(rom: RomFile): LaunchResult {
+        val file = File(rom.path)
+        if (!file.isFile) return LaunchResult.Gone
+        val system = GameSystems.byId(rom.systemId) ?: return LaunchResult.NoEmulator
+        val choice = choiceFor(system) ?: return LaunchResult.NoEmulator
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+        val attempts = buildList {
+            if (choice.id == EmulatorRecipes.RETROARCH) retroArch(choice.packageName, system, file)?.let(::add)
+            choice.recipe?.activity?.let { activity ->
+                val extra = choice.recipe.romExtra
+                add(
+                    Intent(Intent.ACTION_VIEW).setComponent(ComponentName(choice.packageName, activity)).apply {
+                        if (extra != null) putExtra(extra, if (choice.recipe.extraIsPath) file.path else uri.toString())
+                        setDataAndType(uri, mimeOf(file))
+                        clipData = ClipData.newRawUri(rom.name, uri)
+                    },
+                )
+            }
+            add(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(file)).setPackage(choice.packageName))
+        }
+        for (intent in attempts) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (runCatching { ctx.startActivity(intent) }.isSuccess) return LaunchResult.Started(choice.name)
+        }
+        val open = ctx.packageManager.getLaunchIntentForPackage(choice.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return if (open != null && runCatching { ctx.startActivity(open) }.isSuccess) LaunchResult.OpenedOnly(choice.name)
+        else LaunchResult.NoEmulator
+    }
+
+    /**
+     * RetroArch's own launch: its RetroActivityFuture with the ROM's path, the system's core and its
+     * config file (the way ES-DE and Daijishō start it). The core must be installed in RetroArch.
+     */
+    private fun retroArch(pkg: String, system: GameSystem, file: File): Intent? {
+        val core = EmulatorRecipes.retroarchCore(system, pkg) ?: return null
+        val info = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
+        val storage = Environment.getExternalStorageDirectory().path
+        val external = "$storage/Android/data/$pkg/files"
+        return Intent(Intent.ACTION_MAIN).setComponent(ComponentName(pkg, EmulatorRecipes.RETROARCH_ACTIVITY))
+            .putExtra("ROM", file.path)
+            .putExtra("LIBRETRO", core)
+            .putExtra("CONFIGFILE", "$external/retroarch.cfg")
+            .putExtra("IME", Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD))
+            .putExtra("DATADIR", info.dataDir)
+            .putExtra("APK", info.sourceDir)
+            .putExtra("SDCARD", storage)
+            .putExtra("EXTERNAL", external)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+
+    private fun mimeOf(file: File): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+
+    /** For the settings' "Other app": any app opens the ROM as a file. */
+    fun openWith(pkg: String, rom: RomFile): Boolean {
+        val uri: Uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", File(rom.path))
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(File(rom.path))).setPackage(pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return runCatching { ctx.startActivity(intent) }.isSuccess
+    }
+}

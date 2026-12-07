@@ -116,6 +116,11 @@ android {
         // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a
         // higher number (domain/ForkBuild.kt).
         buildConfigField("int", "FORK_BUILD", (System.getenv("NX2A_FORK_BUILD")?.toIntOrNull() ?: 0).toString())
+        // nx2marquee: a ScreenScraper developer identity the build may carry (repository secrets
+        // SCREENSCRAPER_DEVID / SCREENSCRAPER_DEVPASSWORD -> NX2A_SS_DEVID / NX2A_SS_DEVPASSWORD); the player's
+        // own, in Settings -> Games, wins. Empty when the build has none.
+        buildConfigField("String", "SS_DEV_ID", "\"" + (System.getenv("NX2A_SS_DEVID") ?: "").replace("\"", "") + "\"")
+        buildConfigField("String", "SS_DEV_PASSWORD", "\"" + (System.getenv("NX2A_SS_DEVPASSWORD") ?: "").replace("\"", "") + "\"")
     }
 
     sourceSets {
