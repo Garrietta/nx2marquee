@@ -55,7 +55,7 @@ fun RecommendedModelsCard(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(bottom = 10.dp)
             .clip(shape)
-            .background(NxPalette.Cream)
+            .background(LightCard)
             .border(1.dp, CardInk.copy(alpha = 0.10f), shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -83,6 +83,13 @@ fun RecommendedModelsCard(modifier: Modifier = Modifier) {
 
 /** The ink on the light card: the app's dark ink, the one the light panels write with. */
 private val CardInk = Color(0xFF141416)
+
+/**
+ * The light card's own ground: the old cream, kept as a constant on purpose. The card is light in
+ * both themes (the one bright thing on the page), so it must not follow the palette's main action,
+ * which is red in Basic White.
+ */
+private val LightCard = Color(0xFFFFF0D6)
 
 /** One recommended provider: its name, where its key comes from, and the way out to it. */
 @Composable

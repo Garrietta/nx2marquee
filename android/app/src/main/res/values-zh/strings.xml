@@ -175,6 +175,14 @@
     <string name="set_language_zh">中文</string>
     <string name="set_language_en">English</string>
     <string name="set_language_note">App 自己的语言。游戏自己的语言在库页的抽屉里，一个游戏一个。</string>
+    <string name="set_theme_title">主题</string>
+    <string name="set_theme_white">Basic White</string>
+    <string name="set_theme_black">Basic Black</string>
+    <string name="set_theme_note">白色或黑色，整个 App 都跟着变。</string>
+    <string name="home_all_ports">全部游戏</string>
+    <string name="home_remove_from_home">从主页移除</string>
+    <string name="home_removed_toast">已从主页移除，仍可在移植页找到</string>
+    <string name="home_launching">正在启动…</string>
     <string name="set_keys_not_set">还没有设置</string>
     <string name="set_section_storage">存储</string>
     <string name="set_section_display">画面</string>

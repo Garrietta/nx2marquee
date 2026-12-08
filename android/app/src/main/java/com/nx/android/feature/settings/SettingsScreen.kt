@@ -80,6 +80,7 @@ import com.nx.android.core.ui.failureText
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.feature.updates.UpdateCheckRow
 import com.nx.android.feature.updates.openRepo
 import kotlinx.coroutines.launch
@@ -125,7 +126,9 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    section: SettingsSection, onSelectSection: (SettingsSection) -> Unit,
                    onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false,
                    discover: DiscoverViewModel? = null,
-                   games: GamesViewModel? = null) {
+                   games: GamesViewModel? = null,
+                   themeMode: SwitchThemeMode = SwitchThemeMode.WHITE,
+                   onThemeMode: (SwitchThemeMode) -> Unit = {}) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -166,7 +169,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
-                        SettingsSection.ABOUT -> AboutSection(ob, update, actions)
+                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode)
                     }
                 }
             }
@@ -334,7 +337,10 @@ private fun DriversSection(drivers: List<Driver>, repository: DriverRepository, 
  * 语言是 App 自己的语言，跟游戏自己的语言是两件事：游戏的语言在库页的抽屉里，一个游戏一个。
  */
 @Composable
-private fun AboutSection(ob: OnboardingState, update: UpdateViewModel, actions: AppActions) {
+private fun AboutSection(
+    ob: OnboardingState, update: UpdateViewModel, actions: AppActions,
+    themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
+) {
     val ctx = LocalContext.current
     val locale = LocalAppLocale.current
     // 文件管理器能不能看见 App 的私有目录（运行时、存档、日志）。这一份跟着设置走。
@@ -354,6 +360,16 @@ private fun AboutSection(ob: OnboardingState, update: UpdateViewModel, actions: 
         note = stringResource(R.string.set_language_note),
         onPrev = { locale.pick(step(modes, locale.mode, -1)) },
         onNext = { locale.pick(step(modes, locale.mode, +1)) },
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    // 主题：Basic White 或 Basic Black，整个 App 都跟着变（Switch 主页的那两套）
+    val themeModes = SwitchThemeMode.entries.toList()
+    ChoiceRow(
+        title = stringResource(R.string.set_theme_title),
+        value = themeLabel(themeMode),
+        note = stringResource(R.string.set_theme_note),
+        onPrev = { onThemeMode(step(themeModes, themeMode, -1)) },
+        onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
@@ -380,4 +396,11 @@ private fun languageLabel(mode: AppLocale.Mode): String = when (mode) {
     AppLocale.Mode.SYSTEM -> stringResource(R.string.set_language_system)
     AppLocale.Mode.ZH -> stringResource(R.string.set_language_zh)
     AppLocale.Mode.EN -> stringResource(R.string.set_language_en)
+}
+
+/** 主题那一行中间的值：当前是哪一套 */
+@Composable
+private fun themeLabel(mode: SwitchThemeMode): String = when (mode) {
+    SwitchThemeMode.WHITE -> stringResource(R.string.set_theme_white)
+    SwitchThemeMode.BLACK -> stringResource(R.string.set_theme_black)
 }

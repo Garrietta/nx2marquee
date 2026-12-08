@@ -32,6 +32,8 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val LEGACY_EXPERIMENTAL = "experimental"
         // the app's own language: "" follows the phone, "zh" and "en" are the player's own choice
         const val LANG = "lang"
+        // the Switch home's theme: "white" (Basic White) or "black" (Basic Black)
+        const val THEME = "theme"
         // the library's memory
         const val LIB_CONFIGS = "lib.configs"
         const val LIB_PORTS = "lib.ports"
@@ -87,6 +89,15 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     /** prod.keys 的路径：库的发起前提、设置页、引导都读它；picker 与引导写它（一份，就是这一个） */
     var keys by mutableStateOf(prefs.getString(KEYS, "") ?: "")
         private set
+
+    /** The Switch home's theme: "white" or "black" (Settings > About); the whole app follows it. */
+    var themeMode by mutableStateOf(prefs.getString(THEME, "white") ?: "white")
+        private set
+
+    fun writeThemeMode(mode: String) {
+        themeMode = mode
+        prefs.edit().putString(THEME, mode).apply()
+    }
 
     fun writeKeys(path: String) {
         keys = path.trim()

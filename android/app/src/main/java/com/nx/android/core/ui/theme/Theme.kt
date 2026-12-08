@@ -14,8 +14,13 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -30,36 +35,104 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The palette: the launcher's colors from the desktop (NX2Apple), the same six the ported games' launcher pages
- * wear — near-black ground, deep panels, cream for the main action, one color per status — plus the brand's
- * orange, the one the app's own icon carries.
+ * The Switch home's two themes: Basic White and Basic Black. The whole app follows the one the
+ * player picks in Settings > About (the default is White, the way the mockups were drawn).
+ *
+ * The palette is one object whose fields are Compose state: every screen reads [NxPalette] or the
+ * Material scheme built from it, so flipping the theme re-reads everywhere at once — no call site
+ * is edited for the theme, the values just change under it. [apply] is the only writer; it runs
+ * once before the first frame (MainActivity) and again whenever the mode changes ([NxTheme]).
+ *
+ * Nintendo Red is the accent in both themes, sparingly: the main action, the game-box banner, the
+ * avatar. The focus ring is cyan, the way the Switch draws it.
  */
+enum class SwitchThemeMode(val key: String) {
+    WHITE("white"),
+    BLACK("black");
+
+    companion object {
+        fun fromString(key: String?): SwitchThemeMode =
+            entries.firstOrNull { it.key == key } ?: WHITE
+    }
+}
+
 object NxPalette {
-    val Background = Color(0xFF0E0E0F)
-    val Surface = Color(0xFF1A1A1C)
-    val Cream = Color(0xFFFFF0D6)
+    // The Switch 2 red, and the cyan of its focus ring — the same in both themes.
+    val SwitchRed = Color(0xFFE60012)
+    val FocusCyan = Color(0xFF00C3E3)
+    val FocusCyanBright = Color(0xFF0AB9E6)
+
+    var Background by mutableStateOf(Color(0xFFF2F2F2))
+        private set
+    var Surface by mutableStateOf(Color(0xFFFFFFFF))
+        private set
+    /** The main action's ground (Basic White: red; Basic Black: the old cream). */
+    var Cream by mutableStateOf(SwitchRed)
+        private set
     val Brand = Color(0xFFFF8A00)
     val Ready = Color(0xFF40D678)
     val Building = Color(0xFFFFC73D)
-    val Unbuilt = Color(0xFF91949B)
+    var Unbuilt by mutableStateOf(Color(0xFF8A8A8E))
+        private set
     val Danger = Color(0xFFFF6B66)
+    /** The ink on the main action (Basic White: white on red; Basic Black: dark on cream). */
+    var OnCream by mutableStateOf(Color(0xFFFFFFFF))
+        private set
+
+    fun apply(mode: SwitchThemeMode) {
+        when (mode) {
+            SwitchThemeMode.WHITE -> {
+                Background = Color(0xFFF2F2F2)
+                Surface = Color(0xFFFFFFFF)
+                Cream = SwitchRed
+                Unbuilt = Color(0xFF8A8A8E)
+                OnCream = Color(0xFFFFFFFF)
+            }
+            SwitchThemeMode.BLACK -> {
+                Background = Color(0xFF1C1C1E)
+                Surface = Color(0xFF2C2C2E)
+                Cream = Color(0xFFFFF0D6)
+                Unbuilt = Color(0xFF91949B)
+                OnCream = Color(0xFF141416)
+            }
+        }
+    }
 }
 
-private val NxColors = darkColorScheme(
-    primary = NxPalette.Cream,
-    onPrimary = Color(0xFF141416),
-    secondary = NxPalette.Cream.copy(alpha = 0.16f),
-    onSecondary = NxPalette.Cream,
-    background = NxPalette.Background,
-    onBackground = Color(0xFFEDEDF0),
-    surface = NxPalette.Surface,
-    onSurface = Color(0xFFEDEDF0),
-    surfaceVariant = NxPalette.Surface,
-    onSurfaceVariant = Color(0xFFA9A9B2),
-    error = NxPalette.Danger,
-    onError = Color(0xFF141416),
-    outlineVariant = Color(0x15FFFFFF),
-)
+/** The Material scheme for the active theme, built from the palette's current values. */
+@Composable
+private fun nxColors(mode: SwitchThemeMode) = when (mode) {
+    SwitchThemeMode.WHITE -> lightColorScheme(
+        primary = NxPalette.Cream,
+        onPrimary = NxPalette.OnCream,
+        secondary = NxPalette.Cream.copy(alpha = 0.16f),
+        onSecondary = NxPalette.Cream,
+        background = NxPalette.Background,
+        onBackground = Color(0xFF111111),
+        surface = NxPalette.Surface,
+        onSurface = Color(0xFF111111),
+        surfaceVariant = Color(0xFFE9E9EB),
+        onSurfaceVariant = Color(0xFF595959),
+        error = NxPalette.Danger,
+        onError = Color(0xFFFFFFFF),
+        outlineVariant = Color(0x1F000000),
+    )
+    SwitchThemeMode.BLACK -> darkColorScheme(
+        primary = NxPalette.Cream,
+        onPrimary = NxPalette.OnCream,
+        secondary = NxPalette.Cream.copy(alpha = 0.16f),
+        onSecondary = NxPalette.Cream,
+        background = NxPalette.Background,
+        onBackground = Color(0xFFF5F5F7),
+        surface = NxPalette.Surface,
+        onSurface = Color(0xFFF5F5F7),
+        surfaceVariant = NxPalette.Surface,
+        onSurfaceVariant = Color(0xFFA7A7AD),
+        error = NxPalette.Danger,
+        onError = Color(0xFF141416),
+        outlineVariant = Color(0x15FFFFFF),
+    )
+}
 
 private val NxTypography = Typography(
     displaySmall = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
@@ -71,10 +144,16 @@ private val NxTypography = Typography(
     labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
 )
 
-/** The app is dark, always: the games are dark, the launcher matches them (the system's scheme is not followed) */
+/**
+ * The app's theme: Basic White or Basic Black, from the player's setting (the system's scheme is
+ * not followed). The palette is applied on every composition whose mode changed, so a switch in
+ * Settings re-reads the whole tree at once.
+ */
 @Composable
-fun NxTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = NxColors, typography = NxTypography) {
+fun NxTheme(mode: SwitchThemeMode = SwitchThemeMode.WHITE, content: @Composable () -> Unit) {
+    SideEffect { NxPalette.apply(mode) }
+    val colors = nxColors(mode)
+    MaterialTheme(colorScheme = colors, typography = NxTypography) {
         // 页面自己画背景（不用 Surface），默认的文字颜色在这里给足：没写 color 的 Text 才不会黑字落黑底
         // 水波纹全关：Material3 的主题波纹读 LocalRippleConfiguration，给 null 就不再画。
         // 组件自己的 ripple() 与裸 Modifier.clickable 都走这一条路（MaterialTheme 把 LocalIndication
@@ -83,7 +162,7 @@ fun NxTheme(content: @Composable () -> Unit) {
         // 跟游戏抢 GPU（120Hz 的屏上就是每秒 120 次）。而这层反馈本来就看不见——选中、开关
         // 都是元素自己的颜色在说话。
         CompositionLocalProvider(
-            LocalContentColor provides NxColors.onBackground,
+            LocalContentColor provides colors.onBackground,
             LocalRippleConfiguration provides null,
             content = content
         )

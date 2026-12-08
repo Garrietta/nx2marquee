@@ -3,9 +3,7 @@ package com.nx.android.feature.games
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,23 +19,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,13 +66,17 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.LaunchResult
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.feature.discover.DiscoverViewModel
-import com.nx.android.feature.discover.Pill
+import com.nx.android.feature.switch2.RecentPlays
+import com.nx.android.feature.switch2.SwitchLaunchSplash
+import com.nx.android.feature.switch2.SwitchOptionsPopup
+import com.nx.android.feature.switch2.SwitchRail
 import java.io.File
 
 /**
- * The Games tab: every game on this phone, by system - nx2arm's builds (the "nx2arm" chip keeps the
- * library page as it was), the ROMs a scan found, the Android games the player added, the native ports
- * installed - as a wall of covers. A tap opens the game's sheet: its cover and info, and Play.
+ * The Games tab, as the Switch home: every game on this phone in one rail of game-box cards,
+ * most-recent first — nx2arm's builds (a tap opens the library page as it was), the ROMs a scan
+ * found, the Android games the player added, the native ports installed. A tap launches (a built
+ * game opens its library page instead); a long press opens the game's options.
  */
 @Composable
 fun GamesRoute(
@@ -89,6 +85,10 @@ fun GamesRoute(
     onPortFile: (File) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenOnDiscover: (String) -> Unit,
+    onOpenPorts: () -> Unit,
+    railFocus: Int,
+    onRailFocus: (Int) -> Unit,
+    railFocused: Boolean,
     classicLibrary: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -98,34 +98,49 @@ fun GamesRoute(
     LaunchedEffect(viewModel.noticeSeq) {
         viewModel.notice?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
     }
+    // the rail shows every game, so a chip or a search left over from the old tab must not filter it
+    LaunchedEffect(Unit) { viewModel.group = GamesViewModel.ALL; viewModel.query = "" }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var splashItem by remember { mutableStateOf<GameItem?>(null) }
     val layout = LocalWindowLayout.current
+    val words = launchWords()
+
+    /** Launch a game from the rail: it goes to the front of the recent list, then plays. */
+    fun launch(item: GameItem) {
+        if (item is GameItem.Built) {
+            viewModel.group = GamesViewModel.NX2ARM
+            return
+        }
+        RecentPlays.record(ctx, item.key)
+        splashItem = item
+        viewModel.play(item) { words(it, groupName(item)) }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            GamesHeader(viewModel, onScan = { viewModel.roms.scanPhone() }, onAddApps = { pickerOpen = true }, onOpenSettings = onOpenSettings)
             ProgressLines(viewModel)
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
-                    viewModel.group == GamesViewModel.NX2ARM -> classicLibrary()
+                    viewModel.group == GamesViewModel.NX2ARM -> Column(Modifier.fillMaxSize()) {
+                        // the library page as it was, with the way back to the rail
+                        Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 4.dp)) {
+                            QuietButton("‹ ${stringResource(R.string.games_all)}") { viewModel.group = GamesViewModel.ALL }
+                        }
+                        classicLibrary()
+                    }
                     viewModel.items.isEmpty() -> EmptyGames(
                         onScan = { viewModel.roms.scanPhone() },
                         onAddApps = { pickerOpen = true },
                         onOpenSettings = onOpenSettings,
                     )
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = if (layout.widthClass == com.nx.android.core.ui.layout.WidthClass.COMPACT) 104.dp else 128.dp),
-                        modifier = Modifier.fillMaxSize().padding(horizontal = layout.gutter),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(viewModel.shown, key = { it.key }) { item ->
-                            GameTile(viewModel, item) {
-                                if (item is GameItem.Built) viewModel.group = GamesViewModel.NX2ARM else viewModel.selectedKey = item.key
-                            }
-                        }
-                        item { Spacer(Modifier.height(24.dp)) }
-                    }
+                    else -> SwitchRail(
+                        viewModel = viewModel,
+                        focusedIndex = railFocus,
+                        onFocusChange = onRailFocus,
+                        railFocused = railFocused,
+                        onLaunch = ::launch,
+                        onOpenPorts = onOpenPorts,
+                    )
                 }
             }
         }
@@ -133,52 +148,35 @@ fun GamesRoute(
             BackHandler { viewModel.selectedKey = null }
             GameSheet(viewModel, item, onPortFile, onOpenOnDiscover, onClose = { viewModel.selectedKey = null })
         }
-    }
-    if (pickerOpen) AppPickerDialog(viewModel.apps, onDismiss = { pickerOpen = false })
-}
-
-@Composable
-private fun GamesHeader(viewModel: GamesViewModel, onScan: () -> Unit, onAddApps: () -> Unit, onOpenSettings: () -> Unit) {
-    val layout = LocalWindowLayout.current
-    var searching by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (chip in viewModel.chips) {
-                    val name = when (chip.id) {
-                        GamesViewModel.ALL -> stringResource(R.string.games_all)
-                        GamesViewModel.PORTS -> stringResource(R.string.games_ports)
-                        else -> chip.name
-                    }
-                    Pill(if (chip.id == GamesViewModel.NX2ARM && chip.count == 0) name else "$name ${chip.count}", selected = viewModel.group == chip.id) {
-                        viewModel.group = chip.id
-                    }
-                }
-            }
-            IconButton(onClick = { searching = !searching; if (!searching) viewModel.query = "" }) {
-                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, stringResource(R.string.games_search))
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.app_more)) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.games_scan_phone)) }, onClick = { menu = false; onScan() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.games_add_android)) }, onClick = { menu = false; onAddApps() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.games_fetch_art)) }, onClick = { menu = false; viewModel.fetchMissingArt() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.games_settings)) }, onClick = { menu = false; onOpenSettings() })
-                }
+        viewModel.optionsKey?.let { key ->
+            viewModel.items.firstOrNull { it.key == key }?.let { item ->
+                SwitchOptionsPopup(
+                    item = item,
+                    onDismiss = { viewModel.optionsKey = null },
+                    onPlay = { viewModel.optionsKey = null; launch(item) },
+                    onDetails = { viewModel.optionsKey = null; viewModel.selectedKey = item.key },
+                    onOpenOnDiscover = {
+                        viewModel.optionsKey = null
+                        if (item is GameItem.Ported) onOpenOnDiscover("port:${item.game.key}")
+                    },
+                    onRemoveFromHome = {
+                        viewModel.optionsKey = null
+                        RecentPlays.hide(ctx, item.key)
+                        Toast.makeText(ctx, ctx.getString(R.string.home_removed_toast), Toast.LENGTH_SHORT).show()
+                    },
+                )
             }
         }
-        if (searching) {
-            OutlinedTextField(
-                value = viewModel.query,
-                onValueChange = { viewModel.query = it },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.games_search)) },
-                modifier = Modifier.fillMaxWidth(),
+        splashItem?.let { item ->
+            SwitchLaunchSplash(
+                item = item,
+                artPath = viewModel.infoOf(item)?.art,
+                onDone = { splashItem = null },
+                onBack = { splashItem = null },
             )
         }
     }
+    if (pickerOpen) AppPickerDialog(viewModel.apps, onDismiss = { pickerOpen = false })
 }
 
 /** A scan or an art fetch in progress: one line each, with Cancel. */
@@ -206,30 +204,11 @@ private fun ProgressLines(viewModel: GamesViewModel) {
 }
 
 /** A game's short platform name for its tile. */
-@Composable
 private fun groupName(item: GameItem): String = when (item) {
     is GameItem.Built -> "nx2arm"
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"
     is GameItem.Ported -> item.game.platform
-}
-
-@Composable
-private fun GameTile(viewModel: GamesViewModel, item: GameItem, onClick: () -> Unit) {
-    val info = viewModel.infoOf(item)
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(0.72f).clip(shape)
-                .background(NxPalette.Surface.copy(alpha = 0.8f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            CoverImage(info?.art, Modifier.fillMaxSize()) { Placeholder(viewModel, item) }
-        }
-        Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(groupName(item), color = NxPalette.Brand, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 /** No cover: an app's icon, or the system's name over the game's title. */
@@ -297,6 +276,7 @@ private fun GameSheet(
     val info = viewModel.infoOf(item)
     val words = launchWords()
     val systemName = groupName(item)
+    val ctx = LocalContext.current
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
@@ -324,7 +304,10 @@ private fun GameSheet(
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, stringResource(R.string.common_close)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (item !is GameItem.Built) CapsuleButton(stringResource(R.string.games_play), { viewModel.play(item) { words(it, systemName) } })
+                    if (item !is GameItem.Built) CapsuleButton(stringResource(R.string.games_play), {
+                        RecentPlays.record(ctx, item.key)
+                        viewModel.play(item) { words(it, systemName) }
+                    })
                     if (item is GameItem.Rom && item.rom.systemId == "switch") {
                         QuietButton(stringResource(R.string.games_port_nx2arm), { onPortFile(File(item.rom.path)); onClose() })
                     }

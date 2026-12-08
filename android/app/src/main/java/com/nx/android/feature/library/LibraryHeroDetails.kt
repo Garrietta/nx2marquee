@@ -92,12 +92,12 @@ internal fun HeroDetails(
                         .padding(horizontal = 30.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = Color.Black)
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         actionLabel,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.Black,
+                        color = MaterialTheme.colorScheme.onPrimary,
                     )
             }
             // 配置圆钮

@@ -275,7 +275,7 @@ private fun ReadyTile(
                             .clickable(onClick = onAct),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, actionLabel, Modifier.size(18.dp), tint = if (primary) NxPalette.Background else NxPalette.Cream)
+                        Icon(icon, actionLabel, Modifier.size(18.dp), tint = if (primary) MaterialTheme.colorScheme.onPrimary else NxPalette.Cream)
                     }
                 }
             }

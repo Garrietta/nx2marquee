@@ -74,6 +74,8 @@ import com.nx.android.core.ui.nav.NavEdge
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.NavKeys
 import com.nx.android.core.ui.nav.UiInput
+import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.core.ui.theme.SwitchThemeMode
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -178,6 +180,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == GameShortcuts.ACTION) {
             intent.getStringExtra(GameShortcuts.EXTRA_TITLE_ID)?.let { onShortcut(it) }
         }
+        // the Switch home's theme, before the first frame: the palette's values are the theme's,
+        // so the first frame already draws the player's White or Black (NxTheme re-applies on change)
+        NxPalette.apply(SwitchThemeMode.fromString(prefs.themeMode))
         setContent {
             AppRoot(prefs, locale, port, library, onboarding, drivers, environmentSetup, actions,
                 launchTab, launchBuildId, agentSetup, agentConversation, pageState,
