@@ -124,7 +124,7 @@ fun GamesRoute(
                     viewModel.group == GamesViewModel.NX2ARM -> Column(Modifier.fillMaxSize()) {
                         // the library page as it was, with the way back to the rail
                         Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 4.dp)) {
-                            QuietButton("‹ ${stringResource(R.string.games_all)}") { viewModel.group = GamesViewModel.ALL }
+                            QuietButton("‹ ${stringResource(R.string.games_all)}", onClick = { viewModel.group = GamesViewModel.ALL })
                         }
                         classicLibrary()
                     }
