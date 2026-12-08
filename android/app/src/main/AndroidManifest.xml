@@ -27,6 +27,10 @@
          another. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- The Switch home's status bar reads the active network for its Wi-Fi icon; on Android 17
+         getActiveNetwork() throws SecurityException without this. A normal permission, granted
+         automatically at install — no runtime request. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- usesCleartextTraffic: the Discover page reads the player's own server, and a home server usually
          serves plain http (192.168.x.x, a NAS). Everything else the app fetches is https. -->

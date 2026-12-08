@@ -210,10 +210,19 @@ private fun BatteryIcon(level: Int, charging: Boolean, dark: Boolean) {
 }
 
 private fun isWifiOn(context: Context): Boolean {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return false
-    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    // getActiveNetwork()/getNetworkCapabilities() need ACCESS_NETWORK_STATE; on Android 17
+    // they throw SecurityException without it. The manifest declares it, but a permission
+    // problem must never crash startup — the Wi-Fi icon simply stays off instead.
+    return try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    } catch (_: SecurityException) {
+        false
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private fun batteryLevel(context: Context): Pair<Int, Boolean> {
@@ -333,3 +342,4 @@ fun SwitchDock(
         }
     }
 }
+
