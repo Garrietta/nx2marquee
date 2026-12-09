@@ -36,9 +36,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.nx.android.R
 import com.nx.android.agent.runtime.AgentEngineStore
 import com.nx.android.agent.runtime.AgentSetup
@@ -76,6 +73,7 @@ import com.nx.android.core.ui.nav.NavKeys
 import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
+import com.nx.android.feature.switch2.applySwitchSystemBars
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -155,12 +153,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 全屏沉浸：内容铺满整块屏幕，系统栏隐藏（下滑临时呼出）
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
-        }
+        // Edge to edge, with the real system bars showing: the content runs under a transparent status
+        // bar and navigation bar, whose icons follow the theme (dark on Basic White, light on Basic
+        // Black; AppRoot keeps them in step when the theme changes). The catalog has no reason to hide
+        // the bars - the game page (GameActivity) still goes immersive on its own.
+        applySwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode) == SwitchThemeMode.BLACK)
         onboarding.storageOk = storageGranted()
         onboarding.batteryOk = batteryUnrestricted()
         GamepadScan.start(this)   // 顶栏的手柄入口要知道有几只手柄接着

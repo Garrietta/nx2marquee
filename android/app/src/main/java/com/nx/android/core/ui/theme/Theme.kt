@@ -200,6 +200,10 @@ fun GlassPanel(
 /**
  * A glass sheet that fills its box (the overlays' ground)
  *
+ * The ground is one flat, translucent colour. (It used to blur itself as well: a blur of a flat colour
+ * changes nothing in the middle and smears the edges into a soft gradient, which read as a stain
+ * around every sheet. The page behind still shows through by [alpha].)
+ *
  * [alpha] is how much of the sheet's own ground shows through: the overlays that cover
  * one small thing keep the default (the page behind stays visible), a page that covers
  * everything asks for nearly opaque — otherwise what is behind it bleeds through and
@@ -220,12 +224,7 @@ fun GlassSheet(
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .blur(if (Build.VERSION.SDK_INT >= 31) 20.dp else 0.dp, BlurredEdgeTreatment.Unbounded)
-                .background(NxPalette.Surface.copy(alpha = alpha))
-        )
+        Box(Modifier.matchParentSize().background(NxPalette.Surface.copy(alpha = alpha)))
         Box(Modifier.matchParentSize(), content = content)
     }
 }

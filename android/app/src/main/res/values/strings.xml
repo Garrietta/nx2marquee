@@ -186,6 +186,7 @@
     <string name="home_remove_from_home">Remove from Home</string>
     <string name="home_removed_toast">Removed from Home — it stays in Ports</string>
     <string name="home_launching">Launching…</string>
+    <string name="home_go_home">Home</string>
     <string name="set_keys_not_set">Not set yet</string>
     <string name="set_section_storage">Storage</string>
     <string name="set_section_display">Display</string>

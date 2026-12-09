@@ -1,6 +1,8 @@
 package com.nx.android.feature.games
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +44,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nx.android.R
 import com.nx.android.core.ui.components.Hint
-import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.AndroidGames
 import com.nx.android.data.catalog.PhoneApp
@@ -60,7 +63,17 @@ fun AppPickerDialog(apps: AndroidGames, onDismiss: () -> Unit) {
         if (all != null && picked == null) picked = apps.chosenPackages().ifEmpty { all.filter { it.game }.map { it.packageName }.toSet() }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        GlassSheet(Modifier.fillMaxSize().padding(12.dp).widthIn(max = 640.dp), alpha = 0.96f) {
+        // a flat sheet in the theme's own ground: no blur, no gradient, no see-through edge
+        val shape = RoundedCornerShape(24.dp)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(12.dp)
+                .widthIn(max = 640.dp)
+                .clip(shape)
+                .background(NxPalette.Background)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        ) {
             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.games_pick_apps_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Hint(stringResource(R.string.games_pick_apps_hint))

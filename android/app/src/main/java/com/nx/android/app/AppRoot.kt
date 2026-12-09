@@ -3,12 +3,23 @@ package com.nx.android.app
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +64,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,9 +99,16 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.NxTheme
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.feature.switch2.DockTarget
+import com.nx.android.feature.switch2.EdgeCover
+import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchDock
-import com.nx.android.feature.switch2.SwitchStatusBar
+import com.nx.android.feature.switch2.SwitchHeader
+import com.nx.android.feature.switch2.SwitchSheet
+import com.nx.android.feature.switch2.SwitchSheetHost
+import com.nx.android.feature.switch2.SwitchSystemBars
+import com.nx.android.feature.switch2.sheetBackdrop
+import com.nx.android.feature.switch2.shellInsets
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.data.AppLocale
 import com.nx.android.data.PrefsStore
@@ -99,12 +121,14 @@ import dev.chrisbanes.haze.rememberHazeState
 import com.nx.android.domain.GameIdentity
 import com.nx.android.domain.drivers.DriverRepository
 import com.nx.android.domain.environment.EnvironmentSetup
+import com.nx.android.agent.ui.AgentPalette
 import com.nx.android.agent.ui.AgentScreen
 import com.nx.android.feature.builds.BuildsRoute
 import com.nx.android.feature.builds.BuildsViewModel
 import com.nx.android.feature.community.CommunityRoute
 import com.nx.android.feature.discover.DiscoverRoute
 import com.nx.android.feature.discover.DiscoverEntry
+import com.nx.android.feature.games.GamesOverlays
 import com.nx.android.feature.games.GamesRoute
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.discover.DiscoverViewModel
@@ -250,6 +274,9 @@ fun AppRoot(
     onExportBuildCore: ((String, String) -> Unit)? = null,
 ) {
     NxTheme(mode = SwitchThemeMode.fromString(prefs.themeMode)) {
+        // the real status and navigation bars, transparent over the app's flat ground: dark icons on
+        // Basic White, light ones on Basic Black (the window is edge to edge; nothing is hidden)
+        SwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode) == SwitchThemeMode.BLACK)
         // 界面语言：整棵树读同一份资源，玩家在设置里换语言时这里跟着换
         ProvideAppLocale(locale) {
           // the window's shape (folded, unfolded, upright, on its side): every page reads it
@@ -275,7 +302,9 @@ fun AppRoot(
                 .fillMaxSize()
                 .background(NxPalette.Background)) {
                 if (onboardingUiState.active) {
-                    OnboardingScreen(onboardingViewModel, actions) { pickerReq = it }
+                    EdgeCover(barTint = Color.Transparent) {
+                        OnboardingScreen(onboardingViewModel, actions) { pickerReq = it }
+                    }
                 } else {
                     // 这一层之外还盖着东西吗（文件选择器、驱动页、清单、开源声明）：
                     // 盖着的时候手柄的键不落到里面的页面上
@@ -312,7 +341,8 @@ fun AppRoot(
             pickerReq?.let { req ->
                 Box(Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))) {
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                     if (!actions.storageOk()) {
                         // 内置文件管理器读不了没有全文件访问的存储：给授权入口
                         Column(
@@ -366,7 +396,9 @@ fun AppRoot(
             }
                 // 驱动页：盖住整屏，在页面之外
                 if (driversOpen) {
-                    DriverRoute(onClose = { driversOpen = false })
+                    EdgeCover(barTint = Color.Black.copy(alpha = 0.6f)) {
+                        DriverRoute(onClose = { driversOpen = false })
+                    }
                 }
                 // 环境的重建：跳不过去的弹框，盖住所有页面（环境没好之前没什么可用的）
                 val envBuild = envBuildViewModel.build
@@ -380,6 +412,7 @@ fun AppRoot(
                 // 环境检查清单：顶栏胶囊点开的，盖住整屏
                 if (envCheckOpen) {
                     BackHandler { envCheckOpen = false }
+                    EdgeCover(barTint = Color.Black.copy(alpha = 0.6f)) {
                     EnvChecklistDialog(
                         viewModel = environmentCheckViewModel,
                         onboarding = onboardingViewModel,
@@ -423,6 +456,7 @@ fun AppRoot(
                         },
                         onDismiss = { envCheckOpen = false },
                     )
+                    }
                 }
                 if (buildLogId.isNotEmpty()) {
                     BackHandler { buildLogId = "" }
@@ -441,6 +475,7 @@ fun AppRoot(
                         }
                         value = InitialBuildLog(text, offset, length)
                     }
+                    EdgeCover(barTint = Color.Black.copy(alpha = 0.6f)) {
                     LogOverlay(
                         onClose = { buildLogId = "" }, text = page.text,
                         title = actions.titleBuildLog(buildLogId), buildId = buildLogId,
@@ -456,6 +491,7 @@ fun AppRoot(
                         },
                         latestLength = { actions.buildLogLength(buildLogId) },
                     )
+                    }
                 }
                 // 开源声明：盖在最后面，玩家先看到它
                 if (ossNotice) {
@@ -592,8 +628,54 @@ fun MainScreen(
     // while it is open. The rail's own Confirm (launch the focused card) lives in the rail itself,
     // where the launch is; this handler moves the focus and opens the dock's circles.
     val railLast = (RecentPlays.entries(padCtx, gamesViewModel.items).size - 1).coerceAtLeast(0)
-    val homeNavActive = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal &&
-        gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null
+    // the submenu whose sheet is up over the home (null: the home is all there is)
+    val sheet: SwitchSheet? = when {
+        settingsOpen -> SwitchSheet.SETTINGS
+        faqOpen -> SwitchSheet.FAQ
+        tab == Tab.BUILDS.ordinal -> SwitchSheet.BUILDS
+        tab == Tab.DISCOVER.ordinal -> SwitchSheet.PORTS
+        tab == Tab.COMMUNITY.ordinal -> SwitchSheet.COMMUNITY
+        else -> null
+    }
+    // the home is on top: no sheet over it, nothing else covering it
+    val homeOnTop = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal
+    val homeNavActive = homeOnTop && gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null &&
+        gamesViewModel.splash == null
+
+    /**
+     * Back to the main game screen, from any submenu: every sheet closes (Settings and the FAQ too),
+     * the library page under the rail goes back to the rail, and the rail takes the focus again.
+     */
+    fun goHome() {
+        settingsOpen = false
+        faqOpen = false
+        tab = Tab.LIBRARY.ordinal
+        gamesViewModel.group = GamesViewModel.ALL
+        homeZone = 0
+    }
+
+    /** A tab's sheet, over whatever sheet is up (Settings and the FAQ close for it). */
+    fun openTab(t: Tab) {
+        settingsOpen = false
+        faqOpen = false
+        tab = t.ordinal
+    }
+
+    /** A dock circle: its sheet — or home, when its sheet is the one already up. */
+    fun selectDock(target: DockTarget) {
+        if (sheet != null && sheet.dock == target) {
+            goHome()
+            return
+        }
+        when (target) {
+            DockTarget.BUILDS -> openTab(Tab.BUILDS)
+            DockTarget.PORTS -> openTab(Tab.DISCOVER)
+            DockTarget.COMMUNITY -> openTab(Tab.COMMUNITY)
+            DockTarget.SETTINGS -> { faqOpen = false; settingsOpen = true }
+            DockTarget.NONE -> {}
+        }
+    }
+
     OnNavKey(enabled = homeNavActive) { key ->
         when (key) {
             NavKey.Up -> if (layout.portrait) {
@@ -612,10 +694,10 @@ fun MainScreen(
             } else if (homeZone == 0) railFocus = (railFocus + 1).coerceIn(0, railLast)
             NavKey.Confirm -> if (homeZone == 1) {
                 when (dockFocus) {
-                    0 -> tab = Tab.BUILDS.ordinal
-                    1 -> tab = Tab.DISCOVER.ordinal
-                    2 -> tab = Tab.COMMUNITY.ordinal
-                    3 -> settingsOpen = true
+                    0 -> selectDock(DockTarget.BUILDS)
+                    1 -> selectDock(DockTarget.PORTS)
+                    2 -> selectDock(DockTarget.COMMUNITY)
+                    3 -> selectDock(DockTarget.SETTINGS)
                 }
             }
             NavKey.Back -> if (homeZone == 1) homeZone = 0
@@ -669,27 +751,68 @@ fun MainScreen(
         if (!environmentCheckViewModel.checks.preparing) agentSetup.refresh()
     }
 
-    // 选中游戏的背景铺满整块屏幕：顶栏透明画在图上，三个 tab 共用这层背景
-    // agent 抽屉的磨砂：页面这两层被抽屉捕获做背景模糊（hazeSource → hazeBlur）
-    // the Switch home's rail draws on the plain theme ground, so the hero art stays off it — and off
-    // the White theme entirely, where a dark photo would sit wrong
+    // The shell, in layers. The home (the game rail under its header) is the base and stays put; a
+    // submenu opens as a sheet over it, the home blurring and dimming behind; the dock and the activity
+    // bar float above both with no bar of their own - the rail and the pages run on under them. The
+    // game's overlays and the full covers come last, over everything.
+    // agent 抽屉的磨砂：这几层被抽屉捕获做背景模糊（hazeSource → hazeBlur）
+    val themeMode = SwitchThemeMode.fromString(prefs.themeMode)
+    val dark = themeMode == SwitchThemeMode.BLACK
+    val density = LocalDensity.current
+    var activityBarHeight by remember { mutableStateOf(0.dp) }
+    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty()
+    val shell = shellInsets(layout, if (activityShowing) activityBarHeight else 0.dp)
+    val sheetProgress = animateFloatAsState(
+        if (sheet != null) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "sheetBackdrop",
+    )
     val agentHaze = rememberHazeState()
     Box(Modifier.fillMaxSize()) {
-        if (tab != Tab.LIBRARY.ordinal && SwitchThemeMode.fromString(prefs.themeMode) == SwitchThemeMode.BLACK) {
-            HeroBackground(lib.visible().getOrNull(lib.heroIndex), Modifier.hazeSource(agentHaze))
-        }
-        Column(Modifier.fillMaxSize().hazeSource(agentHaze)) {
-            SwitchStatusBar(
-                layout = layout,
-                mode = SwitchThemeMode.fromString(prefs.themeMode),
-                downloads = downloads.active.values.toList(),
-                onDownloads = { tab = Tab.DISCOVER.ordinal },
-                onRefresh = { lib.rescan(); discoverViewModel.refresh() },
-                onImportPack = { importPackHelp = true },
-                onFaq = { faqOpen = true },
-                chip = environmentCheckUiState.chip,
-                onChip = onEnvCheck,
-            )
+      CompositionLocalProvider(LocalShellInsets provides shell) {
+        Box(Modifier.fillMaxSize().hazeSource(agentHaze)) {
+            // the home: the rail, under its header
+            Box(Modifier.fillMaxSize().sheetBackdrop(progress = { sheetProgress.value }, dim = if (dark) 0.45f else 0.28f)) {
+                // nx2marquee: the home is the Games tab - every game on the phone in one rail; a built
+                // game's card opens the library page as it was (feature/games)
+                GamesRoute(
+                    viewModel = gamesViewModel,
+                    discover = discoverViewModel,
+                    onOpenSettings = { settingsSection = SettingsSection.GAMES; settingsOpen = true },
+                    onOpenPorts = { openTab(Tab.DISCOVER) },
+                    railFocus = railFocus,
+                    onRailFocus = { railFocus = it; homeZone = 0 },
+                    railFocused = homeZone == 0 && homeNavActive,
+                    active = homeOnTop,
+                ) { LibraryRoute(
+                    libraryViewModel, port, actions,
+                    onGoBuilds = {
+                        buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
+                    }, onRequest = onRequest,
+                    // 助手的入口由页面自己画（右下角，不拖）：这一层只报意图
+                    onOpenAgent = { openAgent() },
+                    agentVisible = agentButton,
+                    navActive = homeOnTop,
+                    // the games the player can port now: the shelf under the library's own
+                    discover = discoverViewModel,
+                    onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
+                    onSeeAllReady = {
+                        discoverViewModel.openList(DiscoverFilter.READY); tab = Tab.DISCOVER.ordinal
+                    },
+                    onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
+                ) }
+                SwitchHeader(
+                    downloads = downloads.active.values.toList(),
+                    onDownloads = { openTab(Tab.DISCOVER) },
+                    onRefresh = { lib.rescan(); discoverViewModel.refresh() },
+                    onImportPack = { importPackHelp = true },
+                    onFaq = { faqOpen = true },
+                    chip = environmentCheckUiState.chip,
+                    onChip = onEnvCheck,
+                )
+                // a tap on the dimmed home above an open sheet goes home
+                if (sheet != null) {
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { goHome() } })
+                }
+            }
             // 有新版本时的弹框：冷启动查到了新版本才出现
             UpdatePopup(updateViewModel)
             // 助手的引导框：排在更新框之后（两个框不叠在一起），助手还没配好时每个版本问一次
@@ -706,40 +829,24 @@ fun MainScreen(
                     onDismiss = { agentSetup.markIntroduced() },
                 )
             }
-            Box(Modifier.weight(1f)) {
-                when (Tab.entries[tab]) {
-                    // nx2marquee: the library tab is the Games tab - every game on the phone by system; its
-                        // "nx2arm" chip keeps the library page as it was (feature/games)
-                    Tab.LIBRARY -> GamesRoute(
-                        viewModel = gamesViewModel,
-                        discover = discoverViewModel,
-                        onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
-                        onOpenSettings = { settingsSection = SettingsSection.GAMES; settingsOpen = true },
-                        onOpenOnDiscover = { key -> openOnDiscover(key) },
-                        onOpenPorts = { tab = Tab.DISCOVER.ordinal },
-                        railFocus = railFocus,
-                        onRailFocus = { railFocus = it; homeZone = 0 },
-                        railFocused = homeZone == 0 && tab == Tab.LIBRARY.ordinal &&
-                            gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null,
-                    ) { LibraryRoute(
-                        libraryViewModel, port, actions,
-                        onGoBuilds = {
-                            buildsViewModel.setTarget(lib.buildsTarget); tab = Tab.BUILDS.ordinal
-                        }, onRequest = onRequest,
-                        // 助手的入口由页面自己画（右下角，不拖）：这一层只报意图
-                        onOpenAgent = { openAgent() },
-                        agentVisible = agentButton,
-                        navActive = navHost == NavHost.LIBRARY,
-                        // the games the player can port now: the shelf under the library's own
-                        discover = discoverViewModel,
-                        onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
-                        onSeeAllReady = {
-                            discoverViewModel.openList(DiscoverFilter.READY); tab = Tab.DISCOVER.ordinal
-                        },
-                        onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
-                    ) }
-
-                    Tab.BUILDS -> BuildsRoute(
+            // Back on a sheet: Settings and the FAQ close back to what is under them (their own handlers,
+            // composed later, take it first); any other sheet goes home
+            BackHandler(enabled = sheet != null && (navHost == NavHost.LIBRARY || navHost == NavHost.SETTINGS || navHost == NavHost.FAQ)) {
+                when {
+                    settingsOpen -> settingsOpen = false
+                    faqOpen -> faqOpen = false
+                    else -> goHome()
+                }
+            }
+            // the submenus, as one sheet over the home: Builds, Ports, Community, Settings, the FAQ
+            SwitchSheetHost(
+                sheet = sheet,
+                onHome = { goHome() },
+                // Basic Black keeps the selected game's art behind the submenus, as it always had
+                underlay = { if (dark) HeroBackground(lib.visible().getOrNull(lib.heroIndex)) },
+            ) { page ->
+                when (page) {
+                    SwitchSheet.BUILDS -> BuildsRoute(
                         buildsViewModel,
                         prefs.keys,
                         environmentSetup.ready,
@@ -763,13 +870,13 @@ fun MainScreen(
                         onOpenDiscoverGame = { titleId -> openOnDiscover(titleId) },
                     )
 
-                    Tab.COMMUNITY -> CommunityRoute(
+                    SwitchSheet.COMMUNITY -> CommunityRoute(
                         onGoBuilds = { tab = Tab.BUILDS.ordinal },
                     )
 
                     // a dump on the phone goes to the builds page as its target, the same door the
                     // library's "build" takes; the folder picker is the shell's (it covers the screen)
-                    Tab.DISCOVER -> DiscoverRoute(
+                    SwitchSheet.PORTS -> DiscoverRoute(
                         onPort = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
                         // the sources are set in Settings > Game sources
                         onOpenSources = {
@@ -780,43 +887,70 @@ fun MainScreen(
                         navActive = navHost == NavHost.LIBRARY,
                         viewModel = discoverViewModel,
                     )
+
+                    // 设置页：在 sheet 里，关掉才回到底下的页面
+                    SwitchSheet.SETTINGS -> SettingsScreen(
+                        onboarding, envBuild, installedDrivers, drivers, updateViewModel,
+                        storageViewModel, agentSettingsViewModel, actions,
+                        onRequest, onDrivers,
+                        section = settingsSection, onSelectSection = { settingsSection = it },
+                        onClose = { settingsOpen = false },
+                        // 构建核心页的「浏览全部」：关掉设置进社区页
+                        onOpenCommunity = { settingsOpen = false; tab = Tab.COMMUNITY.ordinal },
+                        navActive = navHost == NavHost.SETTINGS,
+                        discover = discoverViewModel,
+                        games = gamesViewModel,
+                        themeMode = themeMode,
+                        onThemeMode = { prefs.writeThemeMode(it.key) },
+                    )
+
+                    // 常见问题页：也在 sheet 里，关掉才回到底下的页面
+                    SwitchSheet.FAQ -> FaqScreen(
+                        onClose = { faqOpen = false },
+                        navActive = navHost == NavHost.FAQ,
+                    )
                 }
             }
-            if (port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty()) {
-                ActivityBar(
-                    port,
-                    reading = buildsViewModel.gameInfo.reading,
-                    downloads = downloads.active.values.toList(),
-                    downloadName = downloads.names.values.firstOrNull().orEmpty(),
-                    openBuilds = { tab = Tab.BUILDS.ordinal },
-                    openDownloads = { tab = Tab.DISCOVER.ordinal },
+            // the floating chrome: the activity bar (when the app is busy), and the dock under it
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                AnimatedVisibility(
+                    visible = activityShowing,
+                    enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
+                ) {
+                    Box(Modifier.onSizeChanged { activityBarHeight = with(density) { it.height.toDp() } }) {
+                        ActivityBar(
+                            port,
+                            reading = buildsViewModel.gameInfo.reading,
+                            downloads = downloads.active.values.toList(),
+                            downloadName = downloads.names.values.firstOrNull().orEmpty(),
+                            openBuilds = { openTab(Tab.BUILDS) },
+                            openDownloads = { openTab(Tab.DISCOVER) },
+                        )
+                    }
+                }
+                // the dock: four circles, evenly spaced - each opens its sheet, and the lit one goes home
+                SwitchDock(
+                    selected = sheet?.dock ?: DockTarget.NONE,
+                    dockFocus = dockFocus,
+                    dockFocused = homeZone == 1 && homeOnTop,
+                    mode = themeMode,
+                    downloading = downloads.active.isNotEmpty(),
+                    onSelect = { target -> selectDock(target) },
+                    // a tap moves the dock's gamepad focus with it, but not the gamepad's zone: the rail
+                    // keeps its own focus for when the player comes home
+                    onFocusChange = { dockFocus = it },
                 )
             }
-            // the Switch home's dock: four circles, centered, on every tab — the way home
-            SwitchDock(
-                selected = when {
-                    settingsOpen -> DockTarget.SETTINGS
-                    tab == Tab.BUILDS.ordinal -> DockTarget.BUILDS
-                    tab == Tab.DISCOVER.ordinal -> DockTarget.PORTS
-                    tab == Tab.COMMUNITY.ordinal -> DockTarget.COMMUNITY
-                    else -> DockTarget.NONE
-                },
-                dockFocus = dockFocus,
-                dockFocused = homeZone == 1 && tab == Tab.LIBRARY.ordinal,
-                mode = SwitchThemeMode.fromString(prefs.themeMode),
-                downloading = downloads.active.isNotEmpty(),
-                onSelect = { target ->
-                    when (target) {
-                        DockTarget.BUILDS -> tab = Tab.BUILDS.ordinal
-                        DockTarget.PORTS -> tab = Tab.DISCOVER.ordinal
-                        DockTarget.COMMUNITY -> tab = Tab.COMMUNITY.ordinal
-                        DockTarget.SETTINGS -> settingsOpen = true
-                        DockTarget.NONE -> {}
-                    }
-                },
-                onFocusChange = { dockFocus = it; homeZone = 1 },
-            )
         }
+      }
+        // the home's overlays (the game's sheet, its options, the launch splash, the app picker): over the dock
+        GamesOverlays(
+            viewModel = gamesViewModel,
+            onPortFile = { file -> buildsViewModel.setTarget(file); openTab(Tab.BUILDS) },
+            onOpenOnDiscover = { key -> openOnDiscover(key) },
+            onLaunched = { railFocus = 0; homeZone = 0 },
+        )
         // 配置面板画在最上层：它的遮罩要盖住顶栏与整块页面
         val panelFile = remember { mutableStateOf<GameEntry?>(null) }
         LaunchedEffect(lib.selected) { if (lib.selected != null) panelFile.value = lib.selected }
@@ -826,6 +960,7 @@ fun MainScreen(
             exit = slideOutHorizontally { it } + fadeOut(),
         ) {
             panelFile.value?.let { f ->
+              EdgeCover(barTint = Color(0xB30E0E0F)) {
                 GameDetailRoute(
                     lib, port, f, installedDrivers, actions,
                     onExportBuildCore = onExportBuildCore,
@@ -845,12 +980,14 @@ fun MainScreen(
                     onClose = { lib.selected = null },
                     navActive = navHost == NavHost.PANEL
                 )
+              }
             }
         }
         // 档案的处理弹窗：盖住整屏（顶栏也在下面），关掉才回到底下的页面。
         // 构建页的「去导入」叫醒它；本地导入接着开文件选择器（那一层盖得更上面）
         if (profilesOpen) {
             BackHandler { profilesOpen = false; environmentCheckViewModel.cancelPackageUpdate() }
+            EdgeCover(barTint = Color.Black.copy(alpha = 0.5f)) {
             GameProfilesDialog(
                 viewModel = environmentCheckViewModel,
                 onLocalImport = {
@@ -865,35 +1002,13 @@ fun MainScreen(
                 },
                 onDismiss = { profilesOpen = false; environmentCheckViewModel.cancelPackageUpdate() },
             )
-        }
-        // 设置页：盖住整屏（顶栏也在下面），关掉才回到底下的页面
-        if (settingsOpen) {
-            SettingsScreen(
-                onboarding, envBuild, installedDrivers, drivers, updateViewModel,
-                storageViewModel, agentSettingsViewModel, actions,
-                onRequest, onDrivers,
-                section = settingsSection, onSelectSection = { settingsSection = it },
-                        onClose = { settingsOpen = false },
-                // 构建核心页的「浏览全部」：关掉设置进社区页
-                onOpenCommunity = { settingsOpen = false; tab = Tab.COMMUNITY.ordinal },
-                navActive = navHost == NavHost.SETTINGS,
-                discover = discoverViewModel,
-                games = gamesViewModel,
-                themeMode = SwitchThemeMode.fromString(prefs.themeMode),
-                onThemeMode = { prefs.writeThemeMode(it.key) },
-            )
-        }
-        // 常见问题页：也是盖住整屏（顶栏也在下面），关掉才回到底下的页面
-        if (faqOpen) {
-            FaqScreen(
-                onClose = { faqOpen = false },
-                navActive = navHost == NavHost.FAQ
-            )
+            }
         }
         // The assistant's chat page: also a full cover, and portrait while it is open (the activity turns
         // the screen for it). It is the assistant's "read and type" room — the quick surface is the side
         // panel with the floating ball, drawn further down
         if (agentFullOpen) {
+          EdgeCover(barTint = AgentPalette.Ground) {
             AgentScreen(
                 conversation = agentState,
                 onClose = { onAgentFull(false) },
@@ -906,7 +1021,9 @@ fun MainScreen(
                 // 修好了之后「去跑一下」：按 title ID 回到游戏页
                 onRunGame = { titleId -> actions.onRunByTitleId(titleId) },
             )
-        }        // The assistant's side panel: it docks on the right edge over the page's own content and takes
+          }
+        }
+        // The assistant's side panel: it docks on the right edge over the page's own content and takes
         // taps — the page beneath keeps its gamepad keys. The entry that opens it is the page's own button
         // (bottom right, pinned — the pages draw it, so it never floats over another page's content). The
         // rail's quick questions follow the page the player is on (the light version of the context-aware

@@ -183,6 +183,7 @@
     <string name="home_remove_from_home">从主页移除</string>
     <string name="home_removed_toast">已从主页移除，仍可在移植页找到</string>
     <string name="home_launching">正在启动…</string>
+    <string name="home_go_home">主页</string>
     <string name="set_keys_not_set">还没有设置</string>
     <string name="set_section_storage">存储</string>
     <string name="set_section_display">画面</string>

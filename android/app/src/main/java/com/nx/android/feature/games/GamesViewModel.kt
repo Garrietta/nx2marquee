@@ -95,6 +95,10 @@ class GamesViewModel @Inject constructor(
     var selectedKey by mutableStateOf<String?>(null)
     /** The game whose long-press options are open on the Switch home (null when none are). */
     var optionsKey by mutableStateOf<String?>(null)
+    /** The game whose launch splash is up (null when none is). */
+    var splash by mutableStateOf<GameItem?>(null)
+    /** The Android-games picker is open (the home's empty state opens it). */
+    var pickerOpen by mutableStateOf(false)
 
     /** A one-shot word for the screen (Play's outcome); [noticeSeq] counts them. */
     var notice by mutableStateOf<String?>(null)

@@ -1,59 +1,118 @@
 package com.nx.android.feature.switch2
 
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.BatteryManager
+import android.content.ContextWrapper
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
@@ -61,27 +120,210 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
-import com.nx.android.domain.EnvCheck
 import com.nx.android.data.discover.DownloadProgress
+import com.nx.android.domain.EnvCheck
 import com.nx.android.feature.environment.EnvChip
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** Which of the dock's four circles a tab or page is. */
 enum class DockTarget { BUILDS, PORTS, COMMUNITY, SETTINGS, NONE }
 
 /**
- * The Switch home's top status bar: the player's avatar on the left, and on the right the clock,
- * Wi-Fi and battery the system would draw — the app draws them itself, the way the Switch does.
- * Between them sit the things the old top bar carried: the downloads chip, the environment chip,
- * and the secondary actions folded into a menu (import pack, refresh, FAQ).
+ * The submenus that open as sheets over the home: the dock's four pages, and the FAQ. [order] is a
+ * sheet's place along the dock, so a switch from one sheet to another slides the way the dock reads.
+ */
+enum class SwitchSheet(val dock: DockTarget, val order: Int) {
+    BUILDS(DockTarget.BUILDS, 0),
+    PORTS(DockTarget.PORTS, 1),
+    COMMUNITY(DockTarget.COMMUNITY, 2),
+    SETTINGS(DockTarget.SETTINGS, 3),
+    FAQ(DockTarget.NONE, 4),
+}
+
+/**
+ * How much of the window the shell's floating chrome covers: [top] is the status bar plus the home's
+ * header row, [dock] the dock with the navigation bar under it, [bottom] the dock plus the activity
+ * bar when one shows. The pages draw under the chrome and pad by these instead of being clipped by it.
+ */
+@Immutable
+data class ShellInsets(val top: Dp = 0.dp, val dock: Dp = 0.dp, val bottom: Dp = 0.dp)
+
+/** The shell's chrome, for every page under the main screen. */
+val LocalShellInsets = compositionLocalOf { ShellInsets() }
+
+/** The shell's fixed sizes: the header row and the dock, per window shape. */
+object SwitchMetrics {
+    /** The header row under the status bar: the avatar and the chips. */
+    fun headerRow(layout: WindowLayout): Dp = if (layout.portrait) 60.dp else 64.dp
+
+    /** A dock circle's diameter. */
+    fun dockCircle(layout: WindowLayout): Dp = when {
+        layout.portrait -> 56.dp
+        layout.short -> 50.dp
+        else -> 64.dp
+    }
+
+    /**
+     * The width each dock circle owns. Every slot is the same width and the circle sits in its
+     * middle, so the four circles are evenly spaced whatever their labels say.
+     */
+    fun dockSlot(layout: WindowLayout): Dp = dockCircle(layout) + if (layout.portrait) 30.dp else 48.dp
+
+    val DockTop = 10.dp
+    val DockLabelGap = 4.dp
+    val DockLabel = 18.dp
+    fun dockBottom(layout: WindowLayout): Dp = if (layout.portrait) 14.dp else 10.dp
+
+    /** The dock's height above the navigation bar. */
+    fun dockBody(layout: WindowLayout): Dp =
+        DockTop + dockCircle(layout) + DockLabelGap + DockLabel + dockBottom(layout)
+}
+
+/** The chrome's insets for this window: the status bar and the navigation bar are read live. */
+@Composable
+fun shellInsets(layout: WindowLayout, activityBar: Dp): ShellInsets {
+    val density = LocalDensity.current
+    val statusTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).getTop(density)
+    val navBottom = WindowInsets.navigationBars.getBottom(density)
+    return with(density) {
+        val dock = SwitchMetrics.dockBody(layout) + navBottom.toDp()
+        ShellInsets(top = statusTop.toDp() + SwitchMetrics.headerRow(layout), dock = dock, bottom = dock + activityBar)
+    }
+}
+
+// ---- the system bars ------------------------------------------------------------------------------------
+
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/**
+ * The real status and navigation bars, drawn over the app's own flat ground: the window goes edge to
+ * edge, both bars are transparent, and their icons are dark on Basic White and light on Basic Black.
+ * The app no longer hides the bars: a catalog has no reason to, and the phone's own clock, Wi-Fi and
+ * battery are the ones the player trusts.
+ */
+fun ComponentActivity.applySwitchSystemBars(dark: Boolean) {
+    val clear = android.graphics.Color.TRANSPARENT
+    val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+}
+
+/** Keeps the system bars' icons in step with the theme while the app runs. */
+@Composable
+fun SwitchSystemBars(dark: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(dark) {
+        (view.context.findActivity() as? ComponentActivity)?.applySwitchSystemBars(dark)
+    }
+}
+
+/**
+ * A page that covers the whole window (the file picker, the driver page, the logs, the game's
+ * panel): its content stays clear of the system bars, and [barTint] fills the strips behind the bars
+ * with the same scrim or ground the page draws, so the cover still reads as one piece edge to edge.
  */
 @Composable
-fun SwitchStatusBar(
-    layout: WindowLayout,
-    mode: SwitchThemeMode,
+fun EdgeCover(barTint: Color, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
+            content()
+        }
+        if (barTint.alpha > 0f) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars).background(barTint)
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.navigationBars).background(barTint)
+            )
+        }
+    }
+}
+
+// ---- feel -----------------------------------------------------------------------------------------------
+
+/** The rail's click from one card to the next: a short, crisp tick. */
+fun View.switchTick() {
+    performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+    )
+}
+
+/** A press on the shell's own buttons: a dock circle, a sheet's Home. */
+fun View.switchTap() {
+    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+}
+
+/**
+ * The last non-null [value]: what an overlay keeps drawing while it animates out after its state has
+ * already gone (the options popup, the launch splash, a sheet).
+ */
+@Composable
+fun <T : Any> rememberLatest(value: T?): T? {
+    val box = remember { arrayOfNulls<Any?>(1) }
+    if (value != null) box[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return box[0] as T?
+}
+
+/**
+ * Soft edges for a scrolling region: the content fades out over [top] and [bottom] instead of being
+ * cut by a hard line where it meets the chrome.
+ */
+fun Modifier.fadingEdges(top: Dp = 0.dp, bottom: Dp = 0.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val t = top.toPx()
+        val b = bottom.toPx()
+        if (t > 0f) {
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                size = Size(size.width, t),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (b > 0f) {
+            drawRect(
+                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - b, endY = size.height),
+                topLeft = Offset(0f, size.height - b),
+                size = Size(size.width, b),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+/**
+ * The home under an open sheet: blurred (Android 12 and later) and dimmed by [progress] — 0 with no
+ * sheet, 1 with one fully up. The dim is drawn outside the blurred layer, so it reaches every edge.
+ */
+fun Modifier.sheetBackdrop(progress: () -> Float, dim: Float): Modifier = this
+    .drawWithContent {
+        drawContent()
+        val p = progress()
+        if (p > 0.001f) drawRect(Color.Black.copy(alpha = dim * p))
+    }
+    .graphicsLayer {
+        val r = 20.dp.toPx() * progress()
+        renderEffect = if (Build.VERSION.SDK_INT >= 31 && r >= 1f) BlurEffect(r, r, TileMode.Clamp) else null
+    }
+
+// ---- the header -----------------------------------------------------------------------------------------
+
+/**
+ * The home's header row, just under the real status bar (the phone draws the clock, Wi-Fi and
+ * battery itself now): the player's avatar on the left; on the right the downloads chip, the
+ * environment chip and the secondary actions folded into a menu (import pack, refresh, FAQ).
+ */
+@Composable
+fun SwitchHeader(
     downloads: List<DownloadProgress>,
     onDownloads: () -> Unit,
     onRefresh: () -> Unit,
@@ -89,56 +331,25 @@ fun SwitchStatusBar(
     onFaq: () -> Unit,
     chip: EnvCheck.Chip,
     onChip: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val layout = LocalWindowLayout.current
     val portrait = layout.portrait
-    val ctx = LocalContext.current
-    val time by produceState(initialValue = "") {
-        val format = SimpleDateFormat("HH:mm", Locale.getDefault())
-        while (true) {
-            value = format.format(Date())
-            delay(10_000)
-        }
-    }
-    // Wi-Fi and battery are read off the phone (a sticky battery broadcast, the active network);
-    // they refresh on the same slow loop as the clock, which is often enough for a status bar.
-    val wifi by produceState(initialValue = false, ctx) {
-        while (true) {
-            value = isWifiOn(ctx)
-            delay(30_000)
-        }
-    }
-    val battery by produceState(initialValue = 0 to false, ctx) {
-        while (true) {
-            value = batteryLevel(ctx)
-            delay(30_000)
-        }
-    }
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = layout.gutter, vertical = if (portrait) 10.dp else 12.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .height(SwitchMetrics.headerRow(layout))
+            .padding(horizontal = layout.gutter),
     ) {
-        // the player's avatar: a red circle with their initial (Garrett's G), the way the Switch
-        // draws the profile in the top-left corner
+        // the player's avatar: a flat red circle with their initial, where the Switch draws the profile
         Box(
-            Modifier.size(if (portrait) 38.dp else 44.dp)
-                .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFFFF5A4E), NxPalette.SwitchRed),
-                        radius = 60f,
-                    )
-                ),
+            Modifier.size(if (portrait) 40.dp else 44.dp).clip(CircleShape).background(NxPalette.SwitchRed),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                "G",
-                color = Color.White,
-                fontSize = if (portrait) 19.sp else 22.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("G", color = Color.White, fontSize = if (portrait) 19.sp else 21.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.weight(1f))
         if (downloads.isNotEmpty()) {
@@ -147,13 +358,17 @@ fun SwitchStatusBar(
         }
         // the environment chip says its word where there is room; on a narrow window its dot says it
         EnvChip(chip, onChip, compact = layout.widthDp < 720f)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(2.dp))
         Box {
-            Icon(
-                Icons.Filled.MoreVert, stringResource(R.string.app_more),
-                Modifier.size(22.dp).clip(RoundedCornerShape(50)).clickable { menuOpen = true }.padding(10.dp),
-                tint = MaterialTheme.colorScheme.onBackground,
-            )
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).clickable { menuOpen = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.MoreVert, stringResource(R.string.app_more),
+                    Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.lib_pack_import_action)) },
@@ -172,70 +387,10 @@ fun SwitchStatusBar(
                 )
             }
         }
-        Text(
-            time,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 2.dp, end = 8.dp),
-        )
-        Icon(
-            if (wifi) Icons.Filled.Wifi else Icons.Filled.WifiOff, null,
-            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(8.dp))
-        BatteryIcon(level = battery.first, charging = battery.second, dark = mode == SwitchThemeMode.BLACK)
     }
 }
 
-/** The phone's battery as the Switch draws it: an outline, a fill by level, a nub. */
-@Composable
-private fun BatteryIcon(level: Int, charging: Boolean, dark: Boolean) {
-    val ink = if (dark) Color(0xFFF5F5F7) else Color(0xFF111111)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(width = 25.dp, height = 12.dp)
-                .border(1.5.dp, ink.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
-                .padding(1.5.dp),
-        ) {
-            Box(
-                Modifier.fillMaxWidth(level.coerceIn(0, 100) / 100f)
-                    .background(if (charging) NxPalette.Ready else ink, RoundedCornerShape(1.5.dp)),
-            )
-        }
-        Box(
-            Modifier.size(width = 2.dp, height = 5.dp)
-                .background(ink.copy(alpha = 0.6f), RoundedCornerShape(0.dp, 2.dp, 2.dp, 0.dp)),
-        )
-    }
-}
-
-private fun isWifiOn(context: Context): Boolean {
-    // getActiveNetwork()/getNetworkCapabilities() need ACCESS_NETWORK_STATE; on Android 17
-    // they throw SecurityException without it. The manifest declares it, but a permission
-    // problem must never crash startup — the Wi-Fi icon simply stays off instead.
-    return try {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-    } catch (_: SecurityException) {
-        false
-    } catch (_: Exception) {
-        false
-    }
-}
-
-private fun batteryLevel(context: Context): Pair<Int, Boolean> {
-    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        ?: return 0 to false
-    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-    val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else 0
-    val charging = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
-    return pct to charging
-}
-
-/** The downloads in the status bar: how many, and how far along they are together. */
+/** The downloads in the header: how many, and how far along they are together. */
 @Composable
 private fun SwitchDownloadsChip(downloads: List<DownloadProgress>, onClick: () -> Unit) {
     val totals = downloads.filter { it.total > 0 }
@@ -257,11 +412,15 @@ private fun SwitchDownloadsChip(downloads: List<DownloadProgress>, onClick: () -
     }
 }
 
+// ---- the dock -------------------------------------------------------------------------------------------
+
 /**
- * The Switch home's dock: four circles in a row, centered — Builds, Ports, Community, Settings.
- * The unfocused circles are grey; the focused one is white, 1.15×, with a cyan ring, and its label
- * shows underneath it only. A tap opens the circle's page; the arrows move the focus between them.
- * The label's space is always reserved, so the dock never shifts when the focus moves.
+ * The shell's dock: four circles in a row, centered — Builds, Ports, Community, Settings. It floats
+ * over the home and over every sheet, with no bar behind it: the rail and the pages run on under it.
+ *
+ * Each circle owns a slot of the same width, so the four are evenly spaced. The circle of the open
+ * sheet is lit (white, a red ring, its label under it) and a tap on it goes home; the gamepad's focused
+ * circle is white, 1.15× and ringed in cyan. A press squeezes the circle and ticks.
  */
 @Composable
 fun SwitchDock(
@@ -272,74 +431,258 @@ fun SwitchDock(
     downloading: Boolean,
     onSelect: (DockTarget) -> Unit,
     onFocusChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    val portrait = layout.portrait
-    val circle = if (portrait) 54.dp else 70.dp
-    val gap = if (portrait) 14.dp else 32.dp
+    val circle = SwitchMetrics.dockCircle(layout)
+    val slot = SwitchMetrics.dockSlot(layout)
     val dark = mode == SwitchThemeMode.BLACK
+    val view = LocalView.current
     val circles = listOf(
-        DockTarget.BUILDS to (Icons.Filled.Inventory2 to R.string.app_tab_builds),
-        DockTarget.PORTS to (Icons.Filled.SportsEsports to R.string.games_ports),
-        DockTarget.COMMUNITY to (Icons.Filled.People to R.string.app_tab_community),
-        DockTarget.SETTINGS to (Icons.Filled.Settings to R.string.app_tab_settings),
+        Triple(DockTarget.BUILDS, Icons.Filled.Inventory2, R.string.app_tab_builds),
+        Triple(DockTarget.PORTS, Icons.Filled.SportsEsports, R.string.games_ports),
+        Triple(DockTarget.COMMUNITY, Icons.Filled.People, R.string.app_tab_community),
+        Triple(DockTarget.SETTINGS, Icons.Filled.Settings, R.string.app_tab_settings),
     )
     Row(
-        Modifier.fillMaxWidth().padding(bottom = if (portrait) 20.dp else 26.dp, top = 8.dp),
+        modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .padding(top = SwitchMetrics.DockTop, bottom = SwitchMetrics.dockBottom(layout)),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.Top,
     ) {
-        circles.forEachIndexed { index, (target, iconAndLabel) ->
-            val (icon, label) = iconAndLabel
-            val focused = dockFocused && dockFocus == index
-            val chosen = target == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = gap / 2),
+        circles.forEachIndexed { index, (target, icon, label) ->
+            DockCircle(
+                icon = icon,
+                label = stringResource(label),
+                slot = slot,
+                circle = circle,
+                dark = dark,
+                focused = dockFocused && dockFocus == index,
+                chosen = target == selected,
+                badge = target == DockTarget.PORTS && downloading,
+                onClick = {
+                    view.switchTap()
+                    onFocusChange(index)
+                    onSelect(target)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockCircle(
+    icon: ImageVector,
+    label: String,
+    slot: Dp,
+    circle: Dp,
+    dark: Boolean,
+    focused: Boolean,
+    chosen: Boolean,
+    badge: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lit = focused || chosen
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.9f
+            focused -> 1.15f
+            chosen -> 1.06f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f),
+        label = "dockScale",
+    )
+    val fill by animateColorAsState(
+        if (lit) (if (dark) Color(0xFFF5F5F7) else Color.White) else (if (dark) Color(0xFF3A3A3C) else Color(0xFFDCDCDE)),
+        tween(160),
+        label = "dockFill",
+    )
+    val ring by animateColorAsState(
+        when {
+            focused -> NxPalette.FocusCyan
+            chosen -> NxPalette.SwitchRed
+            else -> Color.Transparent
+        },
+        tween(160),
+        label = "dockRing",
+    )
+    val labelAlpha by animateFloatAsState(if (lit) 1f else 0f, tween(150), label = "dockLabel")
+    val ink = MaterialTheme.colorScheme.onBackground
+    Column(Modifier.width(slot), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(circle).graphicsLayer { scaleX = scale; scaleY = scale }) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .shadow(if (lit) 8.dp else 3.dp, CircleShape, clip = false)
+                    .clip(CircleShape)
+                    .background(fill)
+                    .border(if (focused) 3.dp else 2.5.dp, ring, CircleShape)
+                    .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+                contentAlignment = Alignment.Center,
             ) {
-                Box {
-                    Box(
-                        Modifier.size(circle)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                when {
-                                    focused -> if (dark) Color(0xFFF5F5F7) else Color.White
-                                    chosen -> if (dark) Color(0xFF3A3A3C) else Color(0xFFD9D9D9)
-                                    else -> if (dark) Color(0xFF3A3A3C) else Color(0xFFD9D9D9)
+                Icon(
+                    icon, label, Modifier.size(circle * 0.44f),
+                    tint = if (lit) Color(0xFF111111) else if (dark) Color(0xFFE8E8EA) else Color(0xFF333333),
+                )
+            }
+            if (badge) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape)
+                        .background(NxPalette.Building).border(2.dp, NxPalette.Background, CircleShape),
+                )
+            }
+        }
+        // the label never takes width from the slot: it may run wider than the slot, centered under its circle
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                shadow = Shadow(color = NxPalette.Background, blurRadius = 8f),
+            ),
+            fontWeight = if (lit) FontWeight.Bold else FontWeight.Normal,
+            color = ink,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .padding(top = SwitchMetrics.DockLabelGap)
+                .height(SwitchMetrics.DockLabel)
+                .wrapContentWidth(unbounded = true)
+                .graphicsLayer { alpha = labelAlpha },
+        )
+    }
+}
+
+// ---- the sheets -----------------------------------------------------------------------------------------
+
+/**
+ * The submenus' sheet: it slides up over the home (which blurs and dims behind it), rides just under
+ * the status bar with rounded top corners, and runs under the dock to the bottom of the window — its
+ * page ends above the dock and fades out instead of stopping at a hard line.
+ *
+ * Moving from one submenu to another keeps the sheet and slides its page sideways, the way the dock
+ * reads. The way home is everywhere: the Home pill on the sheet's grip, a drag of the grip downward, a
+ * tap on the dimmed home above it, the lit dock circle, and Back.
+ */
+@Composable
+fun SwitchSheetHost(
+    sheet: SwitchSheet?,
+    onHome: () -> Unit,
+    underlay: @Composable BoxScope.(SwitchSheet) -> Unit = {},
+    content: @Composable (SwitchSheet) -> Unit,
+) {
+    val layout = LocalWindowLayout.current
+    val shell = LocalShellInsets.current
+    val shown = rememberLatest(sheet)
+    val holder = rememberSaveableStateHolder()
+    AnimatedVisibility(
+        visible = sheet != null,
+        modifier = Modifier.fillMaxSize(),
+        enter = slideInVertically(
+            spring(dampingRatio = 0.86f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)
+        ) { it } + fadeIn(tween(140)),
+        exit = slideOutVertically(tween(240, easing = FastOutLinearInEasing)) { it } +
+            fadeOut(tween(200, delayMillis = 60)),
+    ) {
+        val page = shown ?: return@AnimatedVisibility
+        val density = LocalDensity.current
+        val view = LocalView.current
+        val scope = rememberCoroutineScope()
+        val statusTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+        val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+        val ground by animateColorAsState(
+            if (page == SwitchSheet.SETTINGS || page == SwitchSheet.FAQ) NxPalette.Surface else NxPalette.Background,
+            tween(200),
+            label = "sheetGround",
+        )
+        var dragPx by remember { mutableFloatStateOf(0f) }
+        val dismissPx = with(density) { 140.dp.toPx() }
+        val dragState = rememberDraggableState { delta -> dragPx = (dragPx + delta).coerceAtLeast(0f) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = statusTop + if (layout.portrait) 10.dp else 8.dp)
+                .graphicsLayer { translationY = dragPx }
+                .shadow(18.dp, shape, clip = false)
+                .clip(shape)
+                .background(ground)
+                // the sheet keeps its touches: nothing it does not handle falls through to the home under it
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        ) {
+            underlay(page)
+            Column(Modifier.fillMaxSize()) {
+                SheetGrip(
+                    onHome = { view.switchTap(); onHome() },
+                    modifier = Modifier.draggable(
+                        state = dragState,
+                        orientation = Orientation.Vertical,
+                        onDragStopped = { velocity ->
+                            if (dragPx > dismissPx || velocity > 1800f) {
+                                onHome()
+                            } else {
+                                scope.launch {
+                                    animate(dragPx, 0f, velocity, spring(dampingRatio = 0.8f, stiffness = 520f)) { value, _ ->
+                                        dragPx = value
+                                    }
                                 }
-                            )
-                            .border(
-                                width = if (focused) 3.dp else 0.dp,
-                                color = if (focused) NxPalette.FocusCyan else Color.Transparent,
-                                shape = RoundedCornerShape(50),
-                            )
-                            .clickable { onFocusChange(index); onSelect(target) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            icon, stringResource(label), Modifier.size(circle.value.dp * 0.44f),
-                            tint = if (focused || chosen) {
-                                if (dark && focused) Color(0xFF111111) else MaterialTheme.colorScheme.onBackground
-                            } else if (dark) Color(0xFFE8E8EA) else Color(0xFF333333),
-                        )
-                    }
-                    if (target == DockTarget.PORTS && downloading) {
-                        Box(
-                            Modifier.align(Alignment.TopEnd).size(10.dp)
-                                .clip(RoundedCornerShape(5.dp)).background(NxPalette.Building),
-                        )
+                            }
+                        },
+                    ),
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = shell.bottom)
+                        .fadingEdges(bottom = 20.dp)
+                ) {
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = {
+                            val dir = if (targetState.order >= initialState.order) 1 else -1
+                            (slideInHorizontally(
+                                spring(dampingRatio = 0.9f, stiffness = 520f, visibilityThreshold = IntOffset.VisibilityThreshold)
+                            ) { w -> dir * w / 5 } + fadeIn(tween(200, delayMillis = 50)))
+                                .togetherWith(
+                                    slideOutHorizontally(tween(180, easing = FastOutLinearInEasing)) { w -> -dir * w / 5 } +
+                                        fadeOut(tween(140))
+                                )
+                        },
+                        label = "sheetPage",
+                    ) { key ->
+                        holder.SaveableStateProvider(key.name) { content(key) }
                     }
                 }
-                Text(
-                    stringResource(label),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    modifier = Modifier.height(18.dp).alpha(if (focused) 1f else 0f),
-                )
             }
         }
     }
 }
 
+/** The sheet's grip: the drag handle, and the Home pill that takes the player back to the rail. */
+@Composable
+private fun SheetGrip(onHome: () -> Unit, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onBackground
+    Box(modifier.fillMaxWidth().height(46.dp)) {
+        Box(
+            Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(width = 38.dp, height = 5.dp)
+                .clip(RoundedCornerShape(50)).background(ink.copy(alpha = 0.2f)),
+        )
+        Row(
+            Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 14.dp, top = 6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(ink.copy(alpha = 0.07f))
+                .clickable(role = Role.Button, onClick = onHome)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Home, null, Modifier.size(17.dp), tint = ink)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.home_go_home), style = MaterialTheme.typography.labelLarge, color = ink)
+        }
+    }
+}

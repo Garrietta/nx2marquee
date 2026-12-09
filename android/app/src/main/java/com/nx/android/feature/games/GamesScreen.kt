@@ -2,6 +2,19 @@ package com.nx.android.feature.games
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +32,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +56,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -66,8 +84,10 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.LaunchResult
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
+import com.nx.android.feature.switch2.rememberLatest
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
 import java.io.File
@@ -75,20 +95,23 @@ import java.io.File
 /**
  * The Games tab, as the Switch home: every game on this phone in one rail of game-box cards,
  * most-recent first — nx2arm's builds (a tap opens the library page as it was), the ROMs a scan
- * found, the Android games the player added, the native ports installed. A tap launches (a built
- * game opens its library page instead); a long press opens the game's options.
+ * found, the Android games the player added, the native ports installed. A tap on the focused card
+ * launches it (a built game opens its library page instead); a long press opens the game's options.
+ *
+ * This is the home layer only: it runs under the shell's header and dock, and stays composed while a
+ * submenu's sheet is up over it. Its overlays (the game's sheet, the options, the launch splash, the
+ * app picker) are drawn by [GamesOverlays], above the dock.
  */
 @Composable
 fun GamesRoute(
     viewModel: GamesViewModel,
     discover: DiscoverViewModel,
-    onPortFile: (File) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenOnDiscover: (String) -> Unit,
     onOpenPorts: () -> Unit,
     railFocus: Int,
     onRailFocus: (Int) -> Unit,
     railFocused: Boolean,
+    active: Boolean,
     classicLibrary: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -100,83 +123,131 @@ fun GamesRoute(
     }
     // the rail shows every game, so a chip or a search left over from the old tab must not filter it
     LaunchedEffect(Unit) { viewModel.group = GamesViewModel.ALL; viewModel.query = "" }
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
-    var splashItem by remember { mutableStateOf<GameItem?>(null) }
     val layout = LocalWindowLayout.current
-    val words = launchWords()
+    val shell = LocalShellInsets.current
+    val launch = gameLauncher(viewModel, onLaunched = { onRailFocus(0) })
+    // the library page is one level under the rail: Back goes up to the rail
+    BackHandler(enabled = active && viewModel.group == GamesViewModel.NX2ARM) { viewModel.group = GamesViewModel.ALL }
 
-    /** Launch a game from the rail: it goes to the front of the recent list, then plays. */
-    fun launch(item: GameItem) {
-        if (item is GameItem.Built) {
-            viewModel.group = GamesViewModel.NX2ARM
-            return
-        }
-        RecentPlays.record(ctx, item.key)
-        splashItem = item
-        viewModel.play(item) { words(it, groupName(item)) }
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ProgressLines(viewModel)
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when {
-                    viewModel.group == GamesViewModel.NX2ARM -> Column(Modifier.fillMaxSize()) {
-                        // the library page as it was, with the way back to the rail
-                        Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 4.dp)) {
-                            QuietButton("‹ ${stringResource(R.string.games_all)}", onClick = { viewModel.group = GamesViewModel.ALL })
-                        }
-                        classicLibrary()
+    Column(Modifier.fillMaxSize().padding(top = shell.top)) {
+        ProgressLines(viewModel)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                viewModel.group == GamesViewModel.NX2ARM -> Column(Modifier.fillMaxSize().padding(bottom = shell.bottom)) {
+                    // the library page as it was, with the way back to the rail
+                    Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 4.dp)) {
+                        QuietButton("‹ ${stringResource(R.string.games_all)}", onClick = { viewModel.group = GamesViewModel.ALL })
                     }
-                    viewModel.items.isEmpty() -> EmptyGames(
-                        onScan = { viewModel.roms.scanPhone() },
-                        onAddApps = { pickerOpen = true },
-                        onOpenSettings = onOpenSettings,
-                    )
-                    else -> SwitchRail(
-                        viewModel = viewModel,
-                        focusedIndex = railFocus,
-                        onFocusChange = onRailFocus,
-                        railFocused = railFocused,
-                        onLaunch = ::launch,
-                        onOpenPorts = onOpenPorts,
-                    )
+                    classicLibrary()
                 }
-            }
-        }
-        viewModel.selected?.let { item ->
-            BackHandler { viewModel.selectedKey = null }
-            GameSheet(viewModel, item, onPortFile, onOpenOnDiscover, onClose = { viewModel.selectedKey = null })
-        }
-        viewModel.optionsKey?.let { key ->
-            viewModel.items.firstOrNull { it.key == key }?.let { item ->
-                SwitchOptionsPopup(
-                    item = item,
-                    onDismiss = { viewModel.optionsKey = null },
-                    onPlay = { viewModel.optionsKey = null; launch(item) },
-                    onDetails = { viewModel.optionsKey = null; viewModel.selectedKey = item.key },
-                    onOpenOnDiscover = {
-                        viewModel.optionsKey = null
-                        if (item is GameItem.Ported) onOpenOnDiscover("port:${item.game.key}")
-                    },
-                    onRemoveFromHome = {
-                        viewModel.optionsKey = null
-                        RecentPlays.hide(ctx, item.key)
-                        Toast.makeText(ctx, ctx.getString(R.string.home_removed_toast), Toast.LENGTH_SHORT).show()
-                    },
+                viewModel.items.isEmpty() -> EmptyGames(
+                    onScan = { viewModel.roms.scanPhone() },
+                    onAddApps = { viewModel.pickerOpen = true },
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.padding(bottom = shell.bottom),
+                )
+                else -> SwitchRail(
+                    viewModel = viewModel,
+                    focusedIndex = railFocus,
+                    onFocusChange = onRailFocus,
+                    railFocused = railFocused,
+                    onLaunch = launch,
+                    onOpenPorts = onOpenPorts,
                 )
             }
         }
-        splashItem?.let { item ->
-            SwitchLaunchSplash(
-                item = item,
-                artPath = viewModel.infoOf(item)?.art,
-                onDone = { splashItem = null },
-                onBack = { splashItem = null },
+    }
+}
+
+/**
+ * The home's overlays, drawn above the shell's dock: the game's sheet (it slides in from the edge it
+ * docks to), the long-press options (they spring up from the bottom), the launch splash (it fades in
+ * with a slight settle) and the Android-games picker. Each animates out as well as in.
+ */
+@Composable
+fun GamesOverlays(
+    viewModel: GamesViewModel,
+    onPortFile: (File) -> Unit,
+    onOpenOnDiscover: (String) -> Unit,
+    onLaunched: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val layout = LocalWindowLayout.current
+    val launch = gameLauncher(viewModel, onLaunched)
+
+    val selected = viewModel.selected
+    val lastSelected = rememberLatest(selected)
+    BackHandler(enabled = selected != null) { viewModel.selectedKey = null }
+    AnimatedVisibility(visible = selected != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(220))) {
+        lastSelected?.let { item ->
+            val panelSpring = spring(dampingRatio = 0.88f, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold)
+            GameSheet(
+                viewModel, item, onPortFile, onOpenOnDiscover,
+                onClose = { viewModel.selectedKey = null },
+                panel = Modifier.animateEnterExit(
+                    enter = if (layout.fullWidthSheets) slideInVertically(panelSpring) { it } else slideInHorizontally(panelSpring) { it },
+                    exit = if (layout.fullWidthSheets) slideOutVertically(tween(220, easing = FastOutLinearInEasing)) { it }
+                    else slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it },
+                ),
             )
         }
     }
-    if (pickerOpen) AppPickerDialog(viewModel.apps, onDismiss = { pickerOpen = false })
+
+    SwitchOptionsPopup(
+        item = viewModel.optionsKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
+        onDismiss = { viewModel.optionsKey = null },
+        onPlay = { item -> viewModel.optionsKey = null; launch(item) },
+        onDetails = { item -> viewModel.optionsKey = null; viewModel.selectedKey = item.key },
+        onOpenOnDiscover = { item ->
+            viewModel.optionsKey = null
+            if (item is GameItem.Ported) onOpenOnDiscover("port:${item.game.key}")
+        },
+        onRemoveFromHome = { item ->
+            viewModel.optionsKey = null
+            RecentPlays.hide(ctx, item.key)
+            Toast.makeText(ctx, ctx.getString(R.string.home_removed_toast), Toast.LENGTH_SHORT).show()
+        },
+    )
+
+    val splash = viewModel.splash
+    val lastSplash = rememberLatest(splash)
+    AnimatedVisibility(
+        visible = splash != null,
+        enter = fadeIn(tween(220)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = 1.04f),
+        exit = fadeOut(tween(260)),
+    ) {
+        lastSplash?.let { item ->
+            SwitchLaunchSplash(
+                item = item,
+                artPath = viewModel.infoOf(item)?.art,
+                onDone = { viewModel.splash = null },
+                onBack = { viewModel.splash = null },
+            )
+        }
+    }
+
+    if (viewModel.pickerOpen) AppPickerDialog(viewModel.apps, onDismiss = { viewModel.pickerOpen = false })
+}
+
+/**
+ * Launches a game from the home: it goes to the front of the recent list, the splash comes up and the
+ * game plays; [onLaunched] then moves the rail's focus to the front, where the game now is. A built
+ * game opens the library page instead.
+ */
+@Composable
+private fun gameLauncher(viewModel: GamesViewModel, onLaunched: () -> Unit): (GameItem) -> Unit {
+    val ctx = LocalContext.current
+    val words = launchWords()
+    return { item ->
+        if (item is GameItem.Built) {
+            viewModel.group = GamesViewModel.NX2ARM
+        } else {
+            RecentPlays.record(ctx, item.key)
+            viewModel.splash = item
+            viewModel.play(item) { words(it, groupName(item)) }
+            onLaunched()
+        }
+    }
 }
 
 /** A scan or an art fetch in progress: one line each, with Cancel. */
@@ -230,9 +301,9 @@ private fun Placeholder(viewModel: GamesViewModel, item: GameItem) {
 
 /** No games yet: the three ways to bring them in. */
 @Composable
-private fun EmptyGames(onScan: () -> Unit, onAddApps: () -> Unit, onOpenSettings: () -> Unit) {
+private fun EmptyGames(onScan: () -> Unit, onAddApps: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -271,6 +342,7 @@ private fun GameSheet(
     onPortFile: (File) -> Unit,
     onOpenOnDiscover: (String) -> Unit,
     onClose: () -> Unit,
+    panel: Modifier = Modifier,
 ) {
     val layout = LocalWindowLayout.current
     val info = viewModel.infoOf(item)
@@ -279,11 +351,12 @@ private fun GameSheet(
     val ctx = LocalContext.current
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         contentAlignment = if (layout.fullWidthSheets) Alignment.BottomCenter else Alignment.CenterEnd,
     ) {
         GlassSheet(
-            Modifier
+            panel
                 .then(if (layout.fullWidthSheets) Modifier.fillMaxWidth().fillMaxHeight(0.86f) else Modifier.width(layout.sheetWidth).fillMaxHeight())
                 .padding(if (layout.fullWidthSheets) 0.dp else 12.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},

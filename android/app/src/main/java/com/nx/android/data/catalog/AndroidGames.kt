@@ -92,12 +92,16 @@ class AndroidGames @Inject constructor(
         return runCatching { ctx.startActivity(intent) }.isSuccess
     }
 
-    /** An app's icon (kept for the session). */
-    suspend fun icon(pkg: String): ImageBitmap? {
-        icons.get(pkg)?.let { return it }
+    /**
+     * An app's icon at [sizePx] square (kept for the session, per size): the picker's rows ask for a
+     * small one, the home rail's cards for one big enough to stay crisp on a large card.
+     */
+    suspend fun icon(pkg: String, sizePx: Int = 144): ImageBitmap? {
+        val key = "$pkg@$sizePx"
+        icons.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
-            runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(144, 144).asImageBitmap() }.getOrNull()
-                ?.also { icons.put(pkg, it) }
+            runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(sizePx, sizePx).asImageBitmap() }.getOrNull()
+                ?.also { icons.put(key, it) }
         }
     }
 }
