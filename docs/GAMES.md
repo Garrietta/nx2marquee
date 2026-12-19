@@ -18,11 +18,12 @@ Ports, Community, Settings) floating over the bottom. The submenus open as sheet
   *All Ports* last. The row is sized to the window: about 2.6 cards across held upright, 3.9 on its
   side. Under it, the focused game's panel: **Play**, **Options** (what the long press opens), its
   system and when it was last played (`RecentPlays.playedAt`).
-- **The stack** (the Galaxy Z Fold8's cover screen held upright, `railVertical`): a column of wide
-  cards, each the case on its side — the banner down its left edge, the poster upright beside it, the
-  game's name, system and last play to the right, and Play and Options on the focused card. It moves
-  a card at a time like the shelf; the gamepad's Up and Down move it, Down past the last card reaches
-  the dock.
+- **The stack** (the Galaxy Z Fold8's cover screen held upright, `railVertical`): the same upright
+  cases as the shelf's — the banner across the top, each only as wide as the box — in a column down the
+  left side, the focused one at the top and the next peeking below. The focused game's name, system,
+  last play, Play and Options float on the background to the right of its case and fade in as it
+  comes up to the top. It moves a case at a time like the shelf; the gamepad's Up and Down move it,
+  Down past the last case reaches the dock.
 - **Moving**: the rail moves a card at a time and snaps the nearest card to its leading edge; that
   card is the focused one (zoomed, a cyan ring traced around the case). Each card change gives a
   haptic tick and the system's navigation sound (which follows the phone's touch-sound setting).
