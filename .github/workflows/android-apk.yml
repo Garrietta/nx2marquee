@@ -120,6 +120,8 @@ jobs:
           # a ScreenScraper developer identity for the Games tab's art (optional repository secrets)
           NX2A_SS_DEVID: ${{ secrets.SCREENSCRAPER_DEVID }}
           NX2A_SS_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEVPASSWORD }}
+          # a SteamGridDB API key for the home's posters (an optional repository secret)
+          NX2A_SGDB_KEY: ${{ secrets.SGDB_API_KEY }}
       - name: the game profiles package
         # The app does not carry the game profiles (half a gigabyte of shader tables): the player imports a package into
         # their own folder (the environment check has the button). The APK build cuts it beside the assets (the cache) and

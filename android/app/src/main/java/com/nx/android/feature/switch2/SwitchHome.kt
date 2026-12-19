@@ -70,6 +70,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
@@ -187,25 +188,6 @@ private const val ART_PX = 720
 private const val ICON_PX = 288
 
 /**
- * How the home rail runs on the folded (cover) screen. The shelf is the default everywhere: one row
- * of upright cases, the way the Switch lays out its home, so covers and their titles read the right
- * way up and the row sits in the thumb's reach. The stack is the older layout, kept as a choice for
- * the cover screen only: a column of cases turned on their side.
- */
-enum class RailStyle(val key: String) {
-    SHELF("shelf"),
-    STACK("stack");
-
-    companion object {
-        fun fromString(key: String?): RailStyle = entries.firstOrNull { it.key == key } ?: SHELF
-    }
-}
-
-/** Whether the rail runs top to bottom in this window: the stack, on a narrow upright window only. */
-fun railVertical(layout: WindowLayout, style: RailStyle): Boolean =
-    style == RailStyle.STACK && layout.portrait && layout.widthDp < 600f
-
-/**
  * The game case's silhouette. It is the one outline the card is clipped to, the red banner is drawn
  * inside, and the focus ring is traced around — so the ring follows the card's own corners exactly,
  * in both postures and at every zoom.
@@ -221,13 +203,12 @@ private object GameCaseShape : Shape {
  * The Switch home's game rail: the player's games as game-box cards, most-recent first, in the
  * physical case's ratio, the "All Ports" card last.
  *
- * The shelf (every window, unless the player picked the stack for the cover screen): one row of
- * upright cases sized to the window — about 1.75 across on the cover screen, 2.6 on the unfolded
- * screen held upright, 3.9 on it turned on its side — with the focused game's panel under it (Play,
- * Options, its system, when it was last played), the whole block centered between the header and the
- * dock. The stack: a column of cases turned on their side, the next ones peeking below.
+ * One shelf in every window, folded or open: a row of upright cases sized to the window — about
+ * 1.75 across on the cover screen, 2.6 on the unfolded screen held upright, 3.9 on it turned on its
+ * side — with the focused game's panel under it (Play, Options, its system, when it was last played),
+ * the whole block centered between the header and the dock.
  *
- * Either way the rail moves a card at a time: a drag carries it, a release snaps the nearest card to
+ * The rail moves a card at a time: a drag carries it, a release snaps the nearest card to
  * the leading edge (a flick moves a few, never a free glide), the card at the edge becomes the focused
  * one, and every change of card ticks (a haptic tick and the system's navigation sound). A tap on the
  * focused card launches it; a tap on another one brings it to the edge; a long press, the panel's
@@ -239,7 +220,6 @@ fun SwitchRail(
     focusedIndex: Int,
     onFocusChange: (Int) -> Unit,
     railFocused: Boolean,
-    vertical: Boolean,
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
 ) {
@@ -249,9 +229,8 @@ fun SwitchRail(
     val entries = RecentPlays.entries(ctx, viewModel.items)
     val lastIndex = (entries.size - 1).coerceAtLeast(0)
     val focusIdx = focusedIndex.coerceIn(0, lastIndex)
-    // a fresh scroll state per direction, opened at the focused card: a vertical offset means nothing
-    // to a horizontal rail
-    val listState = rememberSaveable(vertical, saver = LazyListState.Saver) { LazyListState(focusIdx) }
+    // the scroll state opens at the focused card
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(focusIdx) }
     val flinging = remember { mutableStateOf(false) }
     val dragged = listState.interactionSource.collectIsDraggedAsState()
     val flickPx = with(density) { 400.dp.toPx() }
@@ -266,7 +245,7 @@ fun SwitchRail(
             .distinctUntilChanged()
             .drop(1)
             .collect { index ->
-                if (listState.isScrollInProgress) view.switchStep(forward = index > last, vertical = vertical)
+                if (listState.isScrollInProgress) view.switchStep(forward = index > last, vertical = false)
                 last = index
                 if (dragged.value || flinging.value) onFocus(index)
             }
@@ -287,11 +266,7 @@ fun SwitchRail(
         }
     }
     val userScroll = { dragged.value || flinging.value }
-    if (vertical) {
-        StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
-    } else {
-        ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
-    }
+    ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
 }
 
 private fun keyOf(entry: RecentPlays.RailEntry): String = when (entry) {
@@ -359,7 +334,7 @@ private fun ShelfRail(
             ) {
                 itemsIndexed(entries, key = { _, entry -> keyOf(entry) }) { index, entry ->
                     RailCard(
-                        viewModel, entry, index, focusIdx, railFocused, turned = false,
+                        viewModel, entry, index, focusIdx, railFocused,
                         cardW = cardW, cardH = cardH,
                         onFocusChange = onFocusChange, onLaunch = onLaunch, onOpenPorts = onOpenPorts,
                     )
@@ -374,54 +349,6 @@ private fun ShelfRail(
                 onLaunch = onLaunch,
                 onOpenPorts = onOpenPorts,
             )
-        }
-    }
-}
-
-/**
- * The stack (a choice for the cover screen): a column of cases turned on their side, centered, the
- * next ones peeking below the hero and running on under the dock.
- */
-@Composable
-private fun StackRail(
-    viewModel: GamesViewModel,
-    entries: List<RecentPlays.RailEntry>,
-    listState: LazyListState,
-    fling: FlingBehavior,
-    focusIdx: Int,
-    railFocused: Boolean,
-    onFocusChange: (Int) -> Unit,
-    onLaunch: (GameItem) -> Unit,
-    onOpenPorts: () -> Unit,
-    userScroll: () -> Boolean,
-) {
-    val shell = LocalShellInsets.current
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardW = minOf(maxWidth * 0.8f, 560.dp)
-        val cardH = cardW / CARD_RATIO
-        val gap = 18.dp
-        val lead = 24.dp
-        // room after the last card, so it too can come up to the leading edge (and clear the dock)
-        val trail = maxOf(maxHeight - lead - TITLE_H - cardH, shell.bottom + 16.dp)
-        val stepPx = with(density) { (TITLE_H + cardH + gap).toPx() }
-        FocusFollower(listState, focusIdx, entries.size, stepPx, userScroll)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().fadingEdges(top = 16.dp),
-            contentPadding = PaddingValues(top = lead, bottom = trail),
-            verticalArrangement = Arrangement.spacedBy(gap),
-            flingBehavior = fling,
-        ) {
-            itemsIndexed(entries, key = { _, entry -> keyOf(entry) }) { index, entry ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    RailCard(
-                        viewModel, entry, index, focusIdx, railFocused, turned = true,
-                        cardW = cardW, cardH = cardH,
-                        onFocusChange = onFocusChange, onLaunch = onLaunch, onOpenPorts = onOpenPorts,
-                    )
-                }
-            }
         }
     }
 }
@@ -629,7 +556,7 @@ private class TileSnapFling(
     }
 }
 
-/** One entry of the rail, as its card. [turned] is the case on its side (the stack). */
+/** One entry of the rail, as its card. */
 @Composable
 private fun RailCard(
     viewModel: GamesViewModel,
@@ -637,7 +564,6 @@ private fun RailCard(
     index: Int,
     focusIdx: Int,
     railFocused: Boolean,
-    turned: Boolean,
     cardW: Dp,
     cardH: Dp,
     onFocusChange: (Int) -> Unit,
@@ -649,14 +575,14 @@ private fun RailCard(
     val optionsLabel = stringResource(R.string.home_options)
     when (entry) {
         is RecentPlays.RailEntry.Game -> GameBoxFrame(
-            title = entry.item.title, focused = focused, cardW = cardW, cardH = cardH, turned = turned,
+            title = entry.item.title, focused = focused, cardW = cardW, cardH = cardH,
             onClickLabel = playLabel, onLongClickLabel = optionsLabel,
             onClick = { if (focused) onLaunch(entry.item) else onFocusChange(index) },
             onLongClick = { onFocusChange(index); viewModel.optionsKey = entry.item.key },
-        ) { GameFace(viewModel, entry.item, turned, cardW, cardH) }
+        ) { GameFace(viewModel, entry.item, cardW, cardH) }
         RecentPlays.RailEntry.AllPorts -> GameBoxFrame(
             title = stringResource(R.string.home_all_ports), focused = focused,
-            cardW = cardW, cardH = cardH, turned = turned,
+            cardW = cardW, cardH = cardH,
             onClickLabel = stringResource(R.string.home_open), onLongClickLabel = null,
             onClick = { if (focused) onOpenPorts() else onFocusChange(index) },
             onLongClick = null,
@@ -676,7 +602,6 @@ private fun GameBoxFrame(
     focused: Boolean,
     cardW: Dp,
     cardH: Dp,
-    turned: Boolean,
     onClickLabel: String?,
     onLongClickLabel: String?,
     onClick: () -> Unit,
@@ -699,7 +624,7 @@ private fun GameBoxFrame(
             title,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = if (cardW < 240.dp || turned) 16.sp else 19.sp,
+                fontSize = if (cardW < 240.dp) 16.sp else 19.sp,
             ),
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
@@ -803,12 +728,21 @@ private sealed interface Face {
     data object Words : Face
 }
 
-/** The rail's faces, kept for the session so a card that scrolls back in draws at once. */
-private val faces = LruCache<String, Face>(96)
+/**
+ * The rail's faces, kept for the session so a card that scrolls back in draws at once: about 96 MB of
+ * them (a poster is kept 1024 px tall, about 2.7 MB decoded).
+ */
+private val faces = object : LruCache<String, Face>(96 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Face): Int = when (value) {
+        is Face.Art -> value.image.width * value.image.height * 4
+        is Face.AppIcon -> value.image.width * value.image.height * 4
+        else -> 1
+    }
+}
 
-/** A game's face on its card, with the red banner along the case's top (its left side when turned). */
+/** A game's face on its card, with the red banner along the case's top. */
 @Composable
-private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, turned: Boolean, cardW: Dp, cardH: Dp) {
+private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: Dp, cardH: Dp) {
     val art = viewModel.infoOf(item)?.art
     val pkg = when (item) {
         is GameItem.App -> item.game.packageName
@@ -829,15 +763,15 @@ private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, turned:
         faces.put(key, loaded)
         value = loaded
     }
-    val banner = (if (turned) cardW else cardH) * BANNER_SHARE
+    val banner = cardH * BANNER_SHARE
     val ownBanner = (face as? Face.Art)?.ownBanner == true
     when (val f = face) {
-        is Face.Art -> ArtFace(f.image, turned, cardW, cardH, bannerInset = if (f.ownBanner) 0.dp else banner)
-        is Face.AppIcon -> MadeCover(item, f.image, f.tone, turned, cardW, cardH, banner)
-        Face.Words -> MadeCover(item, null, null, turned, cardW, cardH, banner)
+        is Face.Art -> ArtFace(f.image, bannerInset = if (f.ownBanner) 0.dp else banner)
+        is Face.AppIcon -> MadeCover(item, f.image, f.tone, cardW, cardH, banner)
+        Face.Words -> MadeCover(item, null, null, cardW, cardH, banner)
         Face.Blank -> {}
     }
-    if (!ownBanner) CaseBanner(turned, banner)
+    if (!ownBanner) CaseBanner(banner)
 }
 
 /** The cover first, then the app's icon, then nothing to draw. */
@@ -853,28 +787,15 @@ private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: Strin
     return Face.Words
 }
 
-/**
- * A cover, drawn as the upright case shows it. On the shelf it simply fills the card. Turned (the
- * stack's wide card), the whole upright cover is laid out at the case's true size and turned a quarter
- * to the left — its top, where the banner is, ends on the card's left edge — so it fills the card exactly.
- */
+/** A cover, filling the case under its banner (cropped to the case's shape, never stretched). */
 @Composable
-private fun BoxScope.ArtFace(image: ImageBitmap, turned: Boolean, cardW: Dp, cardH: Dp, bannerInset: Dp) {
-    val uprightW = if (turned) cardH else cardW
-    val uprightH = if (turned) cardW else cardH
-    Box(
-        Modifier
-            .align(Alignment.Center)
-            .requiredSize(uprightW, uprightH)
-            .graphicsLayer { rotationZ = if (turned) -90f else 0f },
-    ) {
-        Image(
-            image, null,
-            Modifier.fillMaxSize().padding(top = bannerInset),
-            contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.High,
-        )
-    }
+private fun BoxScope.ArtFace(image: ImageBitmap, bannerInset: Dp) {
+    Image(
+        image, null,
+        Modifier.matchParentSize().padding(top = bannerInset),
+        contentScale = ContentScale.Crop,
+        filterQuality = FilterQuality.High,
+    )
 }
 
 /**
@@ -888,7 +809,6 @@ private fun BoxScope.MadeCover(
     item: GameItem,
     icon: ImageBitmap?,
     tone: Color?,
-    turned: Boolean,
     cardW: Dp,
     cardH: Dp,
     banner: Dp,
@@ -898,56 +818,40 @@ private fun BoxScope.MadeCover(
     val ink = if (dark) Color(0xFFF5F5F7) else Color(0xFF111111)
     val system = railGroupName(item).uppercase()
     Box(Modifier.matchParentSize().background(ground))
-    val clear = Modifier
-        .matchParentSize()
-        .padding(start = if (turned) banner else 0.dp, top = if (turned) 0.dp else banner)
-    if (turned) {
-        Row(clear.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Image(icon, null, Modifier.size(cardH * 0.52f), filterQuality = FilterQuality.High)
-                Spacer(Modifier.width(16.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    item.title, color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(system, color = ink.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1)
-            }
+    val titleSize = (cardW.value / 12f).coerceIn(12f, 20f)
+    Column(
+        Modifier
+            .matchParentSize()
+            .padding(top = banner)
+            .padding(horizontal = cardW * 0.08f, vertical = cardH * 0.05f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.weight(1f))
+        if (icon != null) {
+            Image(icon, null, Modifier.size(cardW * 0.46f), filterQuality = FilterQuality.High)
+            Spacer(Modifier.height(cardH * 0.045f))
         }
-    } else {
-        val titleSize = (cardW.value / 12f).coerceIn(12f, 20f)
-        Column(
-            clear.padding(horizontal = cardW * 0.08f, vertical = cardH * 0.05f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.weight(1f))
-            if (icon != null) {
-                Image(icon, null, Modifier.size(cardW * 0.46f), filterQuality = FilterQuality.High)
-                Spacer(Modifier.height(cardH * 0.045f))
-            }
-            Text(
-                item.title, color = ink, fontSize = titleSize.sp, fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                lineHeight = (titleSize * 1.2f).sp,
-            )
-            Spacer(Modifier.weight(1.3f))
-            Text(
-                system, color = ink.copy(alpha = 0.55f), fontSize = (titleSize * 0.58f).coerceAtLeast(10f).sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            item.title, color = ink, fontSize = titleSize.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            lineHeight = (titleSize * 1.2f).sp,
+        )
+        Spacer(Modifier.weight(1.3f))
+        Text(
+            system, color = ink.copy(alpha = 0.55f), fontSize = (titleSize * 0.58f).coerceAtLeast(10f).sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-/** The case's red banner: along the top of the upright box, down the left side of the turned one. */
+/** The case's red banner along the top of the box. */
 @Composable
-private fun BoxScope.CaseBanner(turned: Boolean, thickness: Dp) {
+private fun BoxScope.CaseBanner(thickness: Dp) {
     Box(
         Modifier
-            .align(if (turned) Alignment.CenterStart else Alignment.TopCenter)
-            .then(if (turned) Modifier.width(thickness).fillMaxHeight() else Modifier.height(thickness).fillMaxWidth())
+            .align(Alignment.TopCenter)
+            .height(thickness)
+            .fillMaxWidth()
             .background(NxPalette.SwitchRed),
     )
 }
@@ -1048,7 +952,7 @@ private fun railGroupName(item: GameItem): String = when (item) {
 }
 
 /**
- * The long-press options for a game: Play, Details, On Discover (a port), Remove from Home.
+ * The long-press options for a game: Play, Details, Change poster, On Discover (a port), Remove from Home.
  * Removing takes the game off the home rail only — it stays in Ports.
  *
  * The scrim fades in and the sheet springs up from the bottom; both go the same way out. [item] is the
@@ -1060,6 +964,7 @@ fun SwitchOptionsPopup(
     onDismiss: () -> Unit,
     onPlay: (GameItem) -> Unit,
     onDetails: (GameItem) -> Unit,
+    onPoster: (GameItem) -> Unit,
     onOpenOnDiscover: (GameItem) -> Unit,
     onRemoveFromHome: (GameItem) -> Unit,
 ) {
@@ -1095,6 +1000,7 @@ fun SwitchOptionsPopup(
                         OptionRow(Icons.Filled.PlayArrow, stringResource(R.string.games_play)) { onPlay(game) }
                     }
                     OptionRow(Icons.Filled.Info, stringResource(R.string.ui_nav_details)) { onDetails(game) }
+                    OptionRow(Icons.Filled.Wallpaper, stringResource(R.string.poster_change)) { onPoster(game) }
                     if (game is GameItem.Ported) {
                         OptionRow(Icons.Filled.TravelExplore, stringResource(R.string.games_on_discover)) { onOpenOnDiscover(game) }
                     }

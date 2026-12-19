@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,7 @@ import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
 import com.nx.android.feature.switch2.rememberLatest
 import com.nx.android.feature.switch2.switchLaunch
+import com.nx.android.feature.switch2.PosterPicker
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
 import java.io.File
@@ -113,7 +115,6 @@ fun GamesRoute(
     railFocus: Int,
     onRailFocus: (Int) -> Unit,
     railFocused: Boolean,
-    railVertical: Boolean,
     active: Boolean,
     classicLibrary: @Composable () -> Unit,
 ) {
@@ -126,6 +127,12 @@ fun GamesRoute(
     }
     // the rail shows every game, so a chip or a search left over from the old tab must not filter it
     LaunchedEffect(Unit) { viewModel.group = GamesViewModel.ALL; viewModel.query = "" }
+    // posters for the games that have none: a moment after the list settles, on Wi-Fi only
+    val artKeys = viewModel.items.map { it.artKey }
+    LaunchedEffect(artKeys) {
+        delay(2_000)
+        viewModel.fetchMissingArtQuietly()
+    }
     val layout = LocalWindowLayout.current
     val shell = LocalShellInsets.current
     val launch = gameLauncher(viewModel, onLaunched = { onRailFocus(0) })
@@ -154,7 +161,6 @@ fun GamesRoute(
                     focusedIndex = railFocus,
                     onFocusChange = onRailFocus,
                     railFocused = railFocused,
-                    vertical = railVertical,
                     onLaunch = launch,
                     onOpenPorts = onOpenPorts,
                 )
@@ -202,6 +208,7 @@ fun GamesOverlays(
         onDismiss = { viewModel.optionsKey = null },
         onPlay = { item -> viewModel.optionsKey = null; launch(item) },
         onDetails = { item -> viewModel.optionsKey = null; viewModel.selectedKey = item.key },
+        onPoster = { item -> viewModel.optionsKey = null; viewModel.posterKey = item.key },
         onOpenOnDiscover = { item ->
             viewModel.optionsKey = null
             if (item is GameItem.Ported) onOpenOnDiscover("port:${item.game.key}")
@@ -211,6 +218,12 @@ fun GamesOverlays(
             RecentPlays.hide(ctx, item.key)
             Toast.makeText(ctx, ctx.getString(R.string.home_removed_toast), Toast.LENGTH_SHORT).show()
         },
+    )
+
+    PosterPicker(
+        viewModel = viewModel,
+        item = viewModel.posterKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
+        onDismiss = { viewModel.posterKey = null },
     )
 
     val splash = viewModel.splash
@@ -395,6 +408,7 @@ private fun GameSheet(
                 if (item is GameItem.Rom) EmulatorLine(viewModel, item)
                 info?.synopsis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QuietButton(stringResource(R.string.poster_change), { viewModel.posterKey = item.key })
                     QuietButton(stringResource(R.string.games_fetch_again), { viewModel.fetchAgain(item) })
                     if (item is GameItem.App) QuietButton(stringResource(R.string.games_remove_app), { viewModel.apps.remove(item.game.packageName); onClose() })
                 }

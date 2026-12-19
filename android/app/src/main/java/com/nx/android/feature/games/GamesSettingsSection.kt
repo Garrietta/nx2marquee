@@ -105,6 +105,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
 
         Title(stringResource(R.string.games_set_art))
         Hint(stringResource(R.string.games_set_art_hint))
+        Hint(stringResource(R.string.games_posters_note))
         AccountsForm(viewModel)
         viewModel.art.progress?.let { p ->
             Hint(stringResource(R.string.games_fetching_art, p.done, p.total, p.current), size = 11.sp)
@@ -142,6 +143,7 @@ private fun AccountsForm(viewModel: GamesViewModel) {
     Text("TheGamesDB", fontWeight = FontWeight.SemiBold)
     Field(stringResource(R.string.games_api_key), a.tgdbKey, secret) { a = a.copy(tgdbKey = it) }
     Text("SteamGridDB", fontWeight = FontWeight.SemiBold)
+    if (viewModel.art.builtInSteamGrid) Hint(stringResource(R.string.games_sgdb_builtin), size = 11.sp)
     Field(stringResource(R.string.games_api_key), a.sgdbKey, secret) { a = a.copy(sgdbKey = it) }
     Hint(stringResource(R.string.games_libretro_note), size = 11.sp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

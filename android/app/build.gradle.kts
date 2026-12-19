@@ -109,8 +109,8 @@ android {
         targetSdk = 28
         // The version the release's tag carries, without the "v": v0.3.0-alpha02 -> 0.3.0-alpha02. The update
         // check compares the two, so the app can tell which release is newer than the one running.
-        versionCode = 30
-        versionName = "0.4.1-alpha10"
+        versionCode = 31
+        versionName = "0.4.1-alpha11"
         ndk { abiFilters += listOf("arm64-v8a") }
         // nx2marquee: the fork's build number - CI's run number (NX2A_FORK_BUILD, .github/workflows/android-apk.yml),
         // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a
@@ -121,6 +121,10 @@ android {
         // own, in Settings -> Games, wins. Empty when the build has none.
         buildConfigField("String", "SS_DEV_ID", "\"" + (System.getenv("NX2A_SS_DEVID") ?: "").replace("\"", "") + "\"")
         buildConfigField("String", "SS_DEV_PASSWORD", "\"" + (System.getenv("NX2A_SS_DEVPASSWORD") ?: "").replace("\"", "") + "\"")
+        // nx2marquee: a SteamGridDB API key the build may carry for the posters (repository secret SGDB_API_KEY ->
+        // NX2A_SGDB_KEY); the player's own, in Settings -> Games, wins. Empty when the build has none (the Steam
+        // store's posters need no key).
+        buildConfigField("String", "SGDB_KEY", "\"" + (System.getenv("NX2A_SGDB_KEY") ?: "").replace("\"", "") + "\"")
     }
 
     sourceSets {

@@ -1,5 +1,12 @@
 package com.nx.android.data.catalog
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,9 +18,15 @@ import com.nx.android.domain.catalog.ArtAnswer
 import com.nx.android.domain.catalog.GameInfo
 import com.nx.android.domain.catalog.GameSystem
 import com.nx.android.domain.catalog.LibretroThumbnails
+import com.nx.android.domain.catalog.PosterHit
+import com.nx.android.domain.catalog.PosterNames
+import com.nx.android.domain.catalog.PosterShape
 import com.nx.android.domain.catalog.ScreenScraper
 import com.nx.android.domain.catalog.SteamGridDb
+import com.nx.android.domain.catalog.SteamGridPosters
+import com.nx.android.domain.catalog.SteamStore
 import com.nx.android.domain.catalog.TheGamesDb
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,8 +36,14 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** One game the art services are asked about. */
@@ -36,7 +55,12 @@ data class ArtRequest(
     val system: GameSystem?,
     val size: Long? = null,
     val android: Boolean = false,
+    /** A ROM (a console game by its file): the Steam store is not asked about it. */
+    val rom: Boolean = false,
 )
+
+/** A poster search's answer for the picker; [thumbs] are the hits' small images, on the phone. */
+data class PosterSearch(val hits: List<PosterHit>, val thumbs: Map<PosterHit, String>, val steamGridReady: Boolean, val reached: Boolean)
 
 /** A fetch in progress. */
 data class ArtProgress(val done: Int, val total: Int, val found: Int, val current: String)
@@ -52,8 +76,11 @@ data class ArtAccounts(
 )
 
 /**
- * Covers and game info for the Games tab, from the services the player set up, asked in turn until a
- * game has a cover: libretro-thumbnails (no key; ROMs by system and name), ScreenScraper (a developer
+ * Covers and game info for the Games tab. A poster comes first — the 2:3 portrait art the home's cards
+ * are shaped for, from the Steam store (no key; its library poster) and SteamGridDB (600 x 900 grids;
+ * the player's key or the build's), taken only for a game of the same name and kept cropped and sized
+ * to the card ([PosterShape]); the picker searches the same services by any name the player types.
+ * Then the services the player set up, asked in turn until a game has a cover: libretro-thumbnails (no key; ROMs by system and name), ScreenScraper (a developer
  * identity - the player's, or one built into the app from the repository's secrets - plus the player's
  * account; covers and text), TheGamesDB (the player's key; covers and text, a monthly allowance, so it
  * is asked only for what is still missing) and SteamGridDB (the player's key; covers for Android
@@ -61,6 +88,7 @@ data class ArtAccounts(
  */
 @Singleton
 class GameArt @Inject constructor(
+    @ApplicationContext private val ctx: Context,
     paths: AppPaths,
     private val sources: DiscoverSources,
     @ApplicationCoroutineScope private val scope: CoroutineScope,
@@ -73,6 +101,7 @@ class GameArt @Inject constructor(
 
     private val folder = File(paths.files, "catalog")
     private val artFolder = File(folder, "art")
+    private val thumbFolder = File(folder, "poster-thumbs")
     private val infoFile = File(folder, "info.json")
 
     var info by mutableStateOf<Map<String, GameInfo>>(emptyMap())
@@ -128,6 +157,23 @@ class GameArt @Inject constructor(
     /** The build carries a ScreenScraper developer identity of its own. */
     val builtInDeveloper: Boolean get() = BuildConfig.SS_DEV_ID.isNotBlank()
 
+    /** SteamGridDB's key: the player's, else the one the build carries (empty when neither). */
+    private fun steamGridKey(a: ArtAccounts = accounts): String = a.sgdbKey.ifBlank { BuildConfig.SGDB_KEY }
+
+    /** The build carries a SteamGridDB key of its own. */
+    val builtInSteamGrid: Boolean get() = BuildConfig.SGDB_KEY.isNotBlank()
+
+    /** One game's entry changes (the fetch and the picker both write, from different threads). */
+    @Synchronized
+    private fun put(key: String, value: GameInfo?) {
+        info = if (value == null) info - key else info + (key to value)
+    }
+
+    /** The phone is on a metered network (mobile data): the automatic fetch waits for Wi-Fi. */
+    fun metered(): Boolean = runCatching {
+        (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+    }.getOrDefault(true)
+
     /**
      * Asks the services about [requests] in the background: the games without a cover (with [force], every
      * one, and a game every service missed less than a week ago too).
@@ -148,7 +194,8 @@ class GameArt @Inject constructor(
                 progress = ArtProgress(i, todo.size, found, r.title)
                 val got = runCatching { ask(r) }.getOrNull()
                 if (got?.art != null) found++
-                info = info + (r.key to (got ?: GameInfo(missAt = System.currentTimeMillis())))
+                // a poster the player picked while this ran stays
+                if (info[r.key]?.art == null || got?.art != null) put(r.key, got ?: GameInfo(missAt = System.currentTimeMillis()))
                 if (i % 5 == 4) write(info)
             }
             write(info)
@@ -167,8 +214,15 @@ class GameArt @Inject constructor(
         var text = ArtAnswer()
         val used = mutableListOf<String>()
 
+        // a poster first: the shape the cards are made for
+        autoPoster(r)?.let { (file, source) ->
+            cover = file
+            used += source
+        }
+        if (!r.rom) delay(250) // the Steam store's pace (a few hundred searches every five minutes)
+
         // libretro-thumbnails: a ROM by its system and name
-        r.system?.libretro?.takeIf { !r.android }?.let { system ->
+        if (cover == null) r.system?.libretro?.takeIf { !r.android }?.let { system ->
             for (name in LibretroThumbnails.names(r.fileName)) {
                 cover = download(LibretroThumbnails.boxUrl(system, name), r.key)
                 if (cover != null) {
@@ -199,14 +253,6 @@ class GameArt @Inject constructor(
             }
         }
 
-        // SteamGridDB: a cover for anything still without one (Android games and ports above all)
-        if (a.sgdbKey.isNotBlank() && cover == null) {
-            val auth2 = mapOf("Authorization" to "Bearer ${a.sgdbKey}")
-            getText(SteamGridDb.searchUrl(r.title), auth2)?.let(SteamGridDb::parseSearch)?.let { id ->
-                getText(SteamGridDb.gridsUrl(id), auth2)?.let(SteamGridDb::parseGrid)?.let { url -> cover = download(url, r.key) }
-                if (cover != null) used += "SteamGridDB"
-            }
-        }
 
         val art = cover?.path
         val anything = art != null || text.synopsis != null || text.year != null
@@ -219,6 +265,165 @@ class GameArt @Inject constructor(
             source = used.distinct().joinToString(", ").ifEmpty { null },
             missAt = if (anything) 0L else System.currentTimeMillis(),
         )
+    }
+
+    // ---- posters ------------------------------------------------------------------------------------
+
+    /**
+     * The automatic poster: the Steam store's library poster for a game of the same name (not for a
+     * ROM), else SteamGridDB's best-rated 600 x 900 grid for one, fitted to the card. Null when no
+     * service has a game of that name.
+     */
+    private fun autoPoster(r: ArtRequest): Pair<File, String>? {
+        val term = r.title.trim()
+        if (term.isEmpty()) return null
+        if (!r.rom) {
+            for (app in steamApps(term).filter { PosterNames.matches(term, it.name) }.take(2)) {
+                for (url in SteamStore.posterUrls(app.id)) savePoster(url, r.key)?.let { return it to "Steam" }
+            }
+        }
+        val key = steamGridKey()
+        if (key.isBlank()) return null
+        val game = steamGridGames(term, key).firstOrNull { PosterNames.matches(term, it.name) } ?: return null
+        for (grid in steamGridGrids(game.id, key).take(3)) savePoster(grid.url, r.key)?.let { return it to "SteamGridDB" }
+        return null
+    }
+
+    private fun steamApps(term: String): List<SteamStore.App> =
+        getText(SteamStore.searchUrl(term))?.let(SteamStore::parseSearch).orEmpty()
+
+    private fun steamGridGames(term: String, key: String): List<SteamGridPosters.Game> =
+        getText(SteamGridDb.searchUrl(term), mapOf("Authorization" to "Bearer $key"))?.let(SteamGridPosters::parseGames).orEmpty()
+
+    private fun steamGridGrids(gameId: Int, key: String): List<SteamGridPosters.Grid> =
+        getText(SteamGridPosters.gridsUrl(gameId), mapOf("Authorization" to "Bearer $key"))?.let(SteamGridPosters::parseGrids).orEmpty()
+
+    /**
+     * The posters the services have for [term], for the picker: Steam's games by that name and
+     * SteamGridDB's grids for its best matches (SteamGridDB first for a [rom]). Every hit's small image is
+     * fetched before the answer comes back, and a hit without one is left out, so the grid shows only
+     * posters that are there.
+     */
+    suspend fun searchPosters(term: String, rom: Boolean): PosterSearch = withContext(Dispatchers.IO) {
+        val name = term.trim()
+        val key = steamGridKey()
+        if (name.isEmpty()) return@withContext PosterSearch(emptyList(), emptyMap(), key.isNotBlank(), reached = true)
+        thumbFolder.listFiles()?.forEach { it.delete() }
+        thumbFolder.mkdirs()
+        var reached = false
+        val steam = if (rom) emptyList() else {
+            val body = getText(SteamStore.searchUrl(name))
+            if (body != null) reached = true
+            body?.let(SteamStore::parseSearch).orEmpty().take(8).map { app ->
+                PosterHit(SteamStore.posterUrls(app.id).first(), SteamStore.thumbUrl(app.id), app.name, "Steam")
+            }
+        }
+        val grid = if (key.isBlank()) emptyList() else {
+            val auth = mapOf("Authorization" to "Bearer $key")
+            val body = getText(SteamGridDb.searchUrl(name), auth)
+            if (body != null) reached = true
+            val games = body?.let(SteamGridPosters::parseGames).orEmpty().take(3)
+            coroutineScope {
+                games.map { game ->
+                    async {
+                        steamGridGrids(game.id, key).take(8).map { g -> PosterHit(g.url, g.thumb, game.name, "SteamGridDB") }
+                    }
+                }.awaitAll().flatten()
+            }
+        }
+        val hits = if (rom) grid + steam else steam + grid
+        val gate = Semaphore(6)
+        val thumbs = coroutineScope {
+            hits.map { hit ->
+                async {
+                    gate.withPermit {
+                        val out = File(thumbFolder, sha1(hit.thumb) + ".img")
+                        if (fetchTo(hit.thumb, out)) hit to out.path else null
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+        }
+        PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached)
+    }
+
+    /** The player's pick: the poster is fetched, fitted to the card and kept as the game's cover. */
+    suspend fun usePoster(key: String, hit: PosterHit): Boolean = withContext(Dispatchers.IO) {
+        val file = savePoster(hit.url, key) ?: savePoster(hit.thumb, key) ?: return@withContext false
+        put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L))
+        write(info)
+        true
+    }
+
+    /**
+     * No poster for this game: the card goes back to the cover the app makes. The automatic fetch then
+     * leaves the game alone ("Fetch art again" in its details asks again).
+     */
+    fun clearPoster(key: String) {
+        val old = info[key]
+        old?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder }?.delete() }
+        put(key, (old ?: GameInfo()).copy(art = null, source = null, missAt = Long.MAX_VALUE))
+        scope.launch(Dispatchers.IO) { write(info) }
+    }
+
+    /**
+     * A poster from [url], cropped at its centre to the card's art window and kept at most
+     * [PosterShape.HEIGHT] tall, as a new file (so every screen's cache sees a new picture); the
+     * game's earlier file goes. Null when the address has no image.
+     */
+    private fun savePoster(url: String, key: String): File? {
+        val raw = File(artFolder, "${sha1(key)}.download")
+        artFolder.mkdirs()
+        try {
+            if (!fetchTo(url, raw)) return null
+            val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
+            if (!fitPoster(raw, out)) return null
+            info[key]?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder && it != out }?.delete() }
+            return out
+        } finally {
+            raw.delete()
+        }
+    }
+
+    /** [src] cropped to the card's ratio and scaled into [out] (a JPEG on white: a PNG may be clear). */
+    private fun fitPoster(src: File, out: File): Boolean = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(src.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+        val (cropW0, cropH0) = PosterShape.crop(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (cropH0 / (sample * 2) >= PosterShape.HEIGHT) sample *= 2
+        val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return@runCatching false
+        val (cropW, cropH) = PosterShape.crop(image.width, image.height)
+        val (keepW, keepH) = PosterShape.kept(cropW, cropH)
+        val x = (image.width - cropW) / 2
+        val y = (image.height - cropH) / 2
+        val poster = Bitmap.createBitmap(keepW, keepH, Bitmap.Config.ARGB_8888)
+        Canvas(poster).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(image, Rect(x, y, x + cropW, y + cropH), Rect(0, 0, keepW, keepH), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        image.recycle()
+        val tmp = File(out.path + ".part")
+        val ok = tmp.outputStream().use { poster.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        poster.recycle()
+        ok && tmp.length() > 0 && tmp.renameTo(out)
+    }.getOrDefault(false)
+
+    /** An image from [url] into [out], as it is; false when the address has none. */
+    private fun fetchTo(url: String, out: File): Boolean {
+        val conn = open(url)
+        return try {
+            if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return false
+            if (conn.contentLengthLong > MAX_IMAGE) return false
+            val tmp = File(out.path + ".part")
+            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.length() > 0 && tmp.renameTo(out)
+        } catch (e: Exception) {
+            false
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun merge(a: ArtAnswer, b: ArtAnswer) = ArtAnswer(
@@ -281,7 +486,7 @@ class GameArt @Inject constructor(
     /** Forgets a game's art and info (the detail's "Fetch again"). */
     fun forget(key: String) {
         info[key]?.art?.let { File(it).delete() }
-        info = info - key
+        put(key, null)
         scope.launch(Dispatchers.IO) { write(info) }
     }
 
@@ -295,6 +500,7 @@ class GameArt @Inject constructor(
         }
     }.getOrDefault(emptyMap())
 
+    @Synchronized
     private fun write(map: Map<String, GameInfo>) = runCatching {
         folder.mkdirs()
         val o = JSONObject()

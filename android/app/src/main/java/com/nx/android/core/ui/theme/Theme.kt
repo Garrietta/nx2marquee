@@ -230,6 +230,10 @@ fun GlassPanel(
  *
  * [shape] is the sheet's own shape: most sheets keep the rounded card, a drawer that
  * runs the full height of the screen rounds only the side that is not against the edge.
+ *
+ * The content sizes the sheet: a sheet given no height (the options popup, the activity bar) is as
+ * tall as what it holds. (Drawn as a matchParentSize layer, the content gave the sheet no size, and
+ * such a sheet was 0 dp tall — the screen dimmed and nothing showed.)
  */
 @Composable
 fun GlassSheet(
@@ -241,9 +245,8 @@ fun GlassSheet(
     Box(
         modifier
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-    ) {
-        Box(Modifier.matchParentSize().background(NxPalette.Surface.copy(alpha = alpha)))
-        Box(Modifier.matchParentSize(), content = content)
-    }
+            .background(NxPalette.Surface.copy(alpha = alpha))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        content = content,
+    )
 }

@@ -12,11 +12,13 @@ import com.nx.android.data.catalog.ArtRequest
 import com.nx.android.data.catalog.EmulatorLauncher
 import com.nx.android.data.catalog.GameArt
 import com.nx.android.data.catalog.LaunchResult
+import com.nx.android.data.catalog.PosterSearch
 import com.nx.android.data.catalog.RomLibrary
 import com.nx.android.data.ports.PortApps
 import com.nx.android.domain.catalog.AndroidGame
 import com.nx.android.domain.catalog.GameInfo
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.PosterHit
 import com.nx.android.domain.catalog.RomFile
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortGame
@@ -95,6 +97,8 @@ class GamesViewModel @Inject constructor(
     var selectedKey by mutableStateOf<String?>(null)
     /** The game whose long-press options are open on the Switch home (null when none are). */
     var optionsKey by mutableStateOf<String?>(null)
+    /** The game whose poster picker is open (null when none is). */
+    var posterKey by mutableStateOf<String?>(null)
     /** The game whose launch splash is up (null when none is). */
     var splash by mutableStateOf<GameItem?>(null)
     /** The Android-games picker is open (the home's empty state opens it). */
@@ -147,7 +151,7 @@ class GamesViewModel @Inject constructor(
 
     /** What the art services are asked about a game. */
     fun artRequest(item: GameItem): ArtRequest = when (item) {
-        is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.rom.title, GameSystems.byId(item.rom.systemId), item.rom.size)
+        is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.rom.title, GameSystems.byId(item.rom.systemId), item.rom.size, rom = true)
         is GameItem.App -> ArtRequest(item.artKey, "${item.game.label}.apk", item.game.label, null, android = true)
         is GameItem.Ported -> ArtRequest(item.artKey, item.game.title, item.game.title, null)
         is GameItem.Built -> ArtRequest(item.artKey, "${item.name}.nsp", item.name, GameSystems.byId("switch"))
@@ -155,6 +159,23 @@ class GamesViewModel @Inject constructor(
 
     /** Covers for every game without one (the tab's "Fetch art"). */
     fun fetchMissingArt() = art.fetch(items.map(::artRequest))
+
+    /**
+     * The home's own fetch: posters for the games that have none, in the background, when the phone is
+     * on Wi-Fi (or another unmetered network). A game every service missed is asked again after a week.
+     */
+    fun fetchMissingArtQuietly() {
+        if (!art.metered()) fetchMissingArt()
+    }
+
+    /** The poster picker's search: [term] is the name the player typed (the game's own at first). */
+    suspend fun searchPosters(item: GameItem, term: String): PosterSearch = art.searchPosters(term, rom = item is GameItem.Rom)
+
+    /** The player's poster for [item]; false when it could not be fetched. */
+    suspend fun usePoster(item: GameItem, hit: PosterHit): Boolean = art.usePoster(item.artKey, hit)
+
+    /** No poster for [item]: its card shows the cover the app makes. */
+    fun clearPoster(item: GameItem) = art.clearPoster(item.artKey)
 
     /** One game's cover and info, asked again. */
     fun fetchAgain(item: GameItem) {

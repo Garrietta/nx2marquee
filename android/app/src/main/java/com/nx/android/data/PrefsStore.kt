@@ -34,8 +34,6 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val LANG = "lang"
         // the Switch home's theme: "white" (Basic White) or "black" (Basic Black)
         const val THEME = "theme"
-        // the home rail on the cover screen: "shelf" (one row of upright cases) or "stack" (a column)
-        const val HOME_LAYOUT = "home.layout"
         // the library's memory
         const val LIB_CONFIGS = "lib.configs"
         const val LIB_PORTS = "lib.ports"
@@ -101,14 +99,6 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         prefs.edit().putString(THEME, mode).apply()
     }
 
-    /** The home rail on the cover screen: "shelf" or "stack" (Settings > About); the shelf by default. */
-    var homeLayout by mutableStateOf(prefs.getString(HOME_LAYOUT, "shelf") ?: "shelf")
-        private set
-
-    fun writeHomeLayout(layout: String) {
-        homeLayout = layout
-        prefs.edit().putString(HOME_LAYOUT, layout).apply()
-    }
 
     fun writeKeys(path: String) {
         keys = path.trim()
