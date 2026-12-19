@@ -2,6 +2,9 @@ package com.nx.android.feature.switch2
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.VisibilityThreshold
@@ -44,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -87,6 +91,7 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.PosterSearch
 import com.nx.android.domain.catalog.PosterHit
 import com.nx.android.domain.catalog.PosterShape
+import com.nx.android.domain.catalog.WebImages
 import com.nx.android.feature.games.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import kotlinx.coroutines.launch
@@ -94,9 +99,10 @@ import kotlinx.coroutines.launch
 /**
  * A game's poster, picked by the player: a search field holding the game's name (any name can be typed
  * — an app's label is not always the game's), and the posters the Steam store and SteamGridDB have
- * for it, each shown in the card's own art window so what is picked is what the card will show. A tap
- * fetches the poster, fits it to the card and closes the picker; "No poster" goes back to the cover
- * the app makes.
+ * for it, then the web's (portrait pictures of a poster's size, their size on the tile), each shown in
+ * the card's own art window so what is picked is what the card will show. A tap fetches the poster,
+ * fits it to the card and closes the picker; "From photos" takes a picture from the phone the same way,
+ * and "No poster" goes back to the cover the app makes.
  *
  * It springs up from the bottom over the dimmed home (a centred panel on the unfolded screen) and goes
  * the same way out. [item] is the game whose picker is open, null when none is.
@@ -155,6 +161,13 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
     fun search() {
         focus.clearFocus()
         query = term.trim().ifEmpty { game.title }
+    }
+    fun done(ok: Boolean) {
+        Toast.makeText(ctx, ctx.getString(if (ok) R.string.poster_set else R.string.poster_failed), Toast.LENGTH_SHORT).show()
+        if (ok) onDismiss()
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { done(viewModel.usePosterFrom(game, uri)) }
     }
 
     Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
@@ -234,15 +247,30 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                             scope.launch {
                                 val ok = viewModel.usePoster(game, hit)
                                 saving = null
-                                Toast.makeText(ctx, ctx.getString(if (ok) R.string.poster_set else R.string.poster_failed), Toast.LENGTH_SHORT).show()
-                                if (ok) onDismiss()
+                                done(ok)
                             }
                         }
                     }
                 }
             }
         }
+        if (result?.steamGridReady == false) {
+            Text(
+                stringResource(R.string.poster_steamgrid_hint), fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                view.switchTap()
+                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }) {
+                Icon(Icons.Filled.PhotoLibrary, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.poster_from_photos))
+            }
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = {
                 view.switchTap()
                 viewModel.clearPoster(game)
@@ -252,14 +280,6 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                 Icon(Icons.Filled.HideImage, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.poster_use_none))
-            }
-            Spacer(Modifier.weight(1f))
-            if (result?.steamGridReady == false) {
-                Text(
-                    stringResource(R.string.poster_steamgrid_hint), fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End,
-                    modifier = Modifier.weight(2f),
-                )
             }
         }
     }
@@ -281,8 +301,10 @@ private fun PosterTile(hit: PosterHit, thumb: String?, saving: Boolean, enabled:
             image?.let {
                 Image(it, hit.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
             }
+            val source = if (hit.source == WebImages.SOURCE) stringResource(R.string.poster_source_web) else hit.source
             Text(
-                hit.source, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                if (hit.width > 0 && hit.height > 0) "$source · ${hit.width}×${hit.height}" else source,
+                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(6.dp)

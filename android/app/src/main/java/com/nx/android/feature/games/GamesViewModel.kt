@@ -174,6 +174,9 @@ class GamesViewModel @Inject constructor(
     /** The player's poster for [item]; false when it could not be fetched. */
     suspend fun usePoster(item: GameItem, hit: PosterHit): Boolean = art.usePoster(item.artKey, hit)
 
+    /** A picture from the phone's photos as [item]'s poster; false when it could not be read. */
+    suspend fun usePosterFrom(item: GameItem, uri: android.net.Uri): Boolean = art.usePosterFrom(item.artKey, uri)
+
     /** No poster for [item]: its card shows the cover the app makes. */
     fun clearPoster(item: GameItem) = art.clearPoster(item.artKey)
 

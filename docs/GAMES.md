@@ -14,11 +14,15 @@ The tab opens as a Switch-style home (`feature/switch2/`): a header under the re
 rail of game-case cards (the Switch 2 case's 104 × 170 mm face), and a dock of four circles (Builds,
 Ports, Community, Settings) floating over the bottom. The submenus open as sheets over the home.
 
-- **The shelf** (`SwitchRail`, every window, folded or open): one row of upright cases, recent games
-  first, *All Ports* last. The row is sized to the window: about 1.75 cards across on the Galaxy Z
-  Fold8's cover screen, 2.6 on the unfolded screen held upright, 3.9 on it turned on its side. Under
-  it, the focused game's panel: **Play**, **Options** (what the long press opens), its system and
-  when it was last played (`RecentPlays.playedAt`).
+- **The shelf** (`SwitchRail`, the unfolded screen): one row of upright cases, recent games first,
+  *All Ports* last. The row is sized to the window: about 2.6 cards across held upright, 3.9 on its
+  side. Under it, the focused game's panel: **Play**, **Options** (what the long press opens), its
+  system and when it was last played (`RecentPlays.playedAt`).
+- **The stack** (the Galaxy Z Fold8's cover screen held upright, `railVertical`): a column of wide
+  cards, each the case on its side — the banner down its left edge, the poster upright beside it, the
+  game's name, system and last play to the right, and Play and Options on the focused card. It moves
+  a card at a time like the shelf; the gamepad's Up and Down move it, Down past the last card reaches
+  the dock.
 - **Moving**: the rail moves a card at a time and snaps the nearest card to its leading edge; that
   card is the focused one (zoomed, a cyan ring traced around the case). Each card change gives a
   haptic tick and the system's navigation sound (which follows the phone's touch-sound setting).
@@ -28,7 +32,11 @@ Ports, Community, Settings) floating over the bottom. The submenus open as sheet
   gets a made cover — its icon and name on a ground tinted with the icon's colour. **Change poster**
   (the options, or the game's details) opens the poster picker (`PosterPicker`): a search field that
   starts with the game's name and takes any other, and the Steam store's and SteamGridDB's posters
-  for it, shown in the card's own art window; *No poster* goes back to the made cover.
+  for it, then the web's (`WebImages`: Bing's image results, DuckDuckGo's as a second source, kept
+  only when portrait, between 0.58 and 0.78 wide to tall and at least 560 × 840; a web picture must
+  also download whole and at least 800 px tall), each shown in the card's own art window. *From photos*
+  takes a picture from the phone; *No poster* goes back to the made cover. The automatic fetch never
+  takes a web picture: a name alone does not make one trustworthy ("Moonlight" finds the film).
 - **The way home**: the Home pill on a sheet's grip, a drag of the grip down, a tap on the dimmed
   home above it, the lit dock circle, or Back.
 

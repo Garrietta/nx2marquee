@@ -9,7 +9,15 @@ import org.json.JSONObject
  * One poster a service offers: the full image, a small copy for the picker, the game it was made for
  * and the service it came from.
  */
-data class PosterHit(val url: String, val thumb: String, val name: String, val source: String)
+data class PosterHit(
+    val url: String,
+    val thumb: String,
+    val name: String,
+    val source: String,
+    /** The full image's size, when the service says it (0 when it does not). */
+    val width: Int = 0,
+    val height: Int = 0,
+)
 
 /**
  * The shape the home's cards show a poster in. A card is the 104 x 170 game case with its red banner
@@ -131,6 +139,103 @@ object SteamGridPosters {
             Grid(url, o.optString("thumb").takeIf { it.startsWith("http") } ?: url)
         }
     }.getOrDefault(emptyList())
+}
+
+/**
+ * Posters from the open web, for games no poster service knows (a streaming app, a homebrew port): an
+ * image search's results, kept only when they are portrait, near the poster's shape and big enough to
+ * fill a card ([good]). Bing's image results are asked first with its own filters (tall, at least
+ * [MIN_W] x [MIN_H]), DuckDuckGo's as a second source. Neither is an official API: the answers are
+ * read defensively, and a page that changes shape gives no results rather than wrong ones. The
+ * picker shows these; the automatic fetch never takes one (a name alone is not enough to trust a web
+ * picture — "Moonlight" finds the film).
+ */
+object WebImages {
+    const val SOURCE = "Web"
+    const val MIN_W = 560
+    const val MIN_H = 840
+
+    /** A search engine's image: the picture, its thumbnail, its title and its size (0 when unknown). */
+    data class Image(val url: String, val thumb: String, val title: String, val width: Int, val height: Int)
+
+    /** A browser's identity: the engines serve their plain results to one. */
+    const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+
+    /** Portrait, between a phone screenshot and a square, and at least a card's height. */
+    fun good(width: Int, height: Int): Boolean {
+        if (width < MIN_W || height < MIN_H) return false
+        val r = width.toFloat() / height
+        return r in 0.58f..0.78f
+    }
+
+    /** An image whose size the engine did not give is kept on the engine's own size filter. */
+    fun keep(image: Image): Boolean = image.width <= 0 || image.height <= 0 || good(image.width, image.height)
+
+    private val ART_WORD = Regex("""\b(poster|cover|box ?art|key ?art|artwork)\b""", RegexOption.IGNORE_CASE)
+
+    /** The search: the player's words, with "poster" added unless they already ask for art. */
+    fun query(term: String): String = term.trim().let { if (ART_WORD.containsMatchIn(it)) it else "$it poster" }
+
+    fun bingUrl(term: String): String =
+        "https://www.bing.com/images/async?q=${pathEncode(query(term))}&first=0&count=50&mmasync=1&adlt=strict" +
+            "&qft=+filterui:aspect-tall+filterui:imagesize-custom_${MIN_W}_$MIN_H"
+
+    private val ANCHOR = Regex("""<a\b[^>]*\bclass="iusc[^"]*"[^>]*>""")
+    private val M_ATTR = Regex("""\sm="([^"]*)"""")
+    private val SIZE = Regex("""img_info[^>]*>\s*<span[^>]*>\s*(\d{2,5})\s*(?:×|x|X|&#215;|&times;)\s*(\d{2,5})""")
+
+    /**
+     * Bing's results page: each result is an anchor of class "iusc" whose m attribute is JSON (murl:
+     * the image, turl: its thumbnail, t: its title); the size, when shown, is in the result's img_info,
+     * after the anchor and before the next one.
+     */
+    fun parseBing(html: String): List<Image> {
+        val tags = ANCHOR.findAll(html).toList()
+        return tags.mapIndexedNotNull { i, tag ->
+            val m = M_ATTR.find(tag.value)?.groupValues?.get(1) ?: return@mapIndexedNotNull null
+            val json = runCatching { JSONObject(unescape(m)) }.getOrNull() ?: return@mapIndexedNotNull null
+            val url = json.optString("murl").takeIf { it.startsWith("http") } ?: return@mapIndexedNotNull null
+            val after = html.substring(tag.range.last + 1, if (i + 1 < tags.size) tags[i + 1].range.first else html.length)
+            val size = SIZE.find(after)
+            Image(
+                url = url,
+                thumb = json.optString("turl").takeIf { it.startsWith("http") } ?: url,
+                title = unescape(json.optString("t")).trim(),
+                width = size?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                height = size?.groupValues?.get(2)?.toIntOrNull() ?: 0,
+            )
+        }
+    }
+
+    fun duckTokenUrl(term: String): String = "https://duckduckgo.com/?q=${pathEncode(query(term))}&iax=images&ia=images"
+
+    /** DuckDuckGo's page carries the token its image answers need (vqd). */
+    fun parseDuckToken(html: String): String? = Regex("""vqd=["']?([0-9-]{6,})""").find(html)?.groupValues?.get(1)
+
+    fun duckUrl(term: String, token: String): String =
+        "https://duckduckgo.com/i.js?l=us-en&o=json&p=1&f=,size:Large,,layout:Tall,,&q=${pathEncode(query(term))}&vqd=$token"
+
+    /** DuckDuckGo's image answer: results of {image, thumbnail, title, width, height}. */
+    fun parseDuck(body: String): List<Image> = runCatching {
+        JSONObject(body).optJSONArray("results").objects().mapNotNull { o ->
+            val url = o.optString("image").takeIf { it.startsWith("http") } ?: return@mapNotNull null
+            Image(
+                url = url,
+                thumb = o.optString("thumbnail").takeIf { it.startsWith("http") } ?: url,
+                title = o.optString("title").trim(),
+                width = o.optInt("width", 0),
+                height = o.optInt("height", 0),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    /** The few HTML entities an attribute's JSON carries. */
+    fun unescape(text: String): String = text
+        .replace("&quot;", "\"").replace("&#34;", "\"")
+        .replace("&#39;", "'").replace("&apos;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 private fun JSONArray?.objects(): List<JSONObject> =

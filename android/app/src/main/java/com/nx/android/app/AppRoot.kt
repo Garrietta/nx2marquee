@@ -108,6 +108,7 @@ import com.nx.android.feature.switch2.SwitchSheet
 import com.nx.android.feature.switch2.SwitchSheetHost
 import com.nx.android.feature.switch2.SwitchSystemBars
 import com.nx.android.feature.switch2.dockFloor
+import com.nx.android.feature.switch2.railVertical
 import com.nx.android.feature.switch2.sheetBackdrop
 import com.nx.android.feature.switch2.shellInsets
 import com.nx.android.core.storage.AppPaths
@@ -629,6 +630,8 @@ fun MainScreen(
     // while it is open. The rail's own Confirm (launch the focused card) lives in the rail itself,
     // where the launch is; this handler moves the focus and opens the dock's circles.
     val railLast = (RecentPlays.entries(padCtx, gamesViewModel.items).size - 1).coerceAtLeast(0)
+    // the rail runs down the cover screen held upright (the stack), across everywhere else (the shelf)
+    val railDown = railVertical(layout)
     // the submenu whose sheet is up over the home (null: the home is all there is)
     val sheet: SwitchSheet? = when {
         settingsOpen -> SwitchSheet.SETTINGS
@@ -680,14 +683,21 @@ fun MainScreen(
 
     OnNavKey(enabled = homeNavActive) { key ->
         when (key) {
-            NavKey.Up -> if (homeZone == 1) homeZone = 0
-            NavKey.Down -> if (homeZone == 0) homeZone = 1
+            NavKey.Up -> if (railDown) {
+                if (homeZone == 0) railFocus = (railFocus - 1).coerceIn(0, railLast)
+                else homeZone = 0
+            } else if (homeZone == 1) homeZone = 0
+            NavKey.Down -> if (railDown) {
+                if (homeZone == 0) {
+                    if (railFocus >= railLast) homeZone = 1 else railFocus++
+                }
+            } else if (homeZone == 0) homeZone = 1
             NavKey.Left -> if (homeZone == 1) {
                 dockFocus = (dockFocus - 1).coerceIn(0, 3)
-            } else railFocus = (railFocus - 1).coerceIn(0, railLast)
+            } else if (!railDown) railFocus = (railFocus - 1).coerceIn(0, railLast)
             NavKey.Right -> if (homeZone == 1) {
                 dockFocus = (dockFocus + 1).coerceIn(0, 3)
-            } else railFocus = (railFocus + 1).coerceIn(0, railLast)
+            } else if (!railDown) railFocus = (railFocus + 1).coerceIn(0, railLast)
             NavKey.Confirm -> if (homeZone == 1) {
                 when (dockFocus) {
                     0 -> selectDock(DockTarget.BUILDS)
@@ -777,6 +787,7 @@ fun MainScreen(
                     railFocus = railFocus,
                     onRailFocus = { railFocus = it; homeZone = 0 },
                     railFocused = homeZone == 0 && homeNavActive,
+                    railVertical = railDown,
                     active = homeOnTop,
                 ) { LibraryRoute(
                     libraryViewModel, port, actions,

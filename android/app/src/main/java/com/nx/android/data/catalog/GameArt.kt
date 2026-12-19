@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.ConnectivityManager
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import com.nx.android.domain.catalog.SteamGridDb
 import com.nx.android.domain.catalog.SteamGridPosters
 import com.nx.android.domain.catalog.SteamStore
 import com.nx.android.domain.catalog.TheGamesDb
+import com.nx.android.domain.catalog.WebImages
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -96,7 +98,9 @@ class GameArt @Inject constructor(
     private companion object {
         const val WEEK = 7L * 24 * 60 * 60 * 1000
         const val UA = "nx2marquee"
-        const val MAX_IMAGE = 8L * 1024 * 1024
+        const val MAX_IMAGE = 12L * 1024 * 1024
+        /** A web picture's crop must be about a card's height at least (the cover screen's is ~1000 px). */
+        const val WEB_MIN_HEIGHT = 800
     }
 
     private val folder = File(paths.files, "catalog")
@@ -300,9 +304,9 @@ class GameArt @Inject constructor(
 
     /**
      * The posters the services have for [term], for the picker: Steam's games by that name and
-     * SteamGridDB's grids for its best matches (SteamGridDB first for a [rom]). Every hit's small image is
-     * fetched before the answer comes back, and a hit without one is left out, so the grid shows only
-     * posters that are there.
+     * SteamGridDB's grids for its best matches (SteamGridDB first for a [rom]), then the web's portrait
+     * images of a poster's size ([WebImages]). Every hit's small image is fetched before the answer
+     * comes back, and a hit without one is left out, so the grid shows only posters that are there.
      */
     suspend fun searchPosters(term: String, rom: Boolean): PosterSearch = withContext(Dispatchers.IO) {
         val name = term.trim()
@@ -331,7 +335,11 @@ class GameArt @Inject constructor(
                 }.awaitAll().flatten()
             }
         }
-        val hits = if (rom) grid + steam else steam + grid
+        val web = webImages(name).map { im ->
+            PosterHit(im.url, im.thumb, im.title.ifBlank { name }, WebImages.SOURCE, im.width, im.height)
+        }
+        if (web.isNotEmpty()) reached = true
+        val hits = (if (rom) grid + steam else steam + grid) + web
         val gate = Semaphore(6)
         val thumbs = coroutineScope {
             hits.map { hit ->
@@ -346,12 +354,55 @@ class GameArt @Inject constructor(
         PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached)
     }
 
-    /** The player's pick: the poster is fetched, fitted to the card and kept as the game's cover. */
+    /**
+     * The web's posters for [term]: Bing's results (asked for tall images of a poster's size), then
+     * DuckDuckGo's when Bing gave few; each kept only when its size is a good poster's.
+     */
+    private fun webImages(term: String): List<WebImages.Image> {
+        val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
+        val found = getText(WebImages.bingUrl(term), browser)?.let(WebImages::parseBing).orEmpty().filter(WebImages::keep).toMutableList()
+        if (found.size < 6) {
+            val duck = browser + ("Referer" to "https://duckduckgo.com/")
+            getText(WebImages.duckTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
+                getText(WebImages.duckUrl(term, token), duck + ("Accept" to "application/json"))
+                    ?.let(WebImages::parseDuck).orEmpty().filter(WebImages::keep)
+                    .forEach { im -> if (found.none { it.url == im.url }) found += im }
+            }
+        }
+        return found.take(18)
+    }
+
+    /**
+     * The player's pick: the poster is fetched, fitted to the card and kept as the game's cover. A
+     * poster service's small copy stands in when its full one cannot be fetched; a web picture must be
+     * fetched whole and at least about a card's height, or it is refused (a thumbnail would be blurred).
+     */
     suspend fun usePoster(key: String, hit: PosterHit): Boolean = withContext(Dispatchers.IO) {
-        val file = savePoster(hit.url, key) ?: savePoster(hit.thumb, key) ?: return@withContext false
+        val web = hit.source == WebImages.SOURCE
+        val file = savePoster(hit.url, key, minHeight = if (web) WEB_MIN_HEIGHT else 0)
+            ?: (if (web) null else savePoster(hit.thumb, key))
+            ?: return@withContext false
         put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L))
         write(info)
         true
+    }
+
+    /** A picture from the phone (the photo picker's [uri]), fitted to the card and kept as the game's cover. */
+    suspend fun usePosterFrom(key: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        artFolder.mkdirs()
+        val raw = File(artFolder, "${sha1(key)}.download")
+        try {
+            val copied = runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { input -> raw.outputStream().use { input.copyTo(it) } } != null
+            }.getOrDefault(false)
+            val file = if (copied) keepPoster(raw, key, 0) else null
+            if (file == null) return@withContext false
+            put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L))
+            write(info)
+            true
+        } finally {
+            raw.delete()
+        }
     }
 
     /**
@@ -370,26 +421,35 @@ class GameArt @Inject constructor(
      * [PosterShape.HEIGHT] tall, as a new file (so every screen's cache sees a new picture); the
      * game's earlier file goes. Null when the address has no image.
      */
-    private fun savePoster(url: String, key: String): File? {
+    private fun savePoster(url: String, key: String, minHeight: Int = 0): File? {
         val raw = File(artFolder, "${sha1(key)}.download")
         artFolder.mkdirs()
         try {
             if (!fetchTo(url, raw)) return null
-            val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
-            if (!fitPoster(raw, out)) return null
-            info[key]?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder && it != out }?.delete() }
-            return out
+            return keepPoster(raw, key, minHeight)
         } finally {
             raw.delete()
         }
     }
 
-    /** [src] cropped to the card's ratio and scaled into [out] (a JPEG on white: a PNG may be clear). */
-    private fun fitPoster(src: File, out: File): Boolean = runCatching {
+    /** A downloaded picture, fitted into the game's new poster file; the game's earlier file goes. */
+    private fun keepPoster(raw: File, key: String, minHeight: Int): File? {
+        val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
+        if (!fitPoster(raw, out, minHeight)) return null
+        info[key]?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder && it != out }?.delete() }
+        return out
+    }
+
+    /**
+     * [src] cropped to the card's ratio and scaled into [out] (a JPEG on white: a PNG may be clear);
+     * false when it is no picture, or its crop is under [minHeight] pixels tall.
+     */
+    private fun fitPoster(src: File, out: File, minHeight: Int = 0): Boolean = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(src.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
-        val (cropW0, cropH0) = PosterShape.crop(bounds.outWidth, bounds.outHeight)
+        val (_, cropH0) = PosterShape.crop(bounds.outWidth, bounds.outHeight)
+        if (cropH0 < minHeight) return@runCatching false
         var sample = 1
         while (cropH0 / (sample * 2) >= PosterShape.HEIGHT) sample *= 2
         val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample })
@@ -410,9 +470,12 @@ class GameArt @Inject constructor(
         ok && tmp.length() > 0 && tmp.renameTo(out)
     }.getOrDefault(false)
 
-    /** An image from [url] into [out], as it is; false when the address has none. */
+    /**
+     * An image from [url] into [out], as it is; false when the address has none. Asked as a browser
+     * (a web picture's host may refuse anything else; the poster services' stores do not mind).
+     */
     private fun fetchTo(url: String, out: File): Boolean {
-        val conn = open(url)
+        val conn = open(url, mapOf("User-Agent" to WebImages.USER_AGENT))
         return try {
             if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return false
             if (conn.contentLengthLong > MAX_IMAGE) return false

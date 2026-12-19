@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -74,6 +75,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Icon
@@ -137,6 +139,7 @@ import com.nx.android.R
 import com.nx.android.core.ui.components.CoverImage
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.domain.catalog.PosterShape
 import com.nx.android.core.ui.layout.WindowLayout
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
@@ -188,6 +191,12 @@ private const val ART_PX = 720
 private const val ICON_PX = 288
 
 /**
+ * Whether the rail runs top to bottom: on the folded phone's cover screen held upright (a narrow,
+ * upright window), a column of wide cards suits one thumb — every other window has the shelf.
+ */
+fun railVertical(layout: WindowLayout): Boolean = layout.portrait && layout.widthDp < 600f
+
+/**
  * The game case's silhouette. It is the one outline the card is clipped to, the red banner is drawn
  * inside, and the focus ring is traced around — so the ring follows the card's own corners exactly,
  * in both postures and at every zoom.
@@ -203,12 +212,15 @@ private object GameCaseShape : Shape {
  * The Switch home's game rail: the player's games as game-box cards, most-recent first, in the
  * physical case's ratio, the "All Ports" card last.
  *
- * One shelf in every window, folded or open: a row of upright cases sized to the window — about
- * 1.75 across on the cover screen, 2.6 on the unfolded screen held upright, 3.9 on it turned on its
- * side — with the focused game's panel under it (Play, Options, its system, when it was last played),
- * the whole block centered between the header and the dock.
+ * The shelf, on the unfolded screen: a row of upright cases sized to the window — about 2.6 across
+ * held upright, 3.9 on its side — with the focused game's panel under it (Play, Options, its system,
+ * when it was last played), the whole block centered between the header and the dock.
  *
- * The rail moves a card at a time: a drag carries it, a release snaps the nearest card to
+ * The stack, on the cover screen held upright ([vertical]): a column of wide cards, each the case laid
+ * on its side with the poster upright at its left and the game's name, system and last play beside
+ * it; the focused card carries Play and Options in the thumb's reach, the next one peeks below.
+ *
+ * Either way the rail moves a card at a time: a drag carries it, a release snaps the nearest card to
  * the leading edge (a flick moves a few, never a free glide), the card at the edge becomes the focused
  * one, and every change of card ticks (a haptic tick and the system's navigation sound). A tap on the
  * focused card launches it; a tap on another one brings it to the edge; a long press, the panel's
@@ -220,6 +232,7 @@ fun SwitchRail(
     focusedIndex: Int,
     onFocusChange: (Int) -> Unit,
     railFocused: Boolean,
+    vertical: Boolean,
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
 ) {
@@ -229,8 +242,9 @@ fun SwitchRail(
     val entries = RecentPlays.entries(ctx, viewModel.items)
     val lastIndex = (entries.size - 1).coerceAtLeast(0)
     val focusIdx = focusedIndex.coerceIn(0, lastIndex)
-    // the scroll state opens at the focused card
-    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(focusIdx) }
+    // a fresh scroll state per direction, opened at the focused card (an offset down the column means
+    // nothing to the row)
+    val listState = rememberSaveable(vertical, saver = LazyListState.Saver) { LazyListState(focusIdx) }
     val flinging = remember { mutableStateOf(false) }
     val dragged = listState.interactionSource.collectIsDraggedAsState()
     val flickPx = with(density) { 400.dp.toPx() }
@@ -245,7 +259,7 @@ fun SwitchRail(
             .distinctUntilChanged()
             .drop(1)
             .collect { index ->
-                if (listState.isScrollInProgress) view.switchStep(forward = index > last, vertical = false)
+                if (listState.isScrollInProgress) view.switchStep(forward = index > last, vertical = vertical)
                 last = index
                 if (dragged.value || flinging.value) onFocus(index)
             }
@@ -266,7 +280,11 @@ fun SwitchRail(
         }
     }
     val userScroll = { dragged.value || flinging.value }
-    ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
+    if (vertical) {
+        StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
+    } else {
+        ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
+    }
 }
 
 private fun keyOf(entry: RecentPlays.RailEntry): String = when (entry) {
@@ -349,6 +367,206 @@ private fun ShelfRail(
                 onLaunch = onLaunch,
                 onOpenPorts = onOpenPorts,
             )
+        }
+    }
+}
+
+/**
+ * The stack (the cover screen held upright): a column of wide cards — the case on its side, its
+ * banner down the left edge — the focused one at the top, the next peeking below and the column
+ * running on under the dock.
+ */
+@Composable
+private fun StackRail(
+    viewModel: GamesViewModel,
+    entries: List<RecentPlays.RailEntry>,
+    listState: LazyListState,
+    fling: FlingBehavior,
+    focusIdx: Int,
+    railFocused: Boolean,
+    onFocusChange: (Int) -> Unit,
+    onLaunch: (GameItem) -> Unit,
+    onOpenPorts: () -> Unit,
+    userScroll: () -> Boolean,
+) {
+    val layout = LocalWindowLayout.current
+    val shell = LocalShellInsets.current
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // the zoom and the ring grow into the side margin
+        val side = layout.gutter + 6.dp
+        val cardW = minOf(maxWidth - side * 2, 560.dp)
+        val cardH = cardW / CARD_RATIO
+        val gap = 18.dp
+        val lead = 22.dp
+        // room after the last card, so it too can come up to the leading edge (and clear the dock)
+        val trail = maxOf(maxHeight - lead - cardH, shell.bottom + 16.dp)
+        val stepPx = with(density) { (cardH + gap).toPx() }
+        FocusFollower(listState, focusIdx, entries.size, stepPx, userScroll)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().fadingEdges(top = 16.dp),
+            contentPadding = PaddingValues(top = lead, bottom = trail),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            flingBehavior = fling,
+        ) {
+            itemsIndexed(entries, key = { _, entry -> keyOf(entry) }) { index, entry ->
+                val focused = railFocused && index == focusIdx
+                when (entry) {
+                    is RecentPlays.RailEntry.Game -> GameBoxFrame(
+                        title = entry.item.title, focused = focused, cardW = cardW, cardH = cardH, titleAbove = false,
+                        onClickLabel = stringResource(R.string.games_play), onLongClickLabel = stringResource(R.string.home_options),
+                        onClick = { if (focused) onLaunch(entry.item) else onFocusChange(index) },
+                        onLongClick = { onFocusChange(index); viewModel.optionsKey = entry.item.key },
+                    ) {
+                        WideGameFace(
+                            viewModel, entry.item, focused, cardW, cardH,
+                            onLaunch = { onLaunch(entry.item) },
+                            onOptions = { onFocusChange(index); viewModel.optionsKey = entry.item.key },
+                        )
+                    }
+                    RecentPlays.RailEntry.AllPorts -> GameBoxFrame(
+                        title = stringResource(R.string.home_all_ports), focused = focused, cardW = cardW, cardH = cardH,
+                        titleAbove = false, onClickLabel = stringResource(R.string.home_open), onLongClickLabel = null,
+                        onClick = { if (focused) onOpenPorts() else onFocusChange(index) },
+                        onLongClick = null,
+                    ) { WideAllPortsFace(focused, cardW, cardH, onOpenPorts) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A game on the stack's wide card: the red banner down the left edge, the poster upright beside it
+ * (in the same art window as the shelf's cards, so a poster fits both), and the game's name, system
+ * and last play; the focused card adds Play and Options under them.
+ */
+@Composable
+private fun BoxScope.WideGameFace(
+    viewModel: GamesViewModel,
+    item: GameItem,
+    focused: Boolean,
+    cardW: Dp,
+    cardH: Dp,
+    onLaunch: () -> Unit,
+    onOptions: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val face = rememberFace(viewModel, item)
+    val dark = NxPalette.Background.luminance() < 0.5f
+    val banner = cardW * BANNER_SHARE
+    val posterW = cardH * PosterShape.RATIO
+    Row(Modifier.matchParentSize()) {
+        Box(Modifier.width(banner).fillMaxHeight().background(NxPalette.SwitchRed))
+        Box(Modifier.width(posterW).fillMaxHeight()) {
+            when (face) {
+                is Face.Art -> Image(
+                    face.image, null, Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
+                )
+                is Face.AppIcon -> {
+                    val ground = face.tone?.let { lerp(it, NxPalette.Surface, if (dark) 0.72f else 0.8f) } ?: NxPalette.Surface
+                    Box(Modifier.matchParentSize().background(ground), contentAlignment = Alignment.Center) {
+                        Image(face.image, null, Modifier.size(posterW * 0.62f), filterQuality = FilterQuality.High)
+                    }
+                }
+                Face.Words -> Box(
+                    Modifier.matchParentSize().background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.SportsEsports, null, Modifier.size(posterW * 0.4f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Face.Blank -> {}
+            }
+        }
+        WideInfo(
+            title = item.title,
+            system = railGroupName(item).uppercase(),
+            note = RecentPlays.playedAt(ctx, item.key)?.let { at ->
+                stringResource(
+                    R.string.home_played,
+                    DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+                )
+            },
+            focused = focused,
+            cardW = cardW,
+        ) {
+            PanelPill(
+                icon = if (item is GameItem.Built) Icons.Filled.GridView else Icons.Filled.PlayArrow,
+                label = stringResource(if (item is GameItem.Built) R.string.home_open else R.string.games_play),
+                onClick = onLaunch,
+            )
+            Spacer(Modifier.width(8.dp))
+            PanelRound(Icons.Filled.MoreHoriz, stringResource(R.string.home_options), onOptions)
+        }
+    }
+}
+
+/** The stack's "All Ports" card: the grid where the poster would be, and Open on the focused card. */
+@Composable
+private fun BoxScope.WideAllPortsFace(focused: Boolean, cardW: Dp, cardH: Dp, onOpen: () -> Unit) {
+    val posterW = cardH * PosterShape.RATIO
+    Row(Modifier.matchParentSize()) {
+        Box(Modifier.width(cardW * BANNER_SHARE).fillMaxHeight().background(NxPalette.SwitchRed))
+        Box(
+            Modifier.width(posterW).fillMaxHeight().background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.GridView, null, Modifier.size(posterW * 0.36f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        WideInfo(
+            title = stringResource(R.string.home_all_ports),
+            system = null,
+            note = stringResource(R.string.home_all_ports_note),
+            focused = focused,
+            cardW = cardW,
+        ) {
+            PanelPill(icon = Icons.Filled.GridView, label = stringResource(R.string.home_open), onClick = onOpen)
+        }
+    }
+}
+
+/**
+ * The words on a wide card — the name, the system in small capitals, one line under them — and the
+ * focused card's buttons at the foot. The buttons' room is always kept, so focusing a card never moves
+ * its words.
+ */
+@Composable
+private fun RowScope.WideInfo(
+    title: String,
+    system: String?,
+    note: String?,
+    focused: Boolean,
+    cardW: Dp,
+    buttons: @Composable RowScope.() -> Unit,
+) {
+    val ink = MaterialTheme.colorScheme.onBackground
+    val titleSize = (cardW.value / 22f).coerceIn(15f, 22f)
+    Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 12.dp)) {
+        Text(
+            title, color = ink, fontSize = titleSize.sp, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = (titleSize * 1.2f).sp,
+        )
+        if (system != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                system, color = ink.copy(alpha = 0.55f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (note != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        val shown by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "wideButtons")
+        Box(Modifier.fillMaxWidth().height(48.dp).graphicsLayer { alpha = shown }) {
+            if (focused) Row(verticalAlignment = Alignment.CenterVertically, content = buttons)
         }
     }
 }
@@ -606,6 +824,7 @@ private fun GameBoxFrame(
     onLongClickLabel: String?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    titleAbove: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -619,8 +838,9 @@ private fun GameBoxFrame(
     val hPx = with(density) { cardH.toPx() }
     val hairline = MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.width(cardW)) {
-        // the title rides the zoom: it stays just above the zoomed card's top-left corner
-        Text(
+        // the title rides the zoom: it stays just above the zoomed card's top-left corner (the stack's
+        // wide cards carry their name inside)
+        if (titleAbove) Text(
             title,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold,
@@ -743,6 +963,21 @@ private val faces = object : LruCache<String, Face>(96 * 1024 * 1024) {
 /** A game's face on its card, with the red banner along the case's top. */
 @Composable
 private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: Dp, cardH: Dp) {
+    val face = rememberFace(viewModel, item)
+    val banner = cardH * BANNER_SHARE
+    val ownBanner = (face as? Face.Art)?.ownBanner == true
+    when (val f = face) {
+        is Face.Art -> ArtFace(f.image, bannerInset = if (f.ownBanner) 0.dp else banner)
+        is Face.AppIcon -> MadeCover(item, f.image, f.tone, cardW, cardH, banner)
+        Face.Words -> MadeCover(item, null, null, cardW, cardH, banner)
+        Face.Blank -> {}
+    }
+    if (!ownBanner) CaseBanner(banner)
+}
+
+/** A game's face: its cover, else its app's icon, else its name — from the session's cache when it is there. */
+@Composable
+private fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
     val art = viewModel.infoOf(item)?.art
     val pkg = when (item) {
         is GameItem.App -> item.game.packageName
@@ -763,15 +998,7 @@ private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: 
         faces.put(key, loaded)
         value = loaded
     }
-    val banner = cardH * BANNER_SHARE
-    val ownBanner = (face as? Face.Art)?.ownBanner == true
-    when (val f = face) {
-        is Face.Art -> ArtFace(f.image, bannerInset = if (f.ownBanner) 0.dp else banner)
-        is Face.AppIcon -> MadeCover(item, f.image, f.tone, cardW, cardH, banner)
-        Face.Words -> MadeCover(item, null, null, cardW, cardH, banner)
-        Face.Blank -> {}
-    }
-    if (!ownBanner) CaseBanner(banner)
+    return face
 }
 
 /** The cover first, then the app's icon, then nothing to draw. */

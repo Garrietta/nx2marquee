@@ -200,11 +200,13 @@
     <string name="poster_none_found">No posters found for “%1$s”. Try the game’s full name, or another spelling.</string>
     <string name="poster_offline">The poster services can’t be reached. Check the connection and search again.</string>
     <string name="poster_use_none">No poster</string>
+    <string name="poster_from_photos">From photos</string>
+    <string name="poster_source_web">Web</string>
     <string name="poster_set">Poster changed</string>
     <string name="poster_failed">That poster couldn’t be downloaded. Try another one.</string>
     <string name="poster_cleared">The card shows its own cover now</string>
     <string name="poster_steamgrid_hint">More posters with a SteamGridDB key (Settings › Games)</string>
-    <string name="games_posters_note">Posters come first: the Steam store’s (no key needed) and SteamGridDB’s (with a key), fetched by themselves on Wi-Fi for games of the same name. Long-press a game and choose Change poster to search by any name.</string>
+    <string name="games_posters_note">Posters come first: the Steam store’s (no key needed) and SteamGridDB’s (with a key), fetched by themselves on Wi-Fi for games of the same name. Long-press a game and choose Change poster to search by any name, the web included (portrait pictures of a poster’s size only), or to pick one from your photos.</string>
     <string name="games_sgdb_builtin">This build has a SteamGridDB key of its own; one entered here is used instead.</string>
     <string name="set_keys_not_set">Not set yet</string>
     <string name="set_section_storage">Storage</string>

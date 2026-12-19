@@ -85,4 +85,47 @@ class PostersTest {
         assertTrue(url.contains("/grids/game/5248?dimensions=600x900&types=static"))
         assertTrue(url.contains("nsfw=false&humor=false"))
     }
+
+    @Test
+    fun `a web picture is kept only when it is portrait and a poster's size`() {
+        assertTrue(WebImages.good(1000, 1500))
+        assertTrue(WebImages.good(600, 900))
+        assertFalse(WebImages.good(400, 600))       // too small for a card
+        assertFalse(WebImages.good(1080, 2340))     // a phone screenshot
+        assertFalse(WebImages.good(1500, 1500))     // square
+        assertFalse(WebImages.good(1920, 1080))     // landscape
+        assertTrue(WebImages.keep(WebImages.Image("u", "t", "", 0, 0)))   // no size given: the engine's filter stands
+        assertEquals("Moonlight game streaming poster", WebImages.query("Moonlight game streaming"))
+        assertEquals("Hades box art", WebImages.query("Hades box art"))
+    }
+
+    @Test
+    fun `Bing's image results give the picture, its thumbnail, title and size`() {
+        val html = """
+            <ul><li data-idx="1"><div class="iuscp"><div class="imgpt">
+            <a class="iusc" style="height:180px" m="{&quot;cid&quot;:&quot;x&quot;,&quot;purl&quot;:&quot;https://site/page&quot;,&quot;murl&quot;:&quot;https://site/hades-poster.jpg&quot;,&quot;turl&quot;:&quot;https://tse1.mm.bing.net/th?id=OIP.a&amp;pid=Api&quot;,&quot;t&quot;:&quot;Hades &amp; poster&quot;}" mad="{}" href="/images/search?view=detailV2">
+            <img class="mimg" src="https://tse1.mm.bing.net/th?id=OIP.a"/></a>
+            <div class="img_info hon"><span class="nowrap">1000 × 1500 · jpeg</span><div class="lnkw"></div></div></div></div></li>
+            <li data-idx="2"><a m="{&quot;murl&quot;:&quot;https://site/b.png&quot;}" class="iusc" href="/x"></a>
+            <div class="img_info hon"><span class="nowrap">640 x 960 · png</span></div></li>
+            <li data-idx="3"><a class="iusc" m="not json"></a></li></ul>
+        """.trimIndent()
+        val images = WebImages.parseBing(html)
+        assertEquals(2, images.size)
+        assertEquals(WebImages.Image("https://site/hades-poster.jpg", "https://tse1.mm.bing.net/th?id=OIP.a&pid=Api", "Hades & poster", 1000, 1500), images[0])
+        assertEquals(WebImages.Image("https://site/b.png", "https://site/b.png", "", 640, 960), images[1])
+        assertEquals(emptyList<WebImages.Image>(), WebImages.parseBing("<html>nothing</html>"))
+        assertTrue(WebImages.bingUrl("Hades").contains("q=Hades%20poster&"))
+        assertTrue(WebImages.bingUrl("Hades").endsWith("qft=+filterui:aspect-tall+filterui:imagesize-custom_560_840"))
+    }
+
+    @Test
+    fun `DuckDuckGo's token and image answer`() {
+        assertEquals("4-1234567890123", WebImages.parseDuckToken("""...nrj('/d.js?q=x&vqd=4-1234567890123&p=1')..."""))
+        assertEquals("4-99887766", WebImages.parseDuckToken("""<script>vqd="4-99887766";</script>"""))
+        assertEquals(null, WebImages.parseDuckToken("<html></html>"))
+        val body = """{"results":[{"height":1500,"width":1000,"image":"https://site/a.jpg","thumbnail":"https://tse2.mm.bing.net/th?id=1","title":"A poster"},
+            {"height":10,"width":10,"image":"","title":"none"}]}"""
+        assertEquals(listOf(WebImages.Image("https://site/a.jpg", "https://tse2.mm.bing.net/th?id=1", "A poster", 1000, 1500)), WebImages.parseDuck(body))
+    }
 }

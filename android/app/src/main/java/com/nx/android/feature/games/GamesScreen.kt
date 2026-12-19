@@ -115,6 +115,7 @@ fun GamesRoute(
     railFocus: Int,
     onRailFocus: (Int) -> Unit,
     railFocused: Boolean,
+    railVertical: Boolean,
     active: Boolean,
     classicLibrary: @Composable () -> Unit,
 ) {
@@ -161,6 +162,7 @@ fun GamesRoute(
                     focusedIndex = railFocus,
                     onFocusChange = onRailFocus,
                     railFocused = railFocused,
+                    vertical = railVertical,
                     onLaunch = launch,
                     onOpenPorts = onOpenPorts,
                 )
