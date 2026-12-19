@@ -131,7 +131,7 @@ half. It is not in this repository: it is built and published in the private mod
 `zFitness/public-dist` (no token needed to fetch it).
 
 ```bash
-python3 devtools/fetch_memory_model.py          # the latest release -> .memembed/memory-embed/
+python3 devtools/fetch_memory_model.py          # the newest release with a model -> .memembed/memory-embed/
 python3 devtools/check_memory_model.py          # is it a working model?
 ```
 

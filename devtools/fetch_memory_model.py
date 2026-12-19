@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch the local search's model from its release.
 
-    python3 devtools/fetch_memory_model.py                    # the latest release
+    python3 devtools/fetch_memory_model.py                    # the newest release with a model
     python3 devtools/fetch_memory_model.py --version v2026.11.25
     python3 devtools/fetch_memory_model.py --dest .memembed/memory-embed
 
@@ -75,7 +75,7 @@ def auth_headers(tok: str, accept: str = "application/vnd.github+json") -> dict:
     return headers
 
 
-def api(path: str, tok: str) -> dict:
+def api(path: str, tok: str):
     request = urllib.request.Request(f"{API}{path}", headers=auth_headers(tok))
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
@@ -114,16 +114,30 @@ def find_asset(repo: str, version: str, tok: str) -> tuple[str, str, str]:
     repository the browser link answers 404 to a token that is not a session.
     """
     if version:
-        release = api(f"/repos/{repo}/releases/tags/{version}", tok)
-    else:
-        release = api(f"/repos/{repo}/releases/latest", tok)
+        found = model_asset(api(f"/repos/{repo}/releases/tags/{version}", tok))
+        if found:
+            return found
+        raise SystemExit(f"no memory-embed asset in the release {version} of {repo}")
+    # The repository carries other releases too (build environments, for one), and the
+    # newest of them is not always the model's: take the newest release that has one.
+    for release in api(f"/repos/{repo}/releases?per_page=50", tok):
+        if release.get("draft"):
+            continue
+        found = model_asset(release)
+        if found:
+            return found
+    raise SystemExit(f"no memory-embed asset in the releases of {repo}")
+
+
+def model_asset(release: dict) -> tuple[str, str, str] | None:
+    """The release's memory-embed archive, or None when it carries none."""
     for asset in release.get("assets", []):
         name = asset.get("name", "")
         if name.startswith("memory-embed-") and name.endswith(".zip"):
             digest = asset.get("digest", "") or ""
             sha = digest.split(":", 1)[1] if digest.startswith("sha256:") else ""
             return name, asset.get("url") or asset["browser_download_url"], sha
-    raise SystemExit(f"no memory-embed asset in the release of {repo}")
+    return None
 
 
 def download(url: str, tok: str, target: Path) -> str:
@@ -165,7 +179,7 @@ def main() -> None:
     ap.add_argument("--repo", default=os.environ.get("MEMORY_REPO", DEFAULT_REPO),
                     help="the repository that carries the release")
     ap.add_argument("--version", default="",
-                    help="the release to fetch (default: the latest)")
+                    help="the release to fetch (default: the newest one with a model)")
     ap.add_argument("--dest", default=str(DEFAULT_DEST),
                     help="where the three files go")
     args = ap.parse_args()
