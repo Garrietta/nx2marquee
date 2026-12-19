@@ -101,12 +101,15 @@ import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.feature.switch2.DockTarget
 import com.nx.android.feature.switch2.EdgeCover
 import com.nx.android.feature.switch2.LocalShellInsets
+import com.nx.android.feature.switch2.RailStyle
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchDock
 import com.nx.android.feature.switch2.SwitchHeader
 import com.nx.android.feature.switch2.SwitchSheet
 import com.nx.android.feature.switch2.SwitchSheetHost
 import com.nx.android.feature.switch2.SwitchSystemBars
+import com.nx.android.feature.switch2.dockFloor
+import com.nx.android.feature.switch2.railVertical
 import com.nx.android.feature.switch2.sheetBackdrop
 import com.nx.android.feature.switch2.shellInsets
 import com.nx.android.core.storage.AppPaths
@@ -628,6 +631,8 @@ fun MainScreen(
     // while it is open. The rail's own Confirm (launch the focused card) lives in the rail itself,
     // where the launch is; this handler moves the focus and opens the dock's circles.
     val railLast = (RecentPlays.entries(padCtx, gamesViewModel.items).size - 1).coerceAtLeast(0)
+    // the rail runs across (the shelf, everywhere by default) or down (the stack, if picked for the cover screen)
+    val railDown = railVertical(layout, RailStyle.fromString(prefs.homeLayout))
     // the submenu whose sheet is up over the home (null: the home is all there is)
     val sheet: SwitchSheet? = when {
         settingsOpen -> SwitchSheet.SETTINGS
@@ -678,20 +683,21 @@ fun MainScreen(
 
     OnNavKey(enabled = homeNavActive) { key ->
         when (key) {
-            NavKey.Up -> if (layout.portrait) {
+            NavKey.Up -> if (railDown) {
                 if (homeZone == 0) railFocus = (railFocus - 1).coerceIn(0, railLast)
+                else homeZone = 0
             } else if (homeZone == 1) homeZone = 0
-            NavKey.Down -> if (layout.portrait) {
+            NavKey.Down -> if (railDown) {
                 if (homeZone == 0) {
                     if (railFocus >= railLast) homeZone = 1 else railFocus++
                 }
             } else if (homeZone == 0) homeZone = 1
-            NavKey.Left -> if (layout.portrait) {
-                if (homeZone == 1) dockFocus = (dockFocus - 1).coerceIn(0, 3)
-            } else if (homeZone == 0) railFocus = (railFocus - 1).coerceIn(0, railLast)
-            NavKey.Right -> if (layout.portrait) {
-                if (homeZone == 1) dockFocus = (dockFocus + 1).coerceIn(0, 3)
-            } else if (homeZone == 0) railFocus = (railFocus + 1).coerceIn(0, railLast)
+            NavKey.Left -> if (homeZone == 1) {
+                dockFocus = (dockFocus - 1).coerceIn(0, 3)
+            } else if (!railDown) railFocus = (railFocus - 1).coerceIn(0, railLast)
+            NavKey.Right -> if (homeZone == 1) {
+                dockFocus = (dockFocus + 1).coerceIn(0, 3)
+            } else if (!railDown) railFocus = (railFocus + 1).coerceIn(0, railLast)
             NavKey.Confirm -> if (homeZone == 1) {
                 when (dockFocus) {
                     0 -> selectDock(DockTarget.BUILDS)
@@ -781,6 +787,7 @@ fun MainScreen(
                     railFocus = railFocus,
                     onRailFocus = { railFocus = it; homeZone = 0 },
                     railFocused = homeZone == 0 && homeNavActive,
+                    railVertical = railDown,
                     active = homeOnTop,
                 ) { LibraryRoute(
                     libraryViewModel, port, actions,
@@ -902,6 +909,8 @@ fun MainScreen(
                         games = gamesViewModel,
                         themeMode = themeMode,
                         onThemeMode = { prefs.writeThemeMode(it.key) },
+                        homeLayout = RailStyle.fromString(prefs.homeLayout),
+                        onHomeLayout = { prefs.writeHomeLayout(it.key) },
                     )
 
                     // 常见问题页：也在 sheet 里，关掉才回到底下的页面
@@ -912,7 +921,12 @@ fun MainScreen(
                 }
             }
             // the floating chrome: the activity bar (when the app is busy), and the dock under it
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .dockFloor { 1f - sheetProgress.value }
+            ) {
                 AnimatedVisibility(
                     visible = activityShowing,
                     enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(220)),

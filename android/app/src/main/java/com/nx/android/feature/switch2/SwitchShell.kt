@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -64,10 +65,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
@@ -92,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -256,9 +258,55 @@ fun View.switchTick() {
     )
 }
 
-/** A press on the shell's own buttons: a dock circle, a sheet's Home. */
+/**
+ * The rail moved one card: the tick, and the system's navigation sound for the way it moved — the
+ * Switch gives every cursor move a sound of its own. The sound follows the phone's own "touch sounds"
+ * setting and its silent mode, so it is never louder than the player asked for.
+ */
+fun View.switchStep(forward: Boolean, vertical: Boolean) {
+    switchTick()
+    playSoundEffect(
+        when {
+            vertical && forward -> SoundEffectConstants.NAVIGATION_DOWN
+            vertical -> SoundEffectConstants.NAVIGATION_UP
+            forward -> SoundEffectConstants.NAVIGATION_RIGHT
+            else -> SoundEffectConstants.NAVIGATION_LEFT
+        }
+    )
+}
+
+/** A press on the shell's own buttons (a dock circle, Play, a sheet's Home): a tap and the system click. */
 fun View.switchTap() {
     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    playSoundEffect(SoundEffectConstants.CLICK)
+}
+
+/**
+ * A game launching: a firmer confirm than a tap (Android 11 and later), and the system click.
+ */
+fun View.switchLaunch() {
+    performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+    )
+    playSoundEffect(SoundEffectConstants.CLICK)
+}
+
+/**
+ * The floor under the dock: the theme's ground fading in from nothing, so whatever runs under the dock
+ * (a stacked rail's cards, a busy page) never fights with its circles — and still no hard edge. [alpha]
+ * is how much of it shows (none while a sheet is up: the sheet's page fades out by itself).
+ */
+fun Modifier.dockFloor(alpha: () -> Float): Modifier = drawBehind {
+    val a = alpha()
+    if (a > 0.01f) {
+        drawRect(
+            Brush.verticalGradient(
+                0f to NxPalette.Background.copy(alpha = 0f),
+                0.4f to NxPalette.Background.copy(alpha = 0.88f * a),
+                1f to NxPalette.Background.copy(alpha = a),
+            )
+        )
+    }
 }
 
 /**
@@ -439,7 +487,7 @@ fun SwitchDock(
     val dark = mode == SwitchThemeMode.BLACK
     val view = LocalView.current
     val circles = listOf(
-        Triple(DockTarget.BUILDS, Icons.Filled.Inventory2, R.string.app_tab_builds),
+        Triple(DockTarget.BUILDS, Icons.Filled.Build, R.string.app_tab_builds),
         Triple(DockTarget.PORTS, Icons.Filled.SportsEsports, R.string.games_ports),
         Triple(DockTarget.COMMUNITY, Icons.Filled.People, R.string.app_tab_community),
         Triple(DockTarget.SETTINGS, Icons.Filled.Settings, R.string.app_tab_settings),
@@ -511,8 +559,13 @@ private fun DockCircle(
         tween(160),
         label = "dockRing",
     )
-    val labelAlpha by animateFloatAsState(if (lit) 1f else 0f, tween(150), label = "dockLabel")
-    val ink = MaterialTheme.colorScheme.onBackground
+    // every circle says what it is: a touch screen has no cursor to reveal a label, so the labels stay
+    // (quiet for the others, bold for the lit one)
+    val ink by animateColorAsState(
+        if (lit) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(150),
+        label = "dockLabel",
+    )
     Column(Modifier.width(slot), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(circle).graphicsLayer { scaleX = scale; scaleY = scale }) {
             Box(
@@ -550,8 +603,7 @@ private fun DockCircle(
             modifier = Modifier
                 .padding(top = SwitchMetrics.DockLabelGap)
                 .height(SwitchMetrics.DockLabel)
-                .wrapContentWidth(unbounded = true)
-                .graphicsLayer { alpha = labelAlpha },
+                .wrapContentWidth(unbounded = true),
         )
     }
 }
@@ -615,6 +667,13 @@ fun SwitchSheetHost(
             underlay(page)
             Column(Modifier.fillMaxSize()) {
                 SheetGrip(
+                    title = when (page) {
+                        SwitchSheet.BUILDS -> stringResource(R.string.app_tab_builds)
+                        SwitchSheet.PORTS -> stringResource(R.string.games_ports)
+                        SwitchSheet.COMMUNITY -> stringResource(R.string.app_tab_community)
+                        // Settings and the FAQ carry their own title bar
+                        SwitchSheet.SETTINGS, SwitchSheet.FAQ -> null
+                    },
                     onHome = { view.switchTap(); onHome() },
                     modifier = Modifier.draggable(
                         state = dragState,
@@ -661,11 +720,14 @@ fun SwitchSheetHost(
     }
 }
 
-/** The sheet's grip: the drag handle, and the Home pill that takes the player back to the rail. */
+/**
+ * The sheet's grip: the drag handle, the Home pill that takes the player back to the rail, and the
+ * page's name when the page has no title bar of its own.
+ */
 @Composable
-private fun SheetGrip(onHome: () -> Unit, modifier: Modifier = Modifier) {
+private fun SheetGrip(title: String?, onHome: () -> Unit, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onBackground
-    Box(modifier.fillMaxWidth().height(46.dp)) {
+    Box(modifier.fillMaxWidth().height(52.dp)) {
         Box(
             Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(width = 38.dp, height = 5.dp)
                 .clip(RoundedCornerShape(50)).background(ink.copy(alpha = 0.2f)),
@@ -683,6 +745,16 @@ private fun SheetGrip(onHome: () -> Unit, modifier: Modifier = Modifier) {
             Icon(Icons.Filled.Home, null, Modifier.size(17.dp), tint = ink)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.home_go_home), style = MaterialTheme.typography.labelLarge, color = ink)
+        }
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = ink,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.Center).padding(top = 8.dp),
+            )
         }
     }
 }

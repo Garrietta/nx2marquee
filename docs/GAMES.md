@@ -8,6 +8,28 @@ Android games the player added and the native ports whose app is installed (from
 The **nx2arm** chip keeps the library page as it was (the builds, Run, Build); a built game's tile in
 the other chips opens it there.
 
+## The home screen (Switch 2 style)
+
+The tab opens as a Switch-style home (`feature/switch2/`): a header under the real status bar, one
+rail of game-case cards (the Switch 2 case's 104 × 170 mm face), and a dock of four circles (Builds,
+Ports, Community, Settings) floating over the bottom. The submenus open as sheets over the home.
+
+- **The shelf** (`SwitchRail`, every window by default): one row of upright cases, recent games
+  first, *All Ports* last. The row is sized to the window: about 1.75 cards across on the Galaxy Z
+  Fold8's cover screen, 2.6 on the unfolded screen held upright, 3.9 on it turned on its side. Under
+  it, the focused game's panel: **Play**, **Options** (what the long press opens), its system and
+  when it was last played (`RecentPlays.playedAt`). The stack (a column of cases on their side) is
+  a choice for the cover screen only, in Settings → About.
+- **Moving**: the rail moves a card at a time and snaps the nearest card to its leading edge; that
+  card is the focused one (zoomed, a cyan ring traced around the case). Each card change gives a
+  haptic tick and the system's navigation sound (which follows the phone's touch-sound setting).
+  A tap on the focused card launches it, a tap on another card focuses it, a long press opens its
+  options. The gamepad: the arrows, A to launch, Start for the options.
+- **Covers**: a game's scraped cover fills the card; a game without one (an Android game, a port
+  without art) gets a made cover — its icon and name on a ground tinted with the icon's colour.
+- **The way home**: the Home pill on a sheet's grip, a drag of the grip down, a tap on the dimmed
+  home above it, the lit dock circle, or Back.
+
 ## Where the games come from
 
 - **ROMs** (`data/catalog/RomLibrary.kt`, `domain/catalog/`): *Scan phone* walks every storage volume

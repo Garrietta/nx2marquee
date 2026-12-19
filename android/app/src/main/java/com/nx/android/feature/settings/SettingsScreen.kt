@@ -81,6 +81,7 @@ import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
+import com.nx.android.feature.switch2.RailStyle
 import com.nx.android.feature.updates.UpdateCheckRow
 import com.nx.android.feature.updates.openRepo
 import kotlinx.coroutines.launch
@@ -128,7 +129,9 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    discover: DiscoverViewModel? = null,
                    games: GamesViewModel? = null,
                    themeMode: SwitchThemeMode = SwitchThemeMode.WHITE,
-                   onThemeMode: (SwitchThemeMode) -> Unit = {}) {
+                   onThemeMode: (SwitchThemeMode) -> Unit = {},
+                   homeLayout: RailStyle = RailStyle.SHELF,
+                   onHomeLayout: (RailStyle) -> Unit = {}) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -169,7 +172,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
-                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode)
+                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode, homeLayout, onHomeLayout)
                     }
                 }
             }
@@ -340,6 +343,7 @@ private fun DriversSection(drivers: List<Driver>, repository: DriverRepository, 
 private fun AboutSection(
     ob: OnboardingState, update: UpdateViewModel, actions: AppActions,
     themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
+    homeLayout: RailStyle, onHomeLayout: (RailStyle) -> Unit,
 ) {
     val ctx = LocalContext.current
     val locale = LocalAppLocale.current
@@ -372,6 +376,17 @@ private fun AboutSection(
         onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    // the home rail on the cover screen: the shelf (one row of upright cases) or the stack (a column of
+    // cases on their side); the unfolded screen always has the shelf
+    val homeLayouts = RailStyle.entries.toList()
+    ChoiceRow(
+        title = stringResource(R.string.set_home_layout_title),
+        value = homeLayoutLabel(homeLayout),
+        note = stringResource(R.string.set_home_layout_note),
+        onPrev = { onHomeLayout(step(homeLayouts, homeLayout, -1)) },
+        onNext = { onHomeLayout(step(homeLayouts, homeLayout, +1)) },
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
     // 看见运行时、存档、日志，也能自己改。关掉它，那一个根就消失。
     SwitchRow(
@@ -396,6 +411,13 @@ private fun languageLabel(mode: AppLocale.Mode): String = when (mode) {
     AppLocale.Mode.SYSTEM -> stringResource(R.string.set_language_system)
     AppLocale.Mode.ZH -> stringResource(R.string.set_language_zh)
     AppLocale.Mode.EN -> stringResource(R.string.set_language_en)
+}
+
+/** The home layout row's value: the shelf or the stack */
+@Composable
+private fun homeLayoutLabel(style: RailStyle): String = when (style) {
+    RailStyle.SHELF -> stringResource(R.string.set_home_layout_shelf)
+    RailStyle.STACK -> stringResource(R.string.set_home_layout_stack)
 }
 
 /** 主题那一行中间的值：当前是哪一套 */

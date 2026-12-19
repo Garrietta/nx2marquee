@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +89,7 @@ import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
 import com.nx.android.feature.switch2.rememberLatest
+import com.nx.android.feature.switch2.switchLaunch
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
 import java.io.File
@@ -111,6 +113,7 @@ fun GamesRoute(
     railFocus: Int,
     onRailFocus: (Int) -> Unit,
     railFocused: Boolean,
+    railVertical: Boolean,
     active: Boolean,
     classicLibrary: @Composable () -> Unit,
 ) {
@@ -151,6 +154,7 @@ fun GamesRoute(
                     focusedIndex = railFocus,
                     onFocusChange = onRailFocus,
                     railFocused = railFocused,
+                    vertical = railVertical,
                     onLaunch = launch,
                     onOpenPorts = onOpenPorts,
                 )
@@ -237,11 +241,13 @@ fun GamesOverlays(
 @Composable
 private fun gameLauncher(viewModel: GamesViewModel, onLaunched: () -> Unit): (GameItem) -> Unit {
     val ctx = LocalContext.current
+    val view = LocalView.current
     val words = launchWords()
     return { item ->
         if (item is GameItem.Built) {
             viewModel.group = GamesViewModel.NX2ARM
         } else {
+            view.switchLaunch()
             RecentPlays.record(ctx, item.key)
             viewModel.splash = item
             viewModel.play(item) { words(it, groupName(item)) }

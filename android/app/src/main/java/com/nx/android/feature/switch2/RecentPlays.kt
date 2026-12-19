@@ -3,6 +3,7 @@ package com.nx.android.feature.switch2
 import android.content.Context
 import com.nx.android.feature.games.GameItem
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The Switch home's memory: which games were played lately, in what order, and which ones the
@@ -17,6 +18,7 @@ object RecentPlays {
     private const val PREFS = "nx2a"
     private const val ORDER_KEY = "home.recent"
     private const val HIDDEN_KEY = "home.hidden"
+    private const val PLAYED_KEY = "home.played"
     private const val MAX_KEPT = 50
 
     /** One entry of the home rail: a game, or the trailing "All Ports" card. */
@@ -35,13 +37,37 @@ object RecentPlays {
         return shown.map { RailEntry.Game(it) } + RailEntry.AllPorts
     }
 
-    /** A game was launched: it goes to the front of the recent list. */
+    /** A game was launched: it goes to the front of the recent list, and its time is kept. */
     fun record(context: Context, key: String) {
         val order = readOrder(context).toMutableList()
         order.remove(key)
         order.add(0, key)
-        writeOrder(context, order.take(MAX_KEPT))
+        val kept = order.take(MAX_KEPT)
+        writeOrder(context, kept)
+        // the launch time, for the home's "played 3 days ago"; only the kept games keep theirs
+        val played = readPlayed(context)
+        val next = JSONObject()
+        for (k in kept) {
+            if (k == key) next.put(k, System.currentTimeMillis())
+            else if (played.has(k)) next.put(k, played.optLong(k))
+        }
+        prefs(context).edit().putString(PLAYED_KEY, next.toString()).apply()
     }
+
+    /** When the game was last launched from the app (epoch milliseconds), or null if never. */
+    fun playedAt(context: Context, key: String): Long? {
+        val played = readPlayed(context)
+        return if (played.has(key)) played.optLong(key).takeIf { it > 0L } else null
+    }
+
+    private fun readPlayed(context: Context): JSONObject =
+        try {
+            JSONObject(prefs(context).getString(PLAYED_KEY, "{}") ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Take a game off the home screen (it stays in Ports). */
     fun hide(context: Context, key: String) {

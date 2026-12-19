@@ -116,6 +116,16 @@ private fun nxColors(mode: SwitchThemeMode) = when (mode) {
         error = NxPalette.Danger,
         onError = Color(0xFFFFFFFF),
         outlineVariant = Color(0x1F000000),
+        // menus, dialogs and sheets sit on the theme's own surfaces, never Material's default tinted ones
+        // (the lavender of a stock DropdownMenu): flat white on Basic White
+        surfaceTint = Color.Transparent,
+        surfaceBright = NxPalette.Surface,
+        surfaceDim = NxPalette.Background,
+        surfaceContainerLowest = NxPalette.Surface,
+        surfaceContainerLow = NxPalette.Surface,
+        surfaceContainer = NxPalette.Surface,
+        surfaceContainerHigh = NxPalette.Surface,
+        surfaceContainerHighest = Color(0xFFE9E9EB),
     )
     SwitchThemeMode.BLACK -> darkColorScheme(
         primary = NxPalette.Cream,
@@ -131,6 +141,15 @@ private fun nxColors(mode: SwitchThemeMode) = when (mode) {
         error = NxPalette.Danger,
         onError = Color(0xFF141416),
         outlineVariant = Color(0x15FFFFFF),
+        // the same for Basic Black: its grey surface, no tint
+        surfaceTint = Color.Transparent,
+        surfaceBright = Color(0xFF3A3A3C),
+        surfaceDim = NxPalette.Background,
+        surfaceContainerLowest = NxPalette.Background,
+        surfaceContainerLow = NxPalette.Surface,
+        surfaceContainer = NxPalette.Surface,
+        surfaceContainerHigh = NxPalette.Surface,
+        surfaceContainerHighest = Color(0xFF3A3A3C),
     )
 }
 
