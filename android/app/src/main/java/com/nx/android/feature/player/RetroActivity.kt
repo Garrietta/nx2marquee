@@ -111,8 +111,18 @@ class RetroActivity : ComponentActivity() {
             PlayerCrashes.step(this, "create failed: ${t.javaClass.simpleName}")
             NxLog.e(LOG, "the player could not start", t)
             runCatching { java.io.File(PlayerCrashes.logsDir(this), "player-exception.txt").writeText(t.stackTraceToString()) }
-            Toast.makeText(this, "The player could not start: $t", Toast.LENGTH_LONG).show()
-            finish()
+            // on screen until it is read (a toast from a page that closes at once was easy to miss)
+            runCatching {
+                setContentView(android.widget.TextView(this).apply {
+                    text = "The player could not start\n\n$t\n\nThe details are in Marquee/Logs/player-exception.txt.\n\nTap to close"
+                    setTextColor(android.graphics.Color.WHITE)
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    gravity = android.view.Gravity.CENTER
+                    val pad = (24 * resources.displayMetrics.density).toInt()
+                    setPadding(pad, pad, pad, pad)
+                    setOnClickListener { finish() }
+                })
+            }.onFailure { finish() }
         }
     }
 
@@ -550,6 +560,10 @@ class RetroActivity : ComponentActivity() {
     }
 
     private fun immersive() {
+        // the window's decor first: before the page's content is set there is none yet, and the window's insets
+        // controller is read off it (a NullPointerException in PhoneWindow.getInsetsController otherwise, which
+        // closed the player on every start)
+        window.decorView
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {

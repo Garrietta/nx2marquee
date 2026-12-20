@@ -13,10 +13,29 @@ echo "installing..."
 adb install -r -g marquee.apk > "$out/install.txt" 2>&1; cat "$out/install.txt"
 adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
 adb shell mkdir -p /sdcard/ROMs/gba /sdcard/ROMs/nds /sdcard/ROMs/nes
-# test files: not games (the cores reject them), enough to reach the core's load
-head -c 4096 /dev/urandom > t.gba; adb push t.gba /sdcard/ROMs/gba/test.gba
-head -c 4096 /dev/urandom > t.nds; adb push t.nds /sdcard/ROMs/nds/test.nds
-head -c 4096 /dev/urandom > t.nes; adb push t.nes /sdcard/ROMs/nes/test.nes
+# test programs written here (no game): an NES and a GBA one that each paint the screen red and loop, so a start
+# that works shows red; the DS file is noise (the core's own handling of a bad file)
+python3 - <<'PY'
+import struct
+# NES: NROM, 16 KB PRG + 8 KB CHR; palette 0 = red, background on, loop
+code = bytes([0xA9,0x3F,0x8D,0x06,0x20, 0xA9,0x00,0x8D,0x06,0x20, 0xA9,0x16,0x8D,0x07,0x20,
+              0xA9,0x08,0x8D,0x01,0x20, 0x4C,0x14,0xC0])
+prg = bytearray(16384); prg[:len(code)] = code
+prg[0x3FFA:0x4000] = bytes([0x00,0xC0]*3)
+open("t.nes","wb").write(b"NES\x1a" + bytes([1,1,0,0]) + bytes(8) + bytes(prg) + bytes(8192))
+# GBA: branch to 0xC0; backdrop = red, display on, loop
+rom = bytearray(0x200)
+rom[0:4] = struct.pack("<I", 0xEA00002E)
+rom[0xB2] = 0x96
+rom[0xBD] = (-(sum(rom[0xA0:0xBD]) + 0x19)) & 0xFF
+words = [0xE3A00405, 0xE3A0101F, 0xE1C010B0, 0xE3A00301, 0xE3A01000, 0xE1C010B0, 0xEAFFFFFE]
+rom[0xC0:0xC0+4*len(words)] = b"".join(struct.pack("<I", w) for w in words)
+open("t.gba","wb").write(bytes(rom))
+PY
+head -c 4096 /dev/urandom > t.nds
+adb push t.gba /sdcard/ROMs/gba/test.gba
+adb push t.nds /sdcard/ROMs/nds/test.nds
+adb push t.nes /sdcard/ROMs/nes/test.nes
 for sys in gba nds nes; do
   case $sys in gba) f=/sdcard/ROMs/gba/test.gba ;; nds) f=/sdcard/ROMs/nds/test.nds ;; nes) f=/sdcard/ROMs/nes/test.nes ;; esac
   adb logcat -c
@@ -28,8 +47,24 @@ for sys in gba nds nes; do
   adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" > "$out/top-$sys.txt"
   adb shell pidof $pkg:retro > "$out/pid-$sys.txt"
   adb logcat -d -v threadtime > "$out/logcat-$sys.txt"
-  grep -E "FATAL|AndroidRuntime|MarqueePlayer|libretrodroid|RetroActivity|Exception|Error" "$out/logcat-$sys.txt" | head -80
+  echo "-- top: $(cat "$out/top-$sys.txt" | tr -s ' ' | head -2 | tr '\n' ' ')"
+  echo "-- player pid: $(cat "$out/pid-$sys.txt")"
+  pid=$(cat "$out/pid-$sys.txt")
+  # the player's process: everything it logged (its pid, or the dead one's from the start line)
+  [ -z "$pid" ] && pid=$(grep -oE "Start proc ([0-9]+):$pkg:retro" "$out/logcat-$sys.txt" | tail -1 | grep -oE "[0-9]+" | head -1)
+  echo "-- player log (pid $pid):"
+  [ -n "$pid" ] && grep -E "^[0-9-]+ [0-9:.]+ +$pid " "$out/logcat-$sys.txt" | grep -vE " [VD] " | cut -c1-300 | head -120
+  echo "-- crashes:"
+  grep -E "FATAL|AndroidRuntime|DEBUG   :|libc    :|Fatal signal" "$out/logcat-$sys.txt" | cut -c1-300 | head -60
+  # the screen, small, in the log (artifacts can be out of reach): between the markers, base64 JPEG
+  if command -v ffmpeg > /dev/null; then
+    ffmpeg -loglevel error -y -i "$out/screen-$sys.png" -vf scale=270:-2 -q:v 8 "$out/screen-$sys.jpg" && {
+      echo "-- screen-$sys.jpg base64 begin"; base64 -w 0 "$out/screen-$sys.jpg"; echo; echo "-- screen-$sys.jpg base64 end"; }
+  fi
 done
+echo "-- Marquee/Logs:"
+adb shell ls -la /sdcard/Marquee/Logs
+adb shell cat /sdcard/Marquee/Logs/player-session.txt 2>/dev/null | head -40
 adb shell ls -la /sdcard/Marquee/Logs > "$out/marquee-logs.txt" 2>&1
 adb pull /sdcard/Marquee/Logs "$out/Logs" > /dev/null 2>&1 || true
 true
