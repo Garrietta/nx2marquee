@@ -400,6 +400,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // the player's page can die before it ever shows, leaving this page resumed all along: its focus coming back
+        // is the moment to say so
+        if (hasFocus) com.nx.android.feature.player.PlayerCrashes.check(this)
+    }
+
     override fun onResume() {
         super.onResume()
         // the built-in player's process died on its own since the last look: say so, with a report to send
