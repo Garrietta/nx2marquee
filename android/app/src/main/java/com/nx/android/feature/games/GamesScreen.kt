@@ -319,6 +319,7 @@ private fun groupName(item: GameItem): String = when (item) {
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"
     is GameItem.Ported -> item.game.platform
+    is GameItem.Peanuts -> "Peanuts"
 }
 
 /** No cover: an app's icon, or the system's name over the game's title. */

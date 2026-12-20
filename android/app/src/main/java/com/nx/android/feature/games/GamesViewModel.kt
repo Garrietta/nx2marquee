@@ -1,5 +1,12 @@
 package com.nx.android.feature.games
 
+import android.content.Context
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.nxnative.android.PeanutsEmbed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +78,14 @@ sealed interface GameItem {
         override val group get() = GamesViewModel.PORTS
         override val artKey get() = key
     }
+
+    /** A Switch game on the Peanuts Native engine's list (peanuts/README.md); [ready]: built, so Play starts it. */
+    data class Peanuts(val titleId: String, val name: String, val ready: Boolean, override val rename: String? = null) : GameItem {
+        override val key get() = "peanuts:$titleId"
+        override val title get() = rename ?: name
+        override val group get() = GamesViewModel.PEANUTS
+        override val artKey get() = "switch:${titleId.uppercase()}"
+    }
 }
 
 /** The game under the name the player gave it ([to]; null: its own name). */
@@ -79,6 +94,7 @@ fun GameItem.renamed(to: String?): GameItem = when (this) {
     is GameItem.Rom -> copy(rename = to)
     is GameItem.App -> copy(rename = to)
     is GameItem.Ported -> copy(rename = to)
+    is GameItem.Peanuts -> copy(rename = to)
 }
 
 /** A chip of the tab: what it shows and how many games it holds. */
@@ -100,6 +116,7 @@ class GamesViewModel @Inject constructor(
     val downloads: GameDownloads,
     private val portApps: PortApps,
     private val prefs: PrefsStore,
+    @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
 
     companion object {
@@ -109,6 +126,8 @@ class GamesViewModel @Inject constructor(
         const val NX2ARM = "nx2arm"
         const val ANDROID = "android"
         const val PORTS = "ports"
+        /** The Peanuts Native engine's games. */
+        const val PEANUTS = "peanuts"
     }
 
     /** The chip that is on. */
@@ -165,6 +184,18 @@ class GamesViewModel @Inject constructor(
     /** The port games (Discover's catalog), for the installed ports. */
     var portGames by mutableStateOf<List<PortGame>>(emptyList())
 
+    /** The Peanuts Native engine's games (its Home's list), read again whenever the tab comes back. */
+    var peanutsGames by mutableStateOf<List<PeanutsEmbed.Title>>(emptyList())
+        private set
+
+    private fun refreshPeanuts() {
+        viewModelScope.launch {
+            peanutsGames = withContext(Dispatchers.IO) { runCatching { PeanutsEmbed.games(ctx) }.getOrDefault(emptyList()) }
+        }
+    }
+
+    init { refreshPeanuts() }
+
     val items: List<GameItem> by derivedStateOf {
         val built = library.games.filter { it.pack != null || it.isImported }.map {
             GameItem.Built(it.titleId, switchNames[it.titleId.uppercase()] ?: it.titleId)
@@ -172,16 +203,18 @@ class GamesViewModel @Inject constructor(
         val ported = portGames.mapNotNull { g ->
             g.ports.firstNotNullOfOrNull { p -> portApps.installed[p.id]?.let { GameItem.Ported(g, p, it) } }
         }
-        (built + roms.roms.map { GameItem.Rom(it) } + apps.games.map { GameItem.App(it) } + ported)
+        val peanuts = peanutsGames.map { GameItem.Peanuts(it.titleId, switchNames[it.titleId.uppercase()] ?: it.name, it.ready) }
+        (built + roms.roms.map { GameItem.Rom(it) } + apps.games.map { GameItem.App(it) } + ported + peanuts)
             .map { item -> names[item.key]?.let(item::renamed) ?: item }
             .sortedBy { it.title.lowercase() }
     }
 
     val chips: List<GroupChip> by derivedStateOf {
         val counts = items.groupingBy { it.group }.eachCount()
-        val fixed = listOf(NX2ARM, ANDROID, PORTS)
+        val fixed = listOf(NX2ARM, ANDROID, PORTS, PEANUTS)
         listOf(GroupChip(ALL, "", items.size)) +
             listOfNotNull(GroupChip(NX2ARM, "nx2arm", counts[NX2ARM] ?: 0)) +
+            listOfNotNull(counts[PEANUTS]?.let { GroupChip(PEANUTS, "Peanuts", it) }) +
             counts.filterKeys { it !in fixed }.map { (id, n) -> GroupChip(id, GameSystems.byId(id)?.name ?: id, n) }
                 .sortedByDescending { it.count } +
             listOfNotNull(
@@ -204,6 +237,7 @@ class GamesViewModel @Inject constructor(
         is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.title, GameSystems.byId(item.rom.systemId), item.rom.size, rom = true)
         is GameItem.App -> ArtRequest(item.artKey, "${item.game.label}.apk", item.title, null, android = true)
         is GameItem.Ported -> ArtRequest(item.artKey, item.game.title, item.title, null)
+        is GameItem.Peanuts -> ArtRequest(item.artKey, "${item.name}.nsp", item.title, GameSystems.byId("switch"))
         is GameItem.Built -> ArtRequest(item.artKey, "${item.name}.nsp", item.title, GameSystems.byId("switch"))
     }
 
@@ -244,6 +278,7 @@ class GamesViewModel @Inject constructor(
             is GameItem.App -> if (!apps.launch(item.game.packageName)) say(words(LaunchResult.Gone))
             is GameItem.Ported -> if (!portApps.launch(item.packageName)) say(words(LaunchResult.Gone))
             is GameItem.Built -> Unit
+            is GameItem.Peanuts -> if (runCatching { ctx.startActivity(PeanutsEmbed.play(ctx, item.titleId)) }.isFailure) say(words(LaunchResult.Gone))
         }
     }
 
@@ -251,6 +286,7 @@ class GamesViewModel @Inject constructor(
     fun refreshApps() {
         apps.refresh()
         emulators.refresh()
+        refreshPeanuts()
     }
 
     private fun say(word: String?) {

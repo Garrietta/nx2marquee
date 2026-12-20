@@ -1194,6 +1194,7 @@ private fun railGroupName(item: GameItem): String = when (item) {
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"
     is GameItem.Ported -> item.game.platform
+    is GameItem.Peanuts -> "Peanuts"
 }
 
 /**
