@@ -71,8 +71,12 @@ The player's RomM server (https://romm.app) is a library to download from: `data
 
 - **ROMs** (`data/catalog/RomLibrary.kt`, `domain/catalog/`): *Scan phone* walks every storage volume
   (an SD card too), skipping hidden folders, Android's own folder and the media folders (DCIM,
-  Pictures, Movies, Music...). ROM folders the player adds (Settings → Games) are read again on every
-  refresh. The list is kept on disk (`files/catalog/roms.json`).
+  Pictures, Movies, Music...). ROM folders the player adds (Settings → Games) are read again quietly in
+  the background, a few seconds after the app starts and whenever it comes back to the front (at most every
+  two minutes), and the list changes only by what that reading found (`domain/catalog/RomRefresh.kt`): a
+  folder or card that cannot be read keeps its games, a game goes only when its file is known to be gone,
+  and storage that is not ready yet (right after an update) changes nothing. The list is kept on disk
+  (`files/catalog/roms.json`, the one before it as `roms.json.bak`), so the app opens on it at once.
   A file's system is decided by `GameSystems.identify`: the nearest of its three folders that names
   a system (`SNES`, `PlayStation`, NX Redux's `Super Nintendo (SFC)`) when that system reads the
   extension, else an extension only one system uses. Extensions other files use too (`.iso`, `.chd`,

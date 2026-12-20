@@ -287,6 +287,8 @@ class GamesViewModel @Inject constructor(
         apps.refresh()
         emulators.refresh()
         refreshPeanuts()
+        // the ROM folders, read again quietly (at most every two minutes): new games join, deleted ones go
+        roms.refresh()
     }
 
     private fun say(word: String?) {

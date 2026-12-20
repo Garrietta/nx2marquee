@@ -11,6 +11,7 @@ import com.nx.android.core.di.ApplicationCoroutineScope
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.catalog.RomFile
+import com.nx.android.domain.catalog.RomRefresh
 import com.nx.android.domain.catalog.RomScan
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -19,6 +20,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -29,8 +31,13 @@ data class ScanProgress(val folders: Int, val found: Int, val whole: Boolean)
 
 /**
  * The ROMs on the phone, for the Games tab: a scan of the whole phone (Scan phone: every storage
- * volume, the media folders and Android's own skipped) and the player's ROM folders (read again on
- * every refresh). The list is kept on disk, so the tab opens on it at once.
+ * volume, the media folders and Android's own skipped) and the player's ROM folders.
+ *
+ * The list is kept on disk (with a backup of the one before), so the app opens on it at once, after an
+ * update too. A quiet refresh then reads the ROM folders again in the background - shortly after the
+ * app starts, and whenever it comes back to the front - and changes the list only by what it could read
+ * ([RomRefresh]): a folder or a card it could not read keeps its games, a game goes only when its file is
+ * known to be gone, and the storage not being ready (right after an update or a restart) changes nothing.
  */
 @Singleton
 class RomLibrary @Inject constructor(
@@ -45,6 +52,10 @@ class RomLibrary @Inject constructor(
     }
 
     private val index = File(File(paths.files, "catalog"), "roms.json")
+    private val backup = File(index.path + ".bak")
+
+    /** When the folders were last read in the background (0: not yet in this process). */
+    @Volatile private var refreshedAt = 0L
 
     var roms by mutableStateOf<List<RomFile>>(emptyList())
         private set
@@ -66,13 +77,44 @@ class RomLibrary @Inject constructor(
         folders = prefs.array(FOLDERS).let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         scannedAt = prefs.str(SCANNED_AT).toLongOrNull() ?: 0L
         scope.launch(Dispatchers.IO) {
-            val kept = read()
-            roms = kept
-            // a file deleted since: gone from the list
-            val present = kept.filter { File(it.path).isFile }
-            if (present.size != kept.size) {
-                roms = present
-                write(present)
+            // the kept list at once, as it was: nothing is dropped before the folders have been read again
+            roms = read()
+            // then a quiet look at the folders, once the app has settled
+            delay(3_000)
+            refresh(force = true)
+        }
+    }
+
+    /** Whether the phone's storage can be read now (it may not be, for a moment, after an update or a restart). */
+    private fun storageReady(): Boolean =
+        Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED &&
+            Environment.getExternalStorageDirectory().listFiles() != null
+
+    /**
+     * Reads the ROM folders again in the background, without the scan's progress, and updates the list (and the
+     * kept copy) by what it read. At most once every two minutes unless [force]d; nothing while a scan runs.
+     */
+    fun refresh(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - refreshedAt < 120_000) return
+        if (job?.isActive == true) return
+        refreshedAt = now
+        job = scope.launch(Dispatchers.IO) {
+            if (!storageReady()) { refreshedAt = 0L; return@launch }   // tried again at the next resume
+            val read = HashMap<String, List<RomFile>>()
+            for (folder in folders) {
+                val dir = File(folder)
+                if (dir.isDirectory && dir.listFiles() != null) read[folder] = RomScan.walk(dir, false)
+            }
+            val volumes = roots().map { it.path.trimEnd('/') + "/" }
+            val next = RomRefresh.merge(roms, read) { path ->
+                // its volume is readable: the file's presence is known; otherwise it is not
+                val vol = volumes.firstOrNull { path.startsWith(it) }
+                if (vol != null && File(vol).listFiles() != null) File(path).isFile else null
+            }
+            if (RomRefresh.worthWriting(roms, next, readAnything = read.isNotEmpty())) {
+                roms = next
+                write(next)
             }
         }
     }
@@ -145,7 +187,8 @@ class RomLibrary @Inject constructor(
                 }
                 found = result.size
             }
-            if (!cancelled) {
+            // the storage not readable (right after an update, say): the kept list stands
+            if (!cancelled && (storageReady() || result.isNotEmpty())) {
                 val merged = if (whole) result else {
                     val roots = folderFiles.map { it.path.trimEnd('/') + "/" }
                     roms.filter { rom -> roots.none { rom.path.startsWith(it) } && File(rom.path).isFile } + result
@@ -153,6 +196,7 @@ class RomLibrary @Inject constructor(
                 val list = merged.distinctBy { it.path }.sortedBy { it.title.lowercase() }
                 roms = list
                 write(list)
+                refreshedAt = System.currentTimeMillis()
                 if (whole) {
                     scannedAt = System.currentTimeMillis()
                     prefs.put(SCANNED_AT, scannedAt.toString())
@@ -162,23 +206,34 @@ class RomLibrary @Inject constructor(
         }
     }
 
-    private fun read(): List<RomFile> = runCatching {
-        if (!index.isFile) return emptyList()
-        val a = JSONObject(index.readText()).optJSONArray("roms") ?: return emptyList()
+    /** The kept list: the index, or its backup when the index is missing or cannot be read. */
+    private fun read(): List<RomFile> = parse(index) ?: parse(backup) ?: emptyList()
+
+    private fun parse(file: File): List<RomFile>? = runCatching {
+        if (!file.isFile) return null
+        val a = JSONObject(file.readText()).optJSONArray("roms") ?: return null
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
             val p = o.optString("p").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             RomFile(p, o.optString("s"), o.optLong("z"))
         }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
-    private suspend fun write(list: List<RomFile>) = withContext(Dispatchers.IO) {
+    /** Writes the list through a temporary file; the list it replaces (when it held games) becomes the backup. */
+    @Synchronized
+    private fun writeNow(list: List<RomFile>) {
         runCatching {
             index.parentFile?.mkdirs()
             val a = JSONArray()
             for (r in list) a.put(JSONObject().put("p", r.path).put("s", r.systemId).put("z", r.size))
             val tmp = File(index.path + ".tmp")
             tmp.writeText(JSONObject().put("roms", a).toString())
-            tmp.renameTo(index)
+            if (index.isFile && (parse(index)?.isNotEmpty() == true)) index.copyTo(backup, overwrite = true)
+            if (!tmp.renameTo(index)) {
+                index.delete()
+                tmp.renameTo(index)
+            }
         }
     }
+
+    private suspend fun write(list: List<RomFile>) = withContext(Dispatchers.IO) { writeNow(list) }
 }
