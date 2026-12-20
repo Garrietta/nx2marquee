@@ -443,6 +443,7 @@ private fun errorText(e: RommError): String = stringResource(
         RommError.UNREACHABLE -> R.string.romm_err_unreachable
         RommError.SIGN_IN -> R.string.romm_err_sign_in
         RommError.CODE -> R.string.romm_err_code
+        RommError.TOKEN -> R.string.romm_err_token
         RommError.TOO_MANY -> R.string.romm_err_too_many
         RommError.SERVER -> R.string.romm_err_server
     },

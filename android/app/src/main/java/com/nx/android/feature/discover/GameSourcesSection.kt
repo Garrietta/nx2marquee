@@ -22,12 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.data.catalog.RommError
 import com.nx.android.data.catalog.RommLibrary
+import com.nx.android.domain.catalog.RommApi
 import com.nx.android.feature.switch2.rommErrorText
 import kotlinx.coroutines.launch
 import com.nx.android.core.ui.components.CapsuleButton
@@ -64,8 +66,9 @@ fun GameSourcesSection(viewModel: DiscoverViewModel, onRequest: (PickerRequest) 
 }
 
 /**
- * The player's RomM server: its address, then a pairing code (RomM's Client API Tokens make one; it is
- * traded for a token that does not expire) or a username and password. Once in: the server, its games,
+ * The player's RomM server: its address, then a Client API Token made in RomM (pasted as it is, rmm_...)
+ * or the 8-digit pairing code RomM gives for one (traded for it here) — one field takes either — or a
+ * username and password. Once in: the server, its games,
  * Sync and Sign out. The games themselves are on the RomM page (the home's cloud button).
  */
 @Composable
@@ -110,24 +113,26 @@ private fun RommBlock(romm: RommLibrary) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = code,
-                onValueChange = { code = it.take(12) },
+                onValueChange = { code = it.trim().take(80) },
                 label = { Text(stringResource(R.string.romm_code)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = if (RommApi.isToken(code)) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.weight(1f),
             )
+            val token = RommApi.isToken(code)
             CapsuleButton(
-                stringResource(R.string.romm_pair),
+                stringResource(if (token) R.string.romm_connect else R.string.romm_pair),
                 onClick = {
                     busy = true
                     scope.launch {
-                        failed = romm.pair(address, code)
+                        failed = if (token) romm.useToken(address, code) else romm.pair(address, code)
                         busy = false
                         if (failed == null) code = ""
                     }
                 },
                 modifier = Modifier.padding(start = 10.dp),
-                enabled = !busy && address.isNotBlank() && code.count { it.isDigit() } >= 6,
+                enabled = !busy && address.isNotBlank() && (token || code.count { it.isDigit() } >= 6),
             )
         }
         Hint(stringResource(R.string.romm_or), size = 11.sp)

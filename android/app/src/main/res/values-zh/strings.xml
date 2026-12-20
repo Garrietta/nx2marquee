@@ -190,9 +190,10 @@
     <string name="home_all_ports_note">全部游戏：已移植的、手机上的、来源里的。</string>
     <string name="romm_library">RomM 游戏库</string>
     <string name="romm_source">RomM</string>
-    <string name="romm_hint">浏览你的 RomM 服务器上的游戏并下载到手机（按系统存进 ROMs/，并出现在主页）。在 RomM 里打开 Client API Tokens，新建一个令牌并选择配对，把 8 位配对码填在这里；也可以用用户名和密码登录。</string>
+    <string name="romm_hint">浏览你的 RomM 服务器上的游戏并下载到手机（按系统存进 ROMs/，并出现在主页）。在 RomM 里打开 Client API Tokens 新建一个令牌：把令牌（rmm_…）粘贴到这里，或选择配对后填入 8 位配对码；也可以用用户名和密码登录。</string>
     <string name="romm_address">服务器地址</string>
-    <string name="romm_code">配对码</string>
+    <string name="romm_code">API 令牌或配对码</string>
+    <string name="romm_connect">连接</string>
     <string name="romm_pair">配对</string>
     <string name="romm_or">或者登录</string>
     <string name="romm_user">用户名</string>
@@ -217,6 +218,7 @@
     <string name="romm_err_unreachable">连不上服务器。请检查地址（局域网地址要写 http://），以及手机是否在它的网络里。</string>
     <string name="romm_err_sign_in">服务器拒绝了登录。请在 设置 › 游戏来源 里重新登录。</string>
     <string name="romm_err_code">配对码不对、已用过或已过期（一个码只有 5 分钟）。请在 RomM 里重新生成。</string>
+    <string name="romm_err_token">服务器拒绝了这个令牌。请确认复制完整，且没有过期或被撤销。</string>
     <string name="romm_err_too_many">这台手机尝试次数太多。请等一分钟再试。</string>
     <string name="romm_err_server">服务器的回答不对。它是 RomM 4 或更新的版本吗？</string>
     <string name="poster_change">更换海报</string>

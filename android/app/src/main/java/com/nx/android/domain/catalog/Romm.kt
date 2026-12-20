@@ -122,6 +122,9 @@ object RommApi {
         JSONObject(body).optString("raw_token").takeIf { it.isNotBlank() }
     }.getOrNull()
 
+    /** What was typed is a Client API Token (rmm_ and its hex), not a pairing code. */
+    fun isToken(typed: String): Boolean = typed.trim().startsWith("rmm_") && typed.trim().length > 8
+
     /** A pairing code as typed: its digits only ("1234-5678" and "1234 5678" are the same code). */
     fun pairCode(typed: String): String = typed.filter { it.isLetterOrDigit() }
 

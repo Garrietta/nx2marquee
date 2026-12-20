@@ -39,11 +39,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Why talking to the RomM server failed (the page words each one). */
-enum class RommError { UNREACHABLE, SIGN_IN, CODE, TOO_MANY, SERVER }
+enum class RommError { UNREACHABLE, SIGN_IN, CODE, TOKEN, TOO_MANY, SERVER }
 
 /**
- * The player's RomM server (https://romm.app): signed in with a pairing code (RomM's web page, Client
- * API Tokens, makes one; it is traded for a long-lived token) or a username and password, its game list
+ * The player's RomM server (https://romm.app): signed in with a Client API Token made in RomM's web
+ * page (pasted as it is, or traded for through a pairing code) or a username and password, its game list
  * synced onto the phone (catalog/romm.json, so the page opens on it at once), and its games downloaded
  * into the ROMs folder — ROMs/<system>/ under the phone's storage — where they join the library like any
  * ROM a scan finds, with the server's own cover as their art. A game of several files comes as a zip and
@@ -161,6 +161,26 @@ class RommLibrary @Inject constructor(
             404, 400, 422 -> RommError.CODE
             429 -> RommError.TOO_MANY
             401, 403 -> RommError.SIGN_IN
+            else -> RommError.SERVER
+        }
+    }
+
+    /**
+     * Signs in with a Client API Token made in RomM (rmm_..., checked against the server before it is
+     * kept); null when it worked. The list syncs after.
+     */
+    suspend fun useToken(address: String, token: String): RommError? = withContext(Dispatchers.IO) {
+        val base = RommApi.origin(address)
+        val raw = token.trim()
+        val answer = request(RommApi.checkUrl(base), "GET", null, mapOf("Authorization" to "Bearer $raw"))
+            ?: return@withContext RommError.UNREACHABLE
+        when (answer.first) {
+            in 200..299 -> {
+                save(base, user = "", token = raw, password = "")
+                sync()
+                null
+            }
+            401, 403 -> RommError.TOKEN
             else -> RommError.SERVER
         }
     }

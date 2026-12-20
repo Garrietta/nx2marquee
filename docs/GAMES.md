@@ -46,10 +46,11 @@ Ports, Community, Settings) floating over the bottom. The submenus open as sheet
 The player's RomM server (https://romm.app) is a library to download from: `data/catalog/RommLibrary.kt`,
 `domain/catalog/Romm.kt`, the page `feature/switch2/RommPage.kt`.
 
-- **Signing in** (Settings → Game sources → RomM): the server's address, then a pairing code — in RomM,
-  Client API Tokens, make a token and choose Pair; the 8-digit code is traded at
-  `POST /api/client-tokens/exchange` for a token that does not expire (`Authorization: Bearer rmm_…`) —
-  or a username and password (HTTP Basic). Both are kept with the app's other secrets, encrypted.
+- **Signing in** (Settings → Game sources → RomM): the server's address, then a Client API Token made in
+  RomM (Client API Tokens; pasted as it is, `rmm_…`, and checked against the server before it is kept) or
+  the 8-digit code RomM's Pair gives for one (traded at `POST /api/client-tokens/exchange`) — the one
+  field takes either; the token is sent as `Authorization: Bearer rmm_…` — or a username and password
+  (HTTP Basic). Both are kept with the app's other secrets, encrypted.
 - **The list**: `GET /api/roms`, 500 a page (`limit`/`offset`, without the provider metadata), kept in
   `files/catalog/romm.json` so the page opens on it at once; Sync reads it again, and an open page reads
   it again when it is more than a day old. RomM's platforms are the app's systems by slug

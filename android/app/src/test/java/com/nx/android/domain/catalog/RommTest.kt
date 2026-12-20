@@ -32,6 +32,9 @@ class RommTest {
         assertEquals("https://images.igdb.com/a.jpg", RommApi.coverUrl("https://r.x", "https://images.igdb.com/a.jpg"))
         assertNull(RommApi.coverUrl("https://r.x", ""))
         assertEquals("12345678", RommApi.pairCode("1234-5678 "))
+        assertTrue(RommApi.isToken(" rmm_abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"))
+        assertFalse(RommApi.isToken("12345678"))
+        assertFalse(RommApi.isToken("rmm_"))
     }
 
     @Test
