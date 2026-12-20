@@ -1,0 +1,56 @@
+// Host check for JniString against a fake JNIEnv (any JDK's jni.h). From the repo root:
+//   jdk=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home out=$(mktemp -d)/jnistring_test && clang++ -std=c++17 -Ilibretrodroid/src/main/cpp \
+//     -I"$jdk/include" -I"$jdk/include/darwin" libretrodroid/src/test/cpp/jnistring_test.cpp \
+//     libretrodroid/src/main/cpp/utils/jnistring.cpp libretrodroid/src/main/cpp/utils/utf8.cpp -o "$out" && "$out"
+#include "utils/jnistring.h"
+
+#include <cstdio>
+#include <string>
+#include <type_traits>
+
+#include "check.h"
+
+// The JDK and the NDK name the function table differently; the field's type works for both.
+using FunctionTable = std::remove_const_t<std::remove_pointer_t<decltype(JNIEnv::functions)>>;
+
+static int getCalls = 0;
+static int releaseCalls = 0;
+static int nullCalls = 0;
+
+static const char* JNICALL fakeGet(JNIEnv*, jstring s, jboolean*) {
+    getCalls++;
+    if (s == nullptr) { nullCalls++; return nullptr; }
+    return reinterpret_cast<const char*>(s);
+}
+
+static void JNICALL fakeRelease(JNIEnv*, jstring s, const char*) {
+    releaseCalls++;
+    if (s == nullptr) nullCalls++;
+}
+
+int main() {
+    FunctionTable table {};
+    table.GetStringUTFChars = fakeGet;
+    table.ReleaseStringUTFChars = fakeRelease;
+    JNIEnv env {};
+    env.functions = &table;
+
+    // A jstring here is the address of its text: the fake hands it straight back.
+    static const char text[] = "core_option";
+    {
+        JniString s(&env, reinterpret_cast<jstring>(const_cast<char*>(text)));
+        check(s.stdString() == "core_option", "a string reads back");
+    }
+    check(getCalls == 1 && releaseCalls == 1, "a string is got and released once");
+
+    getCalls = releaseCalls = 0;
+    {
+        JniString s(&env, nullptr);
+        check(s.stdString().empty(), "null reads as empty");
+    }
+    check(nullCalls == 0, "null is never handed to JNI");
+    check(getCalls == 0 && releaseCalls == 0, "null is neither got nor released");
+
+    if (failures == 0) std::printf("jnistring_test: all passed\n");
+    return failures == 0 ? 0 : 1;
+}

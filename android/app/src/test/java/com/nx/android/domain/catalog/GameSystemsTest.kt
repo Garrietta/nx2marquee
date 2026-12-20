@@ -86,7 +86,7 @@ class GameSystemsTest {
         }
         val snes = GameSystems.byId("snes")!!
         // NX Redux plays the SNES; then RetroArch with its core
-        assertEquals(listOf("nxredux", "retroarch"), EmulatorRecipes.forSystem(snes).map { it.id })
+        assertEquals(listOf("builtin", "nxredux", "retroarch"), EmulatorRecipes.forSystem(snes).map { it.id })
         assertEquals("/data/data/com.retroarch.aarch64/cores/snes9x_libretro_android.so", EmulatorRecipes.retroarchCore(snes, "com.retroarch.aarch64"))
     }
 

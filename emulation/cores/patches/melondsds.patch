@@ -1,0 +1,2862 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 49d182d..9868bba 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -30,6 +30,13 @@ a design goal is to avoid a 2.x release for as long as possible.
+   for setting the initial second of the emulated console's clock
+   when Starting Time Mode is Absolute.
+   [#302](https://github.com/JesseTG/melonds-ds/issues/302)
++- Added support for RetroArch's video views,
++  which let the frontend arrange the emulated screens itself
++  with its own screen layout, stereo 3D modes, headset output,
++  and a shader for each screen.
++  The new "Frontend Screen Layout" core option controls it;
++  on its default of Auto, the frontend takes over in its stereo 3D modes and on a headset,
++  and in its 2D mode wherever that looks the same as the current screen layout.
+ 
+ ### Changed
+ 
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 30aefe1..be99ae4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -77,9 +77,7 @@ set(ENABLE_OGLRENDERER ${ENABLE_OPENGL})
+ set(OPENGL_PROFILE ${DEFAULT_OPENGL_PROFILE} CACHE STRING "OpenGL profile to use if OpenGL is enabled. Valid values are 'OpenGL', 'OpenGLES2', 'OpenGLES3', 'OpenGLES31', and 'OpenGLES32'.")
+ set_property(CACHE OPENGL_PROFILE PROPERTY STRINGS OpenGL OpenGLES2 OpenGLES3)
+ 
+-if (ENABLE_OPENGL AND (NOT OPENGL_PROFILE STREQUAL "OpenGL"))
+-    message(FATAL_ERROR "melonDS does not support OpenGL ES yet")
+-endif()
++# GLES: melonDS carries the melonDS-android-lib GLES port (cores/patches/melonds.patch)
+ 
+ if (APPLE)
+     # Apple's OpenGL stops at 4.1, but melonDS's compute renderer needs 4.3
+diff --git a/src/libretro/CMakeLists.txt b/src/libretro/CMakeLists.txt
+index d8b1062..dbffea4 100644
+--- a/src/libretro/CMakeLists.txt
++++ b/src/libretro/CMakeLists.txt
+@@ -76,6 +76,7 @@ add_library(melondsds_libretro ${LIBRARY_TYPE}
+     input/solar.hpp
+     libretro.cpp
+     libretro.hpp
++    libretro_views.h
+     math.hpp
+     message/error.cpp
+     message/error.hpp
+@@ -86,6 +87,11 @@ add_library(melondsds_libretro ${LIBRARY_TYPE}
+     net/net.hpp
+     net/mp.cpp
+     net/mp.hpp
++    net/wmb.cpp
++    net/wmb.hpp
++    net/wmb_mailbox.h
++    net/wmb_session.cpp
++    net/wmb_session.hpp
+     platform/aac.cpp
+     platform/file.cpp
+     platform/lan.cpp
+diff --git a/src/libretro/PlatformOGLPrivate.h b/src/libretro/PlatformOGLPrivate.h
+index 8abec16..e3a2610 100644
+--- a/src/libretro/PlatformOGLPrivate.h
++++ b/src/libretro/PlatformOGLPrivate.h
+@@ -21,6 +21,10 @@
+ #define GL_SILENCE_DEPRECATION
+ #endif
+ 
++#if defined(HAVE_OPENGLES3)
++// glsym's ES3 headers lack the 3.1/3.2 symbols the melonDS GL code uses
++#include <GLES3/gl32.h>
++#endif
+ #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+ #include <glsym/glsym.h>
+ #endif
+@@ -219,9 +223,13 @@ RETRO_END_DECLS
+ #define GL_BGRA GL_BGRA_EXT
+ #define glBindFragDataLocation glBindFragDataLocationEXT
+ #define glClearDepth glClearDepthf
++#ifndef HAVE_OPENGLES3
+ #define glColorMaski glColorMaskiEXT
++#endif
+ #define glDepthRange glDepthRangef
++#ifndef HAVE_OPENGLES3
+ #define glFramebufferTexture glFramebufferTextureEXT
++#endif
+ #define glMapBuffer glMapBufferOES
+ 
+ #ifndef GL_READ_ONLY
+diff --git a/src/libretro/config/config.cpp b/src/libretro/config/config.cpp
+index 641ce91..da371c9 100644
+--- a/src/libretro/config/config.cpp
++++ b/src/libretro/config/config.cpp
+@@ -844,6 +844,13 @@ static void MelonDsDs::config::ParseScreenOptions(CoreConfig& config) noexcept {
+         config.SetSmallScreenLayout(HybridSideScreenDisplay::Both);
+     }
+ 
++    if (optional<bool> value = MelonDsDs::ParseFrontendLayout(get_variable(FRONTEND_LAYOUT))) {
++        config.SetFrontendLayout(*value);
++    } else {
++        retro::warn("Failed to get value for {}; defaulting to {}", FRONTEND_LAYOUT, values::AUTO);
++        config.SetFrontendLayout(true);
++    }
++
+     if (optional<unsigned> value = MelonDsDs::ParseIntegerInRange(get_variable(NUMBER_OF_SCREEN_LAYOUTS), 1u, MAX_SCREEN_LAYOUTS)) {
+         config.SetNumberOfScreenLayouts(*value);
+     } else {
+diff --git a/src/libretro/config/config.hpp b/src/libretro/config/config.hpp
+index 20c526d..f8d4416 100644
+--- a/src/libretro/config/config.hpp
++++ b/src/libretro/config/config.hpp
+@@ -254,6 +254,10 @@ namespace MelonDsDs {
+         [[nodiscard]] unsigned FlushDelay() const noexcept { return _flushDelay; }
+         void SetFlushDelay(unsigned delay) noexcept { _flushDelay = delay; }
+ 
++        /// Whether the frontend may lay out the screens itself, where it can.
++        [[nodiscard]] bool FrontendLayout() const noexcept { return _frontendLayout; }
++        void SetFrontendLayout(bool frontendLayout) noexcept { _frontendLayout = frontendLayout; }
++
+         [[nodiscard]] unsigned NumberOfScreenLayouts() const noexcept { return _numberOfScreenLayouts; }
+         void SetNumberOfScreenLayouts(unsigned numberOfScreenLayouts) noexcept { _numberOfScreenLayouts = numberOfScreenLayouts; }
+ 
+@@ -507,6 +511,7 @@ namespace MelonDsDs {
+         string _dsiSdImagePath;
+         uint64_t _dsiSdImageSize;
+         unsigned _flushDelay = 120; // TODO: Make configurable
++        bool _frontendLayout = true;
+         unsigned _numberOfScreenLayouts = 1;
+         std::array<ScreenLayout, config::screen::MAX_SCREEN_LAYOUTS> _screenLayouts;
+         unsigned _screenGap = 0;
+diff --git a/src/libretro/config/console.cpp b/src/libretro/config/console.cpp
+index 73b7e24..f4914c2 100644
+--- a/src/libretro/config/console.cpp
++++ b/src/libretro/config/console.cpp
+@@ -648,9 +648,13 @@ static void MelonDsDs::ApplyCommonArgs(const CoreConfig& config, melonDS::NDSArg
+     // melonDS resamples the SPU's output to this rate,
+     // so it has to match the sample rate we report in retro_get_system_av_info.
+     args.OutputSampleRate = MelonDsDs::SAMPLE_RATE;
++    args.JIT = JitArgs(config);
++}
++
++std::optional<melonDS::JITArgs> MelonDsDs::JitArgs(const CoreConfig& config) noexcept {
+ #ifdef JIT_ENABLED
+     if (config.JitEnable()) {
+-        args.JIT = {
++        return melonDS::JITArgs {
+             .MaxBlockSize = config.MaxBlockSize(),
+             .LiteralOptimizations = config.LiteralOptimizations(),
+             .BranchOptimizations = config.BranchOptimizations(),
+@@ -661,12 +665,9 @@ static void MelonDsDs::ApplyCommonArgs(const CoreConfig& config, melonDS::NDSArg
+ #   endif
+         };
+     }
+-    else {
+-        args.JIT = std::nullopt;
+-    }
+-#else
+-    args.JIT = std::nullopt;
+ #endif
++    (void)config;
++    return std::nullopt;
+ }
+ 
+ static unique_ptr<melonDS::NDSCart::CartCommon> MelonDsDs::LoadNdsCart(const CoreConfig& config, const retro::GameInfo& ndsInfo) {
+@@ -1196,7 +1197,14 @@ static void MelonDsDs::CustomizeFirmware(const CoreConfig& config, Firmware& fir
+     // If using generated firmware, we keep the wi-fi settings on the host disk separately.
+     // Wi-fi access point data includes Nintendo WFC settings,
+     // and if we didn't keep them then the player would have to reset them in each session.
+-    if (retro::rfile_ptr file = retro::make_rfile(*wfcsettingspath, RETRO_VFS_FILE_ACCESS_READ)) {
++    // Only for generated firmware, as FlushFirmware writes the file: a native dump keeps its own settings, at offsets of
++    // its own, and copying the generated layout over them breaks the access point checksums, so the firmware's
++    // wireless apps (DS Download Play, PictoChat) hang while starting.
++    const bool generated = header.Identifier == melonDS::GENERATED_FIRMWARE_IDENTIFIER;
++    if (!generated) {
++        retro::debug("Native firmware keeps its own Wi-fi settings; not loading {}\n", *wfcsettingspath);
++    }
++    else if (retro::rfile_ptr file = retro::make_rfile(*wfcsettingspath, RETRO_VFS_FILE_ACCESS_READ)) {
+         // If we have Wi-fi settings to load...
+         constexpr unsigned TOTAL_WFC_SETTINGS_SIZE =
+             3 * (sizeof(Firmware::WifiAccessPoint) + sizeof(Firmware::ExtendedWifiAccessPoint));
+diff --git a/src/libretro/config/console.hpp b/src/libretro/config/console.hpp
+index 1087284..3abc5a1 100644
+--- a/src/libretro/config/console.hpp
++++ b/src/libretro/config/console.hpp
+@@ -18,7 +18,9 @@
+ #define MELONDSDS_CONFIG_CONSOLE_HPP
+ 
+ #include <memory>
++#include <optional>
+ #include <string_view>
++#include <Args.h>
+ #include "std/span.hpp"
+ #include "types.hpp"
+ 
+@@ -98,6 +100,8 @@ namespace MelonDsDs {
+ 
+     /// Modify a console instance with core options that are safe to adjust at runtime.
+     void UpdateConsole(const CoreConfig& config, melonDS::NDS& nds) noexcept;
++    /// The JIT as the player set it up; nothing when it is off or not built in.
++    std::optional<melonDS::JITArgs> JitArgs(const CoreConfig& config) noexcept;
+ 
+     /// Modify a console instance with core options that require a reset to adjust.
+     void ResetConsole(const CoreConfig& config, melonDS::NDS& nds);
+diff --git a/src/libretro/config/constants.hpp b/src/libretro/config/constants.hpp
+index e51359f..7b96732 100644
+--- a/src/libretro/config/constants.hpp
++++ b/src/libretro/config/constants.hpp
+@@ -96,6 +96,7 @@ namespace MelonDsDs::config {
+         constexpr unsigned MAX_SCREEN_GAP = 126;
+         static constexpr const char *const CATEGORY = "screen";
+         static constexpr const char *const CURSOR_TIMEOUT = "melonds_cursor_timeout";
++        static constexpr const char *const FRONTEND_LAYOUT = "melonds_frontend_layout";
+         static constexpr const char *const HYBRID_RATIO = "melonds_hybrid_ratio";
+         // HYBRID_SCREEN_FILTERING is no longer OpenGL-exclusive but the name is kept for compatibility
+         static constexpr const char *const HYBRID_SCREEN_FILTERING = "melonds_opengl_filtering";
+diff --git a/src/libretro/config/definitions.hpp b/src/libretro/config/definitions.hpp
+index 8f0f52d..6ee2902 100644
+--- a/src/libretro/config/definitions.hpp
++++ b/src/libretro/config/definitions.hpp
+@@ -65,6 +65,7 @@ namespace MelonDsDs::config::definitions {
+         JoystickCursorMaxSpeed,
+         JoystickCursorResponse,
+         JoystickCursorSpeedup,
++        FrontendLayout,
+         NumberOfScreenLayouts,
+         ScreenLayout1,
+         ScreenLayout2,
+diff --git a/src/libretro/config/definitions/screen.hpp b/src/libretro/config/definitions/screen.hpp
+index 5a23347..4a6f12f 100644
+--- a/src/libretro/config/definitions/screen.hpp
++++ b/src/libretro/config/definitions/screen.hpp
+@@ -176,7 +176,8 @@ namespace MelonDsDs::config::definitions {
+         config::screen::HYBRID_RATIO,
+         "Hybrid/Largescreen Ratio",
+         nullptr,
+-        "The size of the larger screen relative to the smaller ones when using a hybrid or largescreen layout.",
++        "The size of the larger screen relative to the smaller ones when using a hybrid or largescreen layout. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).",
+         nullptr,
+         config::screen::CATEGORY,
+         {
+@@ -191,7 +192,8 @@ namespace MelonDsDs::config::definitions {
+         config::screen::HYBRID_SMALL_SCREEN,
+         "Hybrid Small Screen Mode",
+         nullptr,
+-        "Choose which screens will be shown when using a hybrid layout.",
++        "Choose which screens will be shown when using a hybrid layout. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).",
+         nullptr,
+         config::screen::CATEGORY,
+         {
+@@ -206,7 +208,8 @@ namespace MelonDsDs::config::definitions {
+         config::screen::HYBRID_SCREEN_FILTERING,
+         "Hybrid/Largescreen Filtering",
+         nullptr,
+-        "Affects how the hybrid/largescreen screen is scaled up.\n"
++        "Affects how the hybrid/largescreen screen is scaled up. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).\n"
+         "\n"
+         "Nearest: No filtering. Graphics look blocky.\n"
+         "Linear: Smooth scaling.\n",
+@@ -226,7 +229,8 @@ namespace MelonDsDs::config::definitions {
+         nullptr,
+         "Choose how large the gap between the screens should be. "
+         "Vertical layouts (including rotations) only. "
+-        "Dimensions exclude the effects of the frontend's scaling.",
++        "Dimensions exclude the effects of the frontend's scaling. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).",
+         nullptr,
+         config::screen::CATEGORY,
+         {
+@@ -369,7 +373,8 @@ namespace MelonDsDs::config::definitions {
+         "The size of the secondary screen relative to the primary screen. "
+         "Applies to vertical layouts (Top/Bottom, Bottom/Top). "
+         "At 100%, both screens are the same size. "
+-        "At 50%, the secondary screen is half the width and height of the primary screen.",
++        "At 50%, the secondary screen is half the width and height of the primary screen. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).",
+         nullptr,
+         config::screen::CATEGORY,
+         {
+@@ -393,7 +398,8 @@ namespace MelonDsDs::config::definitions {
+         config::screen::SECONDARY_SCREEN_FILTERING,
+         "Secondary Screen Filtering",
+         nullptr,
+-        "Affects how the secondary screen is scaled down.\n"
++        "Affects how the secondary screen is scaled down. "
++        "Not used while the frontend arranges the screens (see Frontend Screen Layout).\n"
+         "\n"
+         "Nearest: No filtering. Graphics look blocky.\n"
+         "Linear: Smooth scaling. Recommended when using Secondary Screen Scale below 100%.\n",
+@@ -407,6 +413,35 @@ namespace MelonDsDs::config::definitions {
+         MelonDsDs::config::values::NEAREST
+     };
+ 
++    constexpr retro_core_option_v2_definition FrontendLayout {
++        config::screen::FRONTEND_LAYOUT,
++        "Frontend Screen Layout",
++        nullptr,
++        "Lets the frontend arrange the emulated screens itself, "
++        "with its own screen layout, stereo 3D mode, headset output, and a shader for each screen. "
++        "Has no effect on a frontend that can't do this.\n"
++        "\n"
++        "Auto: The frontend arranges the screens where it can. "
++        "It always does in its stereo 3D modes and on a headset. "
++        "In its 2D mode it only does while the current screen layout is "
++        "Top/Bottom or Bottom/Top (with no screen gap and a full-size secondary screen), "
++        "Top Only, or Bottom Only; "
++        "every other layout is shown the way it's configured here.\n"
++        "Off: The screen layouts configured here always apply.\n"
++        "\n"
++        "While the frontend arranges the screens, "
++        "the current screen layout still chooses which screens are shown, "
++        "which one comes first, and how they're rotated.",
++        nullptr,
++        config::screen::CATEGORY,
++        {
++            {MelonDsDs::config::values::AUTO, "Auto"},
++            {MelonDsDs::config::values::DISABLED, "Off"},
++            {nullptr, nullptr},
++        },
++        MelonDsDs::config::values::AUTO
++    };
++
+     constexpr retro_core_option_v2_definition NumberOfScreenLayouts {
+         config::screen::NUMBER_OF_SCREEN_LAYOUTS,
+         "# of Screen Layouts",
+diff --git a/src/libretro/config/parse.hpp b/src/libretro/config/parse.hpp
+index 0b0822b..c6bd13c 100644
+--- a/src/libretro/config/parse.hpp
++++ b/src/libretro/config/parse.hpp
+@@ -140,6 +140,13 @@ namespace MelonDsDs {
+         return std::nullopt;
+     }
+ 
++    /// \return \c true if the frontend may lay out the screens itself ("Auto").
++    constexpr std::optional<bool> ParseFrontendLayout(std::string_view value) noexcept {
++        if (value == config::values::AUTO) return true;
++        if (value == config::values::DISABLED) return false;
++        return std::nullopt;
++    }
++
+     constexpr std::optional<MelonDsDs::ScreenLayout> ParseScreenLayout(std::string_view value) noexcept {
+         using MelonDsDs::ScreenLayout;
+         if (value == config::values::TOP_BOTTOM) return ScreenLayout::TopBottom;
+diff --git a/src/libretro/config/visibility.cpp b/src/libretro/config/visibility.cpp
+index 9d5c922..9bf1221 100644
+--- a/src/libretro/config/visibility.cpp
++++ b/src/libretro/config/visibility.cpp
+@@ -160,9 +160,18 @@ bool MelonDsDs::CoreOptionVisibility::Update() noexcept {
+         anyVerticalLayouts |= !parsedLayout || LayoutSupportsScreenGap(*parsedLayout);
+         anySecondaryScaleLayouts |= !parsedLayout || LayoutSupportsSecondaryScreenScale(*parsedLayout);
+     }
+-    ShowHybridOptions = anyHybridLayouts;
+-    ShowVerticalLayoutOptions = anyVerticalLayouts;
+-    ShowSecondaryScaleOptions = anySecondaryScaleLayouts;
++
++    // The frontend always arranges the screens itself in its stereo modes (and on a headset),
++    // where the options that shape this core's own layouts do nothing.
++    // In its 2D mode they decide whether the frontend arranges the screens at all, so they stay.
++    constexpr unsigned STEREO_VIEWS = RETRO_VIDEO_VIEWS_STATUS_PRESENTS | RETRO_VIDEO_VIEWS_STATUS_STEREO;
++    optional<bool> frontendLayout = ParseFrontendLayout(get_variable(screen::FRONTEND_LAYOUT));
++    unsigned viewsStatus = retro::get_video_views_status().value_or(0);
++    bool frontendArrangesScreens = frontendLayout && *frontendLayout && (viewsStatus & STEREO_VIEWS) == STEREO_VIEWS;
++
++    ShowHybridOptions = anyHybridLayouts && !frontendArrangesScreens;
++    ShowVerticalLayoutOptions = anyVerticalLayouts && !frontendArrangesScreens;
++    ShowSecondaryScaleOptions = anySecondaryScaleLayouts && !frontendArrangesScreens;
+ 
+     if (!VisibilityInitialized || ShowHybridOptions != oldShowHybridOptions) {
+         set_option_visible(screen::HYBRID_SMALL_SCREEN, ShowHybridOptions);
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+index df32f07..4392400 100644
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -1,3 +1,5 @@
++#include <algorithm>
++#include <cstring>
+ /*
+     Copyright 2023 Jesse Talavera-Greenberg
+ 
+@@ -23,6 +25,7 @@
+ #include <retro_assert.h>
+ 
+ #include <NDS.h>
++#include <NDSCart.h>
+ #include <compat/strl.h>
+ #include <file/file_path.h>
+ #include <string/stdstring.h>
+@@ -198,6 +201,12 @@ void MelonDsDs::CoreState::Run() noexcept {
+         return;
+     }
+ 
++    // Only for our client: other games never hold its mailbox, so they skip the scan for it.
++    if (_downloadPlayClient) {
++        _mpState.WmbService(*Console);
++        if (auto child = _mpState.TakeWmbChild()) BootWmbChild(std::move(*child));
++    }
++
+     retro_assert(Console != nullptr);
+     melonDS::NDS& nds = *Console;
+ 
+@@ -216,6 +225,7 @@ void MelonDsDs::CoreState::Run() noexcept {
+ 
+     if (_renderState.Ready()) [[likely]] {
+         // If the global state needed for rendering is ready...
++        UpdateVideoViewsStatus();
+         _inputState.Update(Config, _screenLayout);
+         _inputState.Apply(nds, _screenLayout, _micState, Config);
+         // melonDS pulls microphone samples as it needs them
+@@ -267,6 +277,7 @@ void MelonDsDs::CoreState::Run() noexcept {
+             _inputState.StopRumble();
+         }
+ 
++        SendVideoViews();
+         _renderState.Render(nds, _inputState, Config, _screenLayout);
+         RenderAudio(*Console);
+ 
+@@ -294,6 +305,8 @@ void MelonDsDs::CoreState::Reset() {
+         // (gotta reinitialize the DS here)
+     }
+ 
++    _mpState.DownloadPlayEnded();
++
+     // Flush all data before resetting
+     _timeToFirmwareFlush = 0;
+     _timeToGbaFlush = 0;
+@@ -450,6 +463,8 @@ void MelonDsDs::CoreState::RenderErrorScreen() noexcept {
+         _screenLayout.SetDirty();
+     }
+ 
++    UpdateVideoViewsStatus();
++
+     // The screen layout hotkey works here too, even though there's no console to drive
+     _inputState.Update(Config, _screenLayout);
+     _inputState.Apply(_screenLayout);
+@@ -462,9 +477,71 @@ void MelonDsDs::CoreState::RenderErrorScreen() noexcept {
+         }
+     }
+ 
++    SendVideoViews();
+     _renderState.Render(*_messageScreen, Config, _screenLayout);
+ }
+ 
++void MelonDsDs::CoreState::UpdateVideoViewsStatus() noexcept {
++    ZoneScopedN(TracyFunction);
++    unsigned status = 0;
++
++    if (_viewsStatusSupported) {
++        if (optional<unsigned> answer = retro::get_video_views_status()) {
++            status = *answer;
++        }
++        else {
++            // A frontend that doesn't know the call won't learn it while content is running
++            _viewsStatusSupported = false;
++        }
++    }
++
++    if (status == _viewsStatus) {
++        return;
++    }
++
++    retro::info(
++        "Video views: presents={} stereo={} headset={}",
++        (status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) != 0,
++        (status & RETRO_VIDEO_VIEWS_STATUS_STEREO) != 0,
++        (status & RETRO_VIDEO_VIEWS_STATUS_HMD) != 0
++    );
++
++    _viewsStatus = status;
++    _screenLayout.SetViewsStatus(status);
++
++    // The frontend's stereo modes take over some of the screen options
++    _optionVisibility.Update();
++}
++
++void MelonDsDs::CoreState::SendVideoViews() noexcept {
++    ZoneScopedN(TracyFunction);
++    std::span<const retro_video_view> views = _screenLayout.Views();
++
++    if (!views.empty()) {
++        // The map goes out with every frame it describes;
++        // an unchanged one costs the frontend a comparison,
++        // and sending it again covers a frontend that dropped it.
++        retro_video_views map {};
++        map.views = views.data();
++        map.num_views = static_cast<unsigned>(views.size());
++
++        bool accepted = retro::set_video_views(map);
++        if (!accepted && !_viewsMapRejected) {
++            retro::error("The frontend rejected a video views map of {} views", views.size());
++        }
++
++        _viewsMapRejected = !accepted;
++        _viewsMapSent = true;
++    }
++    else if (_viewsMapSent) {
++        // This core's own layout applies again, so the frontend should show the frame as it is
++        retro_video_views none {};
++        retro::set_video_views(none);
++        _viewsMapSent = false;
++        _viewsMapRejected = false;
++    }
++}
++
+ std::chrono::system_clock::time_point ToSystemTime(std::chrono::local_seconds time) noexcept {
+     return std::chrono::system_clock::from_time_t(time.time_since_epoch().count());
+ }
+@@ -591,6 +668,13 @@ void MelonDsDs::CoreState::StartConsole() {
+         // (Some can do this, e.g. Flipnote Studio)
+     }
+ 
++    _downloadPlayClient = _ndsInfo && IsDownloadPlayClient(_ndsInfo->GetData());
++    if (_downloadPlayClient) {
++        if (auto system = retro::get_system_subdirectory()) _mpState.SetWmbKeptDir(std::string(*system) + "/Download Play");
++        // Our DS Download Play client (tools/nds-download-play): melonDS's JIT mis-runs it (its ARM9 lands at address 0),
++        // so it runs on the interpreter; the game it receives gets the JIT back (BootWmbChild).
++        Console->SetJITArgs(std::nullopt);
++    }
+     Console->Start();
+ 
+     retro::info("Started emulated console");
+@@ -608,6 +692,40 @@ void MelonDsDs::CoreState::InitFlushFirmwareTask() noexcept
+     }
+ }
+ 
++bool MelonDsDs::IsDownloadPlayClient(std::span<const std::byte> rom) noexcept {
++    // Our client keeps the mailbox's magic as a constant; a game the size of a whole cart is not it.
++    constexpr size_t CLIENT_MAX = 4 << 20;
++    if (rom.size() > CLIENT_MAX) return false;
++    const auto* data = reinterpret_cast<const char*>(rom.data());
++    return std::search(data, data + rom.size(), NXDLP_MAGIC, NXDLP_MAGIC + sizeof(NXDLP_MAGIC)) != data + rom.size();
++}
++
++void MelonDsDs::CoreState::BootWmbChild(WmbChild child) noexcept {
++    auto cart = melonDS::NDSCart::ParseROM(child.rom.data(), child.rom.size(), nullptr, std::nullopt);
++    if (!cart) {
++        retro::warn("DS Download Play: the received game is not a ROM melonDS can load");
++        _mpState.WmbBootFailed();
++        return;
++    }
++    // First: the reset below powers the radio off, and the room must outlast it.
++    NdsDownloadPlayStarted();
++    MpState::GroupId own;
++    std::copy_n(Console->SPI.GetFirmware().GetHeader().MacAddr.begin(), own.size(), own.begin());
++    _mpState.DownloadPlayStarted(child.host, own);
++    // The player's JIT, but without fast memory: melonDS maps that only when it creates the console, and the client ran
++    // with the JIT off.
++    auto jit = JitArgs(Config);
++    if (jit) jit->FastMemory = false;
++    Console->SetJITArgs(jit);
++    Console->SetNDSCart(std::move(cart));
++    Console->Reset();
++    SetConsoleTime(*Console);
++    Console->SetupDirectBoot("download-play.nds");
++    for (size_t i = 0; i < child.bootBlock.size(); i++) Console->MainRAM[(0x027FFC40 + i) & Console->MainRAMMask] = child.bootBlock[i];
++    Console->Start();
++    retro::info("DS Download Play: booted the received game ({} bytes)", child.rom.size());
++}
++
+ void MelonDsDs::CoreState::ResetRenderState() {
+     _renderState.ContextReset(*Console, Config);
+ }
+@@ -619,6 +737,14 @@ void MelonDsDs::CoreState::DestroyRenderState() {
+ bool MelonDsDs::CoreState::LoadGame(unsigned type, std::span<const retro_game_info> game) noexcept try {
+     ZoneScopedN(TracyFunction);
+ 
++    // The frontend dropped any view map of ours when the last content unloaded,
++    // and this object outlives that content.
++    _viewsStatus = 0;
++    _viewsStatusSupported = true;
++    _viewsMapSent = false;
++    _viewsMapRejected = false;
++    _screenLayout.SetViewsStatus(0);
++
+     InitContent(type, game);
+ 
+     // ...then load the game.
+diff --git a/src/libretro/core/core.hpp b/src/libretro/core/core.hpp
+index bb52319..5f7f9e3 100644
+--- a/src/libretro/core/core.hpp
++++ b/src/libretro/core/core.hpp
+@@ -55,6 +55,9 @@ namespace melonDS {
+ }
+ 
+ namespace MelonDsDs {
++    /// Our DS Download Play client (tools/nds-download-play), told by the mailbox magic it carries.
++    bool IsDownloadPlayClient(std::span<const std::byte> rom) noexcept;
++
+     class RenderState;
+     class config_exception;
+ 
+@@ -96,7 +99,13 @@ namespace MelonDsDs {
+         bool MpSendPacket(const Packet &p) noexcept;
+         std::optional<Packet> MpNextPacket() noexcept;
+         std::optional<Packet> MpNextPacketBlock() noexcept;
++        bool MpAllPeersReplied(const std::vector<uint16_t> &replied) noexcept;
+         bool MpActive() const noexcept;
++        /// The host of the group this console is in has left; then the goodbye it never sent, once.
++        bool MpHostGone() noexcept;
++        std::optional<Packet> MpTakeHostFarewell() noexcept;
++        void MpHostWaitEnded() noexcept;
++        void MpReportHostLeft() noexcept { _mpState.ReportHostLeft(); }
+ 
+         void WriteNdsSave(std::span<const std::byte> savedata, uint32_t writeoffset, uint32_t writelen) noexcept;
+         void WriteGbaSave(std::span<const std::byte> savedata, uint32_t writeoffset, uint32_t writelen) noexcept;
+@@ -131,6 +140,8 @@ namespace MelonDsDs {
+         /// as the buffers move with it.
+         [[gnu::cold]] void RegisterMemoryMap() const noexcept;
+         [[gnu::cold]] void StartConsole();
++        /// A game our Download Play client received boots in place of the client, as the DS menu boots it.
++        void BootWmbChild(WmbChild child) noexcept;
+         [[gnu::cold]] void SetConsoleTime(melonDS::NDS& nds) noexcept;
+         [[gnu::cold]] void SetConsoleTime(melonDS::NDS& nds, local_seconds time) noexcept;
+         /// \return The header of the loaded NDS ROM,
+@@ -147,6 +158,14 @@ namespace MelonDsDs {
+             int type
+         ) noexcept;
+         [[gnu::hot]] static void RenderAudio(melonDS::NDS& nds) noexcept;
++        /// Follows the frontend's video views status,
++        /// which decides whether the frame is packed for the frontend to arrange.
++        /// Call before the screen layout is updated for the frame.
++        void UpdateVideoViewsStatus() noexcept;
++        /// Tells the frontend where the screens are in the frame that's about to be drawn,
++        /// or takes back the last map once this core's own layout applies again.
++        /// Call after the screen layout is updated and before the frame is sent.
++        void SendVideoViews() noexcept;
+         [[gnu::cold]] bool InitErrorScreen(const config_exception& e) noexcept;
+         [[gnu::cold]] void RenderErrorScreen() noexcept;
+         [[gnu::cold]] void InitContent(unsigned type, std::span<const retro_game_info> game);
+@@ -172,6 +191,8 @@ namespace MelonDsDs {
+         MicrophoneState _micState {};
+         RenderStateWrapper _renderState {};
+         MpState _mpState {};
++        // The loaded program is our DS Download Play client (IsDownloadPlayClient), the received game included.
++        bool _downloadPlayClient = false;
+         std::optional<retro::GameInfo> _ndsInfo = std::nullopt;
+         std::optional<retro::GameInfo> _gbaInfo = std::nullopt;
+         std::optional<retro::GameInfo> _gbaSaveInfo = std::nullopt;
+@@ -196,6 +217,14 @@ namespace MelonDsDs {
+         /// \see UpdateSystemAvInfo
+         bool _nudgeMaxHeight = false;
+         uint32_t _flushTaskId = 0;
++        /// The frontend's \c RETRO_VIDEO_VIEWS_STATUS_ flags as of the last frame.
++        unsigned _viewsStatus = 0;
++        /// \c false once the frontend has shown that it doesn't know the status call.
++        bool _viewsStatusSupported = true;
++        /// Whether the frontend holds a view map from us.
++        bool _viewsMapSent = false;
++        /// Whether the frontend turned down the last view map we sent.
++        bool _viewsMapRejected = false;
+         /// non-nullopt while the task is compiling melonDS's shaders;
+         /// the console can't emulate a frame until it finishes.
+         std::optional<uint32_t> _shaderCompileTaskId = std::nullopt;
+diff --git a/src/libretro/core/tasks.cpp b/src/libretro/core/tasks.cpp
+index 87bfa2a..171ef11 100644
+--- a/src/libretro/core/tasks.cpp
++++ b/src/libretro/core/tasks.cpp
+@@ -24,6 +24,8 @@
+ #include <glm/vec2.hpp>
+ 
+ #include <file/file_path.h>
++#include <cstdlib>
++#include <cstring>
+ #include <retro_assert.h>
+ #include <streams/file_stream.h>
+ 
+@@ -242,9 +244,43 @@ void MelonDsDs::CoreState::FlushFirmware(string_view firmwarePath, string_view w
+         }
+ 
+         retro_assert(firmwarePath.rfind("//notfound") == std::string_view::npos);
++        // The dump on disk still has the console's own MAC and nickname, which the core overrides in memory (to tell
++        // phones apart in local play). Writing the overridden ones would change the player's own dump, so when an
++        // override is active the write happens only with a trustworthy original to take them back from.
+         Firmware firmwareCopy(firmware);
+-        // TODO: Apply the original values of the settings that were overridden
+-        if (filestream_write_file(firmwarePath.data(), firmware.Buffer(), firmware.Length())) {
++        // TODO: The other overridden settings (alarm, language, touch calibration, DNS) still reach the dump as set.
++        const bool macOverridden = Config.MacAddress().has_value();
++        const bool nameOverridden = Config.UsernameMode() != MelonDsDs::UsernameMode::Firmware;
++        if (macOverridden || nameOverridden) {
++            void* originalBuffer = nullptr;
++            int64_t originalLength = 0;
++            bool restored = false;
++            if (filestream_read_file(firmwarePath.data(), &originalBuffer, &originalLength) && originalBuffer != nullptr
++                && originalLength == static_cast<int64_t>(firmware.Length())) {
++                Firmware original(static_cast<const uint8_t*>(originalBuffer), static_cast<uint32_t>(originalLength));
++                if (original.Buffer() != nullptr
++                    && original.GetHeader().Identifier == firmware.GetHeader().Identifier
++                    && original.GetHeader().UserSettingsOffset == firmware.GetHeader().UserSettingsOffset) {
++                    if (macOverridden) {
++                        firmwareCopy.GetHeader().MacAddr = original.GetHeader().MacAddr;
++                    }
++                    if (nameOverridden) {
++                        Firmware::UserData& copyData = firmwareCopy.GetEffectiveUserData();
++                        const Firmware::UserData& originalData = original.GetEffectiveUserData();
++                        copyData.NameLength = originalData.NameLength;
++                        memcpy(copyData.Nickname, originalData.Nickname, sizeof(copyData.Nickname));
++                    }
++                    firmwareCopy.UpdateChecksums();
++                    restored = true;
++                }
++            }
++            free(originalBuffer);
++            if (!restored) {
++                retro::warn("Firmware \"{}\" couldn't be read back as the same dump; not writing it, so the overridden MAC and nickname stay out of it", firmwarePath);
++                return;
++            }
++        }
++        if (filestream_write_file(firmwarePath.data(), firmwareCopy.Buffer(), firmwareCopy.Length())) {
+             // ...then write the whole thing back.
+             retro::debug("Flushed {}-byte firmware to \"{}\"", firmware.Length(), firmwarePath);
+         }
+diff --git a/src/libretro/core/test.cpp b/src/libretro/core/test.cpp
+index 8b8bd27..33e4c7b 100644
+--- a/src/libretro/core/test.cpp
++++ b/src/libretro/core/test.cpp
+@@ -168,9 +168,19 @@ extern "C" int melondsds_analog_cursor_y() {
+     return Core.GetInputState().JoystickTouchPosition().y;
+ }
+ 
++extern "C" int melondsds_touch_x() {
++    using namespace MelonDsDs;
++    return Core.GetInputState().ConsoleTouchPosition().x;
++}
++
++extern "C" int melondsds_touch_y() {
++    using namespace MelonDsDs;
++    return Core.GetInputState().ConsoleTouchPosition().y;
++}
++
+ extern "C" int melondsds_screen_layout() {
+     using namespace MelonDsDs;
+-    return static_cast<int>(Core.GetScreenLayoutData().Layout());
++    return static_cast<int>(Core.GetScreenLayoutData().SelectedLayout());
+ }
+ 
+ extern "C" bool melondsds_is_opengl_renderer() {
+@@ -397,6 +407,12 @@ extern "C" retro_proc_address_t MelonDsDs::GetRetroProcAddress(const char* sym)
+     if (string_is_equal(sym, "melondsds_analog_cursor_y"))
+         return reinterpret_cast<retro_proc_address_t>(melondsds_analog_cursor_y);
+ 
++    if (string_is_equal(sym, "melondsds_touch_x"))
++        return reinterpret_cast<retro_proc_address_t>(melondsds_touch_x);
++
++    if (string_is_equal(sym, "melondsds_touch_y"))
++        return reinterpret_cast<retro_proc_address_t>(melondsds_touch_y);
++
+     if (string_is_equal(sym, "melondsds_screen_layout"))
+         return reinterpret_cast<retro_proc_address_t>(melondsds_screen_layout);
+ 
+diff --git a/src/libretro/environment.cpp b/src/libretro/environment.cpp
+index 2608b2e..ccd96c6 100644
+--- a/src/libretro/environment.cpp
++++ b/src/libretro/environment.cpp
+@@ -566,6 +566,21 @@ bool retro::set_system_av_info(const retro_system_av_info& av_info) noexcept {
+     return retro::environment(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, (void*)&av_info);
+ }
+ 
++optional<unsigned> retro::get_video_views_status() noexcept {
++    ZoneScopedN(TracyFunction);
++    unsigned status = 0;
++    if (!retro::environment(RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS, &status)) {
++        return nullopt;
++    }
++
++    return status;
++}
++
++bool retro::set_video_views(retro_video_views& views) noexcept {
++    ZoneScopedN(TracyFunction);
++    return retro::environment(RETRO_ENVIRONMENT_SET_VIDEO_VIEWS, &views);
++}
++
+ bool retro::set_memory_maps(const retro_memory_map& map) noexcept {
+     ZoneScopedN(TracyFunction);
+     return retro::environment(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, (void*)&map);
+diff --git a/src/libretro/environment.hpp b/src/libretro/environment.hpp
+index 7a2a771..23e2297 100644
+--- a/src/libretro/environment.hpp
++++ b/src/libretro/environment.hpp
+@@ -24,6 +24,7 @@
+ #include <glm/ext/vector_int2_sized.hpp>
+ #undef isnan
+ #include <fmt/format.h>
++#include "libretro_views.h"
+ #include "std/chrono.hpp"
+ #include "std/span.hpp"
+ 
+@@ -97,6 +98,13 @@ namespace retro {
+     std::optional<retro_language> get_language() noexcept;
+     bool set_geometry(const retro_game_geometry& geometry) noexcept;
+     bool set_system_av_info(const retro_system_av_info& av_info) noexcept;
++    /// \return The frontend's \c RETRO_VIDEO_VIEWS_STATUS_ flags,
++    /// or \c nullopt if it doesn't know the call.
++    std::optional<unsigned> get_video_views_status() noexcept;
++    /// Tells the frontend how the frame divides into screens.
++    /// The map isn't \c const because the frontend writes the recommended eye size back into it
++    /// while a headset is tracking.
++    bool set_video_views(retro_video_views& views) noexcept;
+     bool set_memory_maps(const retro_memory_map& map) noexcept;
+     bool set_memory_maps(std::span<const retro_memory_descriptor> descriptors) noexcept;
+     std::optional<std::string_view> username() noexcept;
+diff --git a/src/libretro/format.cpp b/src/libretro/format.cpp
+index 78ab324..da589c3 100644
+--- a/src/libretro/format.cpp
++++ b/src/libretro/format.cpp
+@@ -61,12 +61,14 @@ auto fmt::formatter<MelonDsDs::FormattedGLEnum>::format(MelonDsDs::FormattedGLEn
+         case GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT";
+             break;
++#ifndef HAVE_OPENGLES // desktop GL only; GLES has no such enums
+         case GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER";
+             break;
+         case GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER";
+             break;
++#endif
+         case GL_FRAMEBUFFER_UNSUPPORTED:
+             name = "GL_FRAMEBUFFER_UNSUPPORTED";
+             break;
+diff --git a/src/libretro/glsl/melondsds.frag b/src/libretro/glsl/melondsds.frag
+index cfd37d9..b5987c4 100644
+--- a/src/libretro/glsl/melondsds.frag
++++ b/src/libretro/glsl/melondsds.frag
+@@ -1,4 +1,6 @@
+-#version 140
++#version 300 es
++precision highp float;
++precision highp int;
+ layout(std140) uniform uConfig
+ {
+     vec2 uScreenSize;
+@@ -7,9 +9,10 @@ layout(std140) uniform uConfig
+     vec4 cursorPos;
+     bool cursorVisible;
+ };
++precision highp sampler2DArray;
+ uniform sampler2DArray ScreenTex;
+ smooth in vec3 fTexcoord;
+-out vec4 oColor;
++layout(location = 0) out vec4 oColor;
+ void main()
+ {
+     vec4 pixel = texture(ScreenTex, fTexcoord);
+diff --git a/src/libretro/glsl/melondsds.vert b/src/libretro/glsl/melondsds.vert
+index b7a6e16..6f97f1e 100644
+--- a/src/libretro/glsl/melondsds.vert
++++ b/src/libretro/glsl/melondsds.vert
+@@ -1,4 +1,6 @@
+-#version 140
++#version 300 es
++precision highp float;
++precision highp int;
+ layout(std140) uniform uConfig
+ {
+     vec2 uScreenSize;
+@@ -14,7 +16,7 @@ void main()
+ {
+     vec4 fpos;
+     fpos.xy = ((vPosition * 2.0) / uScreenSize) - 1.0;
+-    fpos.y *= -1;
++    fpos.y *= -1.0;
+     fpos.z = 0.0;
+     fpos.w = 1.0;
+     gl_Position = fpos;
+diff --git a/src/libretro/input/joypad.cpp b/src/libretro/input/joypad.cpp
+index fabccaa..d817085 100644
+--- a/src/libretro/input/joypad.cpp
++++ b/src/libretro/input/joypad.cpp
+@@ -140,7 +140,7 @@ void JoypadState::Apply(ScreenLayoutData& layout) const noexcept {
+         // If the "cycle screen layout" button was just pressed (and is not being held)...
+ 
+         layout.NextLayout(); // ...update the screen layout to the next in the sequence.
+-        retro::debug("Switched to screen layout {} of {} ({})", layout.LayoutIndex() + 1, layout.NumberOfLayouts(), layout.Layout());
++        retro::debug("Switched to screen layout {} of {} ({})", layout.LayoutIndex() + 1, layout.NumberOfLayouts(), layout.SelectedLayout());
+         // Add 1 to the index because we present the layout index as 1-based to the user.
+     }
+ }
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+index b56f23a..9e7ec86 100644
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -20,12 +20,14 @@
+ // This must come before <GPU.h>!
+ #include "PlatformOGLPrivate.h"
+ 
++#include <algorithm>
+ #include <cstddef>
+ #include <cstdlib>
+ #include <cstring>
+ #include <ctime>
+ #include <memory>
+ #include <span>
++#include <vector>
+ 
+ #include <compat/strl.h>
+ #include <file/file_path.h>
+@@ -131,6 +133,8 @@ PUBLIC_SYMBOL void retro_unload_game(void) {
+     retro::task::wait();
+     retro::task::deinit();
+ 
++    MelonDsDs::NdsDownloadPlayEnded();
++    MelonDsDs::NdsRadioOff();
+     Core.UnloadGame();
+ }
+ 
+@@ -180,6 +184,7 @@ PUBLIC_SYMBOL void retro_reset(void) {
+     ZoneScopedN(TracyFunction);
+     retro::debug("retro_reset()\n");
+ 
++    MelonDsDs::NdsRadioOff();
+     try {
+         MelonDsDs::Core.Reset();
+     }
+@@ -345,7 +350,9 @@ extern "C" void MelonDsDs::MpStopped() noexcept {
+ }
+ 
+ int DeconstructPacket(u8 *data, u64 *timestamp, const std::optional<MelonDsDs::Packet> &o_p) {
+-    if (!o_p.has_value()) {
++    // melonDS's receive buffer; a longer frame can only be a forged one.
++    constexpr uint64_t RX_BUFFER_LENGTH = 2048;
++    if (!o_p.has_value() || o_p->Length() > RX_BUFFER_LENGTH) {
+         return 0;
+     }
+     memcpy(data, o_p->Data(), o_p->Length());
+@@ -354,6 +361,7 @@ int DeconstructPacket(u8 *data, u64 *timestamp, const std::optional<MelonDsDs::P
+ }
+ 
+ int Platform::MP_SendPacket(u8* data, int len, u64 timestamp, void*) {
++    MelonDsDs::NdsRadioSawFrame(data, len);
+     return MelonDsDs::Core.MpSendPacket(MelonDsDs::Packet(data, len, timestamp, 0, MelonDsDs::Packet::Type::Other)) ? len : 0;
+ }
+ 
+@@ -384,6 +392,17 @@ int Platform::MP_SendAck(u8* data, int len, u64 timestamp, void*) {
+ 
+ int Platform::MP_RecvHostPacket(u8* data, u64 * timestamp, void*) {
+     std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextPacketBlock();
++    // melonDS asks again on every timer tick until it is told the host has left, and each ask waits a full timeout:
++    // without this one frame never ends once the host is gone.
++    if (!o_p.has_value() && MelonDsDs::Core.MpHostGone()) {
++        MelonDsDs::Core.MpReportHostLeft();
++        // First the goodbye the host never sent, so the game ends its session as it does after a clean leave.
++        o_p = MelonDsDs::Core.MpTakeHostFarewell();
++        MelonDsDs::Core.MpHostWaitEnded();
++        if (!o_p.has_value()) {
++            return -1;
++        }
++    }
+     return DeconstructPacket(data, timestamp, o_p);
+ }
+ 
+@@ -392,8 +411,14 @@ u16 Platform::MP_RecvReplies(u8* packets, u64 timestamp, u16 aidmask, void*) {
+         return 0;
+     }
+     u16 ret = 0;
+-    int loops = 0;
++    // A console that isn't addressed by this command (or has no AID yet) answers with a blank reply, which never
++    // fills aidmask; count replies by sender as standalone melonDS does, or each blank costs a full receive timeout.
++    std::vector<uint16_t> replied;
+     while((ret & aidmask) != aidmask) {
++        // Nobody left to answer (the others went silent or left): don't wait a full timeout on every command.
++        if(MelonDsDs::Core.MpAllPeersReplied(replied)) {
++            break;
++        }
+         std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextPacketBlock();
+         if(!o_p.has_value()) {
+             return ret;
+@@ -405,9 +430,17 @@ u16 Platform::MP_RecvReplies(u8* packets, u64 timestamp, u16 aidmask, void*) {
+         if(p.PacketType() != MelonDsDs::Packet::Type::Reply) {
+             continue;
+         }
+-        ret |= 1<<p.Aid();
+-        memcpy(&packets[(p.Aid()-1)*1024], p.Data(), std::min(p.Length(), (uint64_t)1024));
+-        loops++;
++        if(std::find(replied.begin(), replied.end(), p.SenderId()) == replied.end()) {
++            replied.push_back(p.SenderId());
++        }
++        // The aid comes off the network and indexes melonDS's table of 15 replies.
++        if(p.Aid() != 0 && p.Aid() < 16 && p.Length() != 0) {
++            ret |= 1<<p.Aid();
++            memcpy(&packets[(p.Aid()-1)*1024], p.Data(), std::min(p.Length(), (uint64_t)1024));
++        }
++        if(MelonDsDs::Core.MpAllPeersReplied(replied)) {
++            break;
++        }
+     }
+     return ret;
+ }
+diff --git a/src/libretro/libretro_views.h b/src/libretro/libretro_views.h
+new file mode 100644
+index 0000000..cfaa783
+--- /dev/null
++++ b/src/libretro/libretro_views.h
+@@ -0,0 +1,69 @@
++/*
++    Copyright 2026 Davey Hughes
++
++    melonDS DS is free software: you can redistribute it and/or modify it under
++    the terms of the GNU General Public License as published by the Free
++    Software Foundation, either version 3 of the License, or (at your option)
++    any later version.
++
++    melonDS DS is distributed in the hope that it will be useful, but WITHOUT ANY
++    WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
++    FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License along
++    with melonDS DS. If not, see http://www.gnu.org/licenses/.
++*/
++#ifndef MELONDS_DS_LIBRETRO_VIEWS_H
++#define MELONDS_DS_LIBRETRO_VIEWS_H
++
++#include <limits.h>
++#include <libretro.h>
++
++// RetroArch's video views API as of libretro/RetroArch#19811,
++// until the libretro.h that libretro-common ships has it.
++#ifndef RETRO_ENVIRONMENT_SET_VIDEO_VIEWS
++
++#define RETRO_ENVIRONMENT_SET_VIDEO_VIEWS (95 | RETRO_ENVIRONMENT_EXPERIMENTAL)
++#define RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS (96 | RETRO_ENVIRONMENT_EXPERIMENTAL)
++
++#define RETRO_VIDEO_VIEWS_STATUS_PRESENTS (1 << 0)
++#define RETRO_VIDEO_VIEWS_STATUS_STEREO (1 << 1)
++// A headset is tracking; only set together with PRESENTS and STEREO.
++#define RETRO_VIDEO_VIEWS_STATUS_HMD (1 << 2)
++
++#define RETRO_VIDEO_VIEW_EYE_NONE 0
++#define RETRO_VIDEO_VIEW_EYE_LEFT 1
++#define RETRO_VIDEO_VIEW_EYE_RIGHT 2
++#define RETRO_VIDEO_VIEWS_MAX 8
++// The map's LEFT and RIGHT views were drawn from the frontend's eye poses; melonDS DS's never are.
++#define RETRO_VIDEO_VIEWS_FLAG_TRACKED (1 << 0)
++
++enum retro_vr_reference_space {
++    RETRO_VR_REFERENCE_SPACE_LOCAL = 0,
++    RETRO_VR_REFERENCE_SPACE_STAGE = 1,
++    RETRO_VR_REFERENCE_SPACE_DUMMY = INT_MAX
++};
++
++struct retro_video_view {
++    unsigned x;
++    unsigned y;
++    unsigned width;
++    unsigned height;
++    unsigned screen;
++    unsigned eye;
++    float aspect_ratio;
++};
++
++struct retro_video_views {
++    const struct retro_video_view* views;
++    unsigned num_views;
++    unsigned flags;
++    enum retro_vr_reference_space reference_space;
++    // Outputs: the frontend writes these back while a headset is tracking.
++    unsigned recommended_view_width;
++    unsigned recommended_view_height;
++};
++
++#endif
++
++#endif //MELONDS_DS_LIBRETRO_VIEWS_H
+diff --git a/src/libretro/net/mp.cpp b/src/libretro/net/mp.cpp
+index caa185d..1fe08c6 100644
+--- a/src/libretro/net/mp.cpp
++++ b/src/libretro/net/mp.cpp
+@@ -15,7 +15,8 @@
+ */
+ #include "mp.hpp"
+ #include "environment.hpp"
+-#include <ctime>
++#include <algorithm>
++#include <chrono>
+ #include <libretro.h>
+ #include <retro_assert.h>
+ #include <retro_endianness.h>
+@@ -24,7 +25,19 @@ using namespace MelonDsDs;
+ // How many successive timeouts before
+ // the player gets notified they are not supposed to use a VPN.
+ constexpr int SUCCESSIVE_TIMEOUTS_WARNING = 6;
+-constexpr long RECV_TIMEOUT_MS = 25;
++// Long enough to ride out a Wi-Fi stall: a reply that comes later than this counts as lost, and a game that loses a
++// few in a row drops the other console ("transmission error"). A reply in time ends the wait at once.
++constexpr long RECV_TIMEOUT_MS = 150;
++// A console silent this long has left; the host stops waiting for its replies.
++constexpr long PEER_FORGET_MS = 2000;
++// A host silent this long has left. No shorter than the frontend's own limit for a silent member, so a host that
++// only stalls is not dropped before its room would drop it.
++constexpr long HOST_GONE_MS = 3000;
++// melonDS puts a 12-byte header before each 802.11 frame; the 802.11 header is 24 bytes.
++constexpr size_t RECEIVED_PACKETS_MAX = 512;
++constexpr size_t HOSTS_MAX = 16;
++constexpr size_t RX_HEADER_LENGTH = 12;
++constexpr size_t FRAME_HEAD_LENGTH = RX_HEADER_LENGTH + 24;
+ 
+ uint64_t swapToNetwork(uint64_t n) {
+     return swap_if_little64(n);
+@@ -95,6 +108,11 @@ bool MpState::IsReady() const noexcept {
+ void MpState::SetSendFn(retro_netpacket_send_t sendFn) noexcept {
+     if (sendFn != nullptr) {
+         retro::set_warn_message("LAN Multiplayer will NOT work using VPNs or tunnels such as Hamachi!");
++        // A new session knows nobody yet. Not on stop: the host's last frame is still owed its goodbye then.
++        _hosts.clear();
++        _hostWaitStart.reset();
++        _lastHeard.clear();
++        receivedPackets = {};
+     }
+     _sendFn = sendFn;
+ }
+@@ -106,9 +124,52 @@ void MpState::SetPollFn(retro_netpacket_poll_receive_t pollFn) noexcept {
+ void MpState::PacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept {
+     retro_assert(IsReady());
+     Packet p = Packet::parsePk(buf, len);
++    p.SetSenderId(client_id);
++    const auto now = std::chrono::steady_clock::now();
++    if (_wmb.Active()) {
++        const uint64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
++        _wmb.FrameReceived((const uint8_t*)p.Data(), p.Length(), p.Timestamp(), p.PacketType() == Packet::Type::Cmd,
++                           client_id, nowMs, [this](const WmbOutgoing& f, uint16_t host) { SendWmb(f, host); });
++    }
++    // A received game's host that leaves cleanly says so: a deauthentication from that host, to this console or to all.
++    // One it sends another guest, or another group's host ending its own session, is not this game ending.
++    if (_dlpChild && p.Length() >= FRAME_HEAD_LENGTH) {
++        const uint8_t* head = (const uint8_t*)p.Data();
++        GroupId to, from;
++        std::copy_n(head + RX_HEADER_LENGTH + 4, to.size(), to.begin());
++        std::copy_n(head + RX_HEADER_LENGTH + 10, from.size(), from.begin());
++        constexpr GroupId everyone {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
++        const bool deauth = (head[RX_HEADER_LENGTH] | head[RX_HEADER_LENGTH + 1] << 8) == 0x00C0;
++        if (deauth && from == _dlpHost && (to == _dlpOwn || to == everyone)) ReportHostLeft();
++    }
++    // Only the consoles of this host's group reply to it; another group in the room must not be waited for.
++    if(p.PacketType() == Packet::Type::Reply) {
++        _lastHeard[client_id] = now;
++    }
+     if(p.PacketType() == Packet::Type::Cmd) {
+         _hostId = client_id;
+         //retro::debug("Host client id is {}", client_id);
++        if(p.Length() >= FRAME_HEAD_LENGTH) {
++            const uint8_t* head = (const uint8_t*)p.Data();
++            GroupId group;
++            // A command's second address is its group's BSSID, the host's own address.
++            std::copy_n(head + RX_HEADER_LENGTH + 10, group.size(), group.begin());
++            // Group ids come off the network: a forged stream of them must not grow the table.
++            if(_hosts.size() >= HOSTS_MAX && _hosts.find(group) == _hosts.end()) {
++                _hosts.erase(std::min_element(_hosts.begin(), _hosts.end(), [](const auto& a, const auto& b) {
++                    return a.second.lastCommand < b.second.lastCommand;
++                }));
++            }
++            Host& host = _hosts[group];
++            host.senderId = client_id;
++            host.lastCommand = now;
++            host.frameHead.assign(head, head + FRAME_HEAD_LENGTH);
++            host.timestamp = p.Timestamp();
++        }
++    }
++    // Nothing takes packets while the game's wireless is off in a room: keep the newest only.
++    if(receivedPackets.size() >= RECEIVED_PACKETS_MAX) {
++        receivedPackets.pop();
+     }
+     receivedPackets.push(std::move(p));
+ }
+@@ -132,9 +193,15 @@ std::optional<Packet> MpState::NextPacket() noexcept {
+ std::optional<Packet> MpState::NextPacketBlock() noexcept {
+     retro_assert(IsReady());
+     if (receivedPackets.empty()) {
+-        for(std::clock_t start = std::clock(); std::clock() < (start + (RECV_TIMEOUT_MS * CLOCKS_PER_SEC / 1000));) {
++        // Wall clock: std::clock counts CPU time, which stretches the wait many times over while this thread sleeps in poll.
++        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(RECV_TIMEOUT_MS);
++        while (std::chrono::steady_clock::now() < deadline) {
+             _sendFn(RETRO_NETPACKET_FLUSH_HINT, NULL, 0, RETRO_NETPACKET_BROADCAST);
+             _pollFn();
++            // The frontend may end the session from inside its poll, when its room is gone.
++            if(!IsReady()) {
++                return std::nullopt;
++            }
+             if(!receivedPackets.empty()) {
+                 return NextPacket();
+             }
+@@ -151,16 +218,112 @@ std::optional<Packet> MpState::NextPacketBlock() noexcept {
+     return std::nullopt;
+ }
+ 
+-void MpState::SendPacket(const Packet &p) noexcept {
++bool MpState::HostGone(const GroupId& group) noexcept {
++    if (!IsReady()) {
++        return true;
++    }
++    // Silence counts from the first unanswered wait: a console that has just joined has heard no command yet.
++    const auto now = std::chrono::steady_clock::now();
++    const auto host = _hosts.find(group);
++    const auto lastCommand = host != _hosts.end() ? host->second.lastCommand : std::chrono::steady_clock::time_point {};
++    // The host spoke since the last wait began: this is a new silence. Other groups' frames don't count.
++    if (_hostWaitStart.has_value() && lastCommand > *_hostWaitStart) {
++        _hostWaitStart.reset();
++    }
++    if (!_hostWaitStart.has_value()) {
++        _hostWaitStart = now;
++    }
++    return now - std::max(lastCommand, *_hostWaitStart) > std::chrono::milliseconds(HOST_GONE_MS);
++}
++
++void MpState::HostWaitEnded() noexcept {
++    _hostWaitStart.reset();
++}
++
++std::optional<Packet> MpState::TakeHostFarewell(const GroupId& group) noexcept {
++    const auto host = _hosts.find(group);
++    if (host == _hosts.end() || host->second.frameHead.size() < FRAME_HEAD_LENGTH) {
++        return std::nullopt;
++    }
++    constexpr size_t FRAME_LENGTH = 24 + 2 + 4;   // 802.11 header, reason code, checksum
++    std::vector<uint8_t> frame(RX_HEADER_LENGTH + FRAME_LENGTH, 0);
++    // Rate and channel as the host's last frame had them: melonDS drops a frame on another channel.
++    std::copy_n(host->second.frameHead.begin(), RX_HEADER_LENGTH, frame.begin());
++    frame[10] = FRAME_LENGTH & 0xFF;
++    frame[11] = FRAME_LENGTH >> 8;
++    uint8_t* dot11 = frame.data() + RX_HEADER_LENGTH;
++    dot11[0] = 0xC0;                                                      // deauthentication
++    std::fill_n(dot11 + 4, group.size(), 0xFF);                           // to everyone
++    std::copy_n(group.begin(), group.size(), dot11 + 10);                 // from the host
++    std::copy_n(group.begin(), group.size(), dot11 + 16);                 // its group
++    dot11[24] = 3;                                                        // reason: the sender is leaving
++    const uint64_t timestamp = host->second.timestamp != 0 ? host->second.timestamp : 1;  // melonDS ignores a frame stamped 0
++    _hosts.erase(host);
++    return Packet(frame.data(), frame.size(), timestamp, 0, Packet::Type::Other);
++}
++
++bool MpState::AllPeersReplied(const std::vector<uint16_t> &replied) noexcept {
++    const auto cutoff = std::chrono::steady_clock::now() - std::chrono::milliseconds(PEER_FORGET_MS);
++    bool all = true;
++    for (auto it = _lastHeard.begin(); it != _lastHeard.end();) {
++        if (it->second < cutoff) {
++            it = _lastHeard.erase(it);
++            continue;
++        }
++        if (std::find(replied.begin(), replied.end(), it->first) == replied.end()) {
++            all = false;
++        }
++        ++it;
++    }
++    return all;
++}
++
++void MpState::SendPacket(const Packet &p, const GroupId& group) noexcept {
+     retro_assert(IsReady());
+     uint16_t dest = RETRO_NETPACKET_BROADCAST;
+     if(p.PacketType() == Packet::Type::Cmd) {
+         _hostId = std::nullopt;
+     }
+-    if(p.PacketType() == Packet::Type::Reply && _hostId.has_value()) {
+-        dest = _hostId.value();
++    if(p.PacketType() == Packet::Type::Reply) {
++        // To its own group's host: the last console that sent a command may be another group's.
++        const auto host = _hosts.find(group);
++        if(host != _hosts.end()) {
++            dest = host->second.senderId;
++        } else if(_hostId.has_value()) {
++            dest = _hostId.value();
++        }
+     }
+     _sendFn(RETRO_NETPACKET_UNSEQUENCED | RETRO_NETPACKET_UNRELIABLE | RETRO_NETPACKET_FLUSH_HINT, p.ToBuf().data(), p.Length() + HeaderSize, dest);
+ }
+ 
+ 
++
++void MpState::SendWmb(const WmbOutgoing& frame, uint16_t host) noexcept {
++    if (!IsReady()) return;
++    const Packet p(frame.frame.data(), frame.frame.size(), frame.timestamp, frame.aid, frame.reply ? Packet::Type::Reply : Packet::Type::Other);
++    const auto buf = p.ToBuf();
++    _sendFn(RETRO_NETPACKET_UNSEQUENCED | RETRO_NETPACKET_UNRELIABLE | RETRO_NETPACKET_FLUSH_HINT, buf.data(), buf.size(),
++            frame.reply ? host : RETRO_NETPACKET_BROADCAST);
++}
++
++void MpState::WmbService(melonDS::NDS& console) noexcept {
++    const auto clock = [] {
++        return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++    };
++    if (_wmb.Frame(console, clock(), [this](const WmbOutgoing& f, uint16_t host) { SendWmb(f, host); })) {
++        // The client looks for hosts: the room is joined as for a game that turned its radio on.
++        NdsRadioOn();
++    }
++    if (!_wmb.Active() || !IsReady()) return;
++    // The host waits on each reply while a download runs; a scan only needs the beacons now and then.
++    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(_wmb.Busy() ? 12 : 2);
++    while (std::chrono::steady_clock::now() < until && IsReady()) {
++        _pollFn();
++    }
++}
++
++void MpState::ReportHostLeft() noexcept {
++    if (!_dlpChild || _dlpHostLeftReported) return;
++    _dlpHostLeftReported = true;
++    NdsDownloadPlayHostLeft();
++}
+diff --git a/src/libretro/net/mp.hpp b/src/libretro/net/mp.hpp
+index f6b5dfc..d3c0d5b 100644
+--- a/src/libretro/net/mp.hpp
++++ b/src/libretro/net/mp.hpp
+@@ -14,13 +14,28 @@
+     with melonDS DS. If not, see http://www.gnu.org/licenses/.
+ */
+ #pragma once
++#include <array>
++#include <chrono>
++#include <map>
+ #include <cstdint>
++#include <unordered_map>
+ #include <queue>
+ #include <optional>
+ #include <vector>
+ #include <libretro.h>
++#include "wmb_session.hpp"
+ 
+ namespace MelonDsDs {
++/// Tell the frontend what the emulated radio is doing (emulation thread). Hosting is reported once per power-on.
++void NdsRadioOn() noexcept;
++void NdsRadioOff() noexcept;
++void NdsRadioSawFrame(const uint8_t* txFrame, int len) noexcept;
++/// A game received over DS Download Play booted: the room is kept through the reset that boots it, and the frontend is
++/// told, as it is when that game's host is gone.
++void NdsDownloadPlayStarted() noexcept;
++/// The game ends: the radio's boot hold ([NdsDownloadPlayStarted]) must not swallow the unload's radio off.
++void NdsDownloadPlayEnded() noexcept;
++void NdsDownloadPlayHostLeft() noexcept;
+ // timestamp, aid, and isReply, respectively.
+ constexpr size_t HeaderSize = sizeof(uint64_t) + sizeof(uint8_t) + sizeof(uint8_t);
+ 
+@@ -48,6 +63,13 @@ public:
+     [[nodiscard]] uint64_t Length() const noexcept {
+         return _data.size();
+     };
++    /// Netpacket client id of the console that sent this packet (received packets only).
++    [[nodiscard]] uint16_t SenderId() const noexcept {
++        return _senderId;
++    };
++    void SetSenderId(uint16_t senderId) noexcept {
++        _senderId = senderId;
++    };
+ 
+     std::vector<uint8_t> ToBuf() const;
+ private:
+@@ -55,23 +77,76 @@ private:
+     uint8_t _aid;
+     Packet::Type _type;
+     std::vector<uint8_t> _data;
++    uint16_t _senderId = 0;
+ };
+ 
+ class MpState {
+ public:
++    /// A DS group's id: its host's address, which every frame of the group carries.
++    using GroupId = std::array<uint8_t, 6>;
+     void PacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept;
+     void SetSendFn(retro_netpacket_send_t sendFn) noexcept;
+     void SetPollFn(retro_netpacket_poll_receive_t pollFn) noexcept;
+     bool IsReady() const noexcept;
+-    void SendPacket(const Packet &p) noexcept;
++    /// Once a frame, before the console runs: our Download Play client's session, which reads the room itself while it
++    /// lasts (the emulated radio is not in use).
++    void WmbService(melonDS::NDS& console) noexcept;
++    std::optional<WmbChild> TakeWmbChild() noexcept { return _wmb.TakeChild(); }
++    void WmbBootFailed() noexcept { _wmb.BootFailed(); }
++    void SetWmbKeptDir(std::string dir) noexcept { _wmb.SetKeptDir(std::move(dir)); }
++    void WmbRoomStopped() noexcept { _wmb.RoomStopped(); }
++    /// The received game booted: from now on its host leaving is reported.
++    /// The received game runs: its [host] leaving ends it; [own] is this console's address.
++    void DownloadPlayStarted(const GroupId& host, const GroupId& own) noexcept {
++        _dlpChild = true;
++        _dlpHostLeftReported = false;
++        _dlpHost = host;
++        _dlpOwn = own;
++        // The download's frames, still queued, are not the received game's to read.
++        receivedPackets = {};
++    }
++    /// The console was reset: the received game is gone (the client boots again), so its host leaving ends nothing.
++    void DownloadPlayEnded() noexcept { _dlpChild = false; }
++    void ReportHostLeft() noexcept;
++    /// [group]: the group this console is in, whose host a reply goes to.
++    void SendPacket(const Packet &p, const GroupId& group) noexcept;
+     std::optional<Packet> NextPacket() noexcept;
+     std::optional<Packet> NextPacketBlock() noexcept;
++    /// True once every console heard from recently is in `replied`, so the host can stop waiting for replies.
++    bool AllPeersReplied(const std::vector<uint16_t> &replied) noexcept;
++    /// True when the host of [group] has left: the session ended, or it has been silent too long. A room can carry
++    /// several groups, each with its own host.
++    bool HostGone(const GroupId& group) noexcept;
++    /// The deauthentication frame the host of [group] would have sent had it left cleanly, once per host; a game cut
++    /// off without one can wait on its wireless forever.
++    std::optional<Packet> TakeHostFarewell(const GroupId& group) noexcept;
++    /// The wait for the host is over: it was given up.
++    void HostWaitEnded() noexcept;
+ private:
++    void SendWmb(const WmbOutgoing& frame, uint16_t host) noexcept;
++    WmbSession _wmb;
++    bool _dlpChild = false;
++    bool _dlpHostLeftReported = false;
++    GroupId _dlpHost {};
++    GroupId _dlpOwn {};
+     bool _warnedHighLatency = false;
+     int _timeoutCount = 0;
+     retro_netpacket_send_t _sendFn;
+     retro_netpacket_poll_receive_t _pollFn;
+     std::optional<uint16_t> _hostId;
+     std::queue<Packet> receivedPackets;
++    // The consoles that answer this host's commands, and when each last did.
++    std::unordered_map<uint16_t, std::chrono::steady_clock::time_point> _lastHeard;
++    struct Host {
++        uint16_t senderId = 0;
++        std::chrono::steady_clock::time_point lastCommand;
++        // The start of its last command frame (melonDS's 12-byte header, then the 802.11 header) and its timestamp.
++        std::vector<uint8_t> frameHead;
++        uint64_t timestamp = 0;
++    };
++    // The hosts heard in this room, by group.
++    std::map<GroupId, Host> _hosts;
++    // When this console began waiting for a command of its group that hasn't come.
++    std::optional<std::chrono::steady_clock::time_point> _hostWaitStart;
+ };
+ }
+diff --git a/src/libretro/net/wmb.cpp b/src/libretro/net/wmb.cpp
+new file mode 100644
+index 0000000..dc0cabf
+--- /dev/null
++++ b/src/libretro/net/wmb.cpp
+@@ -0,0 +1,463 @@
++#include "wmb.hpp"
++
++#include <algorithm>
++#include <cstdio>
++#include <filesystem>
++#include <fstream>
++#include <cstring>
++
++using namespace MelonDsDs;
++
++namespace {
++constexpr size_t RX_HEADER = 12;
++constexpr size_t MAC_HEADER = 24;
++constexpr size_t BEACON_FIXED = 12; // timestamp, interval, capability
++constexpr size_t SNIPPET = 0x62;
++constexpr uint16_t SNIPPETS_0_TO_8 = 0x1FF;
++constexpr uint64_t HOST_FORGET_MS = 5000;
++constexpr uint64_t HOST_SILENT_MS = 3000;
++constexpr uint32_t HEADER_SIZE = 0x160;
++constexpr size_t PAYLOAD_MAX = 504;
++constexpr uint32_t BINARY_MAX = 0x3BFE00;
++constexpr uint32_t ROM_MIN = 0x1000;
++constexpr int BEACONS_PER_ASK = 5;
++// Seen from a real Download Play client: the flags byte of each reply.
++constexpr uint8_t REPLY_FLAGS = 0x81;
++const uint8_t MP_CMD_MAC[6] = {0x03, 0x09, 0xBF, 0x00, 0x00, 0x00};
++const uint8_t MP_REPLY_MAC[6] = {0x03, 0x09, 0xBF, 0x00, 0x00, 0x10};
++
++uint16_t Le16(const uint8_t* p) noexcept { return p[0] | p[1] << 8; }
++uint32_t Le32(const uint8_t* p) noexcept { return Le16(p) | uint32_t(Le16(p + 2)) << 16; }
++void Put16(std::vector<uint8_t>& v, uint16_t x) { v.push_back(x & 0xFF); v.push_back(x >> 8); }
++void PutMac(std::vector<uint8_t>& v, const uint8_t* m) { v.insert(v.end(), m, m + 6); }
++
++/// [chars] UCS-2 characters, up to the first NUL, as UTF-8.
++std::string Ucs2(const uint8_t* p, size_t chars) {
++    std::string out;
++    for (size_t i = 0; i < chars; i++) {
++        const uint16_t c = Le16(p + i * 2);
++        if (c == 0) break;
++        if (c < 0x80) {
++            out += char(c);
++        } else if (c < 0x800) {
++            out += char(0xC0 | c >> 6);
++            out += char(0x80 | (c & 0x3F));
++        } else {
++            out += char(0xE0 | c >> 12);
++            out += char(0x80 | (c >> 6 & 0x3F));
++            out += char(0x80 | (c & 0x3F));
++        }
++    }
++    return out;
++}
++
++/// The Nintendo element's checksum over its entries 22h..87h.
++bool ChecksumOk(const uint8_t* dd) noexcept {
++    uint32_t sum = 0;
++    for (size_t i = 0x22; i < 0x88; i += 2) sum += Le16(dd + i);
++    return Le16(dd + 0x20) == (0xFFFF & ~(sum + (sum >> 16)));
++}
++
++// A host takes replies stamped no earlier than the end of its command's transmission (melonDS MP_RecvReplies): at
++// 2 Mbit/s 4 us a byte, plus preamble and the gap before replies.
++uint64_t ReplyTime(uint64_t cmdTimestamp, size_t cmdLen) noexcept { return cmdTimestamp + cmdLen * 4 + 96 + 112; }
++
++WmbMac MacAt(const uint8_t* p) noexcept {
++    WmbMac m;
++    std::copy_n(p, m.size(), m.begin());
++    return m;
++}
++}
++
++bool WmbScanner::FrameReceived(const uint8_t* frame, size_t len, uint64_t nowMs) noexcept {
++    const size_t ies = RX_HEADER + MAC_HEADER + BEACON_FIXED;
++    if (len < ies || frame[RX_HEADER] != 0x80 || frame[RX_HEADER + 1] != 0x00) return false;
++    const WmbMac host = MacAt(frame + RX_HEADER + 10);
++
++    for (size_t at = ies; at + 2 <= len;) {
++        const uint8_t tag = frame[at], size = frame[at + 1];
++        const uint8_t* dd = frame + at + 2;
++        at += 2 + size;
++        if (at > len) break;
++        if (tag != 0xDD || size < 0x88 || std::memcmp(dd, "\x00\x09\xBF\x00", 4) != 0) continue;
++        // GBATEK names beacon type 0Bh, but games send others (Mario Party DS: 03h): a Download Play beacon is told by its
++        // 70h bytes of advertisement repeating the game id, under a valid checksum.
++        if (dd[0x12] != 0x70 || Le32(dd + 0x18) != Le32(dd + 0x0C) || !ChecksumOk(dd)) return false;
++
++        const uint32_t gameId = Le32(dd + 0x0C);
++        const uint16_t stream = Le16(dd + 0x10);
++        Gathering& g = _gathering[host];
++        if (g.gameId != gameId || g.streamCode != stream) {
++            // A new upload: its advertisement is gathered afresh, and the old offer is no longer what the host sends.
++            g = Gathering {gameId, stream};
++            _offers.erase(host);
++        }
++        g.heardAt = nowMs;
++        const uint8_t snippet = dd[0x1F];
++        if (snippet == 9) {
++            // Lists the guests already in, not the offer: only their count is kept.
++            const uint8_t players = dd[0x22];
++            if (players == g.players) return false;
++            g.players = players;
++            const auto offer = _offers.find(host);
++            if (offer == _offers.end()) return false;
++            offer->second.players = players;
++            return true;
++        }
++        if (snippet > 8) return false;
++        const size_t snippetSize = std::min<size_t>(Le16(dd + 0x24), SNIPPET);
++        std::copy_n(dd + 0x26, snippetSize, g.data.begin() + snippet * SNIPPET);
++        const bool wasComplete = (g.have & SNIPPETS_0_TO_8) == SNIPPETS_0_TO_8;
++        g.have |= 1 << snippet;
++        if (wasComplete || (g.have & SNIPPETS_0_TO_8) != SNIPPETS_0_TO_8) return false;
++
++        const uint8_t* d = g.data.data();
++        WmbOffer offer;
++        offer.host = host;
++        offer.gameId = gameId;
++        offer.streamCode = stream;
++        offer.channel = frame[9];
++        offer.beaconInterval = Le16(frame + RX_HEADER + MAC_HEADER + 8);
++        offer.cmdDataSize = Le16(dd + 0x14);
++        std::copy_n(d, offer.icon.size(), offer.icon.begin());
++        offer.hostName = Ucs2(d + 0x222, std::min<size_t>(d[0x221], 10));
++        offer.players = g.players;
++        offer.maxPlayers = d[0x236];
++        offer.gameName = Ucs2(d + 0x238, 48);
++        offer.description = Ucs2(d + 0x298, 96);
++        _offers[host] = offer;
++        return true;
++    }
++    return false;
++}
++
++void WmbScanner::Forget(uint64_t nowMs) noexcept {
++    for (auto it = _gathering.begin(); it != _gathering.end();) {
++        if (nowMs - it->second.heardAt > HOST_FORGET_MS) {
++            _offers.erase(it->first);
++            it = _gathering.erase(it);
++        } else {
++            ++it;
++        }
++    }
++}
++
++uint16_t WmbScanner::SnippetsHeard(const WmbMac& host) const noexcept {
++    const auto it = _gathering.find(host);
++    return it == _gathering.end() ? 0 : it->second.have;
++}
++
++void WmbClient::Start(const WmbOffer& offer, const WmbMac& mac, const std::u16string& username, uint64_t nowMs) noexcept {
++    *this = WmbClient {};
++    _offer = offer;
++    _mac = mac;
++    _username = username.substr(0, 10);
++    _payload = offer.cmdDataSize > 6 ? offer.cmdDataSize - 6 : 0;
++    // A data packet carries at most 504 bytes (GBATEK); anything else is not a host we can download from.
++    if (_payload == 0 || _payload > PAYLOAD_MAX) {
++        _state = State::Failed;
++        _failure = Failure::BadDownload;
++        return;
++    }
++    _state = State::Auth;
++    _beaconsSinceAsk = BEACONS_PER_ASK; // ask at the next beacon
++    _hostHeardAt = nowMs;
++}
++
++void WmbClient::Cancel() noexcept {
++    _state = State::Idle;
++}
++
++void WmbClient::Tick(uint64_t nowMs) noexcept {
++    const bool waiting = _state == State::Auth || _state == State::Assoc || _state == State::Download;
++    if (waiting && nowMs - _hostHeardAt > HOST_SILENT_MS) {
++        _state = State::Failed;
++        _failure = Failure::HostGone;
++    }
++}
++
++std::vector<uint8_t> WmbClient::Management(uint16_t fc, const std::vector<uint8_t>& body) noexcept {
++    std::vector<uint8_t> f(8, 0);
++    f.push_back(0x14);
++    f.push_back(_offer.channel);
++    Put16(f, 24 + body.size() + 4);
++    Put16(f, fc);
++    Put16(f, 0);
++    PutMac(f, _offer.host.data());
++    PutMac(f, _mac.data());
++    PutMac(f, _offer.host.data());
++    Put16(f, _seq++ << 4);
++    f.insert(f.end(), body.begin(), body.end());
++    f.insert(f.end(), 4, 0); // FCS: melonDS doesn't check it
++    return f;
++}
++
++std::vector<uint8_t> WmbClient::Reply(const uint8_t* cmdFrame, const std::array<uint8_t, 8>& body) noexcept {
++    std::vector<uint8_t> f(8, 0);
++    f.push_back(0x14);
++    f.push_back(cmdFrame[9]);
++    Put16(f, 24 + 10 + 4);
++    Put16(f, 0x0118);
++    Put16(f, 0);
++    PutMac(f, _offer.host.data());
++    PutMac(f, _mac.data());
++    PutMac(f, MP_REPLY_MAC);
++    Put16(f, _seq++ << 4);
++    f.push_back(4); // halfwords of reply data
++    f.push_back(REPLY_FLAGS);
++    f.insert(f.end(), body.begin(), body.end());
++    f.insert(f.end(), 4, 0);
++    return f;
++}
++
++uint32_t WmbClient::RegionSize(int region) const noexcept {
++    if (region == 0) return HEADER_SIZE;
++    return Le32(_rsa.data() + (region == 1 ? 0x24 : 0x34));
++}
++
++uint32_t WmbClient::RegionPackets(int region) const noexcept {
++    return _payload ? (uint64_t(RegionSize(region)) + _payload - 1) / _payload : 0;
++}
++
++uint32_t WmbClient::PacketsTotal() const noexcept {
++    if (!_haveRsa) return 0;
++    return RegionPackets(0) + RegionPackets(1) + RegionPackets(2);
++}
++
++bool WmbClient::UseKept(std::array<std::vector<uint8_t>, 3> regions) noexcept {
++    if (!_haveRsa || _state != State::Download) return false;
++    for (int r = 0; r < 3; r++)
++        if (regions[r].size() != RegionSize(r)) return false;
++    _kept = std::move(regions);
++    return true;
++}
++
++std::vector<uint8_t> WmbClient::Region(int region) const noexcept {
++    if (!_haveRsa || region < 0 || region > 2) return {};
++    if (_kept) return (*_kept)[region];
++    uint32_t first = 0;
++    for (int r = 0; r < region; r++) first += RegionPackets(r);
++    std::vector<uint8_t> out;
++    for (uint32_t n = first; n < first + RegionPackets(region); n++) {
++        const auto it = _packets.find(n);
++        if (it == _packets.end()) return {};
++        out.insert(out.end(), it->second.begin(), it->second.end());
++    }
++    out.resize(RegionSize(region));
++    return out;
++}
++
++std::array<uint8_t, 8> WmbClient::DataReply() const noexcept {
++    std::array<uint8_t, 8> reply {};
++    if (_kept || _packets.size() >= PacketsTotal()) {
++        reply[0] = 0x0A; // got all
++        return reply;
++    }
++    uint16_t next = 0;
++    while (_packets.count(next)) next++;
++    reply[0] = 0x09;
++    reply[1] = next & 0xFF;
++    reply[2] = next >> 8;
++    reply[3] = _packets.size() & 0xFF;
++    reply[4] = _packets.size() >> 8;
++    return reply;
++}
++
++void WmbClient::FrameReceived(const uint8_t* f, size_t len, uint64_t timestamp, bool cmd, uint64_t nowMs,
++                              std::vector<WmbOutgoing>& out) noexcept {
++    if (_state != State::Auth && _state != State::Assoc && _state != State::Download) return;
++    if (len < RX_HEADER + MAC_HEADER) return;
++    const uint8_t* mac = f + RX_HEADER;
++    const uint16_t fc = Le16(mac);
++    const uint8_t* body = mac + MAC_HEADER;
++    const size_t bodyLen = len - RX_HEADER - MAC_HEADER;
++    if (MacAt(mac + 10) != _offer.host) return;
++    _hostHeardAt = nowMs;
++    const bool toUs = MacAt(mac + 4) == _mac;
++
++    if (fc == 0x0080 && (_state == State::Auth || _state == State::Assoc)) {
++        // A host only listens for joiners right after its beacons: ask again then, until it answers.
++        if (++_beaconsSinceAsk < BEACONS_PER_ASK) return;
++        _beaconsSinceAsk = 0;
++        if (_state == State::Auth) {
++            out.push_back({Management(0x00B0, {0, 0, 1, 0, 0, 0}), timestamp});
++            return;
++        }
++        std::vector<uint8_t> b;
++        Put16(b, 0x0021); // capability
++        Put16(b, 0x0001); // listen interval
++        b.push_back(0x00);
++        b.push_back(0x20); // SSID: game id and stream code, zero-padded
++        for (int i = 0; i < 4; i++) b.push_back(_offer.gameId >> (8 * i));
++        Put16(b, _offer.streamCode);
++        b.insert(b.end(), 0x1A, 0);
++        b.insert(b.end(), {0x01, 0x02, 0x82, 0x84}); // rates
++        out.push_back({Management(0x0000, b), timestamp});
++        return;
++    }
++    if (fc == 0x00B0 && toUs && _state == State::Auth && bodyLen >= 6 && Le16(body + 2) == 2 && Le16(body + 4) == 0) {
++        _state = State::Assoc;
++        _beaconsSinceAsk = BEACONS_PER_ASK;
++        return;
++    }
++    if (fc == 0x0010 && toUs && _state == State::Assoc && bodyLen >= 6 && Le16(body + 2) == 0) {
++        _aid = Le16(body + 4) & 0x0F;
++        _state = State::Download;
++        return;
++    }
++    if (_state != State::Download || !cmd || fc != 0x0228 || std::memcmp(mac + 4, MP_CMD_MAC, 6) != 0 || bodyLen < 7) return;
++
++    std::array<uint8_t, 8> reply {};
++    switch (body[6]) {
++    case 0x01: { // NameRequest: the username in 6-byte snippets
++        reply[0] = 0x07;
++        reply[1] = _nameSnippet;
++        auto put = [&](int at, uint16_t x) { reply[at] = x & 0xFF; reply[at + 1] = x >> 8; };
++        auto ch = [&](size_t i) -> uint16_t { return i < _username.size() ? _username[i] : 0; };
++        if (_nameSnippet == 0) {
++            put(2, _offer.gameId & 0xFFFF);
++            put(4, _offer.gameId >> 16);
++            reply[6] = 0x0F; // favourite colour
++            reply[7] = _username.size();
++        } else if (_nameSnippet < 4) {
++            for (int i = 0; i < 3; i++) put(2 + i * 2, ch((_nameSnippet - 1) * 3 + i));
++        } else {
++            put(2, ch(9));
++            put(4, 0x0002);
++        }
++        _nameSnippet = (_nameSnippet + 1) % 5;
++        break;
++    }
++    case 0x03: // RSA frame: the binaries' addresses and sizes
++        if (!_haveRsa && bodyLen >= 7 + _rsa.size()) {
++            std::copy_n(body + 7, _rsa.size(), _rsa.begin());
++            _haveRsa = true;
++            // The binaries load into the DS's 4 MB of main RAM: larger sizes are forged, and would be allocated.
++            if (RegionSize(1) > BINARY_MAX || RegionSize(2) > BINARY_MAX) {
++                _haveRsa = false;
++                _state = State::Failed;
++                _failure = Failure::BadDownload;
++                return;
++            }
++        }
++        reply[0] = 0x08;
++        break;
++    case 0x04: { // Data
++        if (!_haveRsa || bodyLen < 11) break;
++        const uint16_t number = Le16(body + 9);
++        const size_t dataLen = std::min<size_t>({size_t(std::max(0, body[4] * 2 - 6)), bodyLen - 11, _payload});
++        if (!_kept && number < PacketsTotal() && !_packets.count(number)) _packets[number].assign(body + 11, body + 11 + dataLen);
++        reply = DataReply();
++        break;
++    }
++    case 0x05: // Final
++        reply[0] = 0x0B;
++        out.push_back({Reply(f, reply), ReplyTime(timestamp, len), _aid, true});
++        out.push_back({Management(0x00C0, {3, 0}), ReplyTime(timestamp, len)});
++        if (_haveRsa && (_kept || _packets.size() >= PacketsTotal())) {
++            _state = State::Done;
++        } else {
++            _state = State::Failed;
++            _failure = Failure::BadDownload;
++        }
++        return;
++    default: // nothing asked (00 after each phase): where this client stands, as a real client answers
++        if (_haveRsa && (_kept || !_packets.empty())) reply = DataReply();
++        else if (_haveRsa) reply[0] = 0x08;
++        break;
++    }
++    out.push_back({Reply(f, reply), ReplyTime(timestamp, len), _aid, true});
++}
++
++std::array<uint8_t, 0x40> WmbClient::BootBlock() const noexcept {
++    std::array<uint8_t, 0x40> b {};
++    auto put16 = [&](size_t at, uint16_t x) { b[at] = x & 0xFF; b[at + 1] = x >> 8; };
++    put16(0x00, 2);      // booted from DS Download Play
++    put16(0x02, 0x60);   // beacon size
++    put16(0x04, 0x82);   // signal strength
++    std::copy(_offer.host.begin(), _offer.host.end(), b.begin() + 0x06);
++    put16(0x0C, 0x20);   // SSID size
++    put16(0x0E, _offer.gameId & 0xFFFF);
++    put16(0x10, _offer.gameId >> 16);
++    put16(0x12, _offer.streamCode);
++    put16(0x2E, 0x0021); // capability
++    put16(0x30, 0x0003); // rates
++    put16(0x32, 0x0003);
++    put16(0x34, _offer.beaconInterval);
++    put16(0x36, 0x0002); // TIM listen interval
++    put16(0x38, _offer.channel);
++    return b;
++}
++
++std::optional<WmbChild> MelonDsDs::MakeWmbChild(const std::vector<uint8_t>& header, const std::vector<uint8_t>& arm9,
++                                                const std::vector<uint8_t>& arm7, const std::array<uint8_t, 0x40>& bootBlock) noexcept {
++    if (header.size() < HEADER_SIZE) return std::nullopt;
++    const uint64_t arm9At = Le32(header.data() + 0x20), arm7At = Le32(header.data() + 0x30);
++    // A forged header could ask for gigabytes: the DS has 4 MB of main RAM, so its binaries sit well inside 32 MB.
++    constexpr uint64_t ROM_MAX = 32 << 20;
++    if (arm9At < HEADER_SIZE || arm7At < HEADER_SIZE || arm9At + arm9.size() > ROM_MAX || arm7At + arm7.size() > ROM_MAX)
++        return std::nullopt;
++    WmbChild child;
++    // melonDS refuses a cartridge image under 4 KB, which small binaries placed low would make.
++    child.rom.resize(std::max({arm9At + arm9.size(), arm7At + arm7.size(), uint64_t(ROM_MIN)}));
++    std::copy(header.begin(), header.end(), child.rom.begin());
++    std::copy(arm9.begin(), arm9.end(), child.rom.begin() + arm9At);
++    std::copy(arm7.begin(), arm7.end(), child.rom.begin() + arm7At);
++    child.bootBlock = bootBlock;
++    return child;
++}
++
++namespace {
++constexpr char KEPT_MAGIC[8] = {'N', 'X', 'D', 'L', 'P', 'K', '2', 0};
++
++std::string KeptPath(const std::string& dir, uint32_t gameId) {
++    char name[16];
++    std::snprintf(name, sizeof name, "%08x.bin", static_cast<unsigned>(gameId));
++    return dir + "/" + name;
++}
++}
++
++bool MelonDsDs::SaveKept(const std::string& dir, uint32_t gameId, const std::array<uint8_t, 0xE4>& rsa,
++                         const std::array<std::vector<uint8_t>, 3>& regions) noexcept try {
++    namespace fs = std::filesystem;
++    fs::create_directories(dir);
++    const std::string path = KeptPath(dir, gameId), part = path + ".part";
++    {
++        std::ofstream f(part, std::ios::binary | std::ios::trunc);
++        f.write(KEPT_MAGIC, sizeof KEPT_MAGIC);
++        f.write(reinterpret_cast<const char*>(rsa.data()), rsa.size());
++        for (const auto& r : regions) {
++            const uint32_t n = r.size();
++            const uint8_t len[4] = {uint8_t(n), uint8_t(n >> 8), uint8_t(n >> 16), uint8_t(n >> 24)};
++            f.write(reinterpret_cast<const char*>(len), 4);
++            f.write(reinterpret_cast<const char*>(r.data()), r.size());
++        }
++        if (!f) return false;
++    }
++    // Written whole, then put in place: a copy cut short (a quit mid-write) is never taken for a good one.
++    fs::rename(part, path);
++    return true;
++} catch (...) {
++    return false;
++}
++
++std::optional<std::array<std::vector<uint8_t>, 3>> MelonDsDs::LoadKept(const std::string& dir, uint32_t gameId,
++                                                                      const std::array<uint8_t, 0xE4>& rsa) noexcept try {
++    std::ifstream f(KeptPath(dir, gameId), std::ios::binary);
++    char magic[sizeof KEPT_MAGIC];
++    if (!f.read(magic, sizeof magic) || !std::equal(magic, magic + sizeof magic, KEPT_MAGIC)) return std::nullopt;
++    std::array<uint8_t, 0xE4> keptRsa;
++    if (!f.read(reinterpret_cast<char*>(keptRsa.data()), keptRsa.size()) || keptRsa != rsa) return std::nullopt;
++    std::array<std::vector<uint8_t>, 3> regions;
++    for (auto& r : regions) {
++        uint8_t len[4];
++        if (!f.read(reinterpret_cast<char*>(len), 4)) return std::nullopt;
++        const uint32_t n = len[0] | len[1] << 8 | len[2] << 16 | uint32_t(len[3]) << 24;
++        if (n > BINARY_MAX) return std::nullopt;
++        r.resize(n);
++        if (!f.read(reinterpret_cast<char*>(r.data()), n)) return std::nullopt;
++    }
++    return regions;
++} catch (...) {
++    return std::nullopt;
++}
+diff --git a/src/libretro/net/wmb.hpp b/src/libretro/net/wmb.hpp
+new file mode 100644
+index 0000000..199278e
+--- /dev/null
++++ b/src/libretro/net/wmb.hpp
+@@ -0,0 +1,132 @@
++#pragma once
++// DS Download Play (Wireless Multiboot) from the guest's side, per GBATEK "DS Wifi Nintendo Beacons" and "DS Wifi
++// Nintendo DS Download Play". Frames are melonDS's: a 12-byte radio header, then the 802.11 frame. Pure: no logging,
++// no clock of its own (the caller passes milliseconds), so it runs in host tests.
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <map>
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace MelonDsDs {
++using WmbMac = std::array<uint8_t, 6>;
++
++/// What a Download Play host offers, gathered from its beacons.
++struct WmbOffer {
++    WmbMac host {};
++    uint32_t gameId = 0;
++    uint16_t streamCode = 0;
++    std::string hostName;    // UTF-8
++    std::string gameName;    // UTF-8
++    std::string description; // UTF-8
++    uint8_t players = 0;     // in the session now, from snippet #9
++    uint8_t maxPlayers = 0;
++    uint8_t channel = 0;
++    uint16_t beaconInterval = 0;
++    uint16_t cmdDataSize = 0; // bytes per host command (Tag DDh [14h])
++    std::array<uint8_t, 0x220> icon {}; // palette (0x20) then 4bpp bitmap (0x200), as a cartridge icon
++};
++
++/// Gathers the advertisements of every Download Play host heard.
++class WmbScanner {
++public:
++    /// True when [frame] completed a host's offer or changed it.
++    bool FrameReceived(const uint8_t* frame, size_t len, uint64_t nowMs) noexcept;
++    const std::map<WmbMac, WmbOffer>& Offers() const noexcept { return _offers; }
++    /// Drops hosts not heard for a while: a host that quit takes its offer with it.
++    void Forget(uint64_t nowMs) noexcept;
++    /// Bit n: snippet n (0..8) of [host]'s current advertisement heard.
++    uint16_t SnippetsHeard(const WmbMac& host) const noexcept;
++private:
++    struct Gathering {
++        uint32_t gameId = 0;
++        uint16_t streamCode = 0;
++        uint16_t have = 0;
++        uint8_t players = 0;
++        uint64_t heardAt = 0;
++        std::array<uint8_t, 9 * 0x62> data {};
++    };
++    std::map<WmbMac, Gathering> _gathering;
++    std::map<WmbMac, WmbOffer> _offers;
++};
++
++/// One frame the client sends: melonDS's 12-byte TX header, then the 802.11 frame.
++struct WmbOutgoing {
++    std::vector<uint8_t> frame;
++    uint64_t timestamp = 0;
++    uint8_t aid = 0;
++    bool reply = false; // an MP reply to the host's command, else a plain frame (auth, assoc, deauth)
++};
++
++/// Joins one host's offer, answers its commands and collects the header, ARM9 and ARM7 it sends.
++class WmbClient {
++public:
++    enum class State { Idle, Auth, Assoc, Download, Done, Failed };
++    enum class Failure { None, HostGone, BadDownload };
++    /// [mac]: the console's own address, which the received game rejoins the host with.
++    void Start(const WmbOffer& offer, const WmbMac& mac, const std::u16string& username, uint64_t nowMs) noexcept;
++    /// Every received frame; what to send in answer goes to [out].
++    void FrameReceived(const uint8_t* frame, size_t len, uint64_t timestamp, bool cmd, uint64_t nowMs,
++                       std::vector<WmbOutgoing>& out) noexcept;
++    /// Gives up on a host that went silent.
++    void Tick(uint64_t nowMs) noexcept;
++    void Cancel() noexcept;
++    State GetState() const noexcept { return _state; }
++    Failure GetFailure() const noexcept { return _failure; }
++    const WmbOffer& Offer() const noexcept { return _offer; }
++    uint32_t PacketsDone() const noexcept { return _kept ? PacketsTotal() : _packets.size(); }
++    /// The host has sent the binaries' sizes and signature (the RSA frame).
++    bool HaveRsa() const noexcept { return _haveRsa; }
++    /// The RSA frame: the binaries' sizes and a signature over what the host sends, so an equal one is the same version.
++    const std::array<uint8_t, 0xE4>& Rsa() const noexcept { return _rsa; }
++    /// A copy kept from an earlier download of this game (regions 0 header, 1 ARM9, 2 ARM7): the host is told it has
++    /// everything and the copy is booted. False, and nothing changes, unless the sizes are the RSA frame's.
++    bool UseKept(std::array<std::vector<uint8_t>, 3> regions) noexcept;
++    bool UsingKept() const noexcept { return _kept.has_value(); }
++    uint32_t PacketsTotal() const noexcept;
++    /// Done only: the region (0 header, 1 ARM9, 2 ARM7) as the host sent it; empty if a packet is missing.
++    std::vector<uint8_t> Region(int region) const noexcept;
++    /// What the DS menu leaves at 027FFC40 for a received game: how it came (Download Play) and the host to rejoin.
++    std::array<uint8_t, 0x40> BootBlock() const noexcept;
++private:
++    std::vector<uint8_t> Reply(const uint8_t* cmdFrame, const std::array<uint8_t, 8>& body) noexcept;
++    std::vector<uint8_t> Management(uint16_t fc, const std::vector<uint8_t>& body) noexcept;
++    std::array<uint8_t, 8> DataReply() const noexcept;
++    uint32_t RegionSize(int region) const noexcept;
++    uint32_t RegionPackets(int region) const noexcept;
++    State _state = State::Idle;
++    Failure _failure = Failure::None;
++    WmbOffer _offer;
++    WmbMac _mac {};
++    std::u16string _username;
++    uint16_t _seq = 0;
++    uint8_t _aid = 0;
++    uint8_t _nameSnippet = 0;
++    uint32_t _payload = 0;
++    bool _haveRsa = false;
++    std::array<uint8_t, 0xE4> _rsa {};
++    std::map<uint16_t, std::vector<uint8_t>> _packets;
++    std::optional<std::array<std::vector<uint8_t>, 3>> _kept;
++    int _beaconsSinceAsk = 0;
++    uint64_t _hostHeardAt = 0;
++};
++
++/// A received game as a cart would hold it, and the block to leave at 027FFC40.
++struct WmbChild {
++    std::vector<uint8_t> rom;
++    std::array<uint8_t, 0x40> bootBlock {};
++    WmbMac host {}; // the console that sent it
++};
++
++/// Downloads kept for a quicker rejoin, in [dir]: one per game ([gameId]), replaced by another version of it.
++bool SaveKept(const std::string& dir, uint32_t gameId, const std::array<uint8_t, 0xE4>& rsa,
++              const std::array<std::vector<uint8_t>, 3>& regions) noexcept;
++/// [gameId]'s kept download when it is the version [rsa] describes.
++std::optional<std::array<std::vector<uint8_t>, 3>> LoadKept(const std::string& dir, uint32_t gameId, const std::array<uint8_t, 0xE4>& rsa) noexcept;
++
++/// Each binary placed where the header says a cart holds it; nothing when the header is unusable.
++std::optional<WmbChild> MakeWmbChild(const std::vector<uint8_t>& header, const std::vector<uint8_t>& arm9,
++                                     const std::vector<uint8_t>& arm7, const std::array<uint8_t, 0x40>& bootBlock) noexcept;
++}
+diff --git a/src/libretro/net/wmb_mailbox.h b/src/libretro/net/wmb_mailbox.h
+new file mode 100644
+index 0000000..f2188c9
+--- /dev/null
++++ b/src/libretro/net/wmb_mailbox.h
+@@ -0,0 +1,45 @@
++/*
++ * The block our DS Download Play client keeps in the DS's main RAM for the emulator's core, which runs the protocol:
++ * the core finds it by its magic, fills in the hosts it hears and how a download goes, and reads which host to join.
++ * The same file is in the core's patch (net/wmb_mailbox.h); a host test keeps the two identical. Little-endian, as
++ * the DS and the phones are.
++ */
++#ifndef NXDLP_MAILBOX_H
++#define NXDLP_MAILBOX_H
++
++#include <stdint.h>
++
++#define NXDLP_MAGIC "NXREDUX-DSDLP-1"
++#define NXDLP_OFFERS 8
++
++enum { NXDLP_NONE, NXDLP_SCANNING, NXDLP_JOINING, NXDLP_DOWNLOADING, NXDLP_BOOTING, NXDLP_FAILED };
++enum { NXDLP_OK, NXDLP_HOST_GONE, NXDLP_ROOM_LOST, NXDLP_BAD_DOWNLOAD };
++enum { NXDLP_CMD_NONE, NXDLP_CMD_JOIN, NXDLP_CMD_CANCEL };
++
++typedef struct {
++    uint8_t mac[6];
++    uint8_t players;
++    uint8_t maxPlayers;
++    uint16_t hostName[10];    /* UCS-2, NUL-terminated when shorter */
++    uint16_t gameName[48];    /* UCS-2, NUL-terminated */
++    uint16_t description[96]; /* UCS-2, NUL-terminated */
++    uint8_t icon[0x220];      /* palette, then 4bpp tiles, as a cartridge icon */
++} NxDlpOffer;
++
++typedef struct {
++    char magic[16];
++    /* Written by the core. */
++    uint32_t coreSeq;    /* bumped whenever the offers change */
++    uint32_t state;      /* NXDLP_SCANNING .. NXDLP_FAILED */
++    uint32_t reason;     /* with NXDLP_FAILED */
++    uint32_t done, total; /* packets, while downloading */
++    uint32_t offerCount;
++    NxDlpOffer offers[NXDLP_OFFERS];
++    /* Written by the client. */
++    uint32_t clientSeq;  /* bumped with each command */
++    uint32_t command;    /* NXDLP_CMD_JOIN (joinMac) or NXDLP_CMD_CANCEL */
++    uint8_t joinMac[6];
++    uint8_t pad[2];
++} NxDlpMailbox;
++
++#endif
+diff --git a/src/libretro/net/wmb_session.cpp b/src/libretro/net/wmb_session.cpp
+new file mode 100644
+index 0000000..04925e2
+--- /dev/null
++++ b/src/libretro/net/wmb_session.cpp
+@@ -0,0 +1,176 @@
++#include "wmb_session.hpp"
++
++#include <cstring>
++#include <NDS.h>
++#include <SPI.h>
++
++using namespace MelonDsDs;
++
++namespace {
++// The mailbox is looked for once in a while until the client has put it in RAM; the scan is cheap but not free.
++constexpr uint32_t FIND_EVERY_FRAMES = 30;
++constexpr uint32_t BOX_ALIGN = 32;
++
++uint32_t Read32(const melonDS::NDS& console, uint32_t at) noexcept {
++    uint32_t v;
++    std::memcpy(&v, console.MainRAM + (at & console.MainRAMMask), sizeof(v));
++    return v;
++}
++
++void Write32(melonDS::NDS& console, uint32_t at, uint32_t v) noexcept {
++    std::memcpy(console.MainRAM + (at & console.MainRAMMask), &v, sizeof(v));
++}
++
++bool MagicAt(const melonDS::NDS& console, uint32_t at) noexcept {
++    return at + sizeof(NXDLP_MAGIC) <= console.MainRAMMask + 1 &&
++           std::memcmp(console.MainRAM + at, NXDLP_MAGIC, sizeof(NXDLP_MAGIC)) == 0;
++}
++
++#define BOX_FIELD(name) uint32_t(offsetof(NxDlpMailbox, name))
++}
++
++bool WmbSession::Busy() const noexcept {
++    const auto s = _client.GetState();
++    return s == WmbClient::State::Auth || s == WmbClient::State::Assoc || s == WmbClient::State::Download;
++}
++
++std::optional<WmbChild> WmbSession::TakeChild() noexcept {
++    auto child = std::move(_child);
++    _child.reset();
++    return child;
++}
++
++void WmbSession::BootFailed() noexcept {
++    _booting = false;
++    _client.Cancel();
++    _failedReason = NXDLP_BAD_DOWNLOAD;
++}
++
++void WmbSession::RoomStopped() noexcept {
++    if (Busy()) _roomLost = true;
++}
++
++void WmbSession::FrameReceived(const uint8_t* frame, size_t len, uint64_t timestamp, bool cmd, uint16_t sender,
++                               uint64_t nowMs, const Send& send) noexcept {
++    if (!_box) return;
++    if (_scanner.FrameReceived(frame, len, nowMs)) _offersChanged = true;
++    if (!Busy()) return;
++    if (len >= 12 + 16) {
++        WmbMac from;
++        std::copy_n(frame + 12 + 10, from.size(), from.begin());
++        if (from == _client.Offer().host) _hostSender = sender;
++    }
++    std::vector<WmbOutgoing> out;
++    _client.FrameReceived(frame, len, timestamp, cmd, nowMs, out);
++    for (const WmbOutgoing& o : out) send(o, _hostSender);
++}
++
++bool WmbSession::Frame(melonDS::NDS& console, uint64_t nowMs, const Send& send) noexcept {
++    (void)send;
++    if (!_box) {
++        if (_frames++ % FIND_EVERY_FRAMES != 0) return false;
++        for (uint32_t at = 0; at + sizeof(NxDlpMailbox) <= console.MainRAMMask + 1; at += BOX_ALIGN) {
++            if (MagicAt(console, at)) {
++                std::string keptDir = std::move(_keptDir);
++                *this = WmbSession {};
++                _keptDir = std::move(keptDir);
++                _box = at;
++                _clientSeq = Read32(console, at + BOX_FIELD(clientSeq));
++                WriteState(console);
++                return true;
++            }
++        }
++        return false;
++    }
++    if (!MagicAt(console, *_box)) {
++        // The client is gone: the received game booted, or the console was reset.
++        std::string keptDir = std::move(_keptDir);
++        *this = WmbSession {};
++        _keptDir = std::move(keptDir);
++        return false;
++    }
++
++    const uint32_t box = *_box;
++    const uint32_t clientSeq = Read32(console, box + BOX_FIELD(clientSeq));
++    if (clientSeq != _clientSeq) {
++        _clientSeq = clientSeq;
++        const uint32_t command = Read32(console, box + BOX_FIELD(command));
++        if (command == NXDLP_CMD_JOIN) {
++            WmbMac mac;
++            std::memcpy(mac.data(), console.MainRAM + ((box + BOX_FIELD(joinMac)) & console.MainRAMMask), mac.size());
++            const auto offer = _scanner.Offers().find(mac);
++            if (offer != _scanner.Offers().end()) {
++                const auto& fw = console.SPI.GetFirmware();
++                const auto& user = fw.GetEffectiveUserData();
++                const std::u16string name(user.Nickname, std::min<size_t>(user.NameLength, 10));
++                WmbMac own;
++                std::copy_n(fw.GetHeader().MacAddr.begin(), own.size(), own.begin());
++                _client.Start(offer->second, own, name, nowMs);
++                _keptTried = false;
++                _failedReason = NXDLP_OK;
++                _roomLost = false;
++            }
++        } else if (command == NXDLP_CMD_CANCEL) {
++            _client.Cancel();
++            _failedReason = NXDLP_OK;
++        }
++    }
++
++    _client.Tick(nowMs);
++    // Once the host has said what it sends: the same game kept from an earlier download is booted instead.
++    if (!_keptTried && !_keptDir.empty() && _client.GetState() == WmbClient::State::Download && _client.HaveRsa()) {
++        _keptTried = true;
++        if (auto kept = LoadKept(_keptDir, _client.Offer().gameId, _client.Rsa())) _client.UseKept(std::move(*kept));
++    }
++    if (_roomLost && Busy()) {
++        _client.Cancel();
++        _failedReason = NXDLP_ROOM_LOST;
++    }
++    _roomLost = false;
++    if (_client.GetState() == WmbClient::State::Failed && _failedReason == NXDLP_OK) {
++        _failedReason = _client.GetFailure() == WmbClient::Failure::HostGone ? NXDLP_HOST_GONE : NXDLP_BAD_DOWNLOAD;
++    }
++    if (_client.GetState() == WmbClient::State::Done && !_booting) {
++        _child = MakeWmbChild(_client.Region(0), _client.Region(1), _client.Region(2), _client.BootBlock());
++        if (_child && !_client.UsingKept() && !_keptDir.empty())
++            SaveKept(_keptDir, _client.Offer().gameId, _client.Rsa(), {_client.Region(0), _client.Region(1), _client.Region(2)});
++        if (_child) {
++            _child->host = _client.Offer().host;
++            _booting = true;
++        } else {
++            _client.Cancel(); // or the same download would be rebuilt every frame
++            _failedReason = NXDLP_BAD_DOWNLOAD;
++        }
++    }
++
++    const size_t before = _scanner.Offers().size();
++    _scanner.Forget(nowMs);
++    if (_scanner.Offers().size() != before) _offersChanged = true;
++    WriteState(console);
++    return false;
++}
++
++void WmbSession::WriteState(melonDS::NDS& console) noexcept {
++    const uint32_t box = *_box;
++    uint32_t state = NXDLP_SCANNING;
++    if (_booting) state = NXDLP_BOOTING;
++    else if (_failedReason != NXDLP_OK) state = NXDLP_FAILED;
++    else if (_client.GetState() == WmbClient::State::Download) state = NXDLP_DOWNLOADING;
++    else if (Busy()) state = NXDLP_JOINING;
++    Write32(console, box + BOX_FIELD(state), state);
++    Write32(console, box + BOX_FIELD(reason), state == NXDLP_FAILED ? _failedReason : NXDLP_OK);
++    Write32(console, box + BOX_FIELD(done), _client.PacketsDone());
++    Write32(console, box + BOX_FIELD(total), _client.PacketsTotal());
++    if (!_offersChanged) return;
++    _offersChanged = false;
++    uint32_t count = 0;
++    for (const auto& [mac, offer] : _scanner.Offers()) {
++        if (count == NXDLP_OFFERS) break;
++        NxDlpOffer o;
++        WriteOffer(offer, o);
++        std::memcpy(console.MainRAM + ((box + BOX_FIELD(offers) + count * sizeof(NxDlpOffer)) & console.MainRAMMask), &o, sizeof(o));
++        count++;
++    }
++    Write32(console, box + BOX_FIELD(offerCount), count);
++    Write32(console, box + BOX_FIELD(coreSeq), ++_coreSeq);
++}
+diff --git a/src/libretro/net/wmb_session.hpp b/src/libretro/net/wmb_session.hpp
+new file mode 100644
+index 0000000..db16305
+--- /dev/null
++++ b/src/libretro/net/wmb_session.hpp
+@@ -0,0 +1,80 @@
++#pragma once
++// A DS Download Play session for our client (tools/nds-download-play): the core finds the client's mailbox in the
++// DS's main RAM, lists the hosts it hears there, joins the one the client picks and hands back the received game.
++#include <cstdint>
++#include <functional>
++#include <optional>
++#include <string>
++
++#include "wmb.hpp"
++#include "wmb_mailbox.h"
++
++namespace melonDS { class NDS; }
++
++namespace MelonDsDs {
++/// [offer] as the mailbox holds it: names in UCS-2, cut to fit with a NUL kept where there is room.
++inline void WriteOffer(const WmbOffer& offer, NxDlpOffer& box) noexcept {
++    box = NxDlpOffer {};
++    std::copy(offer.host.begin(), offer.host.end(), box.mac);
++    box.players = offer.players;
++    box.maxPlayers = offer.maxPlayers;
++    auto put = [](const std::string& utf8, uint16_t* out, size_t room, bool keepNul) {
++        size_t n = 0;
++        const size_t limit = keepNul ? room - 1 : room;
++        for (size_t i = 0; i < utf8.size() && n < limit;) {
++            const uint8_t c = utf8[i];
++            uint16_t ch;
++            if (c < 0x80) { ch = c; i += 1; }
++            else if ((c & 0xE0) == 0xC0 && i + 1 < utf8.size()) { ch = (c & 0x1F) << 6 | (utf8[i + 1] & 0x3F); i += 2; }
++            else if ((c & 0xF0) == 0xE0 && i + 2 < utf8.size()) {
++                ch = (c & 0x0F) << 12 | (utf8[i + 1] & 0x3F) << 6 | (utf8[i + 2] & 0x3F);
++                i += 3;
++            } else { ch = u'?'; i += 1; }
++            out[n++] = ch;
++        }
++    };
++    // A DS name fills all ten characters with no NUL, as the firmware stores it.
++    put(offer.hostName, box.hostName, 10, false);
++    put(offer.gameName, box.gameName, 48, true);
++    put(offer.description, box.description, 96, true);
++    std::copy(offer.icon.begin(), offer.icon.end(), box.icon);
++}
++
++class WmbSession {
++public:
++    /// Sends one frame into the room: a reply to the host, else to everyone.
++    using Send = std::function<void(const WmbOutgoing& frame, uint16_t host)>;
++    /// Once a frame, emulation thread. True when the mailbox was found this frame (the radio is to be reported on).
++    bool Frame(melonDS::NDS& console, uint64_t nowMs, const Send& send) noexcept;
++    /// Every room packet: [frame] is melonDS's radio header and the 802.11 frame; [sender] the room member it came from.
++    void FrameReceived(const uint8_t* frame, size_t len, uint64_t timestamp, bool cmd, uint16_t sender, uint64_t nowMs,
++                       const Send& send) noexcept;
++    /// The room session ended under a running download.
++    void RoomStopped() noexcept;
++    /// The client's mailbox is in RAM.
++    bool Active() const noexcept { return _box.has_value(); }
++    /// Joining or downloading: the host waits on each reply, so the room is read more often.
++    bool Busy() const noexcept;
++    std::optional<WmbChild> TakeChild() noexcept;
++    /// The received game could not be started: the client shows the download as failed.
++    void BootFailed() noexcept;
++    /// Where downloads are kept for a quicker rejoin ([SaveKept]); none kept while empty.
++    void SetKeptDir(std::string dir) noexcept { _keptDir = std::move(dir); }
++private:
++    void WriteState(melonDS::NDS& console) noexcept;
++    std::optional<uint32_t> _box; // offset of the mailbox in main RAM
++    uint32_t _frames = 0;
++    uint32_t _clientSeq = 0;
++    uint32_t _coreSeq = 0;
++    uint32_t _failedReason = NXDLP_OK;
++    bool _offersChanged = false;
++    bool _roomLost = false;
++    uint16_t _hostSender = 0;
++    WmbScanner _scanner;
++    WmbClient _client;
++    std::optional<WmbChild> _child;
++    bool _booting = false;
++    std::string _keptDir;
++    bool _keptTried = false;
++};
++}
+diff --git a/src/libretro/nx_nds_radio.h b/src/libretro/nx_nds_radio.h
+new file mode 100644
+index 0000000..48ba281
+--- /dev/null
++++ b/src/libretro/nx_nds_radio.h
+@@ -0,0 +1,10 @@
++#pragma once
++// nx-mobile private libretro environment call: the core tells the frontend what the emulated DS radio is doing;
++// *data is a const unsigned* holding one of the NX_NDS_RADIO_ values. Only the nx-mobile runner answers it; only
++// nx-mobile's patched melonDS DS sends it, from the emulation thread.
++#define NX_ENVIRONMENT_SET_NDS_RADIO (0x20000 /* RETRO_ENVIRONMENT_PRIVATE */ | 0x4e59)
++#define NX_NDS_RADIO_OFF 0      // the game powered the radio off, or the game ended
++#define NX_NDS_RADIO_ON 1       // the game powered the radio on
++#define NX_NDS_RADIO_HOSTING 2  // the game sent a beacon: it created a group (once per ON)
++#define NX_NDS_RADIO_DLP_STARTED 3 // a game received over DS Download Play booted
++#define NX_NDS_RADIO_HOST_LEFT 4   // that game's host is gone (once per host)
+diff --git a/src/libretro/platform/mp.cpp b/src/libretro/platform/mp.cpp
+index 30ee4c2..e9bd7b9 100644
+--- a/src/libretro/platform/mp.cpp
++++ b/src/libretro/platform/mp.cpp
+@@ -18,6 +18,8 @@
+ #include "tracy.hpp"
+ #include "core/core.hpp"
+ #include "environment.hpp"
++#include <chrono>
++#include "nx_nds_radio.h"
+ #include <fmt/base.h>
+ #include <retro_assert.h>
+ 
+@@ -50,18 +52,36 @@ void MelonDsDs::CoreState::MpPacketReceived(const void *buf, size_t len, uint16_
+ 
+ void MelonDsDs::CoreState::MpStopped() noexcept {
+     ZoneScopedN(TracyFunction);
++    _mpState.WmbRoomStopped();
+     _mpState.SetSendFn(nullptr);
+     _mpState.SetPollFn(nullptr);
+     retro::clear_fastforwarding_override();
+     retro::info("Stopping multiplayer on libretro side");
+ }
+ 
++namespace {
++    // The group this console is in: the BSSID its wireless is set to.
++    MelonDsDs::MpState::GroupId GroupOf(melonDS::NDS* console) noexcept {
++        MelonDsDs::MpState::GroupId group {};
++        if (console == nullptr) {
++            return group;
++        }
++        constexpr u32 W_BSSID = 0x04808020;
++        for (u32 i = 0; i < 3; i++) {
++            const u16 word = console->Wifi.Read(W_BSSID + i * 2);
++            group[i * 2] = word & 0xFF;
++            group[i * 2 + 1] = word >> 8;
++        }
++        return group;
++    }
++}
++
+ bool MelonDsDs::CoreState::MpSendPacket(const MelonDsDs::Packet &p) noexcept {
+     ZoneScopedN(TracyFunction);
+     if(!_mpState.IsReady()) {
+         return false;
+     }
+-    _mpState.SendPacket(p);
++    _mpState.SendPacket(p, GroupOf(Console.get()));
+     return true;
+ }
+ 
+@@ -81,15 +101,87 @@ std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpNextPacketBlock() noexc
+     return _mpState.NextPacketBlock();
+ }
+ 
++bool MelonDsDs::CoreState::MpAllPeersReplied(const std::vector<uint16_t> &replied) noexcept {
++    return _mpState.AllPeersReplied(replied);
++}
++
++bool MelonDsDs::CoreState::MpHostGone() noexcept {
++    return _mpState.HostGone(GroupOf(Console.get()));
++}
++
++std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpTakeHostFarewell() noexcept {
++    return _mpState.TakeHostFarewell(GroupOf(Console.get()));
++}
++
++void MelonDsDs::CoreState::MpHostWaitEnded() noexcept {
++    _mpState.HostWaitEnded();
++}
++
+ bool MelonDsDs::CoreState::MpActive() const noexcept {
+     return _mpState.IsReady();
+ }
+ 
+-// Not much we can do in Begin and End
++namespace {
++    bool radioOn = false;
++    bool hostingReported = false;
++    // Until then a radio turned off is not reported: the reset that boots a received game would drop the room it
++    // rejoins its host through.
++    std::chrono::steady_clock::time_point holdRadioUntil {};
++
++    void ReportRadio(unsigned state) noexcept {
++        retro::environment(NX_ENVIRONMENT_SET_NDS_RADIO, &state);
++    }
++}
++
++void MelonDsDs::NdsRadioOn() noexcept {
++    radioOn = true;
++    hostingReported = false;
++    ReportRadio(NX_NDS_RADIO_ON);
++}
++
++void MelonDsDs::NdsRadioOff() noexcept {
++    if (!radioOn || std::chrono::steady_clock::now() < holdRadioUntil) {
++        return;
++    }
++    radioOn = false;
++    hostingReported = false;
++    ReportRadio(NX_NDS_RADIO_OFF);
++}
++
++void MelonDsDs::NdsDownloadPlayEnded() noexcept {
++    holdRadioUntil = {};
++}
++
++void MelonDsDs::NdsDownloadPlayStarted() noexcept {
++    constexpr auto BOOT_HOLD = std::chrono::seconds(10);
++    holdRadioUntil = std::chrono::steady_clock::now() + BOOT_HOLD;
++    radioOn = true;
++    ReportRadio(NX_NDS_RADIO_DLP_STARTED);
++}
++
++void MelonDsDs::NdsDownloadPlayHostLeft() noexcept {
++    ReportRadio(NX_NDS_RADIO_HOST_LEFT);
++}
++
++void MelonDsDs::NdsRadioSawFrame(const uint8_t* txFrame, int len) noexcept {
++    // The game's own beacon means it created a group; melonDS puts a 12-byte TX header before the 802.11 frame, whose
++    // frame control starts 0x80 0x00 for a beacon.
++    constexpr int TX_HEADER_LENGTH = 12;
++    if (!radioOn || hostingReported || len < TX_HEADER_LENGTH + 2) {
++        return;
++    }
++    if (txFrame[TX_HEADER_LENGTH] == 0x80 && txFrame[TX_HEADER_LENGTH + 1] == 0x00) {
++        hostingReported = true;
++        ReportRadio(NX_NDS_RADIO_HOSTING);
++    }
++}
++
+ void Platform::MP_Begin(void*) {
+     ZoneScopedN(TracyFunction);
++    MelonDsDs::NdsRadioOn();
+ }
+ 
+ void Platform::MP_End(void*) {
+     ZoneScopedN(TracyFunction);
++    MelonDsDs::NdsRadioOff();
+ }
+diff --git a/src/libretro/render/opengl.cpp b/src/libretro/render/opengl.cpp
+index d2aec34..7818363 100644
+--- a/src/libretro/render/opengl.cpp
++++ b/src/libretro/render/opengl.cpp
+@@ -180,7 +180,11 @@ MelonDsDs::OpenGLRenderState::OpenGLRenderState(RenderMode mode) : _mode(mode) {
+     // Its compute renderer's shaders are "#version 430 core", so that one needs 4.3.
+     // The frontend gets exactly one version request per context,
+     // which is why each render mode gets its own OpenGLRenderState.
++#ifdef HAVE_OPENGLES
++    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGLES_VERSION;
++#else
+     _hw_render.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
++#endif
+     _hw_render.version_major = LEGACY_GL_VERSION.first;
+     _hw_render.version_minor = LEGACY_GL_VERSION.second;
+ #ifdef HAVE_COMPUTE_RENDERER
+@@ -247,6 +251,7 @@ void MelonDsDs::OpenGLRenderState::ContextReset(melonDS::NDS& nds, const CoreCon
+         throw opengl_not_initialized_exception();
+     }
+ 
++#if defined(HAVE_OPENGL) && !defined(HAVE_OPENGLES) // GLES: the core links libGLESv3, nothing to resolve
+     // The core doesn't link against OpenGL,
+     // so the OpenGL 1.0/1.1 functions that glsym doesn't cover
+     // must be resolved before we make our first OpenGL call
+@@ -270,6 +275,7 @@ void MelonDsDs::OpenGLRenderState::ContextReset(melonDS::NDS& nds, const CoreCon
+         retro::error("Frontend couldn't resolve {} OpenGL functions, can't use the OpenGL renderer", missingSymbols);
+         throw opengl_not_initialized_exception();
+     }
++#endif
+ 
+     // Now resolve everything else that glsym knows about
+     rglgen_resolve_symbols(_hw_render.get_proc_address);
+@@ -726,6 +732,7 @@ void MelonDsDs::OpenGLRenderState::BindState() noexcept {
+     glDisable(GL_STENCIL_TEST);
+     glDisable(GL_BLEND);
+     glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_CULL_FACE);
+     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+     glDepthMask(GL_TRUE); // For the depth clears in InitFrameState and the closed-lid path
+     glClearColor(0, 0, 0, 0);
+@@ -773,6 +780,7 @@ void MelonDsDs::OpenGLRenderState::UnbindState() noexcept {
+     glDisable(GL_STENCIL_TEST);
+     glDisable(GL_BLEND);
+     glDisable(GL_SCISSOR_TEST);
++    glDisable(GL_CULL_FACE);
+ 
+     glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
+     glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+diff --git a/src/libretro/screenlayout.cpp b/src/libretro/screenlayout.cpp
+index fb727c9..084e0bc 100644
+--- a/src/libretro/screenlayout.cpp
++++ b/src/libretro/screenlayout.cpp
+@@ -49,10 +49,15 @@ MelonDsDs::ScreenLayoutData::ScreenLayoutData() :
+     bottomScreenMatrixInverse(1),
+     hybridScreenMatrix(1),
+     pointerMatrix(1),
++    touchRotationMatrix(1),
+     secondaryScreenScale(100),
+     secondaryScreenScaleFactor(1.0f),
+     hybridRatio(2),
+-    _numberOfLayouts(1) {
++    _numberOfLayouts(1),
++    _frontendLayout(true),
++    _viewsStatus(0), // Until the frontend says otherwise
++    _numberOfViews(0),
++    _views() {
+ }
+ 
+ MelonDsDs::ScreenLayoutData::~ScreenLayoutData() noexcept {
+@@ -179,7 +184,7 @@ mat3 MelonDsDs::ScreenLayoutData::GetTopScreenMatrix(unsigned scale) const noexc
+         case ScreenLayout::UpsideDown:
+             return NorthwestMatrix(scale);
+         case ScreenLayout::BottomTop:
+-            return SouthwestScaledMatrix(scale, screenGap, secondaryScreenScaleFactor);
++            return SouthwestScaledMatrix(scale, ScreenGap(), SecondaryScreenScaleFactor());
+         case ScreenLayout::RightLeft:
+             return EastMatrix(scale);
+         case ScreenLayout::HybridTop:
+@@ -207,9 +212,9 @@ mat3 MelonDsDs::ScreenLayoutData::GetBottomScreenMatrix(unsigned scale) const no
+         case ScreenLayout::TurnLeft:
+         case ScreenLayout::TurnRight:
+         case ScreenLayout::UpsideDown:
+-            return SouthwestMatrix(scale, screenGap);
++            return SouthwestMatrix(scale, ScreenGap());
+         case ScreenLayout::TopBottom:
+-            return SouthwestScaledMatrix(scale, screenGap, secondaryScreenScaleFactor);
++            return SouthwestScaledMatrix(scale, ScreenGap(), SecondaryScreenScaleFactor());
+         case ScreenLayout::BottomTop:
+         case ScreenLayout::BottomOnly:
+         case ScreenLayout::RightLeft:
+@@ -256,6 +261,7 @@ void MelonDsDs::ScreenLayoutData::Apply(const CoreConfig& config, const RenderSt
+     SetScale(1);
+ #endif
+     SetLayouts(config.ScreenLayouts());
++    SetFrontendLayout(config.FrontendLayout());
+     HybridSmallScreenLayout(config.SmallScreenLayout());
+     ScreenGap(config.ScreenGap());
+     secondaryScreenScale = config.SecondaryScreenScale();
+@@ -310,13 +316,50 @@ void MelonDsDs::ScreenLayoutData::Update() noexcept {
+     bottomScreenTranslation = transformedScreenPoints[4];
+     hybridScreenTranslation = transformedScreenPoints[8];
+     pointerMatrix = math::ts<float>(vec2(bufferSize) / 2.0f, vec2(bufferSize) / (2.0f * RETRO_MAX_POINTER_COORDINATE<float>));
++    touchRotationMatrix = mat3(1);
+ 
+     ScreenLayout layout = Layout();
+     retro::ScreenOrientation newOrientation = LayoutOrientation(layout);
+ 
++    _numberOfViews = 0;
++    if (ViewsActive()) {
++        // Every layout that packs a frame for views draws its screens at the resolution scale
++        uvec2 screenSize = NDS_SCREEN_SIZE<unsigned> * resolutionScale;
++        auto addView = [&](uvec2 translation) noexcept {
++            _views[_numberOfViews] = {
++                .x = translation.x,
++                .y = translation.y,
++                .width = screenSize.x,
++                .height = screenSize.y,
++                .screen = _numberOfViews, // Screens are numbered in the order they're shown
++                .eye = RETRO_VIDEO_VIEW_EYE_NONE,
++                .aspect_ratio = 0.0f, // i.e. width / height
++            };
++            ++_numberOfViews;
++        };
++
++        bool bottomFirst = IsBottomScreenFirst(layout);
++        if (bottomFirst) addView(bottomScreenTranslation);
++        if (layout != ScreenLayout::BottomOnly) addView(topScreenTranslation);
++        if (!bottomFirst && layout != ScreenLayout::TopOnly) addView(bottomScreenTranslation);
++    }
++
+     if (retro::set_screen_rotation(newOrientation)) {
+         // Try to rotate the screen. If that failed...
+-        pointerMatrix = glm::rotate(pointerMatrix, LayoutAngle(layout));
++        if (!ViewsActive()) {
++            pointerMatrix = glm::rotate(pointerMatrix, LayoutAngle(layout));
++        }
++        else if (newOrientation != retro::ScreenOrientation::Normal) {
++            // The frontend turns each view on its own,
++            // and reports a touch as far across a view's rectangle as it is across the screen it sees.
++            // So the point turns about the middle of the touch screen, not the middle of the frame.
++            vec2 halfScreenSize = NDS_SCREEN_SIZE<float> / 2.0f;
++            touchRotationMatrix = glm::translate(touchRotationMatrix, halfScreenSize);
++            touchRotationMatrix = glm::scale(touchRotationMatrix, halfScreenSize);
++            touchRotationMatrix = glm::rotate(touchRotationMatrix, LayoutAngle(layout));
++            touchRotationMatrix = glm::scale(touchRotationMatrix, 1.0f / halfScreenSize);
++            touchRotationMatrix = glm::translate(touchRotationMatrix, -halfScreenSize);
++        }
+         orientation = newOrientation;
+     } else if (newOrientation != retro::ScreenOrientation::Normal) {
+         // A rotation to normal orientation may "fail", even though it's the default.
+diff --git a/src/libretro/screenlayout.hpp b/src/libretro/screenlayout.hpp
+index 6edc64e..2fbfa75 100644
+--- a/src/libretro/screenlayout.hpp
++++ b/src/libretro/screenlayout.hpp
+@@ -18,6 +18,7 @@
+ #define MELONDS_DS_SCREENLAYOUT_HPP
+ 
+ #include <algorithm>
++#include <array>
+ #include <cstddef>
+ #include <cstdint>
+ #include <optional>
+@@ -33,6 +34,7 @@
+ #include "config/constants.hpp"
+ #include "environment.hpp"
+ #include "input/input.hpp"
++#include "libretro_views.h"
+ #include "buffer.hpp"
+ #include "retro/scaler.hpp"
+ 
+@@ -93,6 +95,54 @@ namespace MelonDsDs {
+         }
+     }
+ 
++    /// The layout a frame is packed with while the frontend arranges the screens itself.
++    /// The frontend takes each screen from the frame as it's drawn,
++    /// so a layout that draws a screen enlarged falls back to a vertical one
++    /// that keeps its focused screen first.
++    constexpr ScreenLayout ViewsPackedLayout(ScreenLayout layout) noexcept {
++        switch (layout) {
++            case ScreenLayout::HybridTop:
++            case ScreenLayout::FlippedHybridTop:
++            case ScreenLayout::LargescreenTop:
++            case ScreenLayout::FlippedLargescreenTop:
++                return ScreenLayout::TopBottom;
++            case ScreenLayout::HybridBottom:
++            case ScreenLayout::FlippedHybridBottom:
++            case ScreenLayout::LargescreenBottom:
++            case ScreenLayout::FlippedLargescreenBottom:
++                return ScreenLayout::BottomTop;
++            default:
++                return layout;
++        }
++    }
++
++    /// Whether a frontend that stacks the screens vertically
++    /// shows them the same way this layout would.
++    constexpr bool ViewsMatchLayout(ScreenLayout layout, unsigned screenGap, unsigned secondaryScreenScale) noexcept {
++        switch (layout) {
++            case ScreenLayout::TopOnly:
++            case ScreenLayout::BottomOnly:
++                return true;
++            case ScreenLayout::TopBottom:
++            case ScreenLayout::BottomTop:
++                return screenGap == 0 && secondaryScreenScale == 100;
++            default:
++                return false;
++        }
++    }
++
++    /// Whether the bottom screen comes before the top one in this layout.
++    constexpr bool IsBottomScreenFirst(ScreenLayout layout) noexcept {
++        switch (layout) {
++            case ScreenLayout::BottomTop:
++            case ScreenLayout::RightLeft:
++            case ScreenLayout::BottomOnly:
++                return true;
++            default:
++                return false;
++        }
++    }
++
+     /// The width of the widest image that any screen layout needs
+     /// at the given resolution scale, in pixels.
+     constexpr unsigned MaxBufferWidth(unsigned scale) noexcept {
+@@ -162,9 +212,17 @@ namespace MelonDsDs {
+ 
+         unsigned LayoutIndex() const noexcept { return _layoutIndex; }
+         unsigned NumberOfLayouts() const noexcept { return _numberOfLayouts; }
+-        ScreenLayout Layout() const noexcept { return _layouts[_layoutIndex]; }
++
++        /// The layout the player chose.
++        ScreenLayout SelectedLayout() const noexcept { return _layouts[_layoutIndex]; }
++
++        /// The layout the frame is drawn with:
++        /// the one the player chose, or the one that packs it for the frontend's views.
++        ScreenLayout Layout() const noexcept {
++            return ViewsActive() ? ViewsPackedLayout(SelectedLayout()) : SelectedLayout();
++        }
+         void SetLayouts(const std::array<ScreenLayout, config::screen::MAX_SCREEN_LAYOUTS>& layouts, unsigned numberOfLayouts) noexcept {
+-            ScreenLayout oldLayout = Layout();
++            ScreenLayout oldLayout = SelectedLayout();
+ 
+             if (_layoutIndex >= numberOfLayouts) {
+                 _layoutIndex = numberOfLayouts - 1;
+@@ -172,11 +230,11 @@ namespace MelonDsDs {
+             _layouts = layouts;
+             _numberOfLayouts = numberOfLayouts;
+ 
+-            if (oldLayout != Layout()) _dirty = true;
++            if (oldLayout != SelectedLayout()) _dirty = true;
+         }
+ 
+         void SetLayouts(const std::span<const ScreenLayout> layouts) noexcept {
+-            ScreenLayout oldLayout = Layout();
++            ScreenLayout oldLayout = SelectedLayout();
+ 
+             if (_layoutIndex >= layouts.size()) {
+                 _layoutIndex = layouts.size() - 1;
+@@ -184,14 +242,47 @@ namespace MelonDsDs {
+             memcpy(_layouts.data(), layouts.data(), layouts.size() * sizeof(ScreenLayout));
+             _numberOfLayouts = layouts.size();
+ 
+-            if (oldLayout != Layout()) _dirty = true;
++            if (oldLayout != SelectedLayout()) _dirty = true;
+         }
+ 
+         void NextLayout() noexcept {
+-            ScreenLayout oldLayout = Layout();
++            ScreenLayout oldLayout = SelectedLayout();
+             _layoutIndex = (_layoutIndex + 1) % _numberOfLayouts;
+ 
+-            if (oldLayout != Layout()) _dirty = true;
++            if (oldLayout != SelectedLayout()) _dirty = true;
++        }
++
++        /// Whether the frontend may arrange the screens itself (the Frontend Screen Layout option).
++        bool FrontendLayout() const noexcept { return _frontendLayout; }
++        void SetFrontendLayout(bool frontendLayout) noexcept {
++            bool wasActive = ViewsActive();
++            _frontendLayout = frontendLayout;
++            if (wasActive != ViewsActive()) _dirty = true;
++        }
++
++        /// The frontend's \c RETRO_VIDEO_VIEWS_STATUS_ flags, as of this frame.
++        unsigned ViewsStatus() const noexcept { return _viewsStatus; }
++        void SetViewsStatus(unsigned status) noexcept {
++            bool wasActive = ViewsActive();
++            _viewsStatus = status;
++            if (wasActive != ViewsActive()) _dirty = true;
++        }
++
++        /// Whether the frame is packed for the frontend's views instead of following the player's layout.
++        /// The frontend's stereo modes and headset always get views;
++        /// in 2D they only stand in for a layout that they'd look the same as.
++        bool ViewsActive() const noexcept {
++            if (!_frontendLayout || !(_viewsStatus & RETRO_VIDEO_VIEWS_STATUS_PRESENTS))
++                return false;
++
++            return (_viewsStatus & RETRO_VIDEO_VIEWS_STATUS_STEREO)
++                || ViewsMatchLayout(SelectedLayout(), screenGap, secondaryScreenScale);
++        }
++
++        /// The screens the frame divides into, primary screen first.
++        /// Empty unless the frame is packed for the frontend's views.
++        [[nodiscard]] std::span<const retro_video_view> Views() const noexcept {
++            return {_views.data(), _numberOfViews};
+         }
+ 
+         HybridSideScreenDisplay HybridSmallScreenLayout() const noexcept { return hybridSmallScreenLayout; }
+@@ -211,14 +302,15 @@ namespace MelonDsDs {
+             }
+         }
+ 
+-        unsigned ScreenGap() const noexcept { return screenGap; }
++        // The frontend spaces and sizes the screens itself while it arranges them
++        unsigned ScreenGap() const noexcept { return ViewsActive() ? 0 : screenGap; }
+         void ScreenGap(unsigned _screen_gap) noexcept {
+             if (_screen_gap != screenGap) _dirty = true;
+             screenGap = _screen_gap;
+         }
+ 
+-        unsigned SecondaryScreenScale() const noexcept { return secondaryScreenScale; }
+-        float SecondaryScreenScaleFactor() const noexcept { return secondaryScreenScaleFactor; }
++        unsigned SecondaryScreenScale() const noexcept { return ViewsActive() ? 100 : secondaryScreenScale; }
++        float SecondaryScreenScaleFactor() const noexcept { return ViewsActive() ? 1.0f : secondaryScreenScaleFactor; }
+         void SecondaryScreenScale(unsigned _scale) noexcept {
+             if (_scale != secondaryScreenScale) _dirty = true;
+             secondaryScreenScale = _scale;
+@@ -238,7 +330,7 @@ namespace MelonDsDs {
+ 
+         /// @param input Coordinates in pointer space (from -32767 to 32767)
+         [[nodiscard]] glm::ivec2 TransformPointerInput(glm::i16vec2 input) const noexcept {
+-            glm::vec3 transformed = bottomScreenMatrixInverse * pointerMatrix * glm::vec3(input, 1.0f);
++            glm::vec3 transformed = touchRotationMatrix * bottomScreenMatrixInverse * pointerMatrix * glm::vec3(input, 1.0f);
+             return glm::ivec2(transformed.x, transformed.y);
+         }
+ 
+@@ -285,6 +377,9 @@ namespace MelonDsDs {
+         glm::mat3 hybridScreenMatrix;
+         glm::mat3 hybridScreenMatrixInverse;
+         glm::mat3 pointerMatrix;
++        /// Turns a point within the touch screen, for a frontend that rotates each view on its own.
++        /// The identity matrix otherwise.
++        glm::mat3 touchRotationMatrix;
+ 
+         unsigned screenGap;
+         unsigned secondaryScreenScale;
+@@ -297,6 +392,11 @@ namespace MelonDsDs {
+         unsigned _numberOfLayouts;
+         std::array<ScreenLayout, config::screen::MAX_SCREEN_LAYOUTS> _layouts;
+ 
++        bool _frontendLayout;
++        unsigned _viewsStatus;
++        unsigned _numberOfViews;
++        std::array<retro_video_view, 2> _views;
++
+         // Offset in pixels, not bytes
+         glm::uvec2 topScreenTranslation;
+         glm::uvec2 bottomScreenTranslation;

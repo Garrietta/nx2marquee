@@ -1,0 +1,505 @@
+# licence: modifies libretro/dolphin (https://github.com/libretro/dolphin), GPL-2.0 or later (its COPYING and
+# LICENSES/GPL-2.0-or-later.txt; see licenses/dolphin.txt); this patch is distributed under the same licence.
+diff --git a/Source/Core/Common/DirectIOFile.cpp b/Source/Core/Common/DirectIOFile.cpp
+index 0eca535..d605f3a 100644
+--- a/Source/Core/Common/DirectIOFile.cpp
++++ b/Source/Core/Common/DirectIOFile.cpp
+@@ -180,6 +180,25 @@ bool DirectIOFile::Open(const std::string& path, AccessMode access_mode, OpenMod
+   return IsOpen();
+ }
+ 
++#ifdef __LIBRETRO__
++// nx-mobile 2026-10-13: a file adopted from a descriptor (a SAF fd the frontend passed for RetroAchievements hashing)
++// reads that fd directly, even while the libretro VFS is on: it has no VFS handle, and reopening it by path is refused.
++#if !defined(_WIN32)
++DirectIOFile DirectIOFile::FromFd(int fd)
++{
++  DirectIOFile result;
++  result.m_fd = fd;
++  result.m_from_fd = true;
++  return result;
++}
++#endif
++
++bool DirectIOFile::UsesVFS() const
++{
++  return !m_from_fd && Libretro::VFile::HasVFS();
++}
++#endif
++
+ bool DirectIOFile::Close()
+ {
+   if (!IsOpen())
+@@ -188,7 +207,7 @@ bool DirectIOFile::Close()
+   m_current_offset = 0;
+ 
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+   {
+     int result = Libretro::VFile::Close(m_vfs_handle);
+     m_vfs_handle = nullptr;
+@@ -206,7 +225,7 @@ bool DirectIOFile::Close()
+ bool DirectIOFile::IsOpen() const
+ {
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+     return m_vfs_handle != nullptr;
+ #endif
+ 
+@@ -250,7 +269,7 @@ static bool OverlappedTransfer(HANDLE handle, u64 offset, auto* data_ptr, u64 si
+ bool DirectIOFile::OffsetRead(u64 offset, u8* out_ptr, u64 size)
+ {
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+   {
+     if (Libretro::VFile::Seek(m_vfs_handle, offset, SEEK_SET) < 0)
+       return false;
+@@ -273,7 +292,7 @@ bool DirectIOFile::OffsetRead(u64 offset, u8* out_ptr, u64 size)
+ bool DirectIOFile::OffsetWrite(u64 offset, const u8* in_ptr, u64 size)
+ {
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+   {
+     if (Libretro::VFile::Seek(m_vfs_handle, offset, SEEK_SET) < 0)
+       return false;
+@@ -296,7 +315,7 @@ bool DirectIOFile::OffsetWrite(u64 offset, const u8* in_ptr, u64 size)
+ u64 DirectIOFile::GetSize() const
+ {
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+     return Libretro::VFile::GetSize(m_vfs_handle);
+ #endif
+ 
+@@ -342,7 +361,7 @@ bool DirectIOFile::Seek(s64 offset, SeekOrigin origin)
+ bool DirectIOFile::Flush()
+ {
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+     return Libretro::VFile::Flush(m_vfs_handle) == 0;
+ #endif
+ 
+@@ -363,6 +382,7 @@ void DirectIOFile::Swap(DirectIOFile& other)
+     std::swap(m_mode, other.m_mode);
+     std::swap(m_hints, other.m_hints);
+   }
++  std::swap(m_from_fd, other.m_from_fd);
+ #endif
+ 
+ #if defined(_WIN32)
+@@ -376,12 +396,15 @@ void DirectIOFile::Swap(DirectIOFile& other)
+ DirectIOFile DirectIOFile::Duplicate() const
+ {
+   DirectIOFile result;
++#ifdef __LIBRETRO__
++  result.m_from_fd = m_from_fd;
++#endif
+ 
+   if (!IsOpen())
+     return result;
+ 
+ #ifdef __LIBRETRO__
+-  if (Libretro::VFile::HasVFS())
++  if (UsesVFS())
+   {
+     // We need to reopen the file, since VFS handles cannot be duplicated.
+     result.m_vfs_handle = Libretro::VFile::Open(
+diff --git a/Source/Core/Common/DirectIOFile.h b/Source/Core/Common/DirectIOFile.h
+index 6bff9b0..51b7790 100644
+--- a/Source/Core/Common/DirectIOFile.h
++++ b/Source/Core/Common/DirectIOFile.h
+@@ -60,6 +60,11 @@ public:
+   bool Open(const std::string& path, AccessMode access_mode,
+             OpenMode open_mode = OpenMode::Default);
+ 
++#if defined(__LIBRETRO__) && !defined(_WIN32)
++  // nx-mobile: takes ownership of an open descriptor; it is read directly, never through the libretro VFS.
++  static DirectIOFile FromFd(int fd);
++#endif
++
+   bool Close();
+ 
+   bool IsOpen() const;
+@@ -126,6 +131,9 @@ public:
+ private:
+   void Swap(DirectIOFile& other);
+   DirectIOFile Duplicate() const;
++#ifdef __LIBRETRO__
++  bool UsesVFS() const;
++#endif
+ 
+ #if defined(_WIN32)
+   // A workaround to avoid including <windows.h> in this header.
+@@ -144,6 +152,7 @@ private:
+   std::string m_path;
+   unsigned m_mode{};
+   unsigned m_hints{};
++  bool m_from_fd = false;  // nx-mobile: FromFd
+ 
+   friend bool Resize(DirectIOFile& file, u64 size);
+ #endif
+diff --git a/Source/Core/DiscIO/Blob.cpp b/Source/Core/DiscIO/Blob.cpp
+index aad8b60..fb60ffa 100644
+--- a/Source/Core/DiscIO/Blob.cpp
++++ b/Source/Core/DiscIO/Blob.cpp
+@@ -212,7 +212,11 @@ u32 SectorReader::ReadChunk(u8* buffer, u64 chunk_num)
+ 
+ std::unique_ptr<BlobReader> CreateBlobReader(const std::string& filename)
+ {
+-  File::DirectIOFile file(filename, File::AccessMode::Read);
++  return CreateBlobReader(File::DirectIOFile(filename, File::AccessMode::Read), filename);
++}
++
++std::unique_ptr<BlobReader> CreateBlobReader(File::DirectIOFile file, const std::string& filename)
++{
+   u32 magic;
+   if (!file.Read(Common::AsWritableU8Span(magic)))
+     return nullptr;
+diff --git a/Source/Core/DiscIO/Blob.h b/Source/Core/DiscIO/Blob.h
+index 3551c31..c43310a 100644
+--- a/Source/Core/DiscIO/Blob.h
++++ b/Source/Core/DiscIO/Blob.h
+@@ -21,6 +21,7 @@
+ #include <vector>
+ 
+ #include "Common/CommonTypes.h"
++#include "Common/DirectIOFile.h"
+ #include "Common/Swap.h"
+ 
+ namespace DiscIO
+@@ -194,6 +195,9 @@ private:
+ 
+ // Factory function - examines the path to choose the right type of BlobReader, and returns one.
+ std::unique_ptr<BlobReader> CreateBlobReader(const std::string& filename);
++// nx-mobile: the same, from an already open file. [filename] finds a format's other parts (split WBFS, NFS, a
++// directory or .partN.iso set); "" reads the one file only.
++std::unique_ptr<BlobReader> CreateBlobReader(File::DirectIOFile file, const std::string& filename);
+ 
+ using CompressCB = std::function<bool(const std::string& text, float percent)>;
+ 
+diff --git a/Source/Core/DolphinLibretro/CMakeLists.txt b/Source/Core/DolphinLibretro/CMakeLists.txt
+index 2ef2c9d..e87c3eb 100644
+--- a/Source/Core/DolphinLibretro/CMakeLists.txt
++++ b/Source/Core/DolphinLibretro/CMakeLists.txt
+@@ -6,6 +6,7 @@ add_library(dolphin_libretro SHARED
+   Input.cpp
+   Log.cpp
+   Main.cpp
++  NxDisc.cpp
+   Video.cpp
+   VR.cpp
+ )
+diff --git a/Source/Core/DolphinLibretro/Main.cpp b/Source/Core/DolphinLibretro/Main.cpp
+index d976621..e94ac5d 100644
+--- a/Source/Core/DolphinLibretro/Main.cpp
++++ b/Source/Core/DolphinLibretro/Main.cpp
+@@ -1,5 +1,6 @@
+ 
+ #include <algorithm>
++#include <cctype>
+ #include <cmath>
+ #include <cstdint>
+ #include <libretro.h>
+@@ -427,8 +428,9 @@ void retro_run(void)
+       Libretro::s_refresh_rate_settled && ((old_rate > 55.0) != (new_rate > 55.0));
+     Libretro::s_refresh_rate_settled = true;
+ 
+-    if (crosses_50_60)
+-      Libretro::environ_cb(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &info);
++    // nx-mobile 2026-10-13: the runner paces retro_run by the last SET_SYSTEM_AV_INFO fps, so send every rate change.
++    (void)crosses_50_60;
++    Libretro::environ_cb(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &info);
+     Libretro::environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info);
+   }
+ 
+@@ -684,9 +686,17 @@ void* retro_get_memory_data(unsigned id)
+   return NULL;
+ }
+ 
+-static void enable_cheat_by_code(bool enabled, const char* code)
++static bool enable_cheat_by_code(bool enabled, const char* code)
+ {
++  if (!code)
++    return false;
+   std::string incoming(code);
++  // nx-mobile: "ar:" marks a player's Action Replay code; match it against the AR list only, ignoring hex case.
++  const bool ar_only = incoming.rfind("ar:", 0) == 0;
++  if (ar_only)
++    incoming.erase(0, 3);
++  for (char& ch : incoming)
++    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+   bool found = false;
+ 
+   // Match Action Replay codes
+@@ -712,7 +722,7 @@ static void enable_cheat_by_code(bool enabled, const char* code)
+   }
+ 
+   // Match Gecko codes only if not already matched
+-  if (!found)
++  if (!found && !ar_only)
+   {
+     for (auto& c : Libretro::g_gecko_codes)
+     {
+@@ -726,6 +736,8 @@ static void enable_cheat_by_code(bool enabled, const char* code)
+ 
+         serialized += line.original_line;
+       }
++      for (char& ch : serialized)
++        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+ 
+       if (serialized == incoming)
+       {
+@@ -735,6 +747,66 @@ static void enable_cheat_by_code(bool enabled, const char* code)
+       }
+     }
+   }
++
++  return found;
++}
++
++// nx-mobile: a code not in the game INIs (the player's own .cht); "ar:" marks Action Replay, else Gecko.
++static bool add_cheat_code(const char* code)
++{
++  std::string text(code ? code : "");
++  const bool is_ar = text.rfind("ar:", 0) == 0;
++  if (is_ar)
++    text.erase(0, 3);
++
++  std::vector<std::pair<u32, u32>> ops;
++  std::vector<std::string> lines;
++  size_t start = 0;
++  while (start <= text.size())
++  {
++    size_t end = text.find('+', start);
++    if (end == std::string::npos)
++      end = text.size();
++    const std::string part = text.substr(start, end - start);
++    // Exactly two 8-digit hex words separated by spaces ("0x", signs and short tokens are rejected).
++    const auto is_word = [](const std::string& w) {
++      return w.size() == 8 && w.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
++    };
++    const size_t gap = part.find(' ');
++    const size_t second = gap == std::string::npos ? gap : part.find_first_not_of(' ', gap);
++    if (second == std::string::npos || !is_word(part.substr(0, gap)) || !is_word(part.substr(second)))
++    {
++      WARN_LOG_FMT(ACTIONREPLAY, "nx-mobile: ignoring malformed cheat code '{}'", part);
++      return false;
++    }
++    const u32 a = static_cast<u32>(std::stoul(part.substr(0, gap), nullptr, 16));
++    const u32 v = static_cast<u32>(std::stoul(part.substr(second), nullptr, 16));
++    ops.emplace_back(a, v);
++    lines.push_back(part);
++    start = end + 1;
++  }
++
++  if (is_ar)
++  {
++    ActionReplay::ARCode ar;
++    ar.name = "nx-mobile code";
++    for (const auto& [a, v] : ops)
++      ar.ops.emplace_back(a, v);
++    ar.enabled = true;
++    ar.user_defined = true;
++    Libretro::g_ar_codes.push_back(std::move(ar));
++  }
++  else
++  {
++    Gecko::GeckoCode gecko;
++    gecko.name = "nx-mobile code";
++    for (size_t i = 0; i < ops.size(); ++i)
++      gecko.codes.push_back({ops[i].first, ops[i].second, lines[i]});
++    gecko.enabled = true;
++    gecko.user_defined = true;
++    Libretro::g_gecko_codes.push_back(std::move(gecko));
++  }
++  return true;
+ }
+ 
+ // reset cheats to off
+@@ -773,8 +845,12 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+   const std::string& game_id = SConfig::GetInstance().GetGameID();
+   const u16 game_revision = SConfig::GetInstance().GetRevision();
+ 
+-  // Look up by code as index is unreliable
+-  enable_cheat_by_code(enabled, code);
++  if (!code)
++    return;
++
++  // Look up by code as index is unreliable. The lists are edited off the CPU thread: ApplyCodes/SetActiveCodes copy them under their own locks.
++  if (!enable_cheat_by_code(enabled, code) && enabled && !add_cheat_code(code))
++    return;
+ 
+   Core::RunOnCPUThread(Core::System::GetInstance(), [&] {
+     // Apply Action Replay
+diff --git a/Source/Core/DolphinLibretro/NxDisc.cpp b/Source/Core/DolphinLibretro/NxDisc.cpp
+new file mode 100644
+index 0000000..5a810c5
+--- /dev/null
++++ b/Source/Core/DolphinLibretro/NxDisc.cpp
+@@ -0,0 +1,57 @@
++// nx-mobile 2026-10-13: the raw disc behind any image Dolphin opens (ISO, GCM, WBFS, CISO, GCZ, WIA, RVZ), for the
++// frontend's RetroAchievements hashing (rcheevos hashes the raw disc). No emulator state is touched.
++#include <algorithm>
++#include <cstdint>
++#include <memory>
++#include <string>
++
++#include <unistd.h>
++
++#include "Common/DirectIOFile.h"
++#include "DiscIO/Blob.h"
++
++#define NX_DISC_EXPORT extern "C" __attribute__((visibility("default"), used))
++
++NX_DISC_EXPORT void* nx_disc_open(const char* path)
++{
++  if (!path)
++    return nullptr;
++  std::unique_ptr<DiscIO::BlobReader> r = DiscIO::CreateBlobReader(std::string(path));
++  return r.release();
++}
++
++// The frontend's SAF descriptor, read through a dup (the caller keeps and closes its own). The app holds no storage
++// permission, so reopening it by name (/proc/self/fd/N) can be refused. A split WBFS's other parts are not found.
++NX_DISC_EXPORT void* nx_disc_open_fd(int fd)
++{
++  if (fd < 0)
++    return nullptr;
++  const int own = dup(fd);
++  if (own < 0)
++    return nullptr;
++  std::unique_ptr<DiscIO::BlobReader> r =
++      DiscIO::CreateBlobReader(File::DirectIOFile::FromFd(own), std::string());
++  return r.release();
++}
++
++NX_DISC_EXPORT int64_t nx_disc_size(void* h)
++{
++  return h ? static_cast<int64_t>(static_cast<DiscIO::BlobReader*>(h)->GetDataSize()) : -1;
++}
++
++NX_DISC_EXPORT int64_t nx_disc_read(void* h, uint64_t offset, void* buf, int64_t len)
++{
++  if (!h || !buf || len < 0)
++    return -1;
++  auto* r = static_cast<DiscIO::BlobReader*>(h);
++  const uint64_t size = r->GetDataSize();
++  if (offset >= size || len == 0)
++    return 0;
++  const uint64_t n = std::min<uint64_t>(static_cast<uint64_t>(len), size - offset);
++  return r->Read(offset, n, static_cast<uint8_t*>(buf)) ? static_cast<int64_t>(n) : -1;
++}
++
++NX_DISC_EXPORT void nx_disc_close(void* h)
++{
++  delete static_cast<DiscIO::BlobReader*>(h);
++}
+diff --git a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
+index a3f108e..20e82d1 100644
+--- a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
++++ b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
+@@ -304,6 +304,11 @@ std::unique_ptr<GLContext> CreateSharedGLX(GLContext::Mode mode)
+ #endif  // HAVE_X11
+ }  // namespace
+ 
++namespace Libretro
++{
++extern retro_environment_t environ_cb;
++}
++
+ GLContextLR::GLContextLR()
+ {
+ }
+@@ -351,9 +356,54 @@ void GLContextLR::Swap()
+         m_backbuffer_width, m_backbuffer_height, 0);
+ }
+ 
++// nx-mobile 2026-10-13: the async shader compiler's worker contexts from the nx-mobile runner's private call
++// (NX_ENVIRONMENT_GET_SHARED_GL), tried before upstream's own EGL/GLX contexts (any other frontend gets those).
++namespace
++{
++class GLContextLRShared final : public GLContext
++{
++public:
++  GLContextLRShared(const nx_shared_gl_interface& gl, void* handle, Mode mode) : m_gl(gl), m_handle(handle)
++  {
++    m_opengl_mode = mode;
++    m_is_shared = true;
++  }
++  ~GLContextLRShared() override { m_gl.destroy(m_handle); }
++  bool IsHeadless() const override { return true; }
++  bool MakeCurrent() override { return m_gl.make_current(m_handle); }
++  bool ClearCurrent() override
++  {
++    m_gl.release(m_handle);
++    return true;
++  }
++  void* GetFuncAddress(const std::string& name) override
++  {
++    return (void*)Libretro::Video::hw_render.get_proc_address(name.c_str());
++  }
++
++private:
++  nx_shared_gl_interface m_gl;
++  void* m_handle;
++};
++
++std::unique_ptr<GLContext> CreateSharedNx(GLContext::Mode mode)
++{
++  nx_shared_gl_interface gl{};
++  if (!Libretro::environ_cb(NX_ENVIRONMENT_GET_SHARED_GL, &gl) ||
++      gl.version < NX_SHARED_GL_INTERFACE_VERSION || !gl.create)
++    return nullptr;
++  void* handle = gl.create();
++  if (!handle)
++    return nullptr;
++  return std::make_unique<GLContextLRShared>(gl, handle, mode);
++}
++}  // namespace
++
+ std::unique_ptr<GLContext> GLContextLR::CreateSharedContext()
+ {
+   // Must be called on the thread the frontend's context is current on.
++  if (auto context = CreateSharedNx(m_opengl_mode))
++    return context;
+ #if defined(HAVE_EGL)
+   if (auto context = CreateSharedEGL(m_opengl_mode))
+     return context;
+diff --git a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
+index 1bf7a79..155ed3c 100644
+--- a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
++++ b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
+@@ -1,7 +1,9 @@
+ #pragma once
+ 
+ #include <libretro.h>
++#include <memory>
+ #include "Common/GL/GLContext.h"
++#include "DolphinLibretro/VideoContexts/nxsharedgl.h"
+ 
+ /* retroGL interface*/
+ class GLContextLR : public GLContext
+diff --git a/Source/Core/DolphinLibretro/VideoContexts/nxsharedgl.h b/Source/Core/DolphinLibretro/VideoContexts/nxsharedgl.h
+new file mode 100644
+index 0000000..0a71c03
+--- /dev/null
++++ b/Source/Core/DolphinLibretro/VideoContexts/nxsharedgl.h
+@@ -0,0 +1,13 @@
++#pragma once
++#include <stdbool.h>
++// nx-mobile private libretro environment call: the frontend fills *data (struct nx_shared_gl_interface*) and returns true.
++// Only the nx-mobile runner answers it; only nx-mobile's patched cores send it.
++#define NX_ENVIRONMENT_GET_SHARED_GL (0x20000 /* RETRO_ENVIRONMENT_PRIVATE */ | 0x4e58)
++#define NX_SHARED_GL_INTERFACE_VERSION 1
++struct nx_shared_gl_interface {
++    unsigned version;                     // set by the frontend: NX_SHARED_GL_INTERFACE_VERSION
++    void* (*create)(void);                // GL thread: a context sharing the core's objects, or NULL
++    bool (*make_current)(void* handle);   // any one thread at a time
++    void (*release)(void* handle);        // unbinds it from the calling thread
++    void (*destroy)(void* handle);        // releases first if current on the calling thread
++};

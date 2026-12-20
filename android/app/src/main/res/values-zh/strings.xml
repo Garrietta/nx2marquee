@@ -1262,4 +1262,26 @@
     <string name="games_save_accounts">保存</string>
     <string name="games_accounts_saved">已保存</string>
     <string name="games_remove">移除</string>
+    <!-- 内置播放器（feature/player） -->
+    <string name="player_resume">继续</string>
+    <string name="player_save_state">保存即时存档</string>
+    <string name="player_load_state">读取即时存档</string>
+    <string name="player_reset">重置</string>
+    <string name="player_show_pad">显示触屏按键</string>
+    <string name="player_hide_pad">隐藏触屏按键</string>
+    <string name="player_quit">退出游戏</string>
+    <string name="player_close">关闭</string>
+    <string name="player_resumed">已从上次离开的地方继续</string>
+    <string name="player_state_saved">即时存档已保存</string>
+    <string name="player_state_not_saved">这个游戏无法保存即时存档</string>
+    <string name="player_state_loaded">即时存档已读取</string>
+    <string name="player_state_not_loaded">无法读取即时存档</string>
+    <string name="player_no_core">这个版本的应用没有 %1$s 核心。</string>
+    <string name="player_no_game">游戏文件不见了。</string>
+    <string name="player_error_core">%1$s 无法在这台手机上启动。</string>
+    <string name="player_error_game">无法载入游戏：文件可能损坏、版本或格式不对，或者需要 BIOS 文件（请放在 Marquee/BIOS 文件夹）。</string>
+    <string name="player_error_gl">这台手机的图形无法运行这个核心。</string>
+    <string name="player_error_other">游戏已停止（错误 %1$d）。</string>
+    <string name="games_builtin">内置（%1$s）</string>
+    <string name="games_builtin_hint">在 Marquee 里直接游玩，不需要模拟器应用。存档和即时存档保存在手机存储的 Marquee 文件夹；BIOS 文件放在 Marquee/BIOS。</string>
 </resources>

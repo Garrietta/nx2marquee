@@ -20,6 +20,9 @@ import com.nx.android.domain.catalog.GameSystem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.catalog.NxRedux
 import com.nx.android.domain.catalog.RomFile
+import com.nx.android.domain.emulation.BuiltInCores
+import com.nx.android.feature.player.RetroActivity
+import com.nx.android.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -100,7 +103,16 @@ class EmulatorLauncher @Inject constructor(
 
     /** The emulators on the phone that play [system], in the order they are offered. */
     fun candidates(system: GameSystem): List<EmulatorChoice> =
-        EmulatorRecipes.forSystem(system).mapNotNull { r -> installed[r.id]?.let { EmulatorChoice(r.id, r.name, it, r) } }
+        EmulatorRecipes.forSystem(system).mapNotNull { r ->
+            if (r.id == BuiltInCores.ID) builtIn(system) else installed[r.id]?.let { EmulatorChoice(r.id, r.name, it, r) }
+        }
+
+    /** The app's own player for [system], when the APK carries its core. */
+    private fun builtIn(system: GameSystem): EmulatorChoice? {
+        val s = BuiltInCores.forSystem(system.id) ?: return null
+        if (!RetroActivity.available(ctx, system.id)) return null
+        return EmulatorChoice(BuiltInCores.ID, ctx.getString(R.string.games_builtin, s.core.name), ctx.packageName, EmulatorRecipes.byId(BuiltInCores.ID))
+    }
 
     /** The player's pick for [system] when it is still installed, else the first that plays it. */
     fun choiceFor(system: GameSystem): EmulatorChoice? {
@@ -109,6 +121,8 @@ class EmulatorLauncher @Inject constructor(
             if (picked.startsWith(EmulatorRecipes.APP_PREFIX)) {
                 val pkg = picked.removePrefix(EmulatorRecipes.APP_PREFIX)
                 appLabel(pkg)?.let { return EmulatorChoice(picked, it, pkg, null) }
+            } else if (picked == BuiltInCores.ID) {
+                builtIn(system)?.let { return it }
             } else {
                 val recipe = EmulatorRecipes.byId(picked)
                 val pkg = installed[picked]
@@ -134,6 +148,11 @@ class EmulatorLauncher @Inject constructor(
         val system = GameSystems.byId(rom.systemId) ?: return LaunchResult.NoEmulator
         val choice = choiceFor(system) ?: return LaunchResult.NoEmulator
         if (choice.id == NxRedux.ID) return nxRedux(choice, file, title)
+        if (choice.id == BuiltInCores.ID) {
+            return if (runCatching { ctx.startActivity(RetroActivity.intent(ctx, file.path, system.id, title)) }.isSuccess) {
+                LaunchResult.Started(choice.name)
+            } else LaunchResult.NoEmulator
+        }
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
         val attempts = buildList {
             if (choice.id == EmulatorRecipes.RETROARCH) retroArch(choice.packageName, system, file)?.let(::add)

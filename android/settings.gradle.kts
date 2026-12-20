@@ -7,6 +7,7 @@ pluginManagement {
 }
 plugins {
     id("com.android.application") version "9.4.1" apply false
+    id("com.android.library") version "9.4.1" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
     id("com.google.devtools.ksp") version "2.3.6" apply false
     id("com.google.dagger.hilt.android") version "2.60.1" apply false
@@ -20,3 +21,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "nx2android-phone"
 include(":app")
+// The built-in emulation's runner (NX Redux's fork of LibretroDroid): native, built with the NDK and CMake.
+include(":libretrodroid")

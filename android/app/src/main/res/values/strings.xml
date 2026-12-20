@@ -1265,4 +1265,26 @@
     <string name="games_save_accounts">Save</string>
     <string name="games_accounts_saved">Saved</string>
     <string name="games_remove">Remove</string>
+    <!-- the built-in player (feature/player) -->
+    <string name="player_resume">Resume</string>
+    <string name="player_save_state">Save state</string>
+    <string name="player_load_state">Load state</string>
+    <string name="player_reset">Reset</string>
+    <string name="player_show_pad">Show touch controls</string>
+    <string name="player_hide_pad">Hide touch controls</string>
+    <string name="player_quit">Quit game</string>
+    <string name="player_close">Close</string>
+    <string name="player_resumed">Picked up where you left off</string>
+    <string name="player_state_saved">State saved</string>
+    <string name="player_state_not_saved">This game can’t save a state</string>
+    <string name="player_state_loaded">State loaded</string>
+    <string name="player_state_not_loaded">The state could not be loaded</string>
+    <string name="player_no_core">This build of the app has no %1$s core.</string>
+    <string name="player_no_game">The game file is gone.</string>
+    <string name="player_error_core">%1$s could not start on this phone.</string>
+    <string name="player_error_game">The game could not be loaded: the file may be damaged, of another region or format, or need a BIOS file (put BIOS files in the Marquee/BIOS folder).</string>
+    <string name="player_error_gl">This phone’s graphics can’t run this core.</string>
+    <string name="player_error_other">The game stopped (error %1$d).</string>
+    <string name="games_builtin">Built-in (%1$s)</string>
+    <string name="games_builtin_hint">Plays in Marquee itself, with no emulator app. Saves and states are kept in the Marquee folder of the phone’s storage; BIOS files go in Marquee/BIOS.</string>
 </resources>

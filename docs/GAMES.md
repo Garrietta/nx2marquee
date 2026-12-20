@@ -101,6 +101,33 @@ is the default, and the player can change it in the game's sheet or in Settings 
 The package names and activities come from what those apps are known to accept; an app that does not
 take a ROM is opened instead, and says so.
 
+## Built-in emulation
+
+The Nintendo systems also play inside the app itself, with no emulator to install: **Built-in** is the
+first choice for NES / Famicom Disk System, Super Nintendo, Game Boy / Color, Game Boy Advance, Nintendo DS,
+Nintendo 64, Virtual Boy, Pokémon mini, Nintendo 3DS, GameCube and Wii, so it is their default unless the
+player picked another emulator. The runner and the cores are NX Redux's (GPL-3.0), built into the APK
+(`emulation/README.md`): FCEUmm, Snes9x, Gambatte, mGBA, melonDS DS, Mupen64Plus-Next, Beetle VB, PokeMini,
+Azahar and Dolphin.
+
+- **The player** (`feature/player/RetroActivity.kt`) runs in a process of its own (`:retro`), turns with the
+  phone (portrait puts the picture above the controls, landscape lays them over its sides), and pauses on
+  Back, a controller's Home button, or Select and Start together. Its menu: Resume, Save state, Load state,
+  Reset, Show / Hide touch controls, Quit game.
+- **Touch controls** (`PadView`, layouts in `domain/emulation/PadLayouts.kt`): each system's own buttons (the
+  N64's C buttons, the GameCube's big A and C-stick, the 3DS's Circle Pad, the Virtual Boy's two D-pads, the
+  sideways Wii Remote's 1 and 2), several fingers at once, a finger sliding from button to button. A touch
+  that starts on no control reaches the game (the DS and 3DS touch screen). They step aside while a
+  controller is played and come back when the screen is touched.
+- **Controllers** play as they are, port by port; the analog triggers reach the GameCube's L and R.
+- **Saves**: `Marquee/Saves/<system>/` at the top of the phone's storage (the battery save, written whenever
+  the game leaves the screen, and the files Dolphin and Azahar keep), `Marquee/States/<system>/` (the menu's
+  state, and the resume state the lighter cores keep at exit so the next start carries on). BIOS files the
+  cores can use (`disksys.rom` for the Famicom Disk System, the DS's `bios7.bin` / `bios9.bin` /
+  `firmware.bin`, `gba_bios.bin`) go in `Marquee/BIOS/`; none is required.
+- A `.zip` of a cartridge game is opened inside (the largest file the core reads); GameCube, Wii and 3DS
+  games must be unzipped. Wii games play with a sideways Wii Remote.
+
 ## Names
 
 Any game can be renamed (the long-press options, or its details: **Rename**). The name is kept by the
@@ -164,5 +191,7 @@ service missed is not asked again for a week unless the player asks (Fetch art a
   the libretro names (`domain/catalog/GameSystemsTest`), and the services' answers parsed from their
   documented JSON shapes (`ArtSourcesTest`), the posters' name matching, crop and answers
   (`PostersTest`).
+- The built-in player's core per system and its touch layouts (no control off the screen or on another,
+  on the Fold's two screens both ways round and a plain phone): `domain/emulation/BuiltInEmulationTest`.
 - The whole app compiles and its tests run on CI. Nothing of this tab has run on a device yet: the
   emulator launches and the services' live answers are untested.

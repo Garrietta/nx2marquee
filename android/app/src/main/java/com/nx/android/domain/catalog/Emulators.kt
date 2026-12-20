@@ -1,5 +1,7 @@
 package com.nx.android.domain.catalog
 
+import com.nx.android.domain.emulation.BuiltInCores
+
 /**
  * How one emulator app is handed a ROM. The catalog tries, in order: the emulator's own activity with
  * the ROM in [romExtra] (the way ES-DE and Daijishō launch it), then a plain "open this file" (VIEW with
@@ -66,6 +68,8 @@ object EmulatorRecipes {
         EmulatorRecipe("strato", "Strato", listOf("org.stratoemu.strato", "emu.strato")),
         // opened by its library path, not the file ([NxRedux]; the launcher's own case)
         EmulatorRecipe(NxRedux.ID, "NX Redux", NxRedux.PACKAGES, NxRedux.ACTIVITY),
+        // the app's own player on a core built into the APK (BuiltInCores): no package to look for
+        EmulatorRecipe(BuiltInCores.ID, "Built-in", emptyList()),
     )
 
     private val byId = ALL.associateBy { it.id }
@@ -73,11 +77,13 @@ object EmulatorRecipes {
     fun byId(id: String): EmulatorRecipe? = byId[id]
 
     /**
-     * The emulators that play [system], in the order the catalog offers them: its own standalone ones,
-     * NX Redux when it plays the system, then RetroArch when one of its cores plays the system.
+     * The emulators that play [system], in the order the catalog offers them: the app's built-in player when
+     * one of its cores plays the system (so it is the default there), its own standalone ones, NX Redux when it
+     * plays the system, then RetroArch when one of its cores plays the system.
      */
     fun forSystem(system: GameSystem): List<EmulatorRecipe> =
-        system.emulators.mapNotNull { byId[it] } +
+        listOfNotNull(byId[BuiltInCores.ID]?.takeIf { BuiltInCores.forSystem(system.id) != null }) +
+            system.emulators.mapNotNull { byId[it] } +
             listOfNotNull(byId[NxRedux.ID]?.takeIf { system.id in NxRedux.SYSTEMS }) +
             listOfNotNull(byId[RETROARCH]?.takeIf { system.core != null })
 

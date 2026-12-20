@@ -41,12 +41,98 @@ concurrency:
 permissions:
   contents: write   # the release's assets (the APK)
 
+env:
+  # The built-in emulation's toolchain: the NDK and CMake the cores (emulation/cores/Makefile, ndk.mk) and the
+  # runner (android/libretrodroid's externalNativeBuild) are pinned to, NX Redux's own.
+  CORES_NDK: 29.0.14206865
+  CORES_CMAKE: 3.22.1
+
 jobs:
+  # nx2marquee's built-in emulation: NX Redux's Nintendo cores, built from the pinned sources and patches in
+  # emulation/cores (its Makefile is NX Redux's). One runner per core; each is cached by everything its build
+  # reads, so a push that changes no recipe restores them in seconds. The first build of Dolphin and Azahar
+  # takes a while.
+  cores:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The systems: NES/FDS, SNES, GB/GBC, GBA, DS, N64, Virtual Boy, Pokemon mini, 3DS, GameCube/Wii
+        # (com.nx.android.domain.emulation.BuiltInCores names the same list).
+        core: [fceumm, snes9x, gambatte, mgba, melondsds, mupen64plus_next, mednafen_vb, pokemini, azahar, dolphin]
+    steps:
+      - uses: actions/checkout@v7
+      - name: the core's cache key
+        id: key
+        run: |
+          # every file the core's build reads: the Makefile and its NDK settings, the core's patches (melonDS DS
+          # also its melonDS one), the frontend's link code compiled into mGBA, the helper scripts
+          c="${{ matrix.core }}"
+          FILES=(emulation/cores/Makefile emulation/cores/ndk.mk)
+          [ -f "emulation/cores/patches/$c.patch" ] && FILES+=("emulation/cores/patches/$c.patch")
+          for f in emulation/cores/patches/$c/*.patch; do [ -f "$f" ] && FILES+=("$f"); done
+          [ "$c" = melondsds ] && FILES+=(emulation/cores/patches/melonds.patch)
+          if [ "$c" = mgba ]; then
+            while IFS= read -r f; do FILES+=("$f"); done < <(find emulation/cores/sio_lockstep emulation/cores/gba_wifi_link -type f | LC_ALL=C sort)
+          fi
+          for f in emulation/cores/scripts/* emulation/cores/notices/*; do [ -f "$f" ] && FILES+=("$f"); done
+          echo "hash=$(cat "${FILES[@]}" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: emulation/cores/output/
+          key: core-${{ matrix.core }}-ndk${{ env.CORES_NDK }}-cmake${{ env.CORES_CMAKE }}-${{ steps.key.outputs.hash }}
+      - name: the NDK and CMake
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$CORES_NDK" "cmake;$CORES_CMAKE" > /dev/null
+          # Azahar and Dolphin build with CMake 3.30.3 (the Makefile's <core>_CMAKE)
+          case "${{ matrix.core }}" in
+            azahar|dolphin) "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.30.3" > /dev/null ;;
+          esac
+      - name: the ${{ matrix.core }} core
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          # the image's ANDROID_NDK_HOME names its own default NDK; the Makefile would prefer it over the pin
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$CORES_NDK"
+          make -C emulation/cores ${{ matrix.core }}
+      - name: what was built
+        run: ls -la emulation/cores/output/ && du -sh emulation/cores/output/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: core-${{ matrix.core }}
+          path: emulation/cores/output/
+          if-no-files-found: error
+          retention-days: 3
+
   apk:
+    needs: cores
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive   # the built-in emulation's runner keeps its native dependencies as submodules
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: core-*
+          path: emulation/cores/output
+          merge-multiple: true
+      - name: the built-in emulation's cores, staged for the APK
+        run: |
+          # jniLibs: lib-prefixed (Android extracts only lib*.so at install); assets/emulation: the cores' system
+          # files (Dolphin's Sys) and every core's licence
+          out=emulation/cores/output
+          dest=packaging/android-apk/.cache/cores
+          rm -rf "$dest" && mkdir -p "$dest/jniLibs/arm64-v8a" "$dest/assets/emulation"
+          for f in "$out"/*.so; do cp "$f" "$dest/jniLibs/arm64-v8a/lib$(basename "$f")"; done
+          [ -d "$out/system" ] && cp -R "$out/system" "$dest/assets/emulation/system"
+          [ -d "$out/licenses" ] && cp -R "$out/licenses" "$dest/assets/emulation/licenses"
+          cp emulation/LICENSES/*.txt "$dest/assets/emulation/licenses/" 2>/dev/null || true
+          find "$dest/assets/emulation/system" -name .staged -delete 2>/dev/null || true
+          ls -la "$dest/jniLibs/arm64-v8a"; du -sh "$dest"/*
       - name: the payload's base ref
         # The APK's payload is staged from the frozen arm branch (the trunk every release shares), not
         # from the tag's checkout - and a tag's checkout has no branches, so arm is fetched by name.
@@ -66,7 +152,7 @@ jobs:
           dotnet-version: '10.0.x'   # the extractor and the shader translator are C#
       - name: the SDK parts the build needs
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.3.13750724"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.3.13750724" "ndk;$CORES_NDK" "cmake;$CORES_CMAKE"
           yes | sdkmanager --licenses > /dev/null
       # the payload and the build tools do not depend on the repository: they are fetched once and kept
       - uses: actions/cache@v4

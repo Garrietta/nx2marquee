@@ -21,6 +21,12 @@ val assetsDir = rootProject.layout.projectDirectory.dir("../packaging/android-ap
 // default library paths — the app's native library folder is the only one of those the app controls.
 val jniLibsDir = rootProject.layout.projectDirectory.dir("../packaging/android-apk/.cache/jniLibs")
 
+// nx2marquee's built-in emulation: the libretro cores NX Redux builds (emulation/cores, built by the Android app
+// workflow's cores job) staged outside the source tree as well - jniLibs/arm64-v8a/lib<core>_libretro_android.so and
+// assets/emulation/ (the cores' system files and licences). A build without them is an app whose built-in player
+// offers no system (the emulator lists then skip it).
+val coresDir = rootProject.layout.projectDirectory.dir("../packaging/android-apk/.cache/cores")
+
 // The app's own signing key: a keystore of the project's, so that every build of the app (this machine, CI, the
 // release) carries the same signature and installs over the one before it. Android refuses an update whose
 // signature differs (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the debug keystore of a machine is that machine's:
@@ -109,8 +115,8 @@ android {
         targetSdk = 28
         // The version the release's tag carries, without the "v": v0.3.0-alpha02 -> 0.3.0-alpha02. The update
         // check compares the two, so the app can tell which release is newer than the one running.
-        versionCode = 37
-        versionName = "0.4.1-alpha17"
+        versionCode = 38
+        versionName = "0.4.1-alpha18"
         ndk { abiFilters += listOf("arm64-v8a") }
         // nx2marquee: the fork's build number - CI's run number (NX2A_FORK_BUILD, .github/workflows/android-apk.yml),
         // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a
@@ -147,6 +153,9 @@ android {
             if (jniLibsDir.asFile.exists()) {
                 jniLibs.srcDir(jniLibsDir.asFile.absolutePath)
             }
+            // The built-in emulation's cores and their files (see coresDir above)
+            if (coresDir.dir("jniLibs").asFile.exists()) jniLibs.srcDir(coresDir.dir("jniLibs").asFile.absolutePath)
+            if (coresDir.dir("assets").asFile.exists()) assets.srcDir(coresDir.dir("assets").asFile.absolutePath)
         }
     }
 
@@ -157,6 +166,9 @@ android {
     }
     packaging {
         jniLibs.useLegacyPackaging = true
+        // libadrenotools' four hook libraries come twice: the host's driver loader (build_adrenotools.py, above) and
+        // the built-in emulation's runner (:libretrodroid) both build them, from the same libadrenotools sources.
+        jniLibs.pickFirsts += listOf("hook_impl", "main_hook", "file_redirect_hook", "gsl_alloc_hook").map { "**/lib$it.so" }
     }
 
     lint {
@@ -192,6 +204,8 @@ android {
     }
 
     dependencies {
+        // The built-in emulation's runner: NX Redux's fork of LibretroDroid (GPL-3.0), android/libretrodroid
+        implementation(project(":libretrodroid"))
         implementation(platform("androidx.compose:compose-bom:2026.09.00"))
         implementation("androidx.compose.ui:ui")
         implementation("androidx.compose.ui:ui-tooling-preview")

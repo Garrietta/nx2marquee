@@ -29,6 +29,10 @@ text at `nxnative/dm/android/gfx_vk_lsfg-LICENSE.txt`.
 - **Python modules** (lz4, capstone, pillow, fonttools, pyyaml, pycryptodome,
   backports.zstd) and **the .NET runtime**, fetched at build time into the
   app's payload.
+- **The built-in emulation** (nx2marquee): NX Redux's runner and its libretro
+  cores, GPL-licensed, built from `android/libretrodroid/` and `emulation/cores/`
+  ([emulation/README.md](../emulation/README.md)); every core's licence ships
+  in the APK under `assets/emulation/licenses/`.
 - **No game content**: the app ships no game files, no keys, no firmware and
   nothing extracted from them. It ports the player's own game files, which the
   player supplies.

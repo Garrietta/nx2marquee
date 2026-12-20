@@ -66,3 +66,10 @@ android/gradle/gradle-daemon-jvm.properties
 /packaging/arm-linux/dist/
 /packaging/arm-linux/dist-*/
 browse/
+# nx2marquee's built-in emulation: the cores' checkouts, build trees and outputs (emulation/cores/README.md),
+# the runner's native build (android/libretrodroid)
+/emulation/cores/src/
+/emulation/cores/output/
+/emulation/cores/build/
+/android/libretrodroid/.cxx/
+/android/libretrodroid/build/

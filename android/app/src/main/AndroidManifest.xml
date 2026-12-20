@@ -111,6 +111,20 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
+        <!-- nx2marquee's built-in player (feature/player/RetroActivity.kt): a ROM played on a libretro core built
+             into the APK (NX Redux's runner and cores, emulation/README.md). A process of its own, like the game
+             page's: a core that crashes takes only the game down, and the process ends with the game. singleTask:
+             Play on another game while one runs saves it and starts the new one in its place. Every configuration
+             change is the page's own (a turn or a fold lays the pad out again without restarting the game). -->
+        <activity
+            android:name=".feature.player.RetroActivity"
+            android:process=":retro"
+            android:launchMode="singleTask"
+            android:screenOrientation="fullUser"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontWeightAdjustment|fontScale"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
         <!-- The Wireless debugging pairing code typed into the notification (data/AdbPairing.kt):
              the child-process limit fix and the game export both pair through it. -->
         <receiver android:name=".data.AdbPairingReceiver" android:exported="false" />

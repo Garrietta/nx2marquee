@@ -1,2 +1,5 @@
 # LF everywhere: shell scripts and assembly run on the device and in the NDK build, and nxnative's files are LF upstream
 * text=auto eol=lf
+
+# nx2marquee: NX Redux's core patches are applied byte for byte (some patch CRLF sources): never normalised
+emulation/cores/patches/** -text

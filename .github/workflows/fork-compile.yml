@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive   # the built-in emulation's runner (android/libretrodroid) keeps its native deps as submodules
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -28,7 +30,7 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: the SDK parts the build needs
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
           yes | sdkmanager --licenses > /dev/null
       - uses: actions/cache@v4
         with:

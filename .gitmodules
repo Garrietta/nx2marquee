@@ -1,0 +1,25 @@
+[submodule "android/libretrodroid/src/main/cpp/oboe"]
+	path = android/libretrodroid/src/main/cpp/oboe
+	url = https://github.com/google/oboe
+	branch = 1.5-stable
+[submodule "android/libretrodroid/src/main/cpp/libretro/libretro-common"]
+	path = android/libretrodroid/src/main/cpp/libretro/libretro-common
+	url = https://github.com/libretro/libretro-common/
+[submodule "android/libretrodroid/src/main/cpp/rcheevos"]
+	path = android/libretrodroid/src/main/cpp/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos.git
+[submodule "android/libretrodroid/src/main/cpp/libchdr"]
+	path = android/libretrodroid/src/main/cpp/libchdr
+	url = https://github.com/rtissera/libchdr.git
+[submodule "android/libretrodroid/src/main/cpp/libsamplerate"]
+	path = android/libretrodroid/src/main/cpp/libsamplerate
+	url = https://github.com/libsndfile/libsamplerate
+[submodule "android/libretrodroid/src/main/cpp/soundtouch"]
+	path = android/libretrodroid/src/main/cpp/soundtouch
+	url = https://codeberg.org/soundtouch/soundtouch
+[submodule "android/libretrodroid/src/main/cpp/glslang"]
+	path = android/libretrodroid/src/main/cpp/glslang
+	url = https://github.com/KhronosGroup/glslang
+[submodule "android/libretrodroid/src/main/cpp/SPIRV-Cross"]
+	path = android/libretrodroid/src/main/cpp/SPIRV-Cross
+	url = https://github.com/KhronosGroup/SPIRV-Cross

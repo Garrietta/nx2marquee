@@ -1,0 +1,3659 @@
+# licence: modifies Azahar (https://github.com/azahar-emu/azahar), GPL-3.0 or later since 2127.0 (see
+# LICENSES/azahar.txt); this patch is distributed under the same licence. It also carries azahar-emu/azahar#2718
+# (video views) and two local wireless fixes from AzaharPlus (https://github.com/AzaharPlus/AzaharPlus, GPL-3.0):
+# SetProbeResponseParam with its beacon tag, and EAPoL-Start from any node that is not a spectator.
+diff --git a/CMakeModules/GenerateSettingKeys.cmake b/CMakeModules/GenerateSettingKeys.cmake
+index 7d5af035d..ed91d9bbd 100644
+--- a/CMakeModules/GenerateSettingKeys.cmake
++++ b/CMakeModules/GenerateSettingKeys.cmake
+@@ -339,6 +339,7 @@ if (ENABLE_LIBRETRO)
+         "enable_touch_pointer_timeout"
+         "enable_motion"
+         "motion_sensitivity"
++        "frontend_layout"
+     )
+         string(REPLACE "_" "_1" KEY_JNI_ESCAPED ${KEY})
+         set(SETTING_KEY_LIST "${SETTING_KEY_LIST}\n\"${KEY}\",")
+diff --git a/src/citra_libretro/CMakeLists.txt b/src/citra_libretro/CMakeLists.txt
+index e28f9941b..4312b31f7 100644
+--- a/src/citra_libretro/CMakeLists.txt
++++ b/src/citra_libretro/CMakeLists.txt
+@@ -13,7 +13,15 @@ add_library(citra_libretro_common OBJECT
+         environment.cpp
+         environment.h
+         core_settings.cpp
+-        core_settings.h)
++        core_settings.h
++        player_mii.cpp
++        player_mii.h
++        nx_3ds_link.h
++        room_link.cpp
++        room_link.h
++        libretro_views.h
++        video_views.cpp
++        video_views.h)
+ 
+ target_compile_definitions(citra_libretro_common PRIVATE HAVE_LIBRETRO)
+ target_link_libraries(citra_libretro_common PRIVATE citra_common citra_core video_core libretro tsl::robin_map)
+@@ -49,7 +57,7 @@ target_compile_definitions(video_core PRIVATE HAVE_LIBRETRO)
+ target_compile_definitions(audio_core PRIVATE HAVE_LIBRETRO)
+ target_compile_definitions(input_common PRIVATE HAVE_LIBRETRO)
+ 
+-target_link_libraries(citra_libretro PRIVATE citra_common citra_core)
++target_link_libraries(citra_libretro PRIVATE citra_common citra_core network)
+ target_link_libraries(citra_libretro PRIVATE Boost::boost dds-ktx libretro tsl::robin_map)
+ if(ENABLE_VULKAN)
+   target_link_libraries(citra_libretro PRIVATE sirit vulkan-headers vma)
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 54df4dcdc..c1515a980 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
+ #include <list>
+ #include <numeric>
+ #include <vector>
+@@ -32,6 +33,9 @@
+ #include "citra_libretro/core_settings.h"
+ #include "citra_libretro/environment.h"
+ #include "citra_libretro/input/input_factory.h"
++#include "citra_libretro/player_mii.h"
++#include "citra_libretro/room_link.h"
++#include "citra_libretro/video_views.h"
+ 
+ #include "common/arch.h"
+ #if CITRA_ARCH(x86_64)
+@@ -48,6 +52,7 @@
+ #include "core/hle/kernel/kernel.h"
+ #include "core/hle/kernel/memory.h"
+ #include "core/hle/kernel/process.h"
++#include "core/hle/service/cfg/cfg.h"
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
+ 
+@@ -64,6 +69,14 @@ public:
+     bool game_loaded = false;
+     bool first_run_loop = true;
+     struct retro_hw_render_callback hw_render{};
++    /// The last video views status logged; all ones before the content's first run.
++    unsigned views_status = ~0u;
++    /// The frontend holds a view map from us.
++    bool views_map_sent = false;
++    /// False once the frontend has shown it doesn't know the status call.
++    bool views_status_supported = true;
++    /// The last view map the frontend rejected, logged once.
++    std::vector<retro_video_view> views_rejected;
+ };
+ 
+ CitraLibRetro* emu_instance;
+@@ -92,6 +105,7 @@ void retro_init() {
+ 
+ void retro_deinit() {
+     LOG_DEBUG(Frontend, "Shutting down core...");
++    LibRetro::RoomLink::Stop();
+     if (Core::System::GetInstance().IsPoweredOn()) {
+         Core::System::GetInstance().Shutdown();
+     }
+@@ -212,6 +226,73 @@ static void UpdateSettings() {
+     Core::System::GetInstance().ApplySettings();
+ }
+ 
++static bool SameViews(const std::vector<retro_video_view>& a,
++                      const std::vector<retro_video_view>& b) {
++    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
++                      [](const retro_video_view& l, const retro_video_view& r) {
++                          return l.x == r.x && l.y == r.y && l.width == r.width &&
++                                 l.height == r.height && l.screen == r.screen && l.eye == r.eye &&
++                                 l.aspect_ratio == r.aspect_ratio;
++                      });
++}
++
++/**
++ * Follows the frontend's video views status, and sends the view map for the
++ * frame this run draws.
++ */
++static void UpdateVideoViews() {
++    unsigned status = 0;
++    // A frontend that doesn't know the call won't learn it while content runs.
++    if (emu_instance->views_status_supported && !LibRetro::GetVideoViewsStatus(&status)) {
++        emu_instance->views_status_supported = false;
++        status = 0;
++    }
++    LibRetro::UpdateLayoutOptionsDisplay(LibRetro::settings.frontend_layout, status);
++    const auto mode = LibRetro::VideoViews::SelectMode(
++        LibRetro::settings.frontend_layout, LibRetro::settings.layout_option,
++        LibRetro::settings.render_3d, Settings::values.swap_screen.GetValue(), status,
++        Settings::values.graphics_api.GetValue() != Settings::GraphicsAPI::Software);
++    const bool changed = mode != LibRetro::VideoViews::CurrentMode();
++
++    if (changed || status != emu_instance->views_status) {
++        LOG_INFO(Frontend, "Video views: presents={} stereo={}, {}",
++                 (status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) ? 1 : 0,
++                 (status & RETRO_VIDEO_VIEWS_STATUS_STEREO) ? 1 : 0,
++                 !mode.active  ? "own layout"
++                 : mode.stereo ? "views in stereo"
++                               : "views in 2D");
++        emu_instance->views_status = status;
++    }
++
++    if (changed) {
++        LibRetro::VideoViews::SetCurrentMode(mode);
++        LibRetro::ApplyLayoutSettings();
++        Core::System::GetInstance().ApplySettings();
++        emu_instance->emu_window->UpdateLayout();
++    }
++
++    // RETRO_ENVIRONMENT_SET_VIDEO_VIEWS asks for the map every run: resending covers state loads
++    // and run-ahead, and an unchanged map costs the frontend one comparison.
++    if (mode.active) {
++        const auto views =
++            LibRetro::VideoViews::BuildMap(emu_instance->emu_window->GetFramebufferLayout(),
++                                           mode.stereo, Settings::values.swap_screen.GetValue());
++        retro_video_views map{};
++        map.views = views.data();
++        map.num_views = static_cast<unsigned>(views.size());
++        if (!LibRetro::SetVideoViews(&map) && !SameViews(views, emu_instance->views_rejected)) {
++            LOG_ERROR(Frontend, "The frontend rejected a video views map of {} views",
++                      views.size());
++            emu_instance->views_rejected = views;
++        }
++        emu_instance->views_map_sent = true;
++    } else if (emu_instance->views_map_sent) {
++        retro_video_views none{};
++        LibRetro::SetVideoViews(&none);
++        emu_instance->views_map_sent = false;
++    }
++}
++
+ /**
+  * libretro callback; Called every game tick.
+  */
+@@ -224,9 +305,18 @@ void retro_run() {
+         return;
+     }
+ 
++    static bool screen_swap_button_state = false;
++    static bool screens_swapped = false;
++
+     // Check to see if we actually have any config updates to process.
++    LibRetro::RoomLink::Poll();
+     if (LibRetro::HasUpdatedConfig()) {
+         LibRetro::ParseCoreOptions();
++        LibRetro::RoomLink::OnOptionsChanged();
++        // nx-mobile 2026-10-20: re-reading the options resets swap_screen to citra_swap_screen; keep
++        // a swap made with the swap button (toggled, or held right now).
++        if (LibRetro::settings.swap_screen_mode == "Toggle" ? screens_swapped : screen_swap_button_state)
++            Settings::values.swap_screen = !Settings::values.swap_screen.GetValue();
+         Core::System::GetInstance().ApplySettings();
+         emu_instance->emu_window->UpdateLayout();
+     }
+@@ -238,8 +328,6 @@ void retro_run() {
+     }
+ 
+     // Check if the screen swap button is pressed
+-    static bool screen_swap_button_state = false;
+-    static bool screens_swapped = false;
+     bool screen_swap_btn =
+         !!LibRetro::CheckInput(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3);
+     if (screen_swap_btn != screen_swap_button_state) {
+@@ -270,6 +358,8 @@ void retro_run() {
+         screen_swap_button_state = screen_swap_btn;
+     }
+ 
++    UpdateVideoViews();
++
+ #ifdef ENABLE_OPENGL
+     if (Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::OpenGL) {
+         // We can't assume that the frontend has been nice and preserved all OpenGL settings. Reset.
+@@ -288,6 +378,12 @@ void retro_run() {
+     while (!emu_instance->emu_window->HasSubmittedFrame()) {
+         auto result = Core::System::GetInstance().RunLoop();
+ 
++        // The program asked for a shutdown (a homebrew app returning from main, our Download Play
++        // client included): the session ends as a quit, not as an error.
++        if (result == Core::System::ResultStatus::ShutdownRequested) {
++            LibRetro::Shutdown();
++            return;
++        }
+         if (result != Core::System::ResultStatus::Success) {
+             std::string errorContent = Core::System::GetInstance().GetStatusDetails();
+             std::string msg;
+@@ -378,12 +474,33 @@ static void setup_memory_maps() {
+     }
+ }
+ 
++/// The console's profile name and its personal Mii follow the frontend's player name: games show
++/// one or the other for the player in multiplayer.
++static void ApplyPlayerName() {
++    constexpr std::size_t max_length = 10; // the config block holds ten UTF-16 units
++    std::u16string name = Common::UTF8ToUTF16(LibRetro::GetUsername());
++    if (name.size() > max_length)
++        name.resize(max_length);
++    if (name.empty())
++        return;
++    LibRetro::ApplyPlayerMii(name);
++    auto cfg = Service::CFG::GetModule(Core::System::GetInstance());
++    if (!cfg || cfg->GetUsername() == name)
++        return;
++    cfg->SetUsername(name);
++    cfg->UpdateConfigNANDSavegame();
++}
++
+ static bool do_load_game() {
++    // A game card image runs as the inserted card (ignored for anything else): Download Play
++    // hosting, which local multiplayer uses, reads the card's own child partition.
++    Core::System::GetInstance().InsertCartridge(LibRetro::settings.file_path);
+     const Core::System::ResultStatus load_result{
+         Core::System::GetInstance().Load(*emu_instance->emu_window, LibRetro::settings.file_path)};
+ 
+     switch (load_result) {
+     case Core::System::ResultStatus::Success:
++        ApplyPlayerName();
+         break; // Expected case
+     case Core::System::ResultStatus::ErrorGetLoader:
+         LibRetro::DisplayMessage("Failed to obtain loader for specified ROM!");
+@@ -523,6 +640,8 @@ bool retro_load_game(const struct retro_game_info* info) {
+ #endif
+ 
+     UpdateSettings();
++    // The room member has to exist before the system loads: NWM_UDS binds to it once, at boot.
++    LibRetro::RoomLink::Start();
+ 
+     // If using HW rendering, don't actually load the game here. azahar wants
+     // the graphics context ready and available before calling System::Load.
+@@ -644,7 +763,16 @@ bool retro_load_game(const struct retro_game_info* info) {
+ 
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
++    LibRetro::RoomLink::Stop();
+     Core::System::GetInstance().Shutdown();
++    Core::System::GetInstance().EjectCartridge();
++    // The mode outlives retro_deinit() while the core stays loaded.
++    LibRetro::VideoViews::SetCurrentMode({});
++    emu_instance->views_status = ~0u;
++    emu_instance->views_status_supported = true;
++    // The frontend clears the map when content unloads.
++    emu_instance->views_map_sent = false;
++    emu_instance->views_rejected.clear();
+ }
+ 
+ unsigned retro_get_region() {
+@@ -737,6 +865,11 @@ bool retro_unserialize(const void* data, size_t size) {
+     if (!DrainAsyncOperations(system)) {
+         return false;
+     }
++    // The other consoles in the room would keep this one as it was before the load.
++    if (LibRetro::RoomLink::Linked()) {
++        LibRetro::DisplayMessage("Leave local multiplayer to load a state");
++        return false;
++    }
+ 
+     std::vector<u8> buffer(static_cast<const u8*>(data), static_cast<const u8*>(data) + size);
+     try {
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index c9c946449..9240e5ea7 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "citra_libretro/core_settings.h"
+ #include "citra_libretro/environment.h"
++#include "citra_libretro/video_views.h"
+ 
+ #include "common/file_util.h"
+ #include "common/settings.h"
+@@ -59,6 +60,8 @@ static constexpr const char* graphics_api = citra_setting(BaseKeys::graphics_api
+ static constexpr const char* use_hw_shader = citra_setting(BaseKeys::use_hw_shader);
+ static constexpr const char* use_shader_jit = citra_setting(BaseKeys::use_shader_jit);
+ static constexpr const char* shaders_accurate_mul = citra_setting(BaseKeys::shaders_accurate_mul);
++static constexpr const char* disable_right_eye_render =
++    citra_setting(BaseKeys::disable_right_eye_render);
+ static constexpr const char* use_disk_shader_cache = citra_setting(BaseKeys::use_disk_shader_cache);
+ static constexpr const char* resolution_factor = citra_setting(BaseKeys::resolution_factor);
+ static constexpr const char* texture_filter = citra_setting(BaseKeys::texture_filter);
+@@ -68,6 +71,7 @@ static constexpr const char* dump_textures = citra_setting(BaseKeys::dump_textur
+ } // namespace graphics
+ 
+ namespace layout {
++static constexpr const char* frontend_layout = citra_setting(BaseKeys::frontend_layout);
+ static constexpr const char* layout_option = citra_setting(BaseKeys::layout_option);
+ static constexpr const char* swap_screen = citra_setting(BaseKeys::swap_screen);
+ static constexpr const char* swap_screen_mode = citra_setting(BaseKeys::swap_screen_mode);
+@@ -360,6 +364,22 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+             { config::disabled, "Disabled" },
+             { nullptr, nullptr }
+         },
++        config::disabled
++    },
++    {
++        config::graphics::disable_right_eye_render,
++        "Disable Right Eye Render",
++        "Disable Right Eye",
++        "Skip drawing the right eye's image while the game is shown in 2D. "
++        "Greatly improves performance in some games; turn it off if a game flickers. "
++        "Both eyes are always drawn while a stereo 3D mode is in use.",
++        nullptr,
++        config::category::graphics,
++        {
++            { config::enabled, "Enabled" },
++            { config::disabled, "Disabled" },
++            { nullptr, nullptr }
++        },
+         config::enabled
+     },
+     {
+@@ -472,11 +492,35 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+     },
+ 
+     // Layout Category
++    {
++        config::layout::frontend_layout,
++        "Frontend Layout and 3D",
++        "Frontend Layout and 3D",
++        "Let the frontend lay out the 3DS screens and show 3D, with its own "
++        "screen layout, stereo 3D mode and a shader for each screen and eye. "
++        "'Auto' does this where the frontend can: always in its stereo 3D "
++        "modes and on a headset, and in its 2D mode only while Screen Layout "
++        "is Default Top-Bottom or Single Screen Only and Stereoscopic 3D Mode "
++        "is Off. Otherwise, and always with 'Off', Screen Layout and "
++        "Stereoscopic 3D Mode apply. Prominent 3DS Screen picks which screen "
++        "the frontend shows first.",
++        nullptr,
++        config::category::layout,
++        {
++            { "auto", "Auto" },
++            { "off", "Off" },
++            { nullptr, nullptr }
++        },
++        "auto"
++    },
+     {
+         config::layout::layout_option,
+         "Screen Layout",
+         "Screen Layout",
+-        "Choose how the 3DS screens are arranged in the display.",
++        "Choose how the 3DS screens are arranged in the display. While the "
++        "frontend lays out the screens (Frontend Layout and 3D), Single Screen "
++        "Only gives it the prominent screen alone, and every other layout "
++        "gives it both screens.",
+         nullptr,
+         config::category::layout,
+         {
+@@ -492,7 +536,9 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         config::layout::swap_screen,
+         "Prominent 3DS Screen",
+         "Prominent Screen",
+-        "Choose which screen is displayed prominently in single screen or large screen layouts.",
++        "Choose which screen is displayed prominently in single screen or large screen layouts. "
++        "While the frontend lays out the screens (Frontend Layout and 3D), this "
++        "chooses which screen the frontend shows first.",
+         nullptr,
+         config::category::layout,
+         {
+@@ -521,7 +567,8 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         "Large Screen Proportion",
+         "Large Screen Proportion",
+         "How many times larger the main screen is compared to the small screen "
+-        "in the Large Screen layout.",
++        "in the Large Screen layout. Not used while the frontend lays out the "
++        "screens (Frontend Layout and 3D).",
+         nullptr,
+         config::category::layout,
+         {
+@@ -561,7 +608,9 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         "single red/cyan image for use with red/cyan glasses. 'Interlaced' alternates "
+         "the eyes on odd and even scanlines for interlaced 3D displays, and 'Reverse "
+         "Interlaced' swaps which eye is on which line. 'Cardboard VR' outputs side by "
+-        "side with lens-distortion correction for Cardboard-style viewers.",
++        "side with lens-distortion correction for Cardboard-style viewers. Not "
++        "used while the frontend lays out the screens (Frontend Layout and 3D); "
++        "its stereo mode applies instead.",
+         nullptr,
+         config::category::layout,
+         {
+@@ -580,8 +629,9 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         config::layout::factor_3d,
+         "Stereoscopic 3D Depth",
+         "Stereo 3D Depth",
+-        "Depth intensity of the stereoscopic 3D effect, as a percentage. Only used "
+-        "when a 3D mode is active.",
++        "Depth intensity of the stereoscopic 3D effect, as a percentage. Used while "
++        "both eyes are shown: in the frontend's stereo modes, or with a "
++        "Stereoscopic 3D Mode other than Off.",
+         nullptr,
+         config::category::layout,
+         {
+@@ -590,7 +640,7 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+             {  "80",  "80%" }, {  "90",  "90%" }, { "100", "100%" },
+             { nullptr, nullptr }
+         },
+-        "0"
++        "50"
+     },
+ 
+     // Storage Category
+@@ -739,7 +789,23 @@ static const retro_core_options_v2 options_v2 = {
+     const_cast<retro_core_option_v2_category*>(option_categories),
+     const_cast<retro_core_option_v2_definition*>(option_definitions)};
+ 
++/// Whether the frontend shows the Layout options. New core options show until the core hides
++/// them; only options the frontend took reset this, as RetroArch sets a running core's
++/// environment again, ignoring every call, to read its system info.
++static bool layout_options_visible = true;
++
++static bool RETRO_CALLCONV UpdateOptionsDisplay(void) {
++    unsigned status = 0;
++    if (!LibRetro::GetVideoViewsStatus(&status)) {
++        status = 0;
++    }
++    return UpdateLayoutOptionsDisplay(
++        LibRetro::FetchVariable(config::layout::frontend_layout, "auto") != "off", status);
++}
++
+ void RegisterCoreOptions(void) {
++    LibRetro::SetCoreOptionsUpdateDisplayCallback(UpdateOptionsDisplay);
++
+     // Try v2 first, then fallback to v1 and v0 if needed
+     unsigned version = 0;
+     if (!LibRetro::GetCoreOptionsVersion(&version)) {
+@@ -751,6 +817,7 @@ void RegisterCoreOptions(void) {
+     if (version >= 2) {
+         if (LibRetro::SetCoreOptionsV2(&options_v2)) {
+             LOG_INFO(Frontend, "V2 core options set successfully");
++            layout_options_visible = true;
+             return;
+         }
+     }
+@@ -784,6 +851,7 @@ void RegisterCoreOptions(void) {
+ 
+         if (LibRetro::SetCoreOptionsV1(options_v1.data())) {
+             LOG_INFO(Frontend, "V1 core options set successfully");
++            layout_options_visible = true;
+             return;
+         }
+     }
+@@ -837,6 +905,7 @@ void RegisterCoreOptions(void) {
+     // Set V0 variables
+     if (LibRetro::SetVariables(variables.data())) {
+         LOG_INFO(Frontend, "V0 core options set successfully");
++        layout_options_visible = true;
+     } else {
+         LOG_ERROR(Frontend, "Failed to set core options with any version");
+     }
+@@ -937,13 +1006,14 @@ static void ParseAudioOptions(void) {
+ }
+ 
+ static Settings::TextureFilter GetTextureFilter(const std::string& name) {
+-    if (name == "Anime4K")
++    // "Anime4K Ultrafast" is the name before 2127.1; players may still have it saved.
++    if (name == "Anime4K" || name == "Anime4K Ultrafast")
+         return Settings::TextureFilter::Anime4K;
+     if (name == "Bicubic")
+         return Settings::TextureFilter::Bicubic;
+     if (name == "ScaleForce")
+         return Settings::TextureFilter::ScaleForce;
+-    if (name == "xBRZ freescale")
++    if (name == "xBRZ")
+         return Settings::TextureFilter::xBRZ;
+     if (name == "MMPX")
+         return Settings::TextureFilter::MMPX;
+@@ -991,13 +1061,19 @@ static void ParseGraphicsOptions(void) {
+ #endif
+ 
+     Settings::values.shaders_accurate_mul =
+-        LibRetro::FetchVariable(config::graphics::shaders_accurate_mul, config::enabled) ==
++        LibRetro::FetchVariable(config::graphics::shaders_accurate_mul, config::disabled) ==
++        config::enabled;
++
++    LibRetro::settings.disable_right_eye_render =
++        LibRetro::FetchVariable(config::graphics::disable_right_eye_render, config::enabled) ==
+         config::enabled;
+ 
+     Settings::values.use_disk_shader_cache =
+         LibRetro::FetchVariable(config::graphics::use_disk_shader_cache, config::enabled) ==
+         config::enabled;
+ 
++    Settings::values.async_shader_compilation = true;
++
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+     Settings::values.resolution_factor = std::stoi(resolution);
+ 
+@@ -1041,22 +1117,17 @@ static Settings::StereoRenderOption GetStereoRenderOption(const std::string& nam
+ }
+ 
+ static void ParseLayoutOptions(void) {
+-    Settings::values.layout_option =
++    LibRetro::settings.frontend_layout =
++        LibRetro::FetchVariable(config::layout::frontend_layout, "auto") != "off";
++
++    LibRetro::settings.layout_option =
+         GetLayoutOption(LibRetro::FetchVariable(config::layout::layout_option, "default"));
+ 
+-    Settings::values.render_3d =
++    LibRetro::settings.render_3d =
+         GetStereoRenderOption(LibRetro::FetchVariable(config::layout::render_3d, "off"));
+ 
+-    Settings::values.factor_3d =
+-        static_cast<u32>(std::stoi(LibRetro::FetchVariable(config::layout::factor_3d, "0")));
+-
+-    // EmuWindow::get3DMode() forces the mode Off on mobile builds while
+-    // render_3d_which_display is None, which is its default and which no
+-    // libretro code path ever changes — so render_3d alone is inert on Android.
+-    Settings::values.render_3d_which_display =
+-        (Settings::values.render_3d.GetValue() == Settings::StereoRenderOption::Off)
+-            ? Settings::StereoWhichDisplay::None
+-            : Settings::StereoWhichDisplay::Both;
++    LibRetro::settings.factor_3d =
++        static_cast<u32>(std::stoi(LibRetro::FetchVariable(config::layout::factor_3d, "50")));
+ 
+     Settings::values.swap_screen =
+         LibRetro::FetchVariable(config::layout::swap_screen, "Top") == "Bottom";
+@@ -1067,6 +1138,77 @@ static void ParseLayoutOptions(void) {
+     auto large_screen_proportion =
+         LibRetro::FetchVariable(config::layout::large_screen_proportion, "4.00");
+     Settings::values.large_screen_proportion = std::stof(large_screen_proportion);
++
++    // nx-mobile 2026-10-20: Large screen's small screen sits top-right. Upstream's default is
++    // BottomRight, and the libretro core never sets it.
++    Settings::values.small_screen_position = Settings::SmallScreenPosition::TopRight;
++
++    // nx-mobile 2026-10-20: the app sets this per orientation (landscape: 3, the top screen taking
++    // three quarters of the height); not a declared option, so it is absent from the core's list.
++    Settings::values.stacked_small_proportion =
++        std::max(1.f, std::stof(LibRetro::FetchVariable("citra_stacked_small_proportion", "1")));
++    // nx-mobile 2026-10-20: set by the app while its on-screen buttons are over the game.
++    Settings::values.touch_main_only =
++        LibRetro::FetchVariable("citra_touch_main_only", "disabled") == "enabled";
++    // nx-mobile 2026-10-20: set by the app while its stylus mode is on.
++    Settings::values.cursor_always_visible =
++        LibRetro::FetchVariable("citra_cursor_visible", "disabled") == "enabled";
++
++    ApplyLayoutSettings();
++}
++
++void ApplyLayoutSettings(void) {
++    const auto& views = VideoViews::CurrentMode();
++    if (views.active) {
++        Settings::values.layout_option =
++            views.single ? Settings::LayoutOption::SingleScreen : Settings::LayoutOption::Default;
++        Settings::values.render_3d = views.stereo ? Settings::StereoRenderOption::SideBySideFull
++                                                  : Settings::StereoRenderOption::Off;
++    } else {
++        Settings::values.layout_option = LibRetro::settings.layout_option;
++        Settings::values.render_3d = LibRetro::settings.render_3d;
++    }
++
++    const bool both_eyes =
++        Settings::values.render_3d.GetValue() != Settings::StereoRenderOption::Off;
++
++    // EmuWindow::get3DMode() forces the mode Off on mobile builds while
++    // render_3d_which_display is None, its default, so render_3d alone is
++    // inert on Android.
++    Settings::values.render_3d_which_display =
++        both_eyes ? Settings::StereoWhichDisplay::Both : Settings::StereoWhichDisplay::None;
++
++    // Games render a second eye whenever the slider is up.
++    Settings::values.factor_3d = both_eyes ? LibRetro::settings.factor_3d : 0u;
++
++    // Some games draw the right eye even with the slider down; skipping it is only safe while
++    // nothing shows that eye.
++    Settings::values.disable_right_eye_render =
++        !both_eyes && LibRetro::settings.disable_right_eye_render;
++}
++
++std::array<retro_core_option_display, 2> LayoutOptionsDisplay(bool frontend_layout,
++                                                              unsigned status) {
++    // The frontend's stereo modes use views whatever these say; in its 2D mode they decide
++    // whether views are used. Screen Layout always shows, as it picks whether the views are of
++    // one screen or both.
++    const bool visible = !(frontend_layout && (status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) &&
++                           (status & RETRO_VIDEO_VIEWS_STATUS_STEREO));
++    return {
++        {{config::layout::large_screen_proportion, visible}, {config::layout::render_3d, visible}}};
++}
++
++bool UpdateLayoutOptionsDisplay(bool frontend_layout, unsigned status) {
++    const auto display = LayoutOptionsDisplay(frontend_layout, status);
++    // They show and hide together.
++    if (display[0].visible == layout_options_visible) {
++        return false;
++    }
++    for (const auto& option : display) {
++        LibRetro::SetCoreOptionsDisplay(&option);
++    }
++    layout_options_visible = display[0].visible;
++    return true;
+ }
+ 
+ static void ParseStorageOptions(void) {
+@@ -1147,7 +1289,9 @@ static void ParseInputOptions(void) {
+             "port:0,sensitivity:" + std::to_string(LibRetro::settings.motion_sensitivity) +
+             ",engine:libretro";
+     } else {
+-        Settings::values.current_input_profile.motion_device = "engine:motion_emu";
++        // nx-mobile 2026-10-14: no motion device. motion_emu (upstream's fallback) is the Qt
++        // frontend's mouse emulation, never registered here ("Unknown engine name: motion_emu").
++        Settings::values.current_input_profile.motion_device = "engine:null";
+     }
+ }
+ 
+diff --git a/src/citra_libretro/core_settings.h b/src/citra_libretro/core_settings.h
+index ecb695f75..b7cffe9a5 100644
+--- a/src/citra_libretro/core_settings.h
++++ b/src/citra_libretro/core_settings.h
+@@ -4,8 +4,11 @@
+ 
+ #pragma once
+ 
++#include <array>
+ #include <string>
++#include "common/settings.h"
+ #include "core/hle/service/cfg/cfg.h"
++#include "libretro.h"
+ 
+ namespace LibRetro {
+ 
+@@ -33,9 +36,33 @@ struct CoreSettings {
+ 
+     float motion_sensitivity;
+ 
++    /// "Frontend Layout and 3D" is Auto: the frontend lays out the screens when it can.
++    bool frontend_layout;
++
++    /// Azahar's own Screen Layout, Stereoscopic 3D Mode and Depth, as the user chose them.
++    Settings::LayoutOption layout_option;
++
++    Settings::StereoRenderOption render_3d;
++
++    u32 factor_3d;
++
++    /// "Disable Right Eye Render" as the user chose it; applied only while no stereo mode is in use.
++    bool disable_right_eye_render;
++
+ } extern settings;
+ 
+ void RegisterCoreOptions(void);
+ void ParseCoreOptions(void);
+ 
++/// Sets Azahar's layout, 3D mode and 3D slider from the options and the video views mode.
++void ApplyLayoutSettings(void);
++
++/// Whether to show the Layout options the frontend's views can override, for the "Frontend
++/// Layout and 3D" option (true for Auto) and the frontend's RETRO_VIDEO_VIEWS_STATUS_ flags.
++std::array<retro_core_option_display, 2> LayoutOptionsDisplay(bool frontend_layout,
++                                                              unsigned status);
++
++/// Shows or hides those options in the frontend's menu; returns whether any changed.
++bool UpdateLayoutOptionsDisplay(bool frontend_layout, unsigned status);
++
+ } // namespace LibRetro
+diff --git a/src/citra_libretro/emu_window/libretro_window.cpp b/src/citra_libretro/emu_window/libretro_window.cpp
+index 307e14af6..31ae45d28 100644
+--- a/src/citra_libretro/emu_window/libretro_window.cpp
++++ b/src/citra_libretro/emu_window/libretro_window.cpp
+@@ -12,6 +12,7 @@
+ #include "citra_libretro/core_settings.h"
+ #include "citra_libretro/environment.h"
+ #include "citra_libretro/input/input_factory.h"
++#include "citra_libretro/video_views.h"
+ #include "common/settings.h"
+ #include "core/3ds.h"
+ #ifdef ENABLE_OPENGL
+@@ -235,6 +236,15 @@ void EmuWindow_LibRetro::DoneCurrent() {
+ void EmuWindow_LibRetro::OnMinimalClientAreaChangeRequest(std::pair<u32, u32> _minimal_size) {}
+ 
+ LayoutGeometry ComputeLayoutGeometry() {
++    const auto& views = LibRetro::VideoViews::CurrentMode();
++    if (views.active) {
++        const bool swapped = Settings::values.swap_screen.GetValue();
++        const auto [width, height] = LibRetro::VideoViews::PackedSize(
++            views, swapped, Settings::values.resolution_factor.GetValue());
++        // As for Single Screen Only below, the top screen alone has no touch screen to point at.
++        return {width, height, !(views.single && !swapped)};
++    }
++
+     unsigned baseX;
+     unsigned baseY;
+     bool emulated_pointer = true;
+@@ -281,13 +291,20 @@ LayoutGeometry ComputeLayoutGeometry() {
+         baseY *= scaling;
+         break;
+     case Settings::LayoutOption::Default:
+-    default:
+-        baseX = Core::kScreenTopWidth;
+-        baseY = Core::kScreenTopHeight + Core::kScreenBottomHeight;
++    default: {
++        // nx-mobile: the second screen stacked_small_proportion times smaller (1 upstream), as
++        // DefaultFrameLayout draws it, so the frame has no empty band below it.
++        const float p = Settings::values.stacked_small_proportion;
++        const unsigned large_w = swapped ? Core::kScreenBottomWidth : Core::kScreenTopWidth;
++        const unsigned small_w = static_cast<unsigned>(
++            (swapped ? Core::kScreenTopWidth : Core::kScreenBottomWidth) / p);
++        baseX = std::max(large_w, small_w);
++        baseY = Core::kScreenTopHeight + static_cast<unsigned>(Core::kScreenBottomHeight / p);
+         baseX *= scaling;
+         baseY *= scaling;
+         break;
+     }
++    }
+ 
+     return {baseX, baseY, emulated_pointer};
+ }
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index 72aa8d4b1..753af9c59 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -7,10 +7,11 @@
+ #include "audio_core/audio_types.h"
+ #include "audio_core/libretro_sink.h"
+ #include "common/scm_rev.h"
+-#include "core/3ds.h"
+ #include "core_settings.h"
+ #include "emu_window/libretro_window.h"
+ #include "environment.h"
++#include "nx_3ds_link.h"
++#include "video_views.h"
+ 
+ #ifdef HAVE_LIBRETRO_VFS
+ #include "streams/file_stream.h"
+@@ -115,6 +116,15 @@ bool GetCoreOptionsVersion(unsigned* version) {
+     return environ_cb(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, version);
+ }
+ 
++bool SetCoreOptionsDisplay(const retro_core_option_display* display) {
++    return environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, (void*)display);
++}
++
++bool SetCoreOptionsUpdateDisplayCallback(retro_core_options_update_display_callback_t callback) {
++    retro_core_options_update_display_callback cb{callback};
++    return environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK, &cb);
++}
++
+ bool SetMemoryMaps(const retro_memory_map* map) {
+     return environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, (void*)map);
+ }
+@@ -152,6 +162,14 @@ bool SetGeometry(retro_system_av_info* cb) {
+     return environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, cb);
+ }
+ 
++bool GetVideoViewsStatus(unsigned* flags) {
++    return environ_cb(RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS, flags);
++}
++
++bool SetVideoViews(retro_video_views* views) {
++    return environ_cb(RETRO_ENVIRONMENT_SET_VIDEO_VIEWS, views);
++}
++
+ bool SetInputDescriptors(const retro_input_descriptor desc[]) {
+     return environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*)desc);
+ }
+@@ -173,6 +191,10 @@ bool DisplayMessage(const char* sg) {
+     return environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+ }
+ 
++bool SetLinkInterface(nx_3ds_link_interface* link) {
++    return environ_cb(NX_ENVIRONMENT_SET_3DS_LINK, link);
++}
++
+ bool SetSerializationQuirks(uint64_t quirks) {
+     return environ_cb(RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS, &quirks);
+ }
+@@ -188,6 +210,13 @@ std::string FetchVariable(std::string key, std::string def) {
+     return std::string(var.value);
+ }
+ 
++std::string GetUsername() {
++    const char* name = nullptr;
++    if (!environ_cb(RETRO_ENVIRONMENT_GET_USERNAME, &name) || name == nullptr)
++        return {};
++    return std::string(name);
++}
++
+ std::string GetSaveDir() {
+     char* var = nullptr;
+     if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &var) || var == nullptr) {
+@@ -311,8 +340,10 @@ void retro_get_system_av_info(struct retro_system_av_info* info) {
+     auto geom = ComputeLayoutGeometry();
+     info->geometry.base_width = geom.width;
+     info->geometry.base_height = geom.height;
+-    // Max must cover the largest possible layout (SideScreen at 10x = 7200).
+-    info->geometry.max_width = (Core::kScreenBottomWidth + Core::kScreenTopWidth) * 10;
+-    info->geometry.max_height = (Core::kScreenTopHeight + Core::kScreenBottomHeight) * 10;
++    // Max must cover the largest layout at 10x: the stereo views packing, 8000x4800.
++    const auto [max_width, max_height] =
++        LibRetro::VideoViews::PackedSize({.active = true, .stereo = true}, false, 10);
++    info->geometry.max_width = max_width;
++    info->geometry.max_height = max_height;
+     info->geometry.aspect_ratio = (float)geom.width / (float)geom.height;
+ }
+diff --git a/src/citra_libretro/environment.h b/src/citra_libretro/environment.h
+index a6a29c468..20a51b082 100644
+--- a/src/citra_libretro/environment.h
++++ b/src/citra_libretro/environment.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include <cstdint>
++#include "citra_libretro/libretro_views.h"
+ #include "common/logging/backend.h"
+ #include "common/logging/filter.h"
+ #include "common/logging/log.h"
+@@ -12,6 +13,8 @@
+ #include "core/core.h"
+ #include "libretro.h"
+ 
++struct nx_3ds_link_interface;
++
+ namespace LibRetro {
+ 
+ /// May fetch a framebuffer that can be rendered into for software rendering
+@@ -46,11 +49,20 @@ bool SetCoreOptionsV1(const retro_core_option_definition* options);
+ /// Gets the core options version supported by the frontend.
+ bool GetCoreOptionsVersion(unsigned* version);
+ 
++/// Shows or hides a core option in the frontend's menu.
++bool SetCoreOptionsDisplay(const retro_core_option_display* display);
++
++/// Sets the callback the frontend calls after an option changes, to update which options show.
++bool SetCoreOptionsUpdateDisplayCallback(retro_core_options_update_display_callback_t callback);
++
+ bool SetHWSharedContext(void);
+ 
+ /// Returns the LibRetro save directory, or a empty string if one doesn't exist.
+ std::string GetSaveDir();
+ 
++/// The frontend's player name; empty when it gives none.
++std::string GetUsername();
++
+ /// Returns the LibRetro system directory, or a empty string if one doesn't exist.
+ std::string GetSystemDir();
+ 
+@@ -90,6 +102,13 @@ bool SetFrameTimeCallback(retro_frame_time_callback* cb);
+ /// Set the size of the new screen buffer.
+ bool SetGeometry(retro_system_av_info* cb);
+ 
++/// Gets the frontend's RETRO_VIDEO_VIEWS_STATUS_ flags.
++bool GetVideoViewsStatus(unsigned* flags);
++
++/// Tells the frontend how the frame divides into screens and eyes. The frontend writes a
++/// recommended eye size back into views, which Azahar ignores: it never sends a head-tracked map.
++bool SetVideoViews(retro_video_views* views);
++
+ /// Tells LibRetro what input buttons are labelled on the 3DS.
+ bool SetInputDescriptors(const retro_input_descriptor desc[]);
+ 
+@@ -118,6 +137,9 @@ bool Shutdown();
+ /// Displays the specified message to the screen.
+ bool DisplayMessage(const char* sg);
+ 
++/// Hands the frontend the local wireless room's calls (nx_3ds_link.h), or takes them back (null).
++bool SetLinkInterface(::nx_3ds_link_interface* link);
++
+ /// Sets serialization quirks for the core.
+ bool SetSerializationQuirks(uint64_t quirks);
+ 
+diff --git a/src/citra_libretro/input/mouse_tracker.cpp b/src/citra_libretro/input/mouse_tracker.cpp
+index 7766b23e8..efa2efbc7 100644
+--- a/src/citra_libretro/input/mouse_tracker.cpp
++++ b/src/citra_libretro/input/mouse_tracker.cpp
+@@ -12,6 +12,7 @@
+ #include "citra_libretro/input/mouse_tracker.h"
+ #include "common/settings.h"
+ #include "core/frontend/framebuffer_layout.h"
++#include "video_core/cursor_dot.h"
+ 
+ #ifdef ENABLE_OPENGL
+ #include <glad/glad.h>
+@@ -101,12 +102,15 @@ void MouseTracker::Update(int bufferWidth, int bufferHeight,
+                           const Layout::FramebufferLayout& layout) {
+     bool state = false;
+     bool wasMoved = false;
++    // nx-mobile: no finger or mouse touch on a bottom screen that is not the main one.
++    const bool pointer_blocked =
++        Settings::values.touch_main_only && !Settings::values.swap_screen.GetValue();
+ 
+-    if (LibRetro::settings.enable_mouse_touchscreen) {
++    if (LibRetro::settings.enable_mouse_touchscreen && !pointer_blocked) {
+         state |= LibRetro::CheckInput(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT);
+     }
+ 
+-    if (LibRetro::settings.enable_touch_touchscreen) {
++    if (LibRetro::settings.enable_touch_touchscreen && !pointer_blocked) {
+         state |= LibRetro::CheckInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);
+     }
+ 
+@@ -210,7 +214,8 @@ Frontend::EmuWindow::CursorInfo MouseTracker::GetCursorInfo() {
+     uint64_t since_last_moved =
+         std::chrono::duration_cast<std::chrono::seconds>(current - last_moved).count();
+     constexpr auto timeout_secs = 4; // TODO: Make this configurable maybe? -OS
+-    if (LibRetro::settings.enable_touch_pointer_timeout && since_last_moved >= timeout_secs) {
++    if (LibRetro::settings.enable_touch_pointer_timeout && since_last_moved >= timeout_secs &&
++        !Settings::values.cursor_always_visible) { // nx-mobile: stylus mode keeps it shown
+         visible = false;
+     }
+     return {visible, projectedX, projectedY};
+@@ -227,12 +232,16 @@ OpenGLCursorRenderer::OpenGLCursorRenderer() {
+         vertex += fragment_shader_precision_OES;
+     }
+ 
++    // nx-mobile: a colour per vertex, for the pen dot (video_core/cursor_dot.h).
+     vertex += R"(
+         in vec2 position;
++        in vec4 vertexColor;
++        out vec4 dotColor;
+ 
+         void main()
+         {
+             gl_Position = vec4(position, 0.0, 1.0);
++            dotColor = vertexColor;
+         }
+     )";
+ 
+@@ -241,11 +250,12 @@ OpenGLCursorRenderer::OpenGLCursorRenderer() {
+         fragment += fragment_shader_precision_OES;
+     }
+     fragment += R"(
++        in vec4 dotColor;
+         out vec4 color;
+ 
+         void main()
+         {
+-            color = vec4(1.0, 1.0, 1.0, 1.0);
++            color = dotColor;
+         }
+     )";
+ 
+@@ -257,10 +267,14 @@ OpenGLCursorRenderer::OpenGLCursorRenderer() {
+ 
+     shader.Create(vertex.c_str(), fragment.c_str());
+ 
++    const GLsizei stride = sizeof(float) * CursorDot::kFloatsPerVertex;
+     auto positionVariable = (GLuint)glGetAttribLocation(shader.handle, "position");
+     glEnableVertexAttribArray(positionVariable);
+-
+-    glVertexAttribPointer(positionVariable, 2, GL_FLOAT, GL_FALSE, 0, 0);
++    glVertexAttribPointer(positionVariable, 2, GL_FLOAT, GL_FALSE, stride, nullptr);
++    auto colorVariable = (GLuint)glGetAttribLocation(shader.handle, "vertexColor");
++    glEnableVertexAttribArray(colorVariable);
++    glVertexAttribPointer(colorVariable, 4, GL_FLOAT, GL_FALSE, stride,
++                          reinterpret_cast<const void*>(sizeof(float) * 2));
+ }
+ 
+ OpenGLCursorRenderer::~OpenGLCursorRenderer() {
+@@ -272,43 +286,22 @@ OpenGLCursorRenderer::~OpenGLCursorRenderer() {
+ void OpenGLCursorRenderer::Render(int bufferWidth, int bufferHeight, float projectedX,
+                                   float projectedY, float renderRatio,
+                                   const Layout::FramebufferLayout& layout, void* framebuffer_data) {
+-    // Use shared coordinate calculation
+-    CursorCoordinates coords(bufferWidth, bufferHeight, projectedX, projectedY, renderRatio,
+-                             layout);
++    // nx-mobile: the pen dot (video_core/cursor_dot.h); GL's y points up, so the centre's flips.
++    const float cx = (projectedX / bufferWidth) * 2 - 1;
++    const float cy = -((projectedY / bufferHeight) * 2 - 1);
++    const std::vector<float> dot =
++        CursorDot::Vertices(cx, cy, renderRatio / bufferWidth * 2, renderRatio / bufferHeight * 2);
+ 
+     glUseProgram(shader.handle);
+-
+     glBindVertexArray(vao.handle);
+ 
+-    // clang-format off
+-    GLfloat cursor[] = {
+-            // | in the cursor
+-            coords.verticalLeft,  coords.verticalTop,
+-            coords.verticalRight, coords.verticalTop,
+-            coords.verticalRight, coords.verticalBottom,
+-
+-            coords.verticalLeft,  coords.verticalTop,
+-            coords.verticalRight, coords.verticalBottom,
+-            coords.verticalLeft,  coords.verticalBottom,
+-
+-            // - in the cursor
+-            coords.horizontalLeft,  coords.horizontalTop,
+-            coords.horizontalRight, coords.horizontalTop,
+-            coords.horizontalRight, coords.horizontalBottom,
+-
+-            coords.horizontalLeft,  coords.horizontalTop,
+-            coords.horizontalRight, coords.horizontalBottom,
+-            coords.horizontalLeft,  coords.horizontalBottom
+-    };
+-    // clang-format on
+-
+     glEnable(GL_BLEND);
+-    glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_COLOR);
++    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+ 
+     glBindBuffer(GL_ARRAY_BUFFER, vbo.handle);
+-    glBufferData(GL_ARRAY_BUFFER, sizeof(cursor), cursor, GL_STATIC_DRAW);
++    glBufferData(GL_ARRAY_BUFFER, dot.size() * sizeof(float), dot.data(), GL_STREAM_DRAW);
+ 
+-    glDrawArrays(GL_TRIANGLES, 0, 12);
++    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(dot.size() / CursorDot::kFloatsPerVertex));
+ 
+     glBindVertexArray(0);
+     glUseProgram(0);
+@@ -340,49 +333,28 @@ void SoftwareCursorRenderer::Render(int bufferWidth, int bufferHeight, float pro
+         return; // No framebuffer data available
+     }
+ 
+-    // Convert coordinates to screen space
+-    int centerX = static_cast<int>(projectedX);
+-    int centerY = static_cast<int>(projectedY);
+-    int radius = static_cast<int>(renderRatio);
+-
+-    // Calculate cursor dimensions within bounds
+-    int verticalLeft = std::max(centerX - radius / 5, static_cast<int>(layout.bottom_screen.left));
+-    int verticalRight =
+-        std::min(centerX + radius / 5, static_cast<int>(layout.bottom_screen.right));
+-    int verticalTop = std::max(centerY - radius, static_cast<int>(layout.bottom_screen.top));
+-    int verticalBottom = std::min(centerY + radius, static_cast<int>(layout.bottom_screen.bottom));
+-
+-    int horizontalLeft = std::max(centerX - radius, static_cast<int>(layout.bottom_screen.left));
+-    int horizontalRight = std::min(centerX + radius, static_cast<int>(layout.bottom_screen.right));
+-    int horizontalTop = std::max(centerY - radius / 5, static_cast<int>(layout.bottom_screen.top));
+-    int horizontalBottom =
+-        std::min(centerY + radius / 5, static_cast<int>(layout.bottom_screen.bottom));
+-
+-    // Draw cursor directly to framebuffer (assuming RGBA8888 format)
++    // nx-mobile: the pen dot (video_core/cursor_dot.h): the dark ring's disc, then the light disc, kept to the bottom
++    // screen. Both colours are grey, so the pixel's channel order does not matter.
++    const float r = renderRatio;
+     uint32_t* pixels = static_cast<uint32_t*>(framebuffer_data);
+-    const uint32_t cursorColor = 0xFFFFFFFF; // White cursor
+-
+-    // Draw vertical line of cursor
+-    for (int y = verticalTop; y < verticalBottom; ++y) {
+-        for (int x = verticalLeft; x < verticalRight; ++x) {
+-            if (x >= 0 && x < bufferWidth && y >= 0 && y < bufferHeight) {
+-                int pixelIndex = y * bufferWidth + x;
+-                // XOR blend for visibility on any background
+-                pixels[pixelIndex] ^= cursorColor;
+-            }
+-        }
+-    }
+-
+-    // Draw horizontal line of cursor
+-    for (int y = horizontalTop; y < horizontalBottom; ++y) {
+-        for (int x = horizontalLeft; x < horizontalRight; ++x) {
+-            if (x >= 0 && x < bufferWidth && y >= 0 && y < bufferHeight) {
+-                int pixelIndex = y * bufferWidth + x;
+-                // XOR blend for visibility on any background
+-                pixels[pixelIndex] ^= cursorColor;
++    const auto disc = [&](float radius, uint32_t colour) {
++        const int left = std::max(static_cast<int>(projectedX - radius), static_cast<int>(layout.bottom_screen.left));
++        const int right = std::min(static_cast<int>(projectedX + radius) + 1, static_cast<int>(layout.bottom_screen.right));
++        const int top = std::max(static_cast<int>(projectedY - radius), static_cast<int>(layout.bottom_screen.top));
++        const int bottom = std::min(static_cast<int>(projectedY + radius) + 1, static_cast<int>(layout.bottom_screen.bottom));
++        for (int y = top; y < bottom; ++y) {
++            for (int x = left; x < right; ++x) {
++                const float dx = x + 0.5f - projectedX;
++                const float dy = y + 0.5f - projectedY;
++                if (dx * dx + dy * dy <= radius * radius && x >= 0 && x < bufferWidth && y >= 0 &&
++                    y < bufferHeight) {
++                    pixels[y * bufferWidth + x] = colour;
++                }
+             }
+         }
+-    }
++    };
++    disc(r, 0xFF000000);
++    disc(r * CursorDot::kInnerShare, 0xFFD8D8D8);
+ }
+ 
+ } // namespace Input
+diff --git a/src/citra_libretro/libretro_views.h b/src/citra_libretro/libretro_views.h
+new file mode 100644
+index 000000000..e160fc70f
+--- /dev/null
++++ b/src/citra_libretro/libretro_views.h
+@@ -0,0 +1,54 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include "libretro.h"
++
++// RetroArch's video views API as of libretro/RetroArch#19811, until the vendored libretro.h
++// has it.
++#ifndef RETRO_ENVIRONMENT_SET_VIDEO_VIEWS
++
++#define RETRO_ENVIRONMENT_SET_VIDEO_VIEWS (95 | RETRO_ENVIRONMENT_EXPERIMENTAL)
++#define RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS (96 | RETRO_ENVIRONMENT_EXPERIMENTAL)
++
++#define RETRO_VIDEO_VIEWS_STATUS_PRESENTS (1 << 0)
++#define RETRO_VIDEO_VIEWS_STATUS_STEREO (1 << 1)
++// A headset is tracking; only set together with PRESENTS and STEREO.
++#define RETRO_VIDEO_VIEWS_STATUS_HMD (1 << 2)
++
++#define RETRO_VIDEO_VIEW_EYE_NONE 0
++#define RETRO_VIDEO_VIEW_EYE_LEFT 1
++#define RETRO_VIDEO_VIEW_EYE_RIGHT 2
++#define RETRO_VIDEO_VIEWS_MAX 8
++// The map's LEFT and RIGHT views were drawn from the frontend's eye poses; Azahar's never are.
++#define RETRO_VIDEO_VIEWS_FLAG_TRACKED (1 << 0)
++
++enum retro_vr_reference_space {
++    RETRO_VR_REFERENCE_SPACE_LOCAL = 0,
++    RETRO_VR_REFERENCE_SPACE_STAGE = 1,
++    RETRO_VR_REFERENCE_SPACE_DUMMY = INT_MAX
++};
++
++struct retro_video_view {
++    unsigned x;
++    unsigned y;
++    unsigned width;
++    unsigned height;
++    unsigned screen;
++    unsigned eye;
++    float aspect_ratio;
++};
++
++struct retro_video_views {
++    const struct retro_video_view* views;
++    unsigned num_views;
++    unsigned flags;
++    enum retro_vr_reference_space reference_space;
++    // Outputs: the frontend writes these back while a headset is tracking.
++    unsigned recommended_view_width;
++    unsigned recommended_view_height;
++};
++
++#endif
+diff --git a/src/citra_libretro/nx_3ds_link.h b/src/citra_libretro/nx_3ds_link.h
+new file mode 100644
+index 000000000..17b0203b8
+--- /dev/null
++++ b/src/citra_libretro/nx_3ds_link.h
+@@ -0,0 +1,45 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <stdint.h>
++
++// nx-mobile private libretro environment call: the core hands the frontend its local wireless room
++// (room_link.cpp), so the frontend can follow it and leave it without waiting for a frame. *data
++// is a nx_3ds_link_interface* the frontend may fill in (route_socket), or NULL when the room is gone
++// and the calls must not be made again. Only the nx-mobile runner answers it. The calls may come from any thread.
++#define NX_ENVIRONMENT_SET_3DS_LINK (0x20000 /* RETRO_ENVIRONMENT_PRIVATE */ | 0x4e5a)
++
++#define NX_3DS_LINK_OUT 0     // in no room and not looking for one
++#define NX_3DS_LINK_SEEKING 1 // looking for a room, about to open one, asking a session's host, or alone in a room
++#define NX_3DS_LINK_ROOM 2    // in a room with another device
++
++#define NX_3DS_CABLE_NONE 0   // no phone-to-phone cable
++#define NX_3DS_CABLE_COMING 1 // one is coming up: a room found off it waits a few seconds for it
++#define NX_3DS_CABLE_UP 2     // up: rooms are looked for on it too, and one found there is joined
++
++struct nx_3ds_link_interface {
++    /// One of NX_3DS_LINK_*.
++    int (*presence)(void);
++    /// Leaves the room and stays out until rejoin. Returns at once; presence is out from then, and
++    /// the room is left within a moment, on the room's own thread.
++    void (*leave)(void);
++    /// Undoes leave: a session goes back to its room, the automatic route looks for rooms again.
++    void (*rejoin)(void);
++    /// The phone-to-phone cable beside the Wi-Fi: one of NX_3DS_CABLE_*, and its network's
++    /// broadcast address (a /30).
++    void (*set_cable)(int state, const char* broadcast);
++    /// Filled in by the frontend while it answers the call: puts a socket of the room on the
++    /// cable's network (cable != 0) or back on the Wi-Fi. Null: the frontend moves no sockets.
++    void (*route_socket)(int fd, int cable);
++    /// Other devices in the room, 0 when in none.
++    int (*others)(void);
++    /// The phone's own networks (its hotspot), which no Android network covers: each one's
++    /// broadcast address and mask, host order, up to 4. Rooms are looked for there too, and a
++    /// socket that talks there leaves the Wi-Fi.
++    void (*set_local)(const uint32_t* broadcasts, const uint32_t* masks, int n);
++    /// How many times the network this console joined lost its host to the host leaving the room.
++    int (*host_left)(void);
++};
+diff --git a/src/citra_libretro/player_mii.cpp b/src/citra_libretro/player_mii.cpp
+new file mode 100644
+index 000000000..9c385458a
+--- /dev/null
++++ b/src/citra_libretro/player_mii.cpp
+@@ -0,0 +1,136 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#include <algorithm>
++#include <cstring>
++#include <memory>
++#include <vector>
++
++#include "citra_libretro/player_mii.h"
++#include "common/common_types.h"
++#include "common/file_util.h"
++#include "common/logging/log.h"
++#include "core/file_sys/archive_extsavedata.h"
++#include "core/file_sys/file_backend.h"
++#include "core/hle/applets/mii_selector.h"
++#include "core/hle/mii.h"
++#include "core/hle/service/ptm/ptm.h"
++
++namespace LibRetro {
++
++namespace {
++
++// The Mii database (CFL_DB.dat in the shared extdata): the Mii slots under "CFOG", the Mii the
++// console's owner uses in the first one, then "CFHE" and "CFRA", each section closed by a CRC.
++constexpr std::size_t DB_SIZE = 0x4BD20;
++constexpr std::size_t SLOT_OFFSET = 0x8;
++constexpr std::size_t HISTORY_OFFSET = 0x23F8;
++constexpr std::size_t HISTORY_RECORDS = 3000;
++constexpr std::size_t HISTORY_RECORD_SIZE = 14;
++constexpr std::size_t MIIS_CRC_OFFSET = 0xC81E;
++constexpr std::size_t RANDOM_OFFSET = 0xC820;
++constexpr std::size_t RANDOM_CRC_OFFSET = 0xE4BE;
++
++u16 Crc16(const u8* data, std::size_t size) {
++    u16 crc = 0;
++    for (std::size_t i = 0; i < size; ++i) {
++        crc ^= static_cast<u16>(data[i]) << 8;
++        for (int bit = 0; bit < 8; ++bit)
++            crc = (crc & 0x8000) ? static_cast<u16>((crc << 1) ^ 0x1021) : static_cast<u16>(crc << 1);
++    }
++    return crc;
++}
++
++void PutCrc(std::vector<u8>& db, std::size_t from, std::size_t at) {
++    const u16 crc = Crc16(db.data() + from, at - from);
++    db[at] = static_cast<u8>(crc >> 8);
++    db[at + 1] = static_cast<u8>(crc);
++}
++
++/// A database with no Mii in it, as a game writes it on a console that never had one.
++std::vector<u8> EmptyDatabase() {
++    std::vector<u8> db(DB_SIZE, 0);
++    const u8 miis_header[8] = {'C', 'F', 'O', 'G', 0x00, 0x01, 0x00, 0x00};
++    const u8 history_header[8] = {'C', 'F', 'H', 'E', 0xFF, 0xFF, 0xFF, 0xFF};
++    const u8 history_tail[4] = {0xFF, 0x7F, 0xFF, 0x7F};
++    std::memcpy(db.data(), miis_header, sizeof(miis_header));
++    std::memcpy(db.data() + HISTORY_OFFSET, history_header, sizeof(history_header));
++    for (std::size_t i = 0; i < HISTORY_RECORDS; ++i) {
++        const std::size_t record = HISTORY_OFFSET + sizeof(history_header) + i * HISTORY_RECORD_SIZE;
++        std::memcpy(db.data() + record + HISTORY_RECORD_SIZE - sizeof(history_tail), history_tail,
++                    sizeof(history_tail));
++    }
++    PutCrc(db, 0, MIIS_CRC_OFFSET);
++    std::memcpy(db.data() + RANDOM_OFFSET, "CFRA", 4);
++    PutCrc(db, RANDOM_OFFSET, RANDOM_CRC_OFFSET);
++    return db;
++}
++
++} // namespace
++
++void ApplyPlayerMii(const std::u16string& name) {
++    if (name.empty())
++        return;
++    const std::string& nand_directory = FileUtil::GetUserPath(FileUtil::UserPath::NANDDir);
++    FileSys::ArchiveFactory_ExtSaveData factory(nand_directory, FileSys::ExtSaveDataType::Shared);
++    auto archive_result = factory.Open(FileSys::Path(Service::PTM::ptm_shared_extdata_id), 0);
++    if (!archive_result.Succeeded())
++        return;
++    auto archive = std::move(archive_result).Unwrap();
++    const FileSys::Path path("/CFL_DB.dat");
++
++    FileSys::Mode read_mode{};
++    read_mode.read_flag.Assign(1);
++    std::vector<u8> db;
++    bool fresh = false;
++    if (auto file_result = archive->OpenFile(path, read_mode); file_result.Succeeded()) {
++        auto file = std::move(file_result).Unwrap();
++        db.resize(MIIS_CRC_OFFSET + 2);
++        const auto read = file->Read(0, db.size(), db.data());
++        file->Close();
++        if (!read.Succeeded() || *read != db.size() || std::memcmp(db.data(), "CFOG", 4) != 0) {
++            LOG_WARNING(Frontend, "The Mii database is not one this core knows; left alone");
++            return;
++        }
++    } else {
++        db = EmptyDatabase();
++        fresh = true;
++    }
++
++    // The standard Mii under the player's name. Its ids mark the slot as this core's own, so a
++    // later name change replaces it, while a Mii from elsewhere is the player's and stays.
++    Mii::MiiData mii = HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data;
++    mii.mii_name.fill(0);
++    std::copy_n(name.begin(), std::min(name.size(), mii.mii_name.size()), mii.mii_name.begin());
++
++    Mii::MiiData current;
++    std::memcpy(&current, db.data() + SLOT_OFFSET, sizeof(current));
++    const bool empty = current.mii_id == 0u;
++    const bool ours = current.mii_id == mii.mii_id && current.system_id == mii.system_id;
++    if (!empty && !ours)
++        return;
++    if (std::memcmp(&current, &mii, sizeof(mii)) == 0)
++        return;
++    std::memcpy(db.data() + SLOT_OFFSET, &mii, sizeof(mii));
++    PutCrc(db, 0, MIIS_CRC_OFFSET);
++
++    if (fresh && !archive->CreateFile(path, DB_SIZE).IsSuccess()) {
++        LOG_WARNING(Frontend, "The Mii database could not be created");
++        return;
++    }
++    FileSys::Mode write_mode{};
++    write_mode.write_flag.Assign(1);
++    auto file_result = archive->OpenFile(path, write_mode);
++    if (!file_result.Succeeded()) {
++        LOG_WARNING(Frontend, "The Mii database could not be opened for writing");
++        return;
++    }
++    auto file = std::move(file_result).Unwrap();
++    // An existing file keeps everything past the Mii section.
++    file->Write(0, fresh ? db.size() : MIIS_CRC_OFFSET + 2, true, false, db.data());
++    file->Close();
++    LOG_INFO(Frontend, "The personal Mii carries the player's name");
++}
++
++} // namespace LibRetro
+diff --git a/src/citra_libretro/player_mii.h b/src/citra_libretro/player_mii.h
+new file mode 100644
+index 000000000..0e6cf758c
+--- /dev/null
++++ b/src/citra_libretro/player_mii.h
+@@ -0,0 +1,16 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <string>
++
++namespace LibRetro {
++
++/// Gives the console a personal Mii named `name` (at most ten UTF-16 units), which games show as
++/// the player in multiplayer. A Mii the player made or imported themselves is left alone. Call
++/// once the system has loaded.
++void ApplyPlayerMii(const std::u16string& name);
++
++} // namespace LibRetro
+diff --git a/src/citra_libretro/room_link.cpp b/src/citra_libretro/room_link.cpp
+new file mode 100644
+index 000000000..4a9e972c0
+--- /dev/null
++++ b/src/citra_libretro/room_link.cpp
+@@ -0,0 +1,883 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstring>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <optional>
++#include <random>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <arpa/inet.h>
++#include <poll.h>
++#include <netinet/in.h>
++#include <sys/socket.h>
++#include <sys/time.h>
++#include <unistd.h>
++
++#include "citra_libretro/environment.h"
++#include "citra_libretro/nx_3ds_link.h"
++#include "citra_libretro/room_link.h"
++#include "common/common_types.h"
++#include "common/logging/log.h"
++#include "core/core.h"
++#include "core/hle/service/cfg/cfg.h"
++#include "core/hle/service/nwm/uds_wireless_hook.h"
++#include "network/network.h"
++#include "network/room.h"
++#include "network/room_member.h"
++#include "network/socket_hook.h"
++#include "network/verify_user.h"
++
++namespace LibRetro::RoomLink {
++
++namespace {
++
++using Clock = std::chrono::steady_clock;
++using Network::RoomMember;
++using Service::NWM::WirelessState;
++
++// The frontend sets these for one launch; they are not declared core options.
++constexpr char MODE_KEY[] = "nx_3ds_link";
++constexpr char IP_KEY[] = "nx_3ds_link_ip";
++constexpr char PORT_KEY[] = "nx_3ds_link_port";
++constexpr char NAME_KEY[] = "nx_3ds_link_name";
++constexpr char BROADCAST_KEY[] = "nx_3ds_link_broadcast";
++
++constexpr u32 MAX_PLAYERS = 8;
++// The joiner's game can be up before the host's room is: keep knocking for about half a minute.
++constexpr int JOIN_ATTEMPTS = 30;
++
++// Auto mode's room search: a question broadcast on the local network, answered by the device
++// that holds a room with its room id and whether the room is settled (a session's, or one with
++// another member). Of two rooms, a settled one is kept, else the one with the lower id.
++constexpr u16 SEARCH_PORT = 24873;
++constexpr char SEARCH_ASK[] = "NXR3DS?1";
++constexpr char SEARCH_ANSWER[] = "NXR3DS!1";
++constexpr std::size_t SEARCH_TAG = 8;
++constexpr int SEARCH_WAIT_MS = 300;
++// A game drops and restarts its wireless between its own menus: the room outlives those gaps.
++constexpr auto LINGER = std::chrono::seconds(10);
++constexpr auto ALONE_SEARCH_EVERY = std::chrono::seconds(2);
++// A cable link takes a few seconds from the first sign of the other phone: a room on the Wi-Fi
++// waits that long for it.
++constexpr auto CABLE_HOLD = std::chrono::seconds(6);
++// A room that refused this device is asked again only after a pause.
++constexpr int REFUSED_WAIT_MS = 5000;
++
++enum class Mode { Off, Session, Auto };
++
++std::atomic<Mode> mode{Mode::Off};
++bool network_up = false;
++std::thread worker;
++std::thread answerer;
++std::atomic<bool> cancel{false};
++std::atomic<bool> answering{false};
++std::atomic<bool> worker_running{false};
++std::atomic<bool> refused{false};
++std::atomic<bool> joined_once{false};
++std::atomic<bool> random_mac{false};
++// Out of rooms on the frontend's word (LeaveNow, or "standby") until Rejoin or "auto": a game
++// that keeps its wireless on would otherwise pull the device straight back in.
++std::atomic<bool> parked{false};
++// The automatic route's mode as the frontend last sent it: "auto" or "standby".
++std::string auto_wanted;
++// One at a time: the frontend's leave and rejoin (any thread) and the core's own LeaveRoom.
++std::mutex control_mutex;
++// A session's host address, for Rejoin.
++std::string session_ip;
++// The phone-to-phone cable beside the Wi-Fi (NX_3DS_CABLE_*), its network's broadcast address
++// (host order, 0: none), and until when a room found off it is left unjoined.
++std::atomic<int> cable{NX_3DS_CABLE_NONE};
++std::atomic<u32> cable_broadcast{0};
++std::atomic<Clock::rep> cable_hold_until{0};
++// The frontend's way to put a socket on the cable's network or back on the Wi-Fi.
++std::atomic<void (*)(int, int)> route{nullptr};
++// The open room's own socket, -1 without one. The room opening and the cable changing each put
++// it on a network: one at a time, so the later of the two decides.
++std::atomic<int> room_socket{-1};
++std::mutex room_socket_mutex;
++// A session's leave, which waits on the network: off the caller's thread.
++std::thread leaver;
++
++/// The cable's network is a /30: its two phones and its broadcast address.
++bool OnCable(u32 address) {
++    const u32 broadcast = cable_broadcast;
++    // Only with a cable: a Wi-Fi may use the same addresses.
++    return cable != NX_3DS_CABLE_NONE && broadcast != 0 && (address & ~3u) == (broadcast & ~3u);
++}
++
++bool OnCable(const std::string& ip) {
++    in_addr address{};
++    return inet_pton(AF_INET, ip.c_str(), &address) == 1 && OnCable(ntohl(address.s_addr));
++}
++
++void Route(int fd, bool on_cable) {
++    if (const auto to = route.load(); to && fd >= 0)
++        to(fd, on_cable ? 1 : 0);
++}
++
++// The phone's own networks (its hotspot), from the frontend: no Android network covers them, so a
++// socket pinned to the Wi-Fi cannot reach them. Broadcast address and mask, host order.
++struct Subnet {
++    u32 broadcast;
++    u32 mask;
++};
++constexpr int LOCAL_MAX = 4;
++std::mutex local_mutex;
++std::vector<Subnet> local_nets;
++
++std::vector<Subnet> LocalNets() {
++    std::scoped_lock lock(local_mutex);
++    return local_nets;
++}
++
++bool OnLocal(u32 address) {
++    std::scoped_lock lock(local_mutex);
++    for (const auto& net : local_nets)
++        if ((address & net.mask) == (net.broadcast & net.mask))
++            return true;
++    return false;
++}
++
++/// Off the Wi-Fi: the cable's network or one of the phone's own; a socket sending there is let go
++/// of (it then follows the device's routes).
++bool OffWifi(u32 address) {
++    return OnCable(address) || OnLocal(address);
++}
++
++bool OffWifi(const std::string& ip) {
++    in_addr address{};
++    return inet_pton(AF_INET, ip.c_str(), &address) == 1 && OffWifi(ntohl(address.s_addr));
++}
++
++/// The room serves every member from one socket: off the Wi-Fi while the cable is up or the
++/// phone serves a network of its own.
++bool RoomOffWifi(int cable_state) {
++    std::scoped_lock lock(local_mutex);
++    return cable_state == NX_3DS_CABLE_UP || !local_nets.empty();
++}
++
++void HoldForCable() {
++    cable_hold_until = (Clock::now() + CABLE_HOLD).time_since_epoch().count();
++}
++
++bool HeldForCable() {
++    const auto until = cable_hold_until.load();
++    return cable == NX_3DS_CABLE_COMING && until != 0 &&
++           Clock::now() < Clock::time_point(Clock::duration(until));
++}
++
++// The last refusal shown: a room that keeps refusing is not reported again.
++std::atomic<int> shown_refusal{-1};
++RoomMember::CallbackHandle<RoomMember::State> state_handle;
++RoomMember::CallbackHandle<RoomMember::Error> error_handle;
++RoomMember::CallbackHandle<Network::StatusMessageEntry> status_handle;
++// When a device was last shown leaving: a host that leaves closes the room just after.
++std::atomic<Clock::rep> member_left_at{0};
++
++// Auto mode: what the game's wireless asks for, set from the emulation thread.
++std::atomic<bool> wireless_on{false};
++std::atomic<bool> wireless_hosting{false};
++std::atomic<Clock::rep> wireless_off_at{0};
++u64 room_id = 0;
++u16 room_port = Network::DefaultRoomPort;
++std::string player_name;
++// The local network's broadcast address from the frontend; empty: the limited broadcast alone.
++std::string broadcast_address;
++// The console's MAC address, read on the emulation thread once the game uses wireless.
++std::mutex mac_mutex;
++std::optional<Network::MacAddress> console_mac;
++
++std::mutex notice_mutex;
++std::deque<std::string> notices;
++
++void Notice(std::string text) {
++    LOG_INFO(Frontend, "3DS link: {}", text);
++    std::scoped_lock lock(notice_mutex);
++    notices.push_back(std::move(text));
++}
++
++const char* Reason(RoomMember::Error error) {
++    switch (error) {
++    case RoomMember::Error::NameCollision:
++        return "that player name is already in the room";
++    case RoomMember::Error::MacCollision:
++    case RoomMember::Error::ConsoleIdCollision:
++        return "this console is already in the room";
++    case RoomMember::Error::WrongVersion:
++        return "the two devices run different versions";
++    case RoomMember::Error::RoomIsFull:
++        return "the room is full";
++    default:
++        return "the host refused the connection";
++    }
++}
++
++/// A player name as people know it: the frontend adds "-" and four digits so two devices with one
++/// name can share a room.
++std::string ShownName(const std::string& nickname) {
++    const auto dash = nickname.rfind('-');
++    if (dash == std::string::npos || nickname.size() - dash != 5)
++        return nickname;
++    for (size_t i = dash + 1; i < nickname.size(); ++i)
++        if (nickname[i] < '0' || nickname[i] > '9')
++            return nickname;
++    return nickname.substr(0, dash);
++}
++
++bool Sleep(int ms) {
++    for (int waited = 0; waited < ms && !cancel; waited += 50)
++        std::this_thread::sleep_for(std::chrono::milliseconds(50));
++    return !cancel;
++}
++
++bool InRoom(const RoomMember& member) {
++    return member.GetState() != RoomMember::State::Idle &&
++           member.GetState() != RoomMember::State::Uninitialized;
++}
++
++/// Joins and waits for the room's answer, which arrives on the member's own thread.
++bool Join(RoomMember& member, const std::string& ip, u16 port) {
++    // The console keeps its own MAC address in the room when it is free there: a game's network
++    // then carries the same address before and after the join.
++    Network::MacAddress mac = Network::NoPreferredMac;
++    if (!random_mac) {
++        std::scoped_lock lock(mac_mutex);
++        if (console_mac)
++            mac = *console_mac;
++    }
++    // The console id only has to differ between the room's members, as the name does.
++    member.Join(player_name, player_name, ip.c_str(), port, 0, mac);
++    for (int i = 0; i < 100 && !cancel && member.GetState() == RoomMember::State::Joining; ++i)
++        std::this_thread::sleep_for(std::chrono::milliseconds(50));
++    if (member.IsConnected())
++        LOG_INFO(Frontend, "3DS link: in the room at {}:{} ({})", ip, port,
++                 ip == "127.0.0.1"  ? "its own"
++                 : OnCable(ip)      ? "over the cable"
++                 : OffWifi(ip)      ? "over this phone's hotspot"
++                                    : "over the Wi-Fi");
++    return member.IsConnected();
++}
++
++void JoinLoop(std::string ip, u16 port) {
++    auto member = Network::GetRoomMember().lock();
++    if (!member)
++        return;
++    for (int attempt = 0; attempt < JOIN_ATTEMPTS && !cancel && !refused; ++attempt) {
++        if (Join(*member, ip, port) || !Sleep(1000))
++            return;
++    }
++    if (!cancel && !refused)
++        Notice("Local wireless: could not reach the host");
++}
++
++struct Found {
++    std::string ip;
++    u16 port;
++    u64 id;
++    bool settled;
++    bool cable; // it answered from the cable
++};
++
++constexpr std::size_t ANSWER_SIZE = SEARCH_TAG + sizeof(u64) + sizeof(u16) + 1;
++
++void SetTimeout(int fd, int ms) {
++    timeval tv{};
++    tv.tv_sec = ms / 1000;
++    tv.tv_usec = (ms % 1000) * 1000;
++    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
++}
++
++/// Asks the local network for a room; another device's answer, or nothing within the wait.
++std::optional<Found> Search() {
++    const int fd = socket(AF_INET, SOCK_DGRAM, 0);
++    if (fd < 0)
++        return std::nullopt;
++    const int on = 1;
++    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
++    SetTimeout(fd, SEARCH_WAIT_MS);
++    Route(fd, false);
++    sockaddr_in to{};
++    to.sin_family = AF_INET;
++    to.sin_port = htons(SEARCH_PORT);
++    to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
++    sendto(fd, SEARCH_ASK, SEARCH_TAG, 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
++    // The network's own broadcast address leaves through that network whatever the default route
++    // is (a Wi-Fi without internet next to mobile data).
++    if (!broadcast_address.empty() &&
++        inet_pton(AF_INET, broadcast_address.c_str(), &to.sin_addr) == 1)
++        sendto(fd, SEARCH_ASK, SEARCH_TAG, 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
++    // The cable's broadcast address is this device's own to reach, whatever network the socket
++    // is on.
++    if (cable == NX_3DS_CABLE_UP && cable_broadcast != 0) {
++        to.sin_addr.s_addr = htonl(cable_broadcast);
++        sendto(fd, SEARCH_ASK, SEARCH_TAG, 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
++    }
++    // The phone's own networks, from a socket of their own: the Wi-Fi one cannot reach them.
++    int local_fd = -1;
++    if (const auto nets = LocalNets(); !nets.empty()) {
++        local_fd = socket(AF_INET, SOCK_DGRAM, 0);
++        if (local_fd >= 0) {
++            setsockopt(local_fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
++            Route(local_fd, true);
++            for (const auto& net : nets) {
++                to.sin_addr.s_addr = htonl(net.broadcast);
++                sendto(local_fd, SEARCH_ASK, SEARCH_TAG, 0, reinterpret_cast<sockaddr*>(&to),
++                       sizeof(to));
++            }
++        }
++    }
++
++    std::optional<Found> found;
++    const auto until = Clock::now() + std::chrono::milliseconds(SEARCH_WAIT_MS);
++    while (Clock::now() < until && !cancel) {
++        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now());
++        std::array<pollfd, 2> fds{{{fd, POLLIN, 0}, {local_fd, POLLIN, 0}}};
++        if (poll(fds.data(), local_fd >= 0 ? 2 : 1, static_cast<int>(left.count()) + 1) <= 0)
++            continue;
++        const int ready = (fds[0].revents & POLLIN) ? fd : (fds[1].revents & POLLIN) ? local_fd : -1;
++        if (ready < 0) {
++            // An error with nothing to read (the network went away): wait out the search instead.
++            Sleep(static_cast<int>(left.count()));
++            break;
++        }
++        std::array<u8, 32> answer{};
++        sockaddr_in from{};
++        socklen_t from_size = sizeof(from);
++        const auto size = recvfrom(ready, answer.data(), answer.size(), MSG_DONTWAIT,
++                                   reinterpret_cast<sockaddr*>(&from), &from_size);
++        if (size < static_cast<ssize_t>(ANSWER_SIZE) ||
++            std::memcmp(answer.data(), SEARCH_ANSWER, SEARCH_TAG) != 0)
++            continue;
++        u64 id;
++        u16 port;
++        std::memcpy(&id, answer.data() + SEARCH_TAG, sizeof(id));
++        std::memcpy(&port, answer.data() + SEARCH_TAG + sizeof(id), sizeof(port));
++        if (id == room_id)
++            continue; // this device's own room
++        char ip[INET_ADDRSTRLEN] = {};
++        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
++        const bool settled = answer[SEARCH_TAG + sizeof(id) + sizeof(port)] != 0;
++        // A room reached over the cable answers on the Wi-Fi as well: the cable carries it. Else,
++        // two rooms answering: every device picks the same one.
++        const bool on_cable = OnCable(ntohl(from.sin_addr.s_addr));
++        const bool better =
++            !found || (on_cable != found->cable
++                           ? on_cable
++                           : (settled && !found->settled) ||
++                                 (settled == found->settled && id < found->id));
++        if (better)
++            found = Found{ip, ntohs(port), id, settled, on_cable};
++    }
++    close(fd);
++    if (local_fd >= 0)
++        close(local_fd);
++    return found;
++}
++
++/// Answers other devices' searches while this one holds the room.
++void AnswerLoop() {
++    const int fd = socket(AF_INET, SOCK_DGRAM, 0);
++    if (fd < 0)
++        return;
++    const int on = 1;
++    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
++    SetTimeout(fd, 200);
++    Route(fd, false);
++    bool routed_off = false;
++    sockaddr_in at{};
++    at.sin_family = AF_INET;
++    at.sin_port = htons(SEARCH_PORT);
++    at.sin_addr.s_addr = htonl(INADDR_ANY);
++    if (bind(fd, reinterpret_cast<sockaddr*>(&at), sizeof(at)) != 0) {
++        LOG_WARNING(Frontend, "3DS link: the room search port is taken");
++        close(fd);
++        return;
++    }
++    std::array<u8, ANSWER_SIZE> answer{};
++    const u16 port = htons(room_port);
++    std::memcpy(answer.data(), SEARCH_ANSWER, SEARCH_TAG);
++    std::memcpy(answer.data() + SEARCH_TAG, &room_id, sizeof(room_id));
++    std::memcpy(answer.data() + SEARCH_TAG + sizeof(room_id), &port, sizeof(port));
++    while (answering) {
++        std::array<u8, 32> ask{};
++        sockaddr_in from{};
++        socklen_t from_size = sizeof(from);
++        const auto size = recvfrom(fd, ask.data(), ask.size(), 0,
++                                   reinterpret_cast<sockaddr*>(&from), &from_size);
++        if (size < static_cast<ssize_t>(SEARCH_TAG) ||
++            std::memcmp(ask.data(), SEARCH_ASK, SEARCH_TAG) != 0)
++            continue;
++        auto room = Network::GetRoom().lock();
++        answer[ANSWER_SIZE - 1] =
++            mode == Mode::Session || (room && room->GetRoomMemberList().size() > 1);
++        // An answer to the cable or the phone's own network leaves there: off the Wi-Fi for that one.
++        if (const bool off = OffWifi(ntohl(from.sin_addr.s_addr)); off != routed_off) {
++            Route(fd, off);
++            routed_off = off;
++        }
++        sendto(fd, answer.data(), answer.size(), 0, reinterpret_cast<sockaddr*>(&from), from_size);
++    }
++    close(fd);
++}
++
++void StopAnswering() {
++    answering = false;
++    if (answerer.joinable())
++        answerer.join();
++}
++
++bool RoomOpen() {
++    auto room = Network::GetRoom().lock();
++    return room && room->GetState() == Network::Room::State::Open;
++}
++
++bool OpenRoom() {
++    auto room = Network::GetRoom().lock();
++    return room && room->Create("NX Redux", "", "", room_port, "", MAX_PLAYERS, player_name, "", 0,
++                                std::make_unique<Network::VerifyUser::NullBackend>(), {});
++}
++
++/// Leaves the room this device is in and closes the one it holds.
++void LeaveAndClose() {
++    StopAnswering();
++    if (auto member = Network::GetRoomMember().lock(); member && InRoom(*member))
++        member->Leave();
++    if (auto room = Network::GetRoom().lock(); room && RoomOpen()) {
++        room_socket = -1;
++        room->Destroy();
++    }
++}
++
++bool WirelessWanted() {
++    if (parked)
++        return false;
++    if (wireless_on)
++        return true;
++    const auto off_at = Clock::time_point(Clock::duration(wireless_off_at.load()));
++    return wireless_off_at.load() != 0 && Clock::now() - off_at < LINGER;
++}
++
++/// Auto mode: in a room while the game's wireless is on. A game that hosts opens the room when
++/// the network has none; a game that only looks for others joins the room it finds.
++void AutoLoop() {
++    auto member = Network::GetRoomMember().lock();
++    if (!member)
++        return;
++    auto next_alone_search = Clock::now();
++    while (!cancel) {
++        if (!WirelessWanted()) {
++            if (InRoom(*member) || RoomOpen()) {
++                LeaveAndClose();
++                LOG_INFO(Frontend, "3DS link: wireless off, left the room");
++            }
++            // Nothing to do until the game turns its wireless on again, which starts a new worker.
++            worker_running = false;
++            if (wireless_on && !parked && !cancel && !worker_running.exchange(true))
++                continue;
++            return;
++        }
++        if (member->IsConnected()) {
++            // Two devices that hosted at once each hold a room: alone in this one, the lower id's
++            // is the one to be in.
++            if (RoomOpen() && Clock::now() >= next_alone_search) {
++                next_alone_search = Clock::now() + ALONE_SEARCH_EVERY;
++                auto room = Network::GetRoom().lock();
++                if (room && room->GetRoomMemberList().size() <= 1) {
++                    if (const auto other = Search();
++                        other && (other->settled || other->id < room_id)) {
++                        LeaveAndClose();
++                        Join(*member, other->ip, other->port);
++                    }
++                }
++            }
++            Sleep(100);
++            continue;
++        }
++        if (RoomOpen()) {
++            // The room is this device's but its own member dropped out: start over.
++            LeaveAndClose();
++        }
++        if (const auto found = Search()) {
++            if (!found->cable && HeldForCable())
++                Sleep(700); // the cable may carry this room in a moment: asked again then
++            else if (!Join(*member, found->ip, found->port))
++                Sleep(REFUSED_WAIT_MS);
++        } else if (wireless_hosting && !cancel) {
++            if (OpenRoom()) {
++                answering = true;
++                answerer = std::thread(AnswerLoop);
++                Join(*member, "127.0.0.1", room_port);
++            } else {
++                Sleep(1000);
++            }
++        } else {
++            Sleep(700);
++        }
++    }
++}
++
++void StartAutoWorker() {
++    if (!worker_running.exchange(true)) {
++        if (worker.joinable())
++            worker.join();
++        worker = std::thread(AutoLoop);
++    }
++}
++
++void OnWireless(WirelessState state) {
++    const bool was_on = wireless_on;
++    // Before the worker starts: one on its way out sees the wireless on and stays.
++    switch (state) {
++    case WirelessState::On:
++        wireless_on = true;
++        break;
++    case WirelessState::Hosting:
++        wireless_on = true;
++        wireless_hosting = true;
++        break;
++    case WirelessState::Off:
++        wireless_on = false;
++        wireless_hosting = false;
++        wireless_off_at = Clock::now().time_since_epoch().count();
++        break;
++    }
++    if (state == WirelessState::Off || parked)
++        return;
++    if (!was_on && cable == NX_3DS_CABLE_COMING)
++        HoldForCable();
++    {
++        std::scoped_lock lock(mac_mutex);
++        if (!console_mac)
++            console_mac = Service::CFG::GetConsoleMacAddress(Core::System::GetInstance());
++    }
++    StartAutoWorker();
++}
++
++void StopWorker() {
++    cancel = true;
++    if (worker.joinable())
++        worker.join();
++    cancel = false;
++    worker_running = false;
++}
++
++void LeaveRoom() {
++    std::scoped_lock control(control_mutex);
++    if (leaver.joinable())
++        leaver.join();
++    Service::NWM::wireless_hook = nullptr;
++    wireless_on = false;
++    wireless_hosting = false;
++    StopWorker();
++    if (auto member = Network::GetRoomMember().lock()) {
++        // Both callbacks would report this leave as a lost connection.
++        if (state_handle)
++            member->Unbind(state_handle);
++        if (error_handle)
++            member->Unbind(error_handle);
++        if (status_handle)
++            member->Unbind(status_handle);
++        state_handle.reset();
++        error_handle.reset();
++        status_handle.reset();
++    }
++    LeaveAndClose();
++    mode = Mode::Off;
++    // Last: a room the frontend left reads as out the whole way, not as seeking while it closes.
++    parked = false;
++}
++
++int Presence() {
++    const Mode now = mode;
++    if (now == Mode::Off || parked)
++        return NX_3DS_LINK_OUT;
++    if (Linked())
++        return NX_3DS_LINK_ROOM;
++    // Alone in a room (one this device opened, or a session's still waiting) is no link yet: the
++    // game plays as on its own.
++    if (auto member = Network::GetRoomMember().lock(); member && member->IsConnected())
++        return NX_3DS_LINK_SEEKING;
++    if (now == Mode::Auto)
++        return wireless_on ? NX_3DS_LINK_SEEKING : NX_3DS_LINK_OUT;
++    return NX_3DS_LINK_SEEKING;
++}
++
++void LeaveNow() {
++    std::scoped_lock control(control_mutex);
++    const Mode now = mode;
++    if (now == Mode::Off || parked.exchange(true))
++        return;
++    LOG_INFO(Frontend, "3DS link: the frontend left the room");
++    // Automatic: the worker holds the member and the room, and leaves on its next turn.
++    if (now != Mode::Session)
++        return;
++    // Ending a knock and leaving both wait on the network, and the caller is the frontend's main
++    // thread. The session's room stays open: its host comes back to it, and the others keep each
++    // other.
++    if (leaver.joinable())
++        leaver.join();
++    leaver = std::thread([] {
++        StopWorker();
++        if (auto member = Network::GetRoomMember().lock(); member && InRoom(*member))
++            member->Leave();
++    });
++}
++
++void Rejoin() {
++    std::scoped_lock control(control_mutex);
++    if (mode == Mode::Auto) {
++        // Called directly: the menu holds frames, so an off and on there reach the options as no change.
++        if (!parked.exchange(false))
++            return;
++        auto_wanted = "auto";
++        LOG_INFO(Frontend, "3DS link: looking for rooms again");
++        if (wireless_on)
++            StartAutoWorker();
++        return;
++    }
++    if (mode != Mode::Session || !parked.exchange(false))
++        return;
++    LOG_INFO(Frontend, "3DS link: back to the session's room");
++    refused = false;
++    if (leaver.joinable())
++        leaver.join();
++    StopWorker();
++    worker = std::thread(JoinLoop, session_ip, room_port);
++}
++
++void SetCable(int state, const char* broadcast) {
++    in_addr address{};
++    cable_broadcast =
++        broadcast && inet_pton(AF_INET, broadcast, &address) == 1 ? ntohl(address.s_addr) : 0;
++    std::scoped_lock socket(room_socket_mutex);
++    const int before = cable.exchange(state);
++    if (state != NX_3DS_CABLE_COMING)
++        cable_hold_until = 0;
++    else if (before != NX_3DS_CABLE_COMING && wireless_on)
++        HoldForCable();
++    // The room serves the cable and the Wi-Fi from one socket: off the Wi-Fi while the cable is
++    // up (it then follows the device's routes, where the cable's two addresses lead to it).
++    if (const bool off = RoomOffWifi(state); off != RoomOffWifi(before))
++        Route(room_socket, off);
++}
++
++void SetLocal(const uint32_t* broadcasts, const uint32_t* masks, int n) {
++    std::vector<Subnet> nets;
++    for (int i = 0; broadcasts && masks && i < n && i < LOCAL_MAX; ++i)
++        nets.push_back(Subnet{broadcasts[i], masks[i]});
++    std::scoped_lock socket(room_socket_mutex);
++    const bool before = RoomOffWifi(cable);
++    {
++        std::scoped_lock lock(local_mutex);
++        local_nets = std::move(nets);
++    }
++    if (const bool off = RoomOffWifi(cable); off != before)
++        Route(room_socket, off);
++}
++
++int Others() {
++    auto member = Network::GetRoomMember().lock();
++    if (!member || !member->IsConnected())
++        return 0;
++    const auto count = static_cast<int>(member->GetMemberInformation().size());
++    return count > 1 ? count - 1 : 0;
++}
++
++int HostLeft() {
++    return Service::NWM::host_left_count.load();
++}
++
++nx_3ds_link_interface link_interface{Presence, LeaveNow, Rejoin, SetCable, nullptr, Others, SetLocal, HostLeft};
++
++void OnSocket(int fd, bool server, const std::string& address) {
++    if (server) {
++        std::scoped_lock socket(room_socket_mutex);
++        room_socket = fd;
++        Route(fd, RoomOffWifi(cable));
++    } else {
++        Route(fd, OffWifi(address));
++    }
++}
++
++} // namespace
++
++void Start() {
++    const std::string wanted = FetchVariable(MODE_KEY, "off");
++    if (mode != Mode::Off || (wanted != "host" && wanted != "join" && wanted != "auto" && wanted != "standby"))
++        return;
++    const bool host = wanted == "host";
++    const bool automatic = wanted == "auto" || wanted == "standby";
++    const std::string ip = wanted == "join" ? FetchVariable(IP_KEY, "") : "127.0.0.1";
++    player_name = FetchVariable(NAME_KEY, host ? "Host" : "Player");
++    room_port = Network::DefaultRoomPort;
++    try {
++        room_port = static_cast<u16>(std::stoi(FetchVariable(PORT_KEY, "")));
++    } catch (...) {
++    }
++    if (ip.empty()) {
++        Notice("Local wireless: no host address");
++        return;
++    }
++    // No socket opens here: the room and its member are only made ready.
++    if (!network_up && !Network::Init()) {
++        Notice("Local wireless: the network could not start");
++        return;
++    }
++    network_up = true;
++
++    auto member = Network::GetRoomMember().lock();
++    if (!member)
++        return;
++    // Before any socket: the frontend puts each one on its network.
++    link_interface.route_socket = nullptr;
++    SetLinkInterface(&link_interface);
++    route = link_interface.route_socket;
++    Network::socket_hook = OnSocket;
++    std::random_device random;
++    room_id = (static_cast<u64>(random()) << 32) | random();
++    if (host) {
++        if (!OpenRoom()) {
++            Notice("Local wireless: the room could not open");
++            return;
++        }
++        // A session's room answers searches too: a device on automatic wireless joins it.
++        answering = true;
++        answerer = std::thread(AnswerLoop);
++    }
++
++    refused = false;
++    parked = false;
++    session_ip = ip;
++    joined_once = false;
++    random_mac = false;
++    shown_refusal = -1;
++    broadcast_address = FetchVariable(BROADCAST_KEY, "");
++    {
++        std::scoped_lock lock(mac_mutex);
++        console_mac.reset();
++    }
++    state_handle = member->BindOnStateChanged([](const RoomMember::State& state) {
++        if (state == RoomMember::State::Joined || state == RoomMember::State::Moderator) {
++            joined_once = true;
++            shown_refusal = -1;
++            Notice(RoomOpen() ? "Local wireless: room open" : "Local wireless: connected");
++        }
++    });
++    status_handle = member->BindOnStatusMessageReceived([](const Network::StatusMessageEntry& entry) {
++        if (entry.nickname == player_name)
++            return; // this device's own arrival: "connected" or "room open" says it
++        if (entry.type == Network::IdMemberJoin)
++            Notice("Local wireless: " + ShownName(entry.nickname) + " joined");
++        else if (entry.type == Network::IdMemberLeave || entry.type == Network::IdMemberKicked ||
++                 entry.type == Network::IdMemberBanned) {
++            member_left_at = Clock::now().time_since_epoch().count();
++            Notice("Local wireless: " + ShownName(entry.nickname) + " left");
++        }
++    });
++    error_handle = member->BindOnError([automatic](const RoomMember::Error& error) {
++        if (parked)
++            return; // the frontend's own leave is no lost connection
++        if (error == RoomMember::Error::CouldNotConnect)
++            return; // the worker tries again
++        if (error == RoomMember::Error::MacCollision) {
++            random_mac = true; // another console carries this address: take one from the room
++            return;
++        }
++        if (error == RoomMember::Error::LostConnection && joined_once) {
++            const auto left = Clock::time_point(Clock::duration(member_left_at.load()));
++            if (Clock::now() - left > std::chrono::seconds(3))
++                Notice("Local wireless: connection lost"); // else the host left: "<name> left" says it
++            return;
++        }
++        if (!automatic)
++            refused = true;
++        if (shown_refusal.exchange(static_cast<int>(error)) != static_cast<int>(error))
++            Notice(std::string("Local wireless: ") + Reason(error));
++    });
++
++    std::scoped_lock control(control_mutex);
++    if (automatic) {
++        wireless_on = false;
++        wireless_hosting = false;
++        wireless_off_at = 0;
++        // Standby still follows the game's wireless, so switching on finds it already on.
++        parked = wanted == "standby";
++        auto_wanted = wanted;
++        mode = Mode::Auto;
++        // The worker starts with the game's wireless: a game that never uses it costs nothing.
++        Service::NWM::wireless_hook = OnWireless;
++    } else {
++        mode = Mode::Session;
++        worker = std::thread(JoinLoop, ip, room_port);
++    }
++}
++
++void Poll() {
++    std::deque<std::string> pending;
++    {
++        std::scoped_lock lock(notice_mutex);
++        pending.swap(notices);
++    }
++    for (const auto& text : pending)
++        DisplayMessage(text.c_str());
++}
++
++bool Linked() {
++    auto member = Network::GetRoomMember().lock();
++    return member && member->IsConnected() && member->GetMemberInformation().size() > 1;
++}
++
++void OnOptionsChanged() {
++    const std::string wanted = FetchVariable(MODE_KEY, "off");
++    if (mode == Mode::Auto && (wanted == "auto" || wanted == "standby")) {
++        // Standby leaves the room on the worker's next turn.
++        std::scoped_lock control(control_mutex);
++        if (wanted == auto_wanted)
++            return;
++        auto_wanted = wanted;
++        parked = wanted == "standby";
++        LOG_INFO(Frontend, "3DS link: local wireless switched {}", parked ? "off" : "on");
++        if (!parked && wireless_on)
++            StartAutoWorker();
++        return;
++    }
++    if (mode == Mode::Off && (wanted == "auto" || wanted == "standby")) {
++        Start();
++        return;
++    }
++    if (mode != Mode::Off && wanted == "off") {
++        LeaveRoom();
++        LOG_INFO(Frontend, "3DS link: left the room");
++    } else if (mode == Mode::Session && (wanted == "auto" || wanted == "standby")) {
++        // A session left: the automatic route, out of rooms (the session's too) until Rejoin.
++        // Same thread as the wireless hook, so no search starts before parked is set.
++        LeaveRoom();
++        Start();
++        parked = true;
++        LOG_INFO(Frontend, "3DS link: left the session's room, out of rooms until local wireless is switched on");
++    }
++}
++
++void Stop() {
++    if (!network_up)
++        return;
++    // First: the frontend makes no call into a room that is going.
++    SetLinkInterface(nullptr);
++    route = nullptr;
++    LeaveRoom();
++    // After the worker is gone: it calls the hook from inside a join.
++    Network::socket_hook = nullptr;
++    Network::Shutdown();
++    network_up = false;
++}
++
++} // namespace LibRetro::RoomLink
+diff --git a/src/citra_libretro/room_link.h b/src/citra_libretro/room_link.h
+new file mode 100644
+index 000000000..33333f9d9
+--- /dev/null
++++ b/src/citra_libretro/room_link.h
+@@ -0,0 +1,29 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++namespace LibRetro::RoomLink {
++
++/// Reads the link variables and, for a host or a joiner, brings the multiplayer room up. Call
++/// before the system loads: NWM_UDS binds to the room member when it is constructed.
++void Start();
++
++/// Shows pending link notices; call once a frame.
++void Poll();
++
++/// In a room with another device now: the game's wireless state is shared with it, so a save
++/// state must not replace it. Alone in a room is not linked.
++bool Linked();
++
++/// Re-reads the link mode; leaves the room when the frontend turned it off, switches the automatic
++/// route off ("standby": out of rooms, the game's wireless still followed) and back on ("auto"),
++/// and moves a session to the automatic route when the frontend asks for it.
++void OnOptionsChanged();
++
++/// Leaves the room and shuts the network down. Call before the system shuts down: the worker is
++/// gone before the system it reads from is.
++void Stop();
++
++} // namespace LibRetro::RoomLink
+diff --git a/src/citra_libretro/video_views.cpp b/src/citra_libretro/video_views.cpp
+new file mode 100644
+index 000000000..8f831b100
+--- /dev/null
++++ b/src/citra_libretro/video_views.cpp
+@@ -0,0 +1,90 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include "citra_libretro/video_views.h"
++#include "core/3ds.h"
++
++namespace LibRetro::VideoViews {
++
++namespace {
++
++Mode current_mode;
++
++retro_video_view MakeView(const Common::Rectangle<u32>& rect, u32 x_offset, unsigned screen,
++                          unsigned eye) {
++    retro_video_view view{};
++    view.x = rect.left + x_offset;
++    view.y = rect.top;
++    view.width = rect.GetWidth();
++    view.height = rect.GetHeight();
++    view.screen = screen;
++    view.eye = eye;
++    view.aspect_ratio = 0.0f;
++    return view;
++}
++
++} // namespace
++
++Mode SelectMode(bool frontend_layout, Settings::LayoutOption own_layout,
++                Settings::StereoRenderOption own_3d, bool swapped, unsigned status,
++                bool renderer_stereo) {
++    const bool presents = (status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) != 0;
++    const bool stereo = (status & RETRO_VIDEO_VIEWS_STATUS_STEREO) != 0;
++    const bool single = own_layout == Settings::LayoutOption::SingleScreen;
++    // In 2D, views only stand in for Azahar's own layout where they look the same.
++    const bool own_matches = (own_layout == Settings::LayoutOption::Default || single) &&
++                             own_3d == Settings::StereoRenderOption::Off;
++    Mode mode;
++    mode.active = frontend_layout && presents && (stereo || own_matches);
++    mode.single = mode.active && single;
++    // Only the top screen has 3D, so the bottom screen alone is drawn once.
++    const bool top_shown = !(mode.single && swapped);
++    mode.stereo = mode.active && renderer_stereo && stereo && top_shown;
++    return mode;
++}
++
++const Mode& CurrentMode() {
++    return current_mode;
++}
++
++void SetCurrentMode(const Mode& mode) {
++    current_mode = mode;
++}
++
++std::pair<u32, u32> PackedSize(const Mode& mode, bool swapped, u32 scale) {
++    u32 width = static_cast<u32>(Core::kScreenTopWidth);
++    u32 height = static_cast<u32>(Core::kScreenTopHeight + Core::kScreenBottomHeight);
++    if (mode.single) {
++        width = static_cast<u32>(swapped ? Core::kScreenBottomWidth : Core::kScreenTopWidth);
++        height = static_cast<u32>(swapped ? Core::kScreenBottomHeight : Core::kScreenTopHeight);
++    }
++    if (mode.stereo) {
++        width *= 2;
++    }
++    return {width * scale, height * scale};
++}
++
++std::vector<retro_video_view> BuildMap(const Layout::FramebufferLayout& layout, bool stereo,
++                                       bool swapped) {
++    // Screens number in the order Prominent 3DS Screen puts them; a screen shown alone is 0.
++    const unsigned top = (swapped && layout.bottom_screen_enabled) ? 1 : 0;
++    const unsigned bottom = (!swapped && layout.top_screen_enabled) ? 1 : 0;
++    std::vector<retro_video_view> views;
++    if (layout.top_screen_enabled && stereo) {
++        views.push_back(MakeView(layout.top_screen, 0, top, RETRO_VIDEO_VIEW_EYE_LEFT));
++        // The right eye is where the full side-by-side draw puts it: see
++        // RendererOpenGL::DrawTopScreen() in src/video_core/renderer_opengl/renderer_opengl.cpp and
++        // RendererVulkan::DrawTopScreen() in src/video_core/renderer_vulkan/renderer_vulkan.cpp.
++        views.push_back(
++            MakeView(layout.top_screen, layout.width / 2, top, RETRO_VIDEO_VIEW_EYE_RIGHT));
++    } else if (layout.top_screen_enabled) {
++        views.push_back(MakeView(layout.top_screen, 0, top, RETRO_VIDEO_VIEW_EYE_NONE));
++    }
++    if (layout.bottom_screen_enabled) {
++        views.push_back(MakeView(layout.bottom_screen, 0, bottom, RETRO_VIDEO_VIEW_EYE_NONE));
++    }
++    return views;
++}
++
++} // namespace LibRetro::VideoViews
+diff --git a/src/citra_libretro/video_views.h b/src/citra_libretro/video_views.h
+new file mode 100644
+index 000000000..36070234a
+--- /dev/null
++++ b/src/citra_libretro/video_views.h
+@@ -0,0 +1,45 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include <utility>
++#include <vector>
++#include "citra_libretro/libretro_views.h"
++#include "common/common_types.h"
++#include "common/settings.h"
++#include "core/frontend/framebuffer_layout.h"
++
++namespace LibRetro::VideoViews {
++
++/// Whether the frame is packed for the frontend's views, in stereo, and with one screen.
++struct Mode {
++    bool active = false; ///< The frontend lays out the screens.
++    bool stereo = false; ///< Both eyes are drawn and shown.
++    bool single = false; ///< Only the prominent screen is sent, as Single Screen Only shows it.
++
++    bool operator==(const Mode&) const = default;
++};
++
++/// The mode for the "Frontend Layout and 3D" option (true for Auto), the user's own Screen
++/// Layout, Stereoscopic 3D Mode and Prominent 3DS Screen (true for Bottom), the frontend's
++/// RETRO_VIDEO_VIEWS_STATUS_ flags, and whether the renderer draws both eyes.
++Mode SelectMode(bool frontend_layout, Settings::LayoutOption own_layout,
++                Settings::StereoRenderOption own_3d, bool swapped, unsigned status,
++                bool renderer_stereo);
++
++/// The mode Azahar's layout currently follows.
++const Mode& CurrentMode();
++void SetCurrentMode(const Mode& mode);
++
++/// The packed frame's size at a resolution factor: Azahar's default layout, or the prominent
++/// screen alone for Single Screen Only, twice as wide in stereo for the full side-by-side draw.
++std::pair<u32, u32> PackedSize(const Mode& mode, bool swapped, u32 scale);
++
++/// The view map for a layout computed for the views packing. Screens number from 0 in the
++/// order Prominent 3DS Screen puts them, and a screen the layout leaves out has no view.
++std::vector<retro_video_view> BuildMap(const Layout::FramebufferLayout& layout, bool stereo,
++                                       bool swapped);
++
++} // namespace LibRetro::VideoViews
+diff --git a/src/common/file_util.cpp b/src/common/file_util.cpp
+index 0fb50ed6b..7d4ae278d 100644
+--- a/src/common/file_util.cpp
++++ b/src/common/file_util.cpp
+@@ -155,6 +155,21 @@ static void StripTailDirSlashes(std::string& fname) {
+     fname.resize(i);
+ }
+ 
++#ifdef HAVE_LIBRETRO_VFS
++// nx-mobile 2026-10-14: a file only the frontend's VFS serves (the game as /rom/<name>, read from the descriptor the
++// app holds: it has no storage permission, so there is no path to stat) is missed by a plain stat. Ask the VFS by
++// opening it: its size, or -1 when the VFS has no such file either.
++static int64_t VfsOnlySize(const std::string& filename) {
++    RFILE* f = filestream_open(filename.c_str(), RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++    if (f == nullptr) {
++        return -1;
++    }
++    const int64_t size = filestream_get_size(f);
++    filestream_close(f);
++    return size;
++}
++#endif
++
+ bool Exists(const std::string& filename) {
+     std::string copy(filename);
+     StripTailDirSlashes(copy);
+@@ -178,6 +193,11 @@ bool Exists(const std::string& filename) {
+     struct stat file_info;
+     int result = stat(copy.c_str(), &file_info);
+ #endif
++#ifdef HAVE_LIBRETRO_VFS
++    if (result != 0 && VfsOnlySize(copy) >= 0) {
++        result = 0;
++    }
++#endif
+ 
+     return (result == 0);
+ }
+@@ -542,6 +562,11 @@ u64 GetSize(const std::string& filename) {
+         LOG_TRACE(Common_Filesystem, "{}: {}", filename, buf.st_size);
+         return buf.st_size;
+     }
++#ifdef HAVE_LIBRETRO_VFS
++    if (const int64_t size = VfsOnlySize(filename); size >= 0) {
++        return static_cast<u64>(size);
++    }
++#endif
+ 
+     LOG_ERROR(Common_Filesystem, "Stat failed {}: {}", filename, GetLastErrorMsg());
+     return 0;
+diff --git a/src/common/settings.h b/src/common/settings.h
+index 2e040e462..1a5b0758c 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -611,6 +611,16 @@ struct Values {
+     SwitchableSetting<float, true> large_screen_proportion{4.f, 1.f, 16.f,
+                                                            Keys::large_screen_proportion};
+     SwitchableSetting<int> screen_gap{0, Keys::screen_gap};
++    // nx-mobile: how many times smaller the second screen is in the Default (top over bottom)
++    // layout; 1 upstream. The libretro core reads it from citra_stacked_small_proportion.
++    float stacked_small_proportion = 1.f;
++    // nx-mobile: the frontend's on-screen buttons are over the game, so a finger touch reaches the
++    // bottom screen only while it is the main one (swapped). The libretro core reads it from
++    // citra_touch_main_only. The right-stick cursor (R3) still touches anywhere.
++    bool touch_main_only = false;
++    // nx-mobile: the frontend's stylus mode is on, so the touch cursor stays visible however long it
++    // is left still (citra_cursor_visible); otherwise it hides after its idle timeout.
++    bool cursor_always_visible = false;
+     SwitchableSetting<SmallScreenPosition> small_screen_position{SmallScreenPosition::BottomRight,
+                                                                  Keys::small_screen_position};
+     Setting<u16> custom_top_x{0, Keys::custom_top_x};
+diff --git a/src/core/file_sys/ncch_container.cpp b/src/core/file_sys/ncch_container.cpp
+index 7d59d90fb..f9deebc0c 100644
+--- a/src/core/file_sys/ncch_container.cpp
++++ b/src/core/file_sys/ncch_container.cpp
+@@ -182,6 +182,17 @@ std::unique_ptr<FileUtil::IOFileBase> NCCHContainer::AutoOpenNCCHNCSD(
+                 continue;
+             }
+         }
++        // A Download Play child kept under this device's own key (no console unique data).
++        if (HW::UniqueData::IsUniqueCryptoFile(file.get(),
++                                               HW::UniqueData::UniqueCryptoFileID::DLPChild)) {
++            file = HW::UniqueData::OpenUniqueCryptoFile(
++                std::move(file), "rb", HW::UniqueData::UniqueCryptoFileID::DLPChild);
++            if (has_ncch_magic(file.get())) {
++                return file;
++            } else {
++                continue;
++            }
++        }
+ 
+         // 2nd: Z3DS file
+         if (FileUtil::Z3DSReadIOFile::IsZ3DSIOFile(file.get())) {
+diff --git a/src/core/file_sys/savedata_archive.cpp b/src/core/file_sys/savedata_archive.cpp
+index 26060ff51..638a18893 100644
+--- a/src/core/file_sys/savedata_archive.cpp
++++ b/src/core/file_sys/savedata_archive.cpp
+@@ -35,6 +35,11 @@ public:
+     SERIALIZE_DELAY_GENERATOR
+ };
+ 
++SaveDataArchive::SaveDataArchive(const std::string& mount_point_, bool allow_zero_size_create_)
++    : mount_point(mount_point_), allow_zero_size_create(allow_zero_size_create_) {
++    delay_generator = std::make_unique<SaveDataDelayGenerator>();
++}
++
+ ResultVal<std::unique_ptr<FileBackend>> SaveDataArchive::OpenFile(const Path& path,
+                                                                   const Mode& mode,
+                                                                   u32 attributes) {
+diff --git a/src/core/file_sys/savedata_archive.h b/src/core/file_sys/savedata_archive.h
+index 8b53e5891..6781ac2cd 100644
+--- a/src/core/file_sys/savedata_archive.h
++++ b/src/core/file_sys/savedata_archive.h
+@@ -15,8 +15,9 @@ namespace FileSys {
+ /// Archive backend for general save data archive type (SaveData and SystemSaveData)
+ class SaveDataArchive : public ArchiveBackend {
+ public:
+-    explicit SaveDataArchive(const std::string& mount_point_, bool allow_zero_size_create_ = true)
+-        : mount_point(mount_point_), allow_zero_size_create(allow_zero_size_create_) {}
++    // nx-mobile 2026-10-14: sets the save data delay generator (savedata_archive.cpp); without one
++    // an open fell back to the RomFS default delay (~9.4 ms against ~0.27 ms) and logged an error.
++    explicit SaveDataArchive(const std::string& mount_point_, bool allow_zero_size_create_ = true);
+ 
+     std::string GetName() const override {
+         return "SaveDataArchive: " + mount_point;
+diff --git a/src/core/frontend/framebuffer_layout.cpp b/src/core/frontend/framebuffer_layout.cpp
+index 2c823a53b..24ffaaead 100644
+--- a/src/core/frontend/framebuffer_layout.cpp
++++ b/src/core/frontend/framebuffer_layout.cpp
+@@ -91,7 +91,8 @@ static Common::Rectangle<T> MaxRectangle(Common::Rectangle<T> bounding_window,
+ }
+ 
+ FramebufferLayout DefaultFrameLayout(u32 width, u32 height, bool swapped, bool upright) {
+-    return LargeFrameLayout(width, height, swapped, upright, 1.0f,
++    return LargeFrameLayout(width, height, swapped, upright,
++                            Settings::values.stacked_small_proportion,
+                             Settings::SmallScreenPosition::BelowLarge);
+ }
+ 
+@@ -555,9 +556,16 @@ FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondar
+                                         Settings::values.upright_screen.GetValue());
+             break;
+         case Settings::LayoutOption::Default:
+-        default:
+-            width = Core::kScreenTopWidth * res_scale;
+-            height = (Core::kScreenTopHeight + Core::kScreenBottomHeight) * res_scale + gap;
++        default: {
++            // nx-mobile: the second screen stacked_small_proportion times smaller (1 upstream).
++            const bool swapped = Settings::values.swap_screen.GetValue();
++            const float p = Settings::values.stacked_small_proportion;
++            const u32 large_w = swapped ? Core::kScreenBottomWidth : Core::kScreenTopWidth;
++            const u32 small_w = static_cast<u32>(
++                (swapped ? Core::kScreenTopWidth : Core::kScreenBottomWidth) / p);
++            const u32 small_h = static_cast<u32>(Core::kScreenTopHeight / p);
++            width = std::max(large_w, small_w) * res_scale;
++            height = (Core::kScreenTopHeight + small_h) * res_scale + gap;
+ 
+             if (Settings::values.upright_screen.GetValue()) {
+                 std::swap(width, height);
+@@ -566,6 +574,7 @@ FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondar
+                                         Settings::values.upright_screen.GetValue());
+             break;
+         }
++        }
+     }
+ 
+     return layout;
+@@ -741,7 +750,9 @@ std::pair<unsigned, unsigned> GetMinimumSizeFromLayout(Settings::LayoutOption la
+     case Settings::LayoutOption::Default:
+     default:
+         min_width = Core::kScreenTopWidth;
+-        min_height = Core::kScreenTopHeight + Core::kScreenBottomHeight;
++        min_height = Core::kScreenTopHeight +
++                     static_cast<u32>(Core::kScreenBottomHeight /
++                                      Settings::values.stacked_small_proportion);
+         break;
+     }
+     if (upright_screen) {
+diff --git a/src/core/hle/service/am/am.cpp b/src/core/hle/service/am/am.cpp
+index 47330e5b4..00d07a97c 100644
+--- a/src/core/hle/service/am/am.cpp
++++ b/src/core/hle/service/am/am.cpp
+@@ -124,8 +124,11 @@ public:
+     std::vector<CryptoPP::SHA256> content_hash;
+ };
+ 
+-NCCHCryptoFile::NCCHCryptoFile(const std::string& out_file, bool encrypted_content) {
+-    if (encrypted_content) {
++NCCHCryptoFile::NCCHCryptoFile(const std::string& out_file, bool encrypted_content, bool dlp_child) {
++    if (encrypted_content && dlp_child && !HW::UniqueData::HasConsoleCryptoKey()) {
++        file = HW::UniqueData::OpenUniqueCryptoFile(out_file, "wb",
++                                                    HW::UniqueData::UniqueCryptoFileID::DLPChild);
++    } else if (encrypted_content) {
+         // A console unique crypto file is used to store the decrypted NCCH file. This is done
+         // to prevent Azahar being used as a tool to download easy shareable decrypted contents
+         // from the eshop.
+@@ -484,6 +487,14 @@ void CIAFile::AuthorizeDecryptionFromHLE() {
+     do_signature_checks = true;
+ }
+ 
++void CIAFile::AuthorizeDlpChildInstall() {
++    decryption_authorized = true;
++    dlp_child = true;
++    if (!HW::UniqueData::HasConsoleCryptoKey()) {
++        HW::UniqueData::EnsureDlpChildKey();
++    }
++}
++
+ CIAFile::CIAFile(Core::System& system_, Service::FS::MediaType media_type, bool from_cdn_)
+     : system(system_), from_cdn(from_cdn_), decryption_authorized(false), media_type(media_type),
+       decryption_state(std::make_unique<DecryptionState>()),
+@@ -727,7 +738,7 @@ ResultVal<std::size_t> CIAFile::WriteContentData(u64 offset, std::size_t length,
+                 }
+                 current_content_index = static_cast<u16>(i);
+                 current_content_file =
+-                    std::make_unique<NCCHCryptoFile>(content_file_paths[i], decryption_authorized);
++                    std::make_unique<NCCHCryptoFile>(content_file_paths[i], decryption_authorized, dlp_child);
+                 current_content_file->decryption_authorized = decryption_authorized;
+ 
+                 current_content_install_result.type = InstallResult::Type::APP;
+@@ -1018,7 +1029,7 @@ ResultVal<std::size_t> CIAFile::WriteContentDataIndexed(u16 content_index, u64 o
+ 
+         current_content_index = content_index;
+         current_content_file = std::make_unique<NCCHCryptoFile>(content_file_paths[content_index],
+-                                                                decryption_authorized);
++                                                                decryption_authorized, dlp_child);
+         current_content_file->decryption_authorized = decryption_authorized;
+ 
+         current_content_install_result.type = InstallResult::Type::APP;
+diff --git a/src/core/hle/service/am/am.h b/src/core/hle/service/am/am.h
+index bb3e9ae81..c3b719580 100644
+--- a/src/core/hle/service/am/am.h
++++ b/src/core/hle/service/am/am.h
+@@ -129,7 +129,7 @@ using ProgressCallback = void(std::size_t, std::size_t);
+ 
+ class NCCHCryptoFile final {
+ public:
+-    NCCHCryptoFile(const std::string& out_file, bool encrypted_content);
++    NCCHCryptoFile(const std::string& out_file, bool encrypted_content, bool dlp_child = false);
+ 
+     void Write(const u8* buffer, std::size_t length);
+     bool IsError() {
+@@ -268,6 +268,9 @@ public:
+     }
+ 
+     void AuthorizeDecryptionFromHLE();
++    /// A Download Play child: decryption authorized, and stored under this device's own key when
++    /// there is no console unique data (HW::UniqueData::UniqueCryptoFileID::DLPChild).
++    void AuthorizeDlpChildInstall();
+ 
+     bool SignatureChecksEnabed() const {
+         return do_signature_checks;
+@@ -288,6 +291,7 @@ private:
+     bool from_cdn;
+ 
+     bool decryption_authorized;
++    bool dlp_child = false;
+     bool do_signature_checks = false;
+ 
+     bool is_done = false;
+diff --git a/src/core/hle/service/apt/ns.cpp b/src/core/hle/service/apt/ns.cpp
+index dd1c63a5c..4f7253a0e 100644
+--- a/src/core/hle/service/apt/ns.cpp
++++ b/src/core/hle/service/apt/ns.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "core/core.h"
+ #include "core/hle/service/am/am.h"
++#include "common/settings.h"
+ #include "core/hle/service/apt/ns.h"
+ #include "core/loader/loader.h"
+ 
+@@ -88,7 +89,15 @@ void RebootToTitle(Core::System& system, FS::MediaType media_type, u64 title_id,
+ 
+     std::optional<u8> mem_mode_u8;
+     if (mem_mode) {
+-        mem_mode_u8 = static_cast<u8>(mem_mode.value());
++        // A layout for the other model would not fill this console's FCRAM, which
++        // KernelSystem::MemoryInit asserts on: take this model's default layout instead.
++        auto mode = mem_mode.value();
++        const bool new_3ds = Settings::values.is_new_3ds.GetValue();
++        const bool new_layout = static_cast<u8>(mode) >= static_cast<u8>(Kernel::MemoryMode::NewProd);
++        if (new_3ds != new_layout) {
++            mode = new_3ds ? Kernel::MemoryMode::NewProd : Kernel::MemoryMode::Prod;
++        }
++        mem_mode_u8 = static_cast<u8>(mode);
+     }
+     system.RequestReset(new_path, mem_mode_u8);
+ }
+diff --git a/src/core/hle/service/dlp/dlp_clt_base.cpp b/src/core/hle/service/dlp/dlp_clt_base.cpp
+index 335d66d7e..9ec0a7923 100644
+--- a/src/core/hle/service/dlp/dlp_clt_base.cpp
++++ b/src/core/hle/service/dlp/dlp_clt_base.cpp
+@@ -838,7 +838,7 @@ bool DLP_Clt_Base::NeedsContentDownload(Network::MacAddress mac_addr) {
+ // interoperability between HLE & LLE service modules.
+ bool DLP_Clt_Base::InstallEncryptedCIAFromFragments(std::set<ReceivedFragment>& frags) {
+     auto cia_file = std::make_unique<AM::CIAFile>(system, FS::MediaType::NAND);
+-    cia_file->AuthorizeDecryptionFromHLE();
++    cia_file->AuthorizeDlpChildInstall();
+     bool install_errored = false;
+ 
+     for (u64 nb = 0; auto& frag : frags) {
+diff --git a/src/core/hle/service/nim/nim_aoc.cpp b/src/core/hle/service/nim/nim_aoc.cpp
+index 49a04faaf..289d4608d 100644
+--- a/src/core/hle/service/nim/nim_aoc.cpp
++++ b/src/core/hle/service/nim/nim_aoc.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include "common/archives.h"
++#include "core/hle/ipc_helpers.h"
+ #include "core/hle/service/nim/nim_aoc.h"
+ 
+ SERIALIZE_EXPORT_IMPL(Service::NIM::NIM_AOC)
+@@ -17,7 +18,7 @@ NIM_AOC::NIM_AOC() : ServiceFramework("nim:aoc", 2) {
+         {0x0009, nullptr, "ListContentSetsEx"},
+         {0x0018, nullptr, "GetBalance"},
+         {0x001D, nullptr, "GetCustomerSupportCode"},
+-        {0x0021, nullptr, "Initialize"},
++        {0x0021, &NIM_AOC::Initialize, "Initialize"},
+         {0x0024, nullptr, "CalculateContentsRequiredSize"},
+         {0x0025, nullptr, "RefreshServerTime"},
+         // clang-format on
+@@ -27,4 +28,13 @@ NIM_AOC::NIM_AOC() : ServiceFramework("nim:aoc", 2) {
+ 
+ NIM_AOC::~NIM_AOC() = default;
+ 
++// nx-mobile 2026-10-14: stubbed as success (what the unimplemented path already answered, but
++// logged as an error on every boot of a game that checks for DLC).
++void NIM_AOC::Initialize(Kernel::HLERequestContext& ctx) {
++    IPC::RequestParser rp(ctx);
++    IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
++    rb.Push(ResultSuccess);
++    LOG_WARNING(Service_NIM, "(STUBBED) called");
++}
++
+ } // namespace Service::NIM
+diff --git a/src/core/hle/service/nim/nim_aoc.h b/src/core/hle/service/nim/nim_aoc.h
+index 7632708c4..275f964f1 100644
+--- a/src/core/hle/service/nim/nim_aoc.h
++++ b/src/core/hle/service/nim/nim_aoc.h
+@@ -14,6 +14,8 @@ public:
+     ~NIM_AOC();
+ 
+ private:
++    void Initialize(Kernel::HLERequestContext& ctx);
++
+     SERVICE_SERIALIZATION_SIMPLE
+ };
+ 
+diff --git a/src/core/hle/service/nwm/nwm_uds.cpp b/src/core/hle/service/nwm/nwm_uds.cpp
+index 8285ef4c0..ee3aeace8 100644
+--- a/src/core/hle/service/nwm/nwm_uds.cpp
++++ b/src/core/hle/service/nwm/nwm_uds.cpp
+@@ -22,6 +22,7 @@
+ #include "core/hle/service/cfg/cfg.h"
+ #include "core/hle/service/cfg/cfg_u.h"
+ #include "core/hle/service/nwm/nwm_uds.h"
++#include "core/hle/service/nwm/uds_wireless_hook.h"
+ #include "core/hle/service/nwm/uds_beacon.h"
+ #include "core/hle/service/nwm/uds_connection.h"
+ #include "core/hle/service/nwm/uds_data.h"
+@@ -227,7 +228,7 @@ void NWM_UDS::HandleEAPoLPacket(const Network::WifiPacket& packet) {
+ 
+         auto node = DeserializeNodeInfo(eapol_start.node);
+ 
+-        if (eapol_start.connection_type == ConnectionType::Client) {
++        if (eapol_start.connection_type != ConnectionType::Spectator) {
+             // Get an unused network node id
+             u16 node_id = GetNextAvailableNodeId();
+             node.network_node_id = node_id;
+@@ -505,7 +506,12 @@ void NWM_UDS::HandleDeauthenticationFrame(const Network::WifiPacket& packet) {
+         return;
+     }
+     if (node_map.find(packet.transmitter_address) == node_map.end()) {
+-        LOG_ERROR(Service_NWM, "Got deauthentication frame from unknown node");
++        LOG_ERROR(Service_NWM,
++                  "Got deauthentication frame from unknown node "
++                  "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
++                  packet.transmitter_address[0], packet.transmitter_address[1],
++                  packet.transmitter_address[2], packet.transmitter_address[3],
++                  packet.transmitter_address[4], packet.transmitter_address[5]);
+         return;
+     }
+ 
+@@ -538,6 +544,72 @@ void NWM_UDS::HandleDeauthenticationFrame(const Network::WifiPacket& packet) {
+     SignalEventAsync(connection_status_event);
+ }
+ 
++void NWM_UDS::OnPeerGone(const Network::MacAddress& address, bool left_room) {
++    if (!initialized) {
++        return;
++    }
++    std::scoped_lock lock{connection_status_mutex};
++    if (connection_status.status == NetworkStatus::ConnectedAsHost) {
++        if (node_map.find(address) == node_map.end()) {
++            return;
++        }
++        Network::WifiPacket deauth;
++        deauth.type = Network::WifiPacket::PacketType::Deauthentication;
++        deauth.transmitter_address = address;
++        HandleDeauthenticationFrame(deauth);
++        return;
++    }
++    if ((connection_status.status != NetworkStatus::ConnectedAsClient &&
++         connection_status.status != NetworkStatus::ConnectedAsSpectator) ||
++        address != network_info.host_mac_address) {
++        return;
++    }
++    LOG_INFO(Service_NWM, "The network's host left the room: disconnected");
++    if (left_room) {
++        host_left_count++;
++    }
++    const u16_le node_id = connection_status.network_node_id;
++    connection_status = {};
++    connection_status.status = NetworkStatus::NotConnected;
++    connection_status.status_change_reason = NetworkStatusChangeReason::ConnectionLost;
++    connection_status.network_node_id = node_id;
++    node_map.clear();
++    SignalEventAsync(connection_status_event);
++    // As a disconnect the game asked for: whoever waits on a bound channel wakes too.
++    for (auto& bind_node : channel_data) {
++        SignalEventAsync(bind_node.second.event);
++    }
++}
++
++void NWM_UDS::OnRoomMembersChanged() {
++    auto room_member = Network::GetRoomMember().lock();
++    if (!room_member) {
++        return;
++    }
++    const auto self = room_member->GetMacAddress();
++    std::vector<Network::MacAddress> peers;
++    for (const auto& member : room_member->GetMemberInformation()) {
++        if (member.mac_address != self) {
++            peers.push_back(member.mac_address);
++        }
++    }
++    std::scoped_lock lock{room_peers_mutex};
++    for (const auto& peer : room_peers) {
++        if (std::find(peers.begin(), peers.end(), peer) == peers.end()) {
++            OnPeerGone(peer, true);
++        }
++    }
++    room_peers = std::move(peers);
++}
++
++void NWM_UDS::OnRoomLost() {
++    std::scoped_lock lock{room_peers_mutex};
++    for (const auto& peer : room_peers) {
++        OnPeerGone(peer);
++    }
++    room_peers.clear();
++}
++
+ void NWM_UDS::HandleDataFrame(const Network::WifiPacket& packet) {
+     switch (GetFrameEtherType(packet.data)) {
+     case EtherType::EAPoL:
+@@ -598,6 +670,8 @@ boost::optional<Network::MacAddress> NWM_UDS::GetNodeMacAddress(u16 dest_node_id
+ 
+ void NWM_UDS::ShutdownHLE() {
+     initialized = false;
++    if (wireless_hook)
++        wireless_hook(WirelessState::Off);
+ 
+     for (auto& bind_node : channel_data) {
+         SignalEventAsync(bind_node.second.event);
+@@ -698,6 +772,8 @@ ResultVal<std::shared_ptr<Kernel::Event>> NWM_UDS::Initialize(
+ 
+     current_node = node;
+     initialized = true;
++    if (wireless_hook)
++        wireless_hook(WirelessState::On);
+ 
+     recv_buffer_memory = std::move(sharedmem);
+     ASSERT_MSG(recv_buffer_memory->GetSize() == sharedmem_size, "Invalid shared memory size.");
+@@ -939,6 +1015,8 @@ void NWM_UDS::Unbind(Kernel::HLERequestContext& ctx) {
+ Result NWM_UDS::BeginHostingNetwork(std::span<const u8> network_info_buffer,
+                                     std::vector<u8> passphrase) {
+     // TODO(Subv): Store the passphrase and verify it when attempting a connection.
++    if (wireless_hook)
++        wireless_hook(WirelessState::Hosting);
+ 
+     {
+         std::scoped_lock lock(connection_status_mutex);
+@@ -1610,6 +1688,21 @@ void NWM_UDS::DecryptBeaconData(Kernel::HLERequestContext& ctx) {
+     rb.PushStaticBuffer(std::move(output_buffer), 0);
+ }
+ 
++void NWM_UDS::SetProbeResponseParam(Kernel::HLERequestContext& ctx) {
++    IPC::RequestParser rp(ctx);
++    u32 oui = rp.Pop<u32>();
++    u8 data = static_cast<u8>(rp.Pop<u32>());
++
++    LOG_DEBUG(Service_NWM, "called oui=0x{:08X}, data=0x{:02X}", oui, data);
++
++    probe_oui = oui;
++    probe_data = data;
++
++    IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
++
++    rb.Push(ResultSuccess);
++}
++
+ void NWM_UDS::EjectSpectators(Kernel::HLERequestContext& ctx) {
+     IPC::RequestParser rp(ctx);
+ 
+@@ -1626,7 +1719,7 @@ void NWM_UDS::BeaconBroadcastCallback(std::uintptr_t user_data, s64 cycles_late)
+     if (connection_status.status != NetworkStatus::ConnectedAsHost)
+         return;
+ 
+-    std::vector<u8> frame = GenerateBeaconFrame(network_info, node_info);
++    std::vector<u8> frame = GenerateBeaconFrame(network_info, node_info, probe_oui, probe_data);
+ 
+     using Network::WifiPacket;
+     WifiPacket packet;
+@@ -1650,8 +1743,9 @@ Network::MacAddress NWM_UDS::GetMacAddress() {
+         room_member && room_member->IsConnected()) {
+         mac = room_member->GetMacAddress();
+         if (mac != CFG::GetConsoleMacAddress(system)) {
+-            LOG_WARNING(Service_NWM, "Room member mac address is different from the console mac "
+-                                     "address. Using room member mac address.");
++            // Asked on every packet: a warning here would flood the log while in a room.
++            LOG_DEBUG(Service_NWM, "Room member mac address is different from the console mac "
++                                   "address. Using room member mac address.");
+         }
+     } else {
+         // if we are not connected to the room, we can
+@@ -1711,7 +1805,7 @@ NWM_UDS::NWM_UDS(Core::System& system) : ServiceFramework("nwm::UDS"), system(sy
+         {0x001E, &NWM_UDS::ConnectToNetwork, "ConnectToNetwork"},
+         {0x001F, &NWM_UDS::DecryptBeaconData, "DecryptBeaconData"},
+         {0x0020, nullptr, "Flush"},
+-        {0x0021, nullptr, "SetProbeResponseParam"},
++        {0x0021, &NWM_UDS::SetProbeResponseParam, "SetProbeResponseParam"},
+         {0x0022, nullptr, "ScanOnConnection"},
+         // clang-format on
+     };
+@@ -1736,14 +1830,34 @@ NWM_UDS::NWM_UDS(Core::System& system) : ServiceFramework("nwm::UDS"), system(sy
+     if (auto room_member = Network::GetRoomMember().lock()) {
+         wifi_packet_received = room_member->BindOnWifiPacketReceived(
+             [this](const Network::WifiPacket& packet) { OnWifiPacketReceived(packet); });
++        room_members_changed = room_member->BindOnRoomInformationChanged(
++            [this](const Network::RoomInformation&) { OnRoomMembersChanged(); });
++        room_state_changed = room_member->BindOnStateChanged(
++            [this](const Network::RoomMember::State& state) {
++                if (state == Network::RoomMember::State::Idle) {
++                    OnRoomLost();
++                }
++            });
+     } else {
++#ifdef HAVE_LIBRETRO
++        // The libretro core brings the room network up only for a link session
++        // (citra_libretro/room_link.cpp), so no room member is the expected state otherwise.
++        LOG_INFO(Service_NWM, "No multiplayer room member (libretro): local wireless unavailable");
++#else
+         LOG_ERROR(Service_NWM, "Network isn't initalized");
++#endif
+     }
+ }
+ 
+ NWM_UDS::~NWM_UDS() {
+-    if (auto room_member = Network::GetRoomMember().lock())
++    // A reset drops the service without a shutdown call.
++    if (initialized && wireless_hook)
++        wireless_hook(WirelessState::Off);
++    if (auto room_member = Network::GetRoomMember().lock()) {
+         room_member->Unbind(wifi_packet_received);
++        room_member->Unbind(room_members_changed);
++        room_member->Unbind(room_state_changed);
++    }
+ 
+     system.CoreTiming().UnscheduleEvent(beacon_broadcast_event, 0);
+ }
+diff --git a/src/core/hle/service/nwm/nwm_uds.h b/src/core/hle/service/nwm/nwm_uds.h
+index b06b0017f..2630d69e4 100644
+--- a/src/core/hle/service/nwm/nwm_uds.h
++++ b/src/core/hle/service/nwm/nwm_uds.h
+@@ -480,6 +480,18 @@ private:
+      */
+     void DecryptBeaconData(Kernel::HLERequestContext& ctx);
+ 
++    /**
++     * NWM_UDS::SetProbeResponseParam service function.
++     * Sets the probe response parameters for the network.
++     *  Inputs:
++     *      1 : Probe OUI
++     *      2 : Probe data
++     *  Outputs:
++     *      0 : Return header
++     *      1 : Result of function, 0 on success, otherwise error code
++     */
++    void SetProbeResponseParam(Kernel::HLERequestContext& ctx);
++
+     void CheckSpoofFriendCodeSeed(Kernel::HLERequestContext& ctx, NodeInfo& node);
+ 
+     void SignalEventAsync(std::shared_ptr<Kernel::Event> event);
+@@ -560,6 +572,14 @@ private:
+     /// Handles the deauthentication frames sent from clients to hosts, when they leave a session
+     void HandleDeauthenticationFrame(const Network::WifiPacket& packet);
+ 
++    /// The room's member list changed: a member that is gone left without a word to the game.
++    void OnRoomMembersChanged();
++    /// This console is out of its room: everyone it was linked with is gone.
++    void OnRoomLost();
++    /// A console left the room without a deauthentication: the game is told now, not at its own
++    /// time-out. The host's network loses that node; a client whose host is gone loses the network.
++    void OnPeerGone(const Network::MacAddress& address, bool left_room = false);
++
+     void HandleDataFrame(const Network::WifiPacket& packet);
+ 
+     /// Callback to parse and handle a received wifi packet.
+@@ -639,6 +659,12 @@ private:
+ 
+     // Callback identifier for the OnWifiPacketReceived event.
+     Network::RoomMember::CallbackHandle<Network::WifiPacket> wifi_packet_received;
++    Network::RoomMember::CallbackHandle<Network::RoomInformation> room_members_changed;
++    Network::RoomMember::CallbackHandle<Network::RoomMember::State> room_state_changed;
++    // The other consoles in the room at its last member list. A leave comes from the thread that
++    // asked for it, a list from the network thread.
++    std::mutex room_peers_mutex;
++    std::vector<Network::MacAddress> room_peers;
+ 
+     // Mutex to synchronize access to the connection status between the emulation thread and the
+     // network thread.
+@@ -653,6 +679,9 @@ private:
+     // List of the last <MaxBeaconFrames> beacons received from the network.
+     std::list<Network::WifiPacket> received_beacons;
+ 
++    u32 probe_oui = 0;
++    u8 probe_data = 0;
++
+     template <class Archive>
+     void serialize(Archive& ar, const unsigned int);
+     friend class boost::serialization::access;
+diff --git a/src/core/hle/service/nwm/uds_beacon.cpp b/src/core/hle/service/nwm/uds_beacon.cpp
+index 9754815b3..6ef64b009 100644
+--- a/src/core/hle/service/nwm/uds_beacon.cpp
++++ b/src/core/hle/service/nwm/uds_beacon.cpp
+@@ -296,20 +296,50 @@ std::vector<u8> GenerateNintendoSecondEncryptedDataTag(const NetworkInfo& networ
+     return buffer;
+ }
+ 
++/**
++ * Generates a buffer with the Probe Nintendo tag.
++ * @returns A buffer with the Nintendo probe parameter of the beacon frame.
++ */
++std::vector<u8> GenerateNintendoProbeTag(u32 probe_oui, u8 probe_data) {
++    // If the OUI is 0, we assume it's invalid/not set and return an empty tag.
++    if (probe_oui == 0) {
++        return {};
++    }
++
++    ProbeTag tag{};
++    tag.header.tag_id = static_cast<u8>(TagId::VendorSpecific);
++    tag.header.length = sizeof(ProbeTag) - sizeof(TagHeader);
++    tag.oui_type = static_cast<u8>((probe_oui >> 24) & 0xFF);
++
++    tag.oui[0] = static_cast<u8>((probe_oui >> 16) & 0xFF);
++    tag.oui[1] = static_cast<u8>((probe_oui >> 8) & 0xFF);
++    tag.oui[2] = static_cast<u8>(probe_oui & 0xFF);
++
++    tag.data = probe_data;
++
++    std::vector<u8> buffer(sizeof(ProbeTag));
++    std::memcpy(buffer.data(), &tag, sizeof(ProbeTag));
++
++    return buffer;
++}
++
+ /**
+  * Generates a buffer with the Nintendo tagged parameters of an 802.11 Beacon frame
+  * for UDS communication.
+  * @returns A buffer with the Nintendo tagged parameters of the beacon frame.
+  */
+ std::vector<u8> GenerateNintendoTaggedParameters(const NetworkInfo& network_info,
+-                                                 const NodeList& nodes) {
++                                                 const NodeList& nodes, u32 probe_oui,
++                                                 u8 probe_data) {
+     ASSERT_MSG(network_info.max_nodes == nodes.size(), "Inconsistent network state.");
+ 
+     std::vector<u8> buffer = GenerateNintendoDummyTag();
++    std::vector<u8> probe_tag = GenerateNintendoProbeTag(probe_oui, probe_data);
+     std::vector<u8> network_info_tag = GenerateNintendoNetworkInfoTag(network_info);
+     std::vector<u8> first_data_tag = GenerateNintendoFirstEncryptedDataTag(network_info, nodes);
+     std::vector<u8> second_data_tag = GenerateNintendoSecondEncryptedDataTag(network_info, nodes);
+ 
++    buffer.insert(buffer.begin(), probe_tag.begin(), probe_tag.end());
+     buffer.insert(buffer.end(), network_info_tag.begin(), network_info_tag.end());
+     buffer.insert(buffer.end(), first_data_tag.begin(), first_data_tag.end());
+     buffer.insert(buffer.end(), second_data_tag.begin(), second_data_tag.end());
+@@ -317,10 +347,12 @@ std::vector<u8> GenerateNintendoTaggedParameters(const NetworkInfo& network_info
+     return buffer;
+ }
+ 
+-std::vector<u8> GenerateBeaconFrame(const NetworkInfo& network_info, const NodeList& nodes) {
++std::vector<u8> GenerateBeaconFrame(const NetworkInfo& network_info, const NodeList& nodes,
++                                    u32 probe_oui, u8 probe_data) {
+     std::vector<u8> buffer = GenerateFixedParameters();
+     std::vector<u8> basic_tags = GenerateBasicTaggedParameters();
+-    std::vector<u8> nintendo_tags = GenerateNintendoTaggedParameters(network_info, nodes);
++    std::vector<u8> nintendo_tags =
++        GenerateNintendoTaggedParameters(network_info, nodes, probe_oui, probe_data);
+ 
+     buffer.insert(buffer.end(), basic_tags.begin(), basic_tags.end());
+     buffer.insert(buffer.end(), nintendo_tags.begin(), nintendo_tags.end());
+diff --git a/src/core/hle/service/nwm/uds_beacon.h b/src/core/hle/service/nwm/uds_beacon.h
+index 34f127b97..a2d4b03b5 100644
+--- a/src/core/hle/service/nwm/uds_beacon.h
++++ b/src/core/hle/service/nwm/uds_beacon.h
+@@ -21,6 +21,7 @@ constexpr std::array<u8, 3> NintendoOUI = {0x00, 0x1F, 0x32};
+  * VendorSpecific blocks in the Beacon frames.
+  */
+ enum class NintendoTagId : u8 {
++    Probe = 0,
+     Dummy = 20,
+     NetworkInfo = 21,
+     EncryptedData0 = 24,
+@@ -77,6 +78,15 @@ struct DummyTag {
+ 
+ static_assert(sizeof(DummyTag) == 9, "DummyTag has incorrect size.");
+ 
++struct ProbeTag {
++    TagHeader header;
++    std::array<u8, 3> oui;
++    u8 oui_type;
++    u8 data;
++};
++
++static_assert(sizeof(ProbeTag) == 7, "ProbeTag has incorrect size.");
++
+ struct NetworkInfoTag {
+     TagHeader header;
+     std::array<u8, 0x1F> network_info;
+@@ -133,6 +143,7 @@ void DecryptBeacon(const NetworkInfo& network_info, std::vector<u8>& buffer);
+  * This frame contains information about the network and its connected clients.
+  * @returns The generated frame.
+  */
+-std::vector<u8> GenerateBeaconFrame(const NetworkInfo& network_info, const NodeList& nodes);
++std::vector<u8> GenerateBeaconFrame(const NetworkInfo& network_info, const NodeList& nodes,
++                                    u32 probe_oui, u8 probe_data);
+ 
+ } // namespace Service::NWM
+diff --git a/src/core/hle/service/nwm/uds_wireless_hook.h b/src/core/hle/service/nwm/uds_wireless_hook.h
+new file mode 100644
+index 000000000..6f3743288
+--- /dev/null
++++ b/src/core/hle/service/nwm/uds_wireless_hook.h
+@@ -0,0 +1,23 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <atomic>
++#include <functional>
++
++namespace Service::NWM {
++
++/// What a game does with local wireless: turns it on, starts hosting a network, turns it off.
++enum class WirelessState { On, Hosting, Off };
++
++/// Called on the emulation thread at each change, for a frontend that brings its multiplayer
++/// room up only while a game uses local wireless. Empty: nobody listens.
++inline std::function<void(WirelessState)> wireless_hook;
++
++/// How many times the network this console had joined lost its host because the host left the
++/// room (not because this console left it): a Download Play child has nothing to play without it.
++inline std::atomic<int> host_left_count{0};
++
++} // namespace Service::NWM
+diff --git a/src/core/hw/unique_data.cpp b/src/core/hw/unique_data.cpp
+index 5098cc8fa..478970587 100644
+--- a/src/core/hw/unique_data.cpp
++++ b/src/core/hw/unique_data.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <cryptopp/osrng.h>
+ #include <cryptopp/sha.h>
+ #include "common/common_paths.h"
+ #include "common/file_derived.h"
+@@ -9,6 +10,7 @@
+ #include "core/file_sys/archive_systemsavedata.h"
+ #include "core/file_sys/certificate.h"
+ #include "core/file_sys/otp.h"
++#include "core/hle/service/fs/archive.h"
+ #include "core/hw/aes/key.h"
+ #include "core/hw/ecc.h"
+ #include "core/hw/rsa/rsa.h"
+@@ -284,8 +286,50 @@ void InvalidateSecureData() {
+     movable.Invalidate();
+ }
+ 
++/// A random secret made once for this device (sysdata/nx_dlp_child.key): the key of Download Play
++/// children installed without console unique data. Made only before a child is installed
++/// ([EnsureDlpChildKey]); a read without one finds no key rather than making a new one.
++static bool GetDlpChildKeyIV(std::vector<u8>& out_key, std::vector<u8>& out_iv, bool create) {
++    const std::string path =
++        FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir) + "nx_dlp_child.key";
++    std::array<u8, 32> secret{};
++    bool have = false;
++    {
++        FileUtil::IOFile in(path, "rb");
++        have = in.IsOpen() && in.ReadBytes(secret.data(), secret.size()) == secret.size();
++    }
++    if (!have && !create) {
++        return false;
++    }
++    if (!have) {
++        // Children kept under a key that is gone can never be read again: removed, so their next
++        // session downloads them afresh rather than booting what will not open. Done before the
++        // install that asked for the key has written anything.
++        FileUtil::DeleteDirRecursively(fmt::format("{}{}/title/00040001/",
++                                                   FileUtil::GetUserPath(FileUtil::UserPath::NANDDir),
++                                                   SYSTEM_ID));
++        CryptoPP::AutoSeededRandomPool rng;
++        rng.GenerateBlock(secret.data(), secret.size());
++        FileUtil::CreateFullPath(path);
++        FileUtil::IOFile out(path, "wb");
++        if (!out.IsOpen() || out.WriteBytes(secret.data(), secret.size()) != secret.size()) {
++            LOG_ERROR(HW, "Could not store the Download Play child key");
++            return false;
++        }
++    }
++    u8 digest[CryptoPP::SHA256::DIGESTSIZE];
++    CryptoPP::SHA256().CalculateDigest(digest, secret.data(), secret.size());
++    out_key.assign(digest, digest + 0x10);
++    out_iv.assign(0x10, 0);
++    memcpy(out_iv.data(), digest + 0x10, 12);
++    return true;
++}
++
+ static bool GetUniqueCryptoFileKeyIV(std::vector<u8>& out_key, std::vector<u8>& out_iv,
+                                      UniqueCryptoFileID id) {
++    if (id == UniqueCryptoFileID::DLPChild) {
++        return GetDlpChildKeyIV(out_key, out_iv, false);
++    }
+ 
+     LoadOTP();
+ 
+@@ -313,6 +357,16 @@ static bool GetUniqueCryptoFileKeyIV(std::vector<u8>& out_key, std::vector<u8>&
+     return true;
+ }
+ 
++bool EnsureDlpChildKey() {
++    std::vector<u8> key, iv;
++    return GetDlpChildKeyIV(key, iv, true);
++}
++
++bool HasConsoleCryptoKey() {
++    LoadOTP();
++    return ct_cert.IsValid() && otp.Valid();
++}
++
+ bool IsUniqueCryptoFile(FileUtil::IOFileBase* file, UniqueCryptoFileID id) {
+ 
+     std::vector<u8> key(0x10);
+diff --git a/src/core/hw/unique_data.h b/src/core/hw/unique_data.h
+index 1cd3bf34d..9b9481d3a 100644
+--- a/src/core/hw/unique_data.h
++++ b/src/core/hw/unique_data.h
+@@ -163,8 +163,17 @@ MovableSedFull& GetMovableSed();
+ 
+ enum class UniqueCryptoFileID {
+     NCCH = 0,
++    // A Download Play child installed without console unique data, kept under a key of this
++    // device's own (sysdata/nx_dlp_child.key) so it is still unreadable elsewhere.
++    DLPChild = 1,
+ };
+ 
++/// Whether the console unique key for NCCH crypto files is available (OTP and CT certificate set up).
++bool HasConsoleCryptoKey();
++/// Makes this device's Download Play child key if it has none (clearing children kept under a lost
++/// one); call before a child's install writes anything. False when it could not be stored.
++bool EnsureDlpChildKey();
++
+ void InvalidateSecureData();
+ 
+ bool IsUniqueCryptoFile(FileUtil::IOFileBase* file, UniqueCryptoFileID id);
+diff --git a/src/network/CMakeLists.txt b/src/network/CMakeLists.txt
+index 5c5789b87..763463806 100644
+--- a/src/network/CMakeLists.txt
++++ b/src/network/CMakeLists.txt
+@@ -12,6 +12,7 @@ add_library(network STATIC EXCLUDE_FROM_ALL
+     room.cpp
+     room.h
+     room_member.cpp
++    socket_hook.h
+     room_member.h
+     socket_manager.cpp
+     socket_manager.h
+diff --git a/src/network/room.cpp b/src/network/room.cpp
+index a30ab0acb..08bc885c1 100644
+--- a/src/network/room.cpp
++++ b/src/network/room.cpp
+@@ -13,6 +13,7 @@
+ #include "enet/enet.h"
+ #include "network/packet.h"
+ #include "network/room.h"
++#include "network/socket_hook.h"
+ #include "network/verify_user.h"
+ 
+ namespace Network {
+@@ -1031,6 +1032,9 @@ bool Room::Create(const std::string& name, const std::string& description,
+     if (!room_impl->server) {
+         return false;
+     }
++    if (socket_hook) {
++        socket_hook(static_cast<int>(room_impl->server->socket), true, {});
++    }
+     room_impl->state = State::Open;
+ 
+     room_impl->room_information.name = name;
+diff --git a/src/network/room_member.cpp b/src/network/room_member.cpp
+index decc4e555..ebc385510 100644
+--- a/src/network/room_member.cpp
++++ b/src/network/room_member.cpp
+@@ -12,10 +12,11 @@
+ #include "enet/enet.h"
+ #include "network/packet.h"
+ #include "network/room_member.h"
++#include "network/socket_hook.h"
+ 
+ namespace Network {
+ 
+-constexpr u32 ConnectionTimeoutMs = 5000;
++constexpr u32 ConnectionTimeoutMs = 1500;
+ 
+ class RoomMember::RoomMemberImpl {
+ public:
+@@ -553,6 +554,9 @@ void RoomMember::Join(const std::string& nick, const std::string& console_id_has
+         room_member_impl->client = enet_host_create(nullptr, 1, NumChannels, 0, 0);
+         ASSERT_MSG(room_member_impl->client != nullptr, "Could not create client");
+     }
++    if (socket_hook) {
++        socket_hook(static_cast<int>(room_member_impl->client->socket), false, server_addr);
++    }
+ 
+     room_member_impl->SetState(State::Joining);
+ 
+diff --git a/src/network/socket_hook.h b/src/network/socket_hook.h
+new file mode 100644
+index 000000000..81c568d61
+--- /dev/null
++++ b/src/network/socket_hook.h
+@@ -0,0 +1,17 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <functional>
++#include <string>
++
++namespace Network {
++
++/// Called with each socket the room network is about to use: the room's own once it is open
++/// (`server`, empty address), and a member's before each join, with the address it joins. For a
++/// frontend that has to put a socket on one network of several. Empty: nobody listens.
++inline std::function<void(int fd, bool server, const std::string& address)> socket_hook;
++
++} // namespace Network
+diff --git a/src/video_core/cursor_dot.h b/src/video_core/cursor_dot.h
+new file mode 100644
+index 000000000..bb33f0274
+--- /dev/null
++++ b/src/video_core/cursor_dot.h
+@@ -0,0 +1,41 @@
++// Copyright 2026 NX Redux
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++// nx-mobile: the stylus cursor drawn as NX Redux's DS pen dot (a light #D8D8D8 disc in a dark ring) instead of the
++// upstream white crosshair, by every cursor renderer (OpenGL, Vulkan, software).
++
++#pragma once
++
++#include <cmath>
++#include <vector>
++
++namespace CursorDot {
++
++constexpr int kSegments = 24;
++/// The light disc's radius as a share of the dot's: the dark ring is the rest (the DS pen: 14 dp with a 2 dp ring).
++constexpr float kInnerShare = 5.0f / 7.0f;
++constexpr float kInk = 216.0f / 255.0f;
++constexpr int kFloatsPerVertex = 6; // x, y, r, g, b, a
++
++/// Triangles for a dot centred at (cx, cy) with an outer radius of rx by ry, all in the caller's device coordinates:
++/// the ring's disc first, the light disc over it. Each vertex is kFloatsPerVertex floats.
++inline std::vector<float> Vertices(float cx, float cy, float rx, float ry) {
++    std::vector<float> v;
++    v.reserve(2 * kSegments * 3 * kFloatsPerVertex);
++    const auto disc = [&](float sx, float sy, float c, float a) {
++        const auto push = [&](float x, float y) { v.insert(v.end(), {x, y, c, c, c, a}); };
++        for (int i = 0; i < kSegments; ++i) {
++            const float a0 = 6.2831853f * i / kSegments;
++            const float a1 = 6.2831853f * (i + 1) / kSegments;
++            push(cx, cy);
++            push(cx + sx * std::cos(a0), cy + sy * std::sin(a0));
++            push(cx + sx * std::cos(a1), cy + sy * std::sin(a1));
++        }
++    };
++    disc(rx, ry, 0.0f, 0.85f);
++    disc(rx * kInnerShare, ry * kInnerShare, kInk, 0.95f);
++    return v;
++}
++
++} // namespace CursorDot
+diff --git a/src/video_core/host_shaders/vulkan_cursor.frag b/src/video_core/host_shaders/vulkan_cursor.frag
+index 66c147bf4..8fc72a0ad 100644
+--- a/src/video_core/host_shaders/vulkan_cursor.frag
++++ b/src/video_core/host_shaders/vulkan_cursor.frag
+@@ -5,8 +5,9 @@
+ #version 450 core
+ #extension GL_ARB_separate_shader_objects : enable
+ 
++layout (location = 0) in vec4 frag_color; // nx-mobile: the pen dot's colour
+ layout (location = 0) out vec4 color;
+ 
+ void main() {
+-    color = vec4(1.0, 1.0, 1.0, 1.0);
++    color = frag_color;
+ }
+diff --git a/src/video_core/host_shaders/vulkan_cursor.vert b/src/video_core/host_shaders/vulkan_cursor.vert
+index 98462bcdd..51236c2b2 100644
+--- a/src/video_core/host_shaders/vulkan_cursor.vert
++++ b/src/video_core/host_shaders/vulkan_cursor.vert
+@@ -6,7 +6,11 @@
+ #extension GL_ARB_separate_shader_objects : enable
+ 
+ layout (location = 0) in vec2 vert_position;
++layout (location = 1) in vec4 vert_color; // nx-mobile: the pen dot's per-vertex colour (video_core/cursor_dot.h)
++
++layout (location = 0) out vec4 frag_color;
+ 
+ void main() {
+     gl_Position = vec4(vert_position, 0.0, 1.0);
++    frag_color = vert_color;
+ }
+diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+index 3dae1fd1f..74c72b3e5 100644
+--- a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+@@ -124,6 +124,8 @@ std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable
+         return std::nullopt;
+     }
+ 
++    // Opened to append: libretro's VFS then starts at the end of the file, where nothing is read.
++    transferable_file.Seek(0, SEEK_SET);
+     u32 version{};
+     if (transferable_file.ReadBytes(&version, sizeof(version)) != sizeof(version)) {
+         LOG_ERROR(Render_OpenGL,
+@@ -141,6 +143,8 @@ std::optional<std::vector<ShaderDiskCacheRaw>> ShaderDiskCache::LoadTransferable
+     if (version > NativeVersion) {
+         LOG_WARNING(Render_OpenGL, "Transferable shader cache was generated with a newer version "
+                                    "of the emulator - skipping");
++        // Back to the end, where new entries go: libretro's VFS writes at the read position.
++        transferable_file.Seek(0, SEEK_END);
+         return std::nullopt;
+     }
+ 
+@@ -189,6 +193,8 @@ ShaderDiskCache::LoadPrecompiled(bool compressed) {
+         return {};
+     }
+ 
++    // Opened to append: libretro's VFS then starts at the end of the file, where nothing is read.
++    precompiled_file.Seek(0, SEEK_SET);
+     const auto result = LoadPrecompiledFile(precompiled_file, compressed);
+     if (!result) {
+         LOG_INFO(Render_OpenGL,
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+index e94eeb137..dea227cda 100644
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -20,6 +20,7 @@
+ #include "video_core/host_shaders/vulkan_present_interlaced_frag.h"
+ #include "video_core/host_shaders/vulkan_present_vert.h"
+ 
++#include "video_core/cursor_dot.h"
+ #include "video_core/host_shaders/vulkan_cursor_frag.h"
+ #include "video_core/host_shaders/vulkan_cursor_vert.h"
+ 
+@@ -253,6 +254,11 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
+ 
+         DrawScreens(frame, layout, flipped);
+         scheduler.Flush(frame->render_ready);
++#ifdef HAVE_LIBRETRO
++        // nx-mobile: the libretro frontend copies the presented image on its own queue right after this; wait for the
++        // worker to submit the frame first, or the copy can run before the frame is rendered.
++        scheduler.WaitWorker();
++#endif
+         window.Present(frame);
+         if ((secondaryWindowEnabled && isSecondaryWindow) || (!secondaryWindowEnabled)) {
+             Core::PerfStats::game_frames_updated = false;
+@@ -487,24 +493,33 @@ void RendererVulkan::BuildPipelines() {
+ 
+     // Build cursor pipeline (simple position-only, inverted color blending)
+     {
++        // nx-mobile: position and colour per vertex (the pen dot, video_core/cursor_dot.h).
+         const vk::VertexInputBindingDescription cursor_binding = {
+             .binding = 0,
+-            .stride = sizeof(float) * 2,
++            .stride = sizeof(float) * CursorDot::kFloatsPerVertex,
+             .inputRate = vk::VertexInputRate::eVertex,
+         };
+ 
+-        const vk::VertexInputAttributeDescription cursor_attribute = {
+-            .location = 0,
+-            .binding = 0,
+-            .format = vk::Format::eR32G32Sfloat,
+-            .offset = 0,
++        const std::array cursor_attributes = {
++            vk::VertexInputAttributeDescription{
++                .location = 0,
++                .binding = 0,
++                .format = vk::Format::eR32G32Sfloat,
++                .offset = 0,
++            },
++            vk::VertexInputAttributeDescription{
++                .location = 1,
++                .binding = 0,
++                .format = vk::Format::eR32G32B32A32Sfloat,
++                .offset = sizeof(float) * 2,
++            },
+         };
+ 
+         const vk::PipelineVertexInputStateCreateInfo cursor_vertex_input = {
+             .vertexBindingDescriptionCount = 1,
+             .pVertexBindingDescriptions = &cursor_binding,
+-            .vertexAttributeDescriptionCount = 1,
+-            .pVertexAttributeDescriptions = &cursor_attribute,
++            .vertexAttributeDescriptionCount = static_cast<u32>(cursor_attributes.size()),
++            .pVertexAttributeDescriptions = cursor_attributes.data(),
+         };
+ 
+         const vk::PipelineInputAssemblyStateCreateInfo cursor_input_assembly = {
+@@ -528,8 +543,8 @@ void RendererVulkan::BuildPipelines() {
+ 
+         const vk::PipelineColorBlendAttachmentState cursor_blend_attachment = {
+             .blendEnable = true,
+-            .srcColorBlendFactor = vk::BlendFactor::eOneMinusDstColor,
+-            .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcColor,
++            .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,          // nx-mobile: the pen dot over the picture
++            .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
+             .colorBlendOp = vk::BlendOp::eAdd,
+             .srcAlphaBlendFactor = vk::BlendFactor::eOne,
+             .dstAlphaBlendFactor = vk::BlendFactor::eZero,
+@@ -1081,45 +1096,21 @@ void RendererVulkan::DrawCursor(const Layout::FramebufferLayout& layout) {
+     const float rw = ratio / buf_w;
+     const float rh = ratio / buf_h;
+ 
+-    // Bottom screen bounds in NDC
+-    const float bl = (layout.bottom_screen.left / buf_w) * 2.0f - 1.0f;
+-    const float bt = (layout.bottom_screen.top / buf_h) * 2.0f - 1.0f;
+-    const float br = (layout.bottom_screen.right / buf_w) * 2.0f - 1.0f;
+-    const float bb = (layout.bottom_screen.bottom / buf_h) * 2.0f - 1.0f;
+-
+-    // Crosshair geometry clamped to bottom screen bounds
+-    const float vl = std::fmax(cx - rw / 5.0f, bl);
+-    const float vr = std::fmin(cx + rw / 5.0f, br);
+-    const float vt = std::fmax(cy - rh, bt);
+-    const float vb = std::fmin(cy + rh, bb);
++    // nx-mobile: the pen dot (video_core/cursor_dot.h) instead of the crosshair.
++    const std::vector<float> vertices = CursorDot::Vertices(cx, cy, rw * 2.0f, rh * 2.0f);
++    const u32 vertex_count = static_cast<u32>(vertices.size() / CursorDot::kFloatsPerVertex);
+ 
+-    const float hl = std::fmax(cx - rw, bl);
+-    const float hr = std::fmin(cx + rw, br);
+-    const float ht = std::fmax(cy - rh / 5.0f, bt);
+-    const float hb = std::fmin(cy + rh / 5.0f, bb);
+-
+-    // 12 vertices = 4 triangles (2 for vertical bar, 2 for horizontal bar)
+-    // clang-format off
+-    const float vertices[] = {
+-        // Vertical bar
+-        vl, vt,  vr, vt,  vr, vb,
+-        vl, vt,  vr, vb,  vl, vb,
+-        // Horizontal bar
+-        hl, ht,  hr, ht,  hr, hb,
+-        hl, ht,  hr, hb,  hl, hb,
+-    };
+-    // clang-format on
+-
+-    const u64 size = sizeof(vertices);
++    const u64 size = vertices.size() * sizeof(float);
+     auto [data, offset, invalidate] = vertex_buffer.Map(size, 16);
+-    std::memcpy(data, vertices, size);
++    std::memcpy(data, vertices.data(), size);
+     vertex_buffer.Commit(size);
+ 
+-    scheduler.Record([this, offset = offset, pipeline = cursor_pipeline](vk::CommandBuffer cmdbuf) {
++    scheduler.Record([this, offset = offset, vertex_count,
++                      pipeline = cursor_pipeline](vk::CommandBuffer cmdbuf) {
+         cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
+-        cmdbuf.bindVertexBuffers(0, vertex_buffer.Handle(), {0});
+-        const u32 first_vertex = static_cast<u32>(offset) / (sizeof(float) * 2);
+-        cmdbuf.draw(12, 1, first_vertex, 0);
++        // The mapped offset is 16-aligned, not a multiple of the 24-byte vertex: bind at it.
++        cmdbuf.bindVertexBuffers(0, vertex_buffer.Handle(), {static_cast<vk::DeviceSize>(offset)});
++        cmdbuf.draw(vertex_count, 1, 0, 0);
+     });
+ }
+ 
