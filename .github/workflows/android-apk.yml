@@ -307,3 +307,42 @@ jobs:
           QQBOT_APP_ID: ${{ secrets.QQBOT_APP_ID }}
           QQBOT_APP_SECRET: ${{ secrets.QQBOT_APP_SECRET }}
           QQBOT_GROUP_OPENID: ${{ secrets.QQBOT_GROUP_OPENID }}
+
+  # The built-in player started on an Android emulator with this build's APK (.github/scripts/player_smoke.sh): each
+  # start's log, a screenshot and the player's notes, as an artifact. An x86_64 image runs the app's arm64 code
+  # through Android's ARM translation. It informs, it does not gate: the build stands whatever it finds.
+  smoke:
+    needs: apk
+    if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref == 'refs/heads/nx2marquee'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v7
+        with:
+          name: nx2arm-android-apk
+          path: apk
+      - name: the build
+        run: mv apk/*.apk marquee.apk && ls -la marquee.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disk-size: 8G
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash .github/scripts/player_smoke.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: player-smoke
+          path: player-smoke/
+          retention-days: 7

@@ -124,7 +124,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontWeightAdjustment|fontScale"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
-        <!-- The player's test entry for the shell (the Player smoke test workflow's adb): DUMP, which only the shell
+        <!-- The player's test entry for the shell (the Android app workflow's smoke job): DUMP, which only the shell
              and the system hold, keeps every app out. -->
         <activity-alias
             android:name=".feature.player.RetroTest"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The built-in player on an emulator (the Player smoke test workflow): installs the build, starts the player on a
+# The built-in player on an emulator (the Android app workflow's smoke job): installs the build, starts the player on a
 # small test file for each of a few systems through the shell-only test entry (RetroTest, DUMP-guarded), and keeps
 # the log of every start. An x86_64 image runs the app's arm64 code through Android's ARM translation.
 set -u
