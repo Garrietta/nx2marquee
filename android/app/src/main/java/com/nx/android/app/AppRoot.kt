@@ -644,7 +644,7 @@ fun MainScreen(
     // the home is on top: no sheet over it, nothing else covering it
     val homeOnTop = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal
     val homeNavActive = homeOnTop && gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null &&
-        gamesViewModel.posterKey == null &&
+        gamesViewModel.posterKey == null && !gamesViewModel.rommOpen &&
         gamesViewModel.splash == null
 
     /**
@@ -808,8 +808,14 @@ fun MainScreen(
                 ) }
                 SwitchHeader(
                     downloads = downloads.active.values.toList(),
-                    onDownloads = { openTab(Tab.DISCOVER) },
-                    onRefresh = { lib.rescan(); discoverViewModel.refresh() },
+                    // RomM's downloads are on its page; the others on Discover's
+                    onDownloads = {
+                        if (downloads.active.keys.all { it.startsWith("romm:") }) gamesViewModel.rommOpen = true
+                        else openTab(Tab.DISCOVER)
+                    },
+                    onRefresh = { lib.rescan(); discoverViewModel.refresh(); gamesViewModel.romm.sync() },
+                    onRomm = { gamesViewModel.rommOpen = true },
+                    rommReady = gamesViewModel.romm.ready,
                     onImportPack = { importPackHelp = true },
                     onFaq = { faqOpen = true },
                     chip = environmentCheckUiState.chip,
@@ -962,6 +968,10 @@ fun MainScreen(
             onPortFile = { file -> buildsViewModel.setTarget(file); openTab(Tab.BUILDS) },
             onOpenOnDiscover = { key -> openOnDiscover(key) },
             onLaunched = { railFocus = 0; homeZone = 0 },
+            onOpenSources = {
+                settingsSection = SettingsSection.SOURCES
+                settingsOpen = true
+            },
         )
         // 配置面板画在最上层：它的遮罩要盖住顶栏与整块页面
         val panelFile = remember { mutableStateOf<GameEntry?>(null) }

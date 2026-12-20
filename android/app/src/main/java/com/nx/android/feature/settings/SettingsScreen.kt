@@ -163,7 +163,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                 ) {
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
-                        SettingsSection.SOURCES -> discover?.let { GameSourcesSection(it, onRequest) }
+                        SettingsSection.SOURCES -> discover?.let { GameSourcesSection(it, onRequest, romm = games?.romm) }
                         SettingsSection.GAMES -> games?.let { GamesSettingsSection(it, onRequest) }
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)

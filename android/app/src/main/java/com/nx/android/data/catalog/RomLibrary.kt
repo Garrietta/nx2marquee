@@ -112,6 +112,21 @@ class RomLibrary @Inject constructor(
         scope.launch(Dispatchers.IO) { write(left) }
     }
 
+    /**
+     * A ROM that came onto the phone outside a scan (a RomM download): it joins the list at once, and
+     * [folder] — the folder it was saved under — becomes one of the ROM folders, so a later scan of the
+     * folders keeps it.
+     */
+    fun add(rom: RomFile, folder: String) {
+        if (folder !in folders) {
+            folders = folders + folder
+            prefs.putArray(FOLDERS, JSONArray(folders))
+        }
+        val list = (roms.filterNot { it.path == rom.path } + rom).sortedBy { it.title.lowercase() }
+        roms = list
+        scope.launch(Dispatchers.IO) { write(list) }
+    }
+
     private fun run(whole: Boolean) {
         if (job?.isActive == true) return
         cancelled = false

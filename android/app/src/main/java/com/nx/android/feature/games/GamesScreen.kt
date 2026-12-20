@@ -92,6 +92,7 @@ import com.nx.android.feature.switch2.SwitchLaunchSplash
 import com.nx.android.feature.switch2.rememberLatest
 import com.nx.android.feature.switch2.switchLaunch
 import com.nx.android.feature.switch2.PosterPicker
+import com.nx.android.feature.switch2.RommPage
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
 import java.io.File
@@ -182,6 +183,7 @@ fun GamesOverlays(
     onPortFile: (File) -> Unit,
     onOpenOnDiscover: (String) -> Unit,
     onLaunched: () -> Unit,
+    onOpenSources: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val layout = LocalWindowLayout.current
@@ -226,6 +228,14 @@ fun GamesOverlays(
         viewModel = viewModel,
         item = viewModel.posterKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
         onDismiss = { viewModel.posterKey = null },
+    )
+
+    RommPage(
+        viewModel = viewModel,
+        open = viewModel.rommOpen,
+        onDismiss = { viewModel.rommOpen = false },
+        onPlay = { item -> viewModel.rommOpen = false; launch(item) },
+        onOpenSources = { viewModel.rommOpen = false; onOpenSources() },
     )
 
     val splash = viewModel.splash

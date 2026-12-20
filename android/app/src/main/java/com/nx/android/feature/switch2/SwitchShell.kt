@@ -66,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
@@ -380,6 +381,8 @@ fun SwitchHeader(
     chip: EnvCheck.Chip,
     onChip: () -> Unit,
     modifier: Modifier = Modifier,
+    onRomm: () -> Unit = {},
+    rommReady: Boolean = false,
 ) {
     val layout = LocalWindowLayout.current
     val portrait = layout.portrait
@@ -404,6 +407,17 @@ fun SwitchHeader(
             SwitchDownloadsChip(downloads, onDownloads)
             Spacer(Modifier.width(6.dp))
         }
+        // the RomM library, once a server is set up: the player's games to download
+        if (rommReady) {
+            val rommLabel = stringResource(R.string.romm_library)
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).clickable(onClickLabel = rommLabel) { onRomm() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.CloudDownload, rommLabel, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground)
+            }
+            Spacer(Modifier.width(2.dp))
+        }
         // the environment chip says its word where there is room; on a narrow window its dot says it
         EnvChip(chip, onChip, compact = layout.widthDp < 720f)
         Spacer(Modifier.width(2.dp))
@@ -422,6 +436,11 @@ fun SwitchHeader(
                     text = { Text(stringResource(R.string.lib_pack_import_action)) },
                     leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) },
                     onClick = { menuOpen = false; onImportPack() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.romm_library)) },
+                    leadingIcon = { Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)) },
+                    onClick = { menuOpen = false; onRomm() },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.app_refresh_library)) },

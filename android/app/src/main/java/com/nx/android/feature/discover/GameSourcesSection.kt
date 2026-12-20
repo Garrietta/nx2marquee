@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.data.catalog.RommError
+import com.nx.android.data.catalog.RommLibrary
+import com.nx.android.feature.switch2.rommErrorText
+import kotlinx.coroutines.launch
 import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.InfoRow
@@ -49,12 +54,113 @@ import java.io.File
  * kept (data/discover/DiscoverSources.kt).
  */
 @Composable
-fun GameSourcesSection(viewModel: DiscoverViewModel, onRequest: (PickerRequest) -> Unit) {
+fun GameSourcesSection(viewModel: DiscoverViewModel, onRequest: (PickerRequest) -> Unit, romm: RommLibrary? = null) {
     val statuses = viewModel.snapshot.statuses
     NoteRow(stringResource(R.string.discover_sources_note))
     ServersBlock(viewModel, statuses)
     PremiumizeBlock(viewModel, statuses.firstOrNull { it.kind == SourceKind.PREMIUMIZE })
+    romm?.let { RommBlock(it) }
     FoldersBlock(viewModel, statuses.firstOrNull { it.kind == SourceKind.LOCAL }, onRequest)
+}
+
+/**
+ * The player's RomM server: its address, then a pairing code (RomM's Client API Tokens make one; it is
+ * traded for a token that does not expire) or a username and password. Once in: the server, its games,
+ * Sync and Sign out. The games themselves are on the RomM page (the home's cloud button).
+ */
+@Composable
+private fun RommBlock(romm: RommLibrary) {
+    val scope = rememberCoroutineScope()
+    var address by rememberSaveable { mutableStateOf(romm.origin) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<RommError?>(null) }
+    SubtitleRow(stringResource(R.string.romm_source))
+    NoteRow(stringResource(R.string.romm_hint))
+    if (romm.ready) {
+        InfoRow(
+            title = stringResource(R.string.romm_connected, romm.origin.substringAfter("://")),
+            note = if (romm.user.isNotBlank()) romm.user else null,
+            trailing = { QuietButton(stringResource(R.string.romm_sign_out), onClick = { romm.signOut() }) },
+        )
+        val count = romm.syncing ?: romm.games.size
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Hint(
+                if (romm.syncing != null) stringResource(R.string.romm_syncing, count)
+                else stringResource(R.string.romm_games, count),
+                Modifier.weight(1f), size = 12.sp,
+            )
+            QuietButton(stringResource(R.string.romm_sync), onClick = { romm.sync() })
+        }
+        romm.error?.let { Hint(rommErrorText(it), size = 11.sp) }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            label = { Text(stringResource(R.string.romm_address)) },
+            placeholder = { Text("https://romm.example.com") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.take(12) },
+                label = { Text(stringResource(R.string.romm_code)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            CapsuleButton(
+                stringResource(R.string.romm_pair),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        failed = romm.pair(address, code)
+                        busy = false
+                        if (failed == null) code = ""
+                    }
+                },
+                modifier = Modifier.padding(start = 10.dp),
+                enabled = !busy && address.isNotBlank() && code.count { it.isDigit() } >= 6,
+            )
+        }
+        Hint(stringResource(R.string.romm_or), size = 11.sp)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.romm_user)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text(stringResource(R.string.romm_password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CapsuleButton(
+            stringResource(R.string.romm_sign_in),
+            onClick = {
+                busy = true
+                scope.launch {
+                    failed = romm.signIn(address, name, password)
+                    busy = false
+                    if (failed == null) password = ""
+                }
+            },
+            enabled = !busy && address.isNotBlank() && name.isNotBlank() && password.isNotEmpty(),
+        )
+        failed?.let { Hint(rommErrorText(it), size = 11.sp) }
+    }
 }
 
 @Composable

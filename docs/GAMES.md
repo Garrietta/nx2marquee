@@ -41,6 +41,31 @@ Ports, Community, Settings) floating over the bottom. The submenus open as sheet
 - **The way home**: the Home pill on a sheet's grip, a drag of the grip down, a tap on the dimmed
   home above it, the lit dock circle, or Back.
 
+## RomM
+
+The player's RomM server (https://romm.app) is a library to download from: `data/catalog/RommLibrary.kt`,
+`domain/catalog/Romm.kt`, the page `feature/switch2/RommPage.kt`.
+
+- **Signing in** (Settings → Game sources → RomM): the server's address, then a pairing code — in RomM,
+  Client API Tokens, make a token and choose Pair; the 8-digit code is traded at
+  `POST /api/client-tokens/exchange` for a token that does not expire (`Authorization: Bearer rmm_…`) —
+  or a username and password (HTTP Basic). Both are kept with the app's other secrets, encrypted.
+- **The list**: `GET /api/roms`, 500 a page (`limit`/`offset`, without the provider metadata), kept in
+  `files/catalog/romm.json` so the page opens on it at once; Sync reads it again, and an open page reads
+  it again when it is more than a day old. RomM's platforms are the app's systems by slug
+  (`RommSystems`: IGDB's slugs such as `genesis-slash-megadrive`), else by the platform's folder or name,
+  else by the file's extension; a game of another system shows "not a system this app runs".
+- **The page** (the cloud button in the home's header, or ⋮ → RomM library): platform chips, a search,
+  and each game as the home's upright case with the server's cover, its state in the corner — on the
+  phone (a tap plays it), downloading (its progress; a long press stops it), or a download button.
+- **Downloads** go through `GameDownloads` (its notification, resume and cancel) to
+  `GET /api/roms/{id}/content/{file name}` with the sign-in header, into `ROMs/<system id>/` on the
+  phone's storage (the app's own folder when it may not write there). A game of several files comes as a
+  zip and is unpacked into a folder named after it; its main file — a .m3u, else a .cue/.gdi/.ccd, else
+  the largest file the system reads — is the ROM. The ROM joins the library at once (`RomLibrary.add`,
+  the ROMs folder becomes one of the ROM folders) with RomM's cover as its art, and a game is known to be
+  on the phone by that file or by a ROM of the same system and file name.
+
 ## Where the games come from
 
 - **ROMs** (`data/catalog/RomLibrary.kt`, `domain/catalog/`): *Scan phone* walks every storage volume
@@ -78,7 +103,10 @@ take a ROM is opened instead, and says so.
 ## Art and info
 
 `data/catalog/GameArt.kt` asks the services in turn until a game has a cover, and keeps what it finds
-on the phone (`files/catalog/art/`, `files/catalog/info.json`). The home starts the fetch by itself
+on the phone (`files/catalog/art/`, `files/catalog/info.json`, with `info.json.bak` the last whole copy:
+nothing is fetched or written before the file is read, an entry that cannot be read is skipped, and a
+file that cannot be read at all is kept aside as `info.json.broken` and the copy read instead; a game
+whose art file is still in the folder but missing from the list gets it back, with no network). The home starts the fetch by itself
 for the games without art, a moment after it opens, when the phone is on an unmetered network
 (Wi-Fi); Settings → Games → Fetch art runs it on any network.
 

@@ -13,6 +13,8 @@ import com.nx.android.data.catalog.EmulatorLauncher
 import com.nx.android.data.catalog.GameArt
 import com.nx.android.data.catalog.LaunchResult
 import com.nx.android.data.catalog.PosterSearch
+import com.nx.android.data.catalog.RommLibrary
+import com.nx.android.data.discover.GameDownloads
 import com.nx.android.data.catalog.RomLibrary
 import com.nx.android.data.ports.PortApps
 import com.nx.android.domain.catalog.AndroidGame
@@ -81,6 +83,8 @@ class GamesViewModel @Inject constructor(
     val apps: AndroidGames,
     val emulators: EmulatorLauncher,
     val art: GameArt,
+    val romm: RommLibrary,
+    val downloads: GameDownloads,
     private val portApps: PortApps,
 ) : ViewModel() {
 
@@ -99,6 +103,8 @@ class GamesViewModel @Inject constructor(
     var optionsKey by mutableStateOf<String?>(null)
     /** The game whose poster picker is open (null when none is). */
     var posterKey by mutableStateOf<String?>(null)
+    /** The RomM library page is open. */
+    var rommOpen by mutableStateOf(false)
     /** The game whose launch splash is up (null when none is). */
     var splash by mutableStateOf<GameItem?>(null)
     /** The Android-games picker is open (the home's empty state opens it). */
@@ -165,7 +171,8 @@ class GamesViewModel @Inject constructor(
      * on Wi-Fi (or another unmetered network). A game every service missed is asked again after a week.
      */
     fun fetchMissingArtQuietly() {
-        if (!art.metered()) fetchMissingArt()
+        // the art still on the phone comes back on any network; the services are asked on Wi-Fi only
+        if (art.metered()) art.restore(items.map(::artRequest)) else fetchMissingArt()
     }
 
     /** The poster picker's search: [term] is the name the player typed (the game's own at first). */

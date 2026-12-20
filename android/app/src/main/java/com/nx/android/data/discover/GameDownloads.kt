@@ -225,6 +225,30 @@ class GameDownloads @Inject constructor(
         }
     }
 
+    /**
+     * Downloads [url] into [dest] with the server's own [headers] (a RomM server's token), in the
+     * background with the others (the same notification, resume and cancel); [after] turns the finished
+     * file into the result (unpacking it, adding it to the library). A second start of [key] does nothing.
+     */
+    fun startTo(
+        key: String,
+        name: String,
+        url: String,
+        headers: Map<String, String>,
+        size: Long,
+        dest: File,
+        after: (File) -> DownloadResult = { DownloadResult.Done(it) },
+    ) {
+        inBackground(key, name, DownloadProgress(0, size)) { k ->
+            dest.parentFile?.mkdirs()
+            transfer(url, "", "", dest, k, size, headers)
+            after(dest)
+        }
+    }
+
+    /** Shows that [key]'s finished download is being unpacked (the progress bar turns to "unpacking"). */
+    fun unpacking(key: String) = progress(key, DownloadProgress(0, 0, unpacking = true))
+
     /** Where a port app's APK is kept until it is installed (the FileProvider shares this folder). */
     fun apkFile(name: String): File = File(File(ctx.cacheDir, "port-apks"), DiscoverFiles.safeName(name, "port.apk"))
 
@@ -284,7 +308,15 @@ class GameDownloads @Inject constructor(
     }
 
     /** The bytes of [url] into [dest]: a .part file first, resumed when the line drops. */
-    private fun transfer(url: String, user: String, pass: String, dest: File, key: String, sizeHint: Long) {
+    private fun transfer(
+        url: String,
+        user: String,
+        pass: String,
+        dest: File,
+        key: String,
+        sizeHint: Long,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ) {
         val part = File(dest.path + ".part")
         var attempt = 0
         var lastEmit = 0L
@@ -292,7 +324,7 @@ class GameDownloads @Inject constructor(
             while (true) {
                 if (cancelled[key] == true) throw IOException("cancelled")
                 val have = if (part.isFile) part.length() else 0L
-                val headers = if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap()
+                val headers = extraHeaders + (if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap())
                 val conn = DiscoverHttp.open(url, user, pass, headers)
                 try {
                     val code = conn.responseCode
