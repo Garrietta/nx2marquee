@@ -402,6 +402,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // the built-in player's process died on its own since the last look: say so, with a report to send
+        com.nx.android.feature.player.PlayerCrashes.check(this)
         onboarding.storageOk = storageGranted()   // the permission may have been given in the background
         onboarding.batteryOk = batteryUnrestricted()   // so may the battery exemption
         // 回到前台：顶栏胶囊的两个事实重读一遍（玩家可能在后台改了文件）

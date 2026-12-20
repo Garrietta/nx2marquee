@@ -34,6 +34,7 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val LANG = "lang"
         // the Switch home's theme: "white" (Basic White) or "black" (Basic Black)
         const val THEME = "theme"
+        const val TILES = "home.tiles"
         // the library's memory
         const val LIB_CONFIGS = "lib.configs"
         const val LIB_PORTS = "lib.ports"
@@ -97,6 +98,15 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun writeThemeMode(mode: String) {
         themeMode = mode
         prefs.edit().putString(THEME, mode).apply()
+    }
+
+    /** The home's game tiles (Settings > About): "box", the upright game case, or "icon", a squircle icon. */
+    var tileStyle by mutableStateOf(prefs.getString(TILES, "box") ?: "box")
+        private set
+
+    fun writeTileStyle(style: String) {
+        tileStyle = style
+        prefs.edit().putString(TILES, style).apply()
     }
 
 

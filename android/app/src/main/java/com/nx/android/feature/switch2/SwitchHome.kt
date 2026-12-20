@@ -97,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -114,6 +115,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -179,11 +184,19 @@ private val PANEL_H = 56.dp
 private val PANEL_GAP = 8.dp
 
 /** Room above and below the cards inside the rail, for the zoom and the ring to grow into. */
-private val RAIL_PAD = 14.dp
+private val RAIL_PAD = 20.dp
 
-/** The focus ring: [RING_GAP] off the case's outline, [RING_WIDTH] wide. */
+/** The focus halo: a red ring [RING_GAP] off the card's outline, [RING_WIDTH] wide, in a soft red glow [GLOW] wide. */
 private val RING_GAP = 3.dp
 private val RING_WIDTH = 3.5.dp
+private val GLOW = 12.dp
+
+/** The halo's two reds: the Switch's own and a lighter one the ring breathes towards. */
+private val HaloRed = Color(0xFFE60012)
+private val HaloRedLight = Color(0xFFFF4757)
+
+/** The icon tiles' corner: a squircle (a superellipse of this power), as on the Switch home and SwitchUNative. */
+private const val SQUIRCLE_POWER = 4.6
 
 /** The long side a rail cover is decoded at, and the size an app icon is drawn at. */
 private const val ART_PX = 720
@@ -204,6 +217,29 @@ private object GameCaseShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = min(size.width, size.height) * CASE_CORNER
         return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r, r)))
+    }
+}
+
+/**
+ * The icon tiles' squircle: a superellipse, smoother at the corners than a rounded rectangle, the shape
+ * the Switch home's icons (and SwitchUNative's) have. The halo follows it like the case's outline.
+ */
+private object SquircleShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val a = size.width / 2f
+        val b = size.height / 2f
+        val path = Path()
+        val steps = 96
+        for (i in 0..steps) {
+            val t = 2.0 * Math.PI * i / steps
+            val c = Math.cos(t)
+            val s = Math.sin(t)
+            val x = a + a * Math.signum(c) * Math.pow(Math.abs(c), 2.0 / SQUIRCLE_POWER)
+            val y = b + b * Math.signum(s) * Math.pow(Math.abs(s), 2.0 / SQUIRCLE_POWER)
+            if (i == 0) path.moveTo(x.toFloat(), y.toFloat()) else path.lineTo(x.toFloat(), y.toFloat())
+        }
+        path.close()
+        return Outline.Generic(path)
     }
 }
 
@@ -279,10 +315,12 @@ fun SwitchRail(
         }
     }
     val userScroll = { dragged.value || flinging.value }
+    // the player's tiles (Settings > About): upright game boxes, or square icons with the squircle's corners
+    val icons = viewModel.iconTiles
     if (vertical) {
-        StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
+        StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
     } else {
-        ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll)
+        ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
     }
 }
 
@@ -309,6 +347,7 @@ private fun ShelfRail(
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
     userScroll: () -> Boolean,
+    icons: Boolean,
 ) {
     val layout = LocalWindowLayout.current
     val shell = LocalShellInsets.current
@@ -323,16 +362,18 @@ private fun ShelfRail(
         val lead = layout.gutter + 6.dp + insetStart
         // how many cards the row shows: the cover screen ~1.75, the unfolded screen upright ~2.6,
         // on its side ~3.9 — the games stay the biggest things on the screen
+        // (the square icons: a few more across, still larger than the Switch home's own)
         val perRow = when {
-            narrow -> 1.75f
-            maxWidth < 840.dp -> 2.6f
-            maxWidth < 1200.dp -> 3.9f
-            else -> 5f
+            narrow -> if (icons) 2.1f else 1.75f
+            maxWidth < 840.dp -> if (icons) 3.1f else 2.6f
+            maxWidth < 1200.dp -> if (icons) 4.4f else 3.9f
+            else -> if (icons) 5.6f else 5f
         }
+        val ratio = if (icons) 1f else CARD_RATIO
         val byWidth = (maxWidth - lead) / perRow - gap
-        val byHeight = (maxHeight - TITLE_H - RAIL_PAD * 2 - PANEL_GAP - PANEL_H - 16.dp) / CARD_RATIO
+        val byHeight = (maxHeight - TITLE_H - RAIL_PAD * 2 - PANEL_GAP - PANEL_H - 16.dp) / ratio
         val cardW = minOf(byWidth, byHeight).coerceAtLeast(96.dp)
-        val cardH = cardW * CARD_RATIO
+        val cardH = cardW * ratio
         val railH = TITLE_H + cardH + RAIL_PAD * 2
         val blockH = railH + PANEL_GAP + PANEL_H
         val top = ((maxHeight - blockH) / 2).coerceAtLeast(0.dp)
@@ -354,6 +395,7 @@ private fun ShelfRail(
                         viewModel, entry, index, focusIdx, railFocused,
                         cardW = cardW, cardH = cardH,
                         onFocusChange = onFocusChange, onLaunch = onLaunch, onOpenPorts = onOpenPorts,
+                        icons = icons,
                     )
                 }
             }
@@ -388,6 +430,7 @@ private fun StackRail(
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
     userScroll: () -> Boolean,
+    icons: Boolean,
 ) {
     val layout = LocalWindowLayout.current
     val shell = LocalShellInsets.current
@@ -399,10 +442,11 @@ private fun StackRail(
         val gap = 20.dp
         val top = 22.dp
         // a little under half the width, and short enough that the next case shows under the focused one
-        val byWidth = (maxWidth - start - end) * 0.46f
-        val byHeight = (maxHeight - top - 120.dp) / CARD_RATIO
+        val ratio = if (icons) 1f else CARD_RATIO
+        val byWidth = (maxWidth - start - end) * (if (icons) 0.44f else 0.46f)
+        val byHeight = (maxHeight - top - 120.dp) / ratio
         val cardW = minOf(byWidth, byHeight).coerceAtLeast(96.dp)
-        val cardH = cardW * CARD_RATIO
+        val cardH = cardW * ratio
         // room after the last case, so it too can come up to the top (and clear the dock)
         val trail = maxOf(maxHeight - top - cardH, shell.bottom + 16.dp)
         val stepPx = with(density) { (cardH + gap).toPx() }
@@ -419,7 +463,7 @@ private fun StackRail(
                 Row(Modifier.fillMaxWidth().padding(start = start, end = end)) {
                     RailCard(
                         viewModel, entry, index, focusIdx, railFocused, cardW, cardH,
-                        onFocusChange, onLaunch, onOpenPorts, titleAbove = false,
+                        onFocusChange, onLaunch, onOpenPorts, titleAbove = false, icons = icons,
                     )
                     Spacer(Modifier.width(18.dp))
                     FloatingInfo(viewModel, entry, focused, cardH, onLaunch, onOpenPorts)
@@ -739,6 +783,7 @@ private fun RailCard(
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
     titleAbove: Boolean = true,
+    icons: Boolean = false,
 ) {
     val focused = railFocused && index == focusIdx
     val playLabel = stringResource(R.string.games_play)
@@ -749,10 +794,11 @@ private fun RailCard(
             onClickLabel = playLabel, onLongClickLabel = optionsLabel,
             onClick = { if (focused) onLaunch(entry.item) else onFocusChange(index) },
             onLongClick = { onFocusChange(index); viewModel.optionsKey = entry.item.key },
-        ) { GameFace(viewModel, entry.item, cardW, cardH) }
+            icons = icons,
+        ) { GameFace(viewModel, entry.item, cardW, cardH, icons) }
         RecentPlays.RailEntry.AllPorts -> GameBoxFrame(
             title = stringResource(R.string.home_all_ports), focused = focused,
-            cardW = cardW, cardH = cardH, titleAbove = titleAbove,
+            cardW = cardW, cardH = cardH, titleAbove = titleAbove, icons = icons,
             onClickLabel = stringResource(R.string.home_open), onLongClickLabel = null,
             onClick = { if (focused) onOpenPorts() else onFocusChange(index) },
             onLongClick = null,
@@ -763,7 +809,7 @@ private fun RailCard(
 /**
  * One rail item: the title above the card's top-left edge (only while focused, its space always
  * reserved so the rail never shifts) and the case itself — zoomed with a FastOutSlowIn ease while
- * focused, squeezed a touch while pressed, the cyan ring traced around its own outline.
+ * focused, squeezed a touch while pressed, the red halo (a ring in a soft glow) traced around its own outline.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -777,8 +823,10 @@ private fun GameBoxFrame(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     titleAbove: Boolean = true,
+    icons: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val shape: Shape = if (icons) SquircleShape else GameCaseShape
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val zoom = animateFloatAsState(if (focused) FOCUS_SCALE else 1f, tween(180, easing = FastOutSlowInEasing), label = "focusZoom")
@@ -820,14 +868,15 @@ private fun GameBoxFrame(
                     scaleY = s
                 }
                 .caseOutline(
-                    shape = GameCaseShape,
+                    shape = shape,
                     hairline = hairline,
                     ring = {
                         val p = pulse?.value ?: 0f
-                        lerp(NxPalette.FocusCyan, NxPalette.FocusCyanBright, p).copy(alpha = shown.value * (0.72f + 0.28f * p))
+                        lerp(HaloRed, HaloRedLight, p).copy(alpha = shown.value * (0.8f + 0.2f * p))
                     },
+                    glow = { shown.value * (0.38f + 0.22f * (pulse?.value ?: 0f)) },
                 )
-                .clip(GameCaseShape)
+                .clip(shape)
                 .background(NxPalette.Surface)
                 .combinedClickable(
                     interactionSource = interaction,
@@ -857,7 +906,7 @@ private fun focusPulse(): State<Float> =
  * [RING_GAP]: the outline is stroked wide, then everything within [RING_GAP] of it (and inside it) is
  * cleared — an exact offset of whatever shape the case has, corners and all.
  */
-private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Color): Modifier = drawWithCache {
+private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Color, glow: () -> Float = { 0f }): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     val gap = RING_GAP.toPx()
@@ -868,7 +917,21 @@ private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Colo
     val inner = Stroke(width = 2f * gap, join = StrokeJoin.Round)
     val hair = Stroke(width = 1.dp.toPx())
     val layer = Paint()
+    // the halo's glow: the outline stroked wide in red and blurred, drawn under the card
+    val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2f * (gap + width) + GLOW.toPx() * 0.6f
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        color = HaloRed.toArgb()
+        maskFilter = android.graphics.BlurMaskFilter(GLOW.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    val glowPath = path.asAndroidPath()
     onDrawWithContent {
+        val g = glow()
+        if (g > 0.01f) {
+            glowPaint.alpha = (255 * g.coerceIn(0f, 1f)).toInt()
+            drawIntoCanvas { it.nativeCanvas.drawPath(glowPath, glowPaint) }
+        }
         drawContent()
         drawPath(path, hairline, style = hair)
         val color = ring()
@@ -914,17 +977,19 @@ private val faces = object : LruCache<String, Face>(96 * 1024 * 1024) {
 
 /** A game's face on its card, with the red banner along the case's top. */
 @Composable
-private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: Dp, cardH: Dp) {
+private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: Dp, cardH: Dp, icons: Boolean = false) {
     val face = rememberFace(viewModel, item)
-    val banner = cardH * BANNER_SHARE
+    // the icon tiles carry no case banner: the art fills the squircle, cropped from a little above its middle,
+    // where a poster's name and characters usually are
+    val banner = if (icons) 0.dp else cardH * BANNER_SHARE
     val ownBanner = (face as? Face.Art)?.ownBanner == true
     when (val f = face) {
-        is Face.Art -> ArtFace(f.image, bannerInset = if (f.ownBanner) 0.dp else banner)
+        is Face.Art -> ArtFace(f.image, bannerInset = if (f.ownBanner || icons) 0.dp else banner, icons = icons)
         is Face.AppIcon -> MadeCover(item, f.image, f.tone, cardW, cardH, banner)
         Face.Words -> MadeCover(item, null, null, cardW, cardH, banner)
         Face.Blank -> {}
     }
-    if (!ownBanner) CaseBanner(banner)
+    if (!ownBanner && !icons) CaseBanner(banner)
 }
 
 /** A game's face: its cover, else its app's icon, else its name — from the session's cache when it is there. */
@@ -968,11 +1033,12 @@ private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: Strin
 
 /** A cover, filling the case under its banner (cropped to the case's shape, never stretched). */
 @Composable
-private fun BoxScope.ArtFace(image: ImageBitmap, bannerInset: Dp) {
+private fun BoxScope.ArtFace(image: ImageBitmap, bannerInset: Dp, icons: Boolean = false) {
     Image(
         image, null,
         Modifier.matchParentSize().padding(top = bannerInset),
         contentScale = ContentScale.Crop,
+        alignment = if (icons) BiasAlignment(0f, -0.35f) else Alignment.Center,
         filterQuality = FilterQuality.High,
     )
 }

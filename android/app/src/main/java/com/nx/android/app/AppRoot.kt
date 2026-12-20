@@ -915,6 +915,8 @@ fun MainScreen(
                         games = gamesViewModel,
                         themeMode = themeMode,
                         onThemeMode = { prefs.writeThemeMode(it.key) },
+                        tileStyle = prefs.tileStyle,
+                        onTileStyle = { prefs.writeTileStyle(it) },
                     )
 
                     // 常见问题页：也在 sheet 里，关掉才回到底下的页面

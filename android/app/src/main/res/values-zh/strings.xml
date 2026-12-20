@@ -1284,4 +1284,12 @@
     <string name="player_error_other">游戏已停止（错误 %1$d）。</string>
     <string name="games_builtin">内置（%1$s）</string>
     <string name="games_builtin_hint">在 Marquee 里直接游玩，不需要模拟器应用。存档和即时存档保存在手机存储的 Marquee 文件夹；BIOS 文件放在 Marquee/BIOS。</string>
+    <string name="set_tiles_title">游戏图块</string>
+    <string name="set_tiles_box">游戏盒</string>
+    <string name="set_tiles_icon">图标</string>
+    <string name="set_tiles_note">主页上的游戏显示为竖立的游戏盒，或圆角方形图标。</string>
+    <string name="player_crash_title">游戏意外停止了</string>
+    <string name="player_crash_body">内置播放器发生了 %1$s。带日志的报告已保存在 %2$s。可以复制下来发给开发者。</string>
+    <string name="player_crash_copy">复制报告</string>
+    <string name="player_crash_copied">报告已复制</string>
 </resources>

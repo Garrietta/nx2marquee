@@ -35,6 +35,7 @@ import com.nx.android.domain.emulation.PadLayouts
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.LibretroDroid
+import com.swordfish.libretrodroid.NxLog
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import java.io.File
@@ -60,6 +61,7 @@ class RetroActivity : ComponentActivity() {
         private const val EXTRA_TITLE = "title"
         private const val PREFS = "retro"
         private const val PREF_PAD = "pad.visible"
+        private const val LOG = "MarqueePlayer"
 
         fun intent(ctx: Context, path: String, systemId: String, title: String): Intent =
             Intent(ctx, RetroActivity::class.java)
@@ -118,6 +120,7 @@ class RetroActivity : ComponentActivity() {
         title = intent.getStringExtra(EXTRA_TITLE) ?: stem
         files = RetroFiles(this, system)
         padWanted = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_PAD, true)
+        startDiagnostics(path)
 
         root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
         overlay = ComposeView(this).apply {
@@ -174,15 +177,44 @@ class RetroActivity : ComponentActivity() {
                     val game = files.gameFile(rom)
                     val sram = files.sramFile(stem).takeIf { it.isFile }?.readBytes()
                     val resume = if (system.core.resume) files.resumeFile(stem).takeIf { it.isFile }?.readBytes() else null
-                    hasSlot = files.slotFile(stem).isFile
                     Triple(game, sram, resume)
                 }
             }
             prepared.onFailure { error = it.message ?: it.toString(); loading = false; return@launch }
+            hasSlot = files.slotFile(stem).isFile
             val (game, sram, resume) = prepared.getOrThrow()
-            attach(coreFile, game, sram, resume)
+            NxLog.i(LOG, "starting ${system.core.id} on ${game.absolutePath} (${game.length()} bytes)")
+            runCatching { attach(coreFile, game, sram, resume) }.onFailure {
+                NxLog.e(LOG, "could not start the game", it)
+                error = getString(R.string.player_error_other, -1) + "\n" + it
+                loading = false
+            }
         }
     }
+
+    // ---- diagnostics: the player's log and crash notes in Marquee/Logs (PlayerCrashes) ----
+
+    private var logcat: java.lang.Process? = null
+
+    private fun startDiagnostics(path: String) {
+        PlayerCrashes.installHandler(this) { "${system.core.name} (${system.systemId}) on $path" }
+        runCatching {
+            val logs = PlayerCrashes.logsDir(this)
+            @Suppress("DEPRECATION")
+            val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+            File(logs, "player-session.txt").writeText(
+                "app $version, core ${system.core.id} (${system.core.library}), system ${system.systemId}, game $path"
+            )
+            val log = File(logs, "player.log")
+            log.delete()
+            // this process's own lines, the runner's and the core's included (the runner logs in full for the
+            // game's start: see the first frame below), to the file as they come; a crash's last lines land there
+            logcat = ProcessBuilder("logcat", "-v", "threadtime", "--pid=${Process.myPid()}", "-f", log.absolutePath)
+                .redirectErrorStream(true).start()
+        }
+        NxLog.enabled = true
+    }
+
 
     private fun attach(coreFile: File, game: File, sram: ByteArray?, resume: ByteArray?) {
         val data = GLRetroViewData(this).apply {
@@ -229,6 +261,9 @@ class RetroActivity : ComponentActivity() {
             view.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             loaded = true
             loading = false
+            NxLog.i(LOG, "first frame")
+            // the start is what a report needs; the rest of the session logs errors only
+            lifecycleScope.launch { kotlinx.coroutines.delay(20_000); NxLog.enabled = false }
             if (resume != null) {
                 val ok = withContext(Dispatchers.IO) { runCatching { view.unserializeState(resume) }.getOrDefault(false) }
                 if (ok) toast(getString(R.string.player_resumed))
@@ -484,7 +519,12 @@ class RetroActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         // the player's own process: gone with the game, so the next game starts on a clean slate
-        if (isFinishing) Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+        if (isFinishing) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                runCatching { logcat?.destroy() }
+                Process.killProcess(Process.myPid())
+            }, 300)
+        }
     }
 
     private fun immersive() {

@@ -128,7 +128,9 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    discover: DiscoverViewModel? = null,
                    games: GamesViewModel? = null,
                    themeMode: SwitchThemeMode = SwitchThemeMode.WHITE,
-                   onThemeMode: (SwitchThemeMode) -> Unit = {}) {
+                   onThemeMode: (SwitchThemeMode) -> Unit = {},
+                   tileStyle: String = "box",
+                   onTileStyle: (String) -> Unit = {}) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -169,7 +171,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
-                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode)
+                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode, tileStyle, onTileStyle)
                     }
                 }
             }
@@ -340,6 +342,7 @@ private fun DriversSection(drivers: List<Driver>, repository: DriverRepository, 
 private fun AboutSection(
     ob: OnboardingState, update: UpdateViewModel, actions: AppActions,
     themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
+    tileStyle: String = "box", onTileStyle: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val locale = LocalAppLocale.current
@@ -370,6 +373,16 @@ private fun AboutSection(
         note = stringResource(R.string.set_theme_note),
         onPrev = { onThemeMode(step(themeModes, themeMode, -1)) },
         onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    // nx2marquee: the home's game tiles, upright game boxes or squircle icons
+    val tileStyles = listOf("box", "icon")
+    ChoiceRow(
+        title = stringResource(R.string.set_tiles_title),
+        value = stringResource(if (tileStyle == "icon") R.string.set_tiles_icon else R.string.set_tiles_box),
+        note = stringResource(R.string.set_tiles_note),
+        onPrev = { onTileStyle(step(tileStyles, tileStyle, -1)) },
+        onNext = { onTileStyle(step(tileStyles, tileStyle, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里

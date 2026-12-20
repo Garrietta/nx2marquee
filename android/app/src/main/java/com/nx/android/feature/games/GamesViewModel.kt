@@ -138,6 +138,9 @@ class GamesViewModel @Inject constructor(
      * the library and on the launch, and the art services are asked by it; a game with no cover yet is
      * asked again under it.
      */
+    /** The home shows its games as squircle icons rather than upright game boxes (Settings > About). */
+    val iconTiles: Boolean get() = prefs.tileStyle == "icon"
+
     fun rename(item: GameItem, to: String?) {
         val own = item.renamed(null).title
         val name = to?.trim()?.takeIf { it.isNotEmpty() && it != own }
