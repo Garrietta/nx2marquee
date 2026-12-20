@@ -26,7 +26,35 @@ import java.util.Locale
 object PlayerCrashes {
 
     private const val PREFS = "retro"
-    private const val SEEN = "crash.seen"
+    // (a new key: the crashes before the log reading below are reported once more, with it)
+    private const val SEEN = "crash.seen.2"
+
+    /** The player's notes inside the app's own files, which every process of the app can always write. */
+    private fun ownDir(ctx: Context): File = File(ctx.filesDir, "player-logs").apply { mkdirs() }
+
+    /** The step the player's process last reached ([step]): a crash's report says how far the start got. */
+    @Volatile var lastStep: String = "process start"
+        private set
+
+    /**
+     * The player's process reached [name]: noted in the app's own files and in Android's record of the process
+     * (its state summary, kept with the exit record: it outlives the process even when no file could be written).
+     */
+    fun step(ctx: Context, name: String) {
+        lastStep = name
+        runCatching {
+            File(ownDir(ctx), "steps.txt").appendText("${System.currentTimeMillis()} ${android.os.Process.myPid()} $name\n")
+        }
+        if (Build.VERSION.SDK_INT >= 30) runCatching {
+            ctx.getSystemService(ActivityManager::class.java).setProcessStateSummary(name.take(120).toByteArray())
+        }
+    }
+
+    /** A new player process starts its notes afresh. */
+    fun startSteps(ctx: Context) {
+        runCatching { File(ownDir(ctx), "steps.txt").writeText("") }
+        step(ctx, "process start")
+    }
 
     /** The folder the player's logs go to (the same Marquee folder as the saves; the app's own when not writable). */
     fun logsDir(ctx: Context): File {
@@ -39,13 +67,19 @@ object PlayerCrashes {
     fun installHandler(ctx: Context, what: () -> String) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            runCatching {
-                val text = buildString {
-                    appendLine("Marquee built-in player: ${what()}")
-                    appendLine("Thread: ${thread.name}")
-                    appendLine(e.stackTraceToString())
-                }
-                File(logsDir(ctx), "player-exception.txt").writeText(text)
+            val text = buildString {
+                appendLine("Marquee built-in player: ${what()}")
+                appendLine("Last step: $lastStep")
+                appendLine("Thread: ${thread.name}")
+                appendLine(e.stackTraceToString())
+            }
+            // the app's own files first (always writable), then the shared Logs folder
+            runCatching { File(ownDir(ctx), "exception.txt").writeText(text) }
+            runCatching { File(logsDir(ctx), "player-exception.txt").writeText(text) }
+            if (Build.VERSION.SDK_INT >= 30) runCatching {
+                val top = e.stackTrace.firstOrNull()?.let { " @${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: ""
+                ctx.getSystemService(ActivityManager::class.java)
+                    .setProcessStateSummary("$lastStep | ${e.javaClass.simpleName}: ${e.message}$top".take(127).toByteArray())
             }
             previous?.uncaughtException(thread, e)
         }
@@ -71,7 +105,7 @@ object PlayerCrashes {
             )
         }.maxByOrNull { it.timestamp } ?: return
         val logs = logsDir(activity)
-        val report = report(crash, logs)
+        val report = report(activity, crash, logs)
         val file = File(logs, "player-crash.txt")
         runCatching { file.writeText(report) }
         val kind = when (crash.reason) {
@@ -92,18 +126,43 @@ object PlayerCrashes {
             .show()
     }
 
-    private fun report(e: ApplicationExitInfo, logs: File): String = buildString {
+    private fun report(ctx: Context, e: ApplicationExitInfo, logs: File): String = buildString {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(e.timestamp))
         appendLine("Marquee built-in player crash report")
         appendLine("When: $time")
         appendLine("Reason: ${e.reason} (${reasonName(e.reason)}), status ${e.status}, importance ${e.importance}")
         appendLine("Description: ${e.description}")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        @Suppress("DEPRECATION")
+        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
+        appendLine("App: $version, process ${e.processName}, pid ${e.pid}")
+        e.processStateSummary?.let { appendLine("Last step (Android's record): ${String(it)}") }
         File(logs, "player-session.txt").takeIf { it.isFile }?.let { appendLine("Session: ${it.readText().trim()}") }
-        File(logs, "player-exception.txt").takeIf { it.isFile && it.lastModified() >= e.timestamp - 60_000 }?.let {
+        File(ownDir(ctx), "steps.txt").takeIf { it.isFile }?.let {
+            appendLine()
+            appendLine("== Steps of the last player process")
+            it.readLines().takeLast(40).forEach { l -> appendLine(l) }
+        }
+        val exception = listOf(File(ownDir(ctx), "exception.txt"), File(logs, "player-exception.txt"))
+            .firstOrNull { it.isFile && it.lastModified() >= e.timestamp - 60_000 }
+        exception?.let {
             appendLine()
             appendLine("== Java exception")
             appendLine(it.readText())
+        }
+        // Android's own log: the app reads its own lines, the player's process's included (its FATAL EXCEPTION
+        // with the whole stack), as long as the phone still holds them
+        val own = logcat("-d", "-b", "main,system,crash", "-v", "threadtime", "--pid=${e.pid}")
+        if (own.isNotBlank()) {
+            appendLine()
+            appendLine("== Android log of the player's process (pid ${e.pid})")
+            own.lines().takeLast(300).forEach { appendLine(it) }
+        }
+        val crashes = logcat("-d", "-b", "crash", "-v", "threadtime")
+        if (crashes.isNotBlank()) {
+            appendLine()
+            appendLine("== Android's crash log (this app)")
+            crashes.lines().takeLast(150).forEach { appendLine(it) }
         }
         val trace = runCatching { e.traceInputStream?.use { readTrace(it, e.reason) } }.getOrNull()
         if (!trace.isNullOrBlank()) {
@@ -117,6 +176,14 @@ object PlayerCrashes {
             log.readLines().takeLast(400).forEach { appendLine(it) }
         }
     }
+
+    /** The output of logcat over the app's own lines, empty when it cannot run. */
+    private fun logcat(vararg args: String): String = runCatching {
+        val p = ProcessBuilder(listOf("logcat") + args).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().use { it.readText() }
+        p.waitFor()
+        out.take(400_000)
+    }.getOrDefault("")
 
     /**
      * A native crash's trace is the tombstone in its protobuf form: its readable strings (the signal, the abort

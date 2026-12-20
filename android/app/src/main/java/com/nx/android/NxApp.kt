@@ -19,7 +19,13 @@ class NxApp : Application() {
     @Inject lateinit var locale: AppLocale
 
     override fun onCreate() {
+        // The built-in player's process: its crash notes start before anything else runs in it (PlayerCrashes)
+        if (Application.getProcessName()?.endsWith(":retro") == true) {
+            com.nx.android.feature.player.PlayerCrashes.startSteps(this)
+            com.nx.android.feature.player.PlayerCrashes.installHandler(this) { "the player's process" }
+        }
         super.onCreate()
+        if (Application.getProcessName()?.endsWith(":retro") == true) com.nx.android.feature.player.PlayerCrashes.step(this, "application ready")
         AppProcess.markStarted()
         // The Peanuts Native engine Marquee carries (peanuts/README.md): its application's start, in every process
         dev.nxnative.android.PeanutsEmbed.install(this)

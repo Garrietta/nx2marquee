@@ -102,7 +102,21 @@ class RetroActivity : ComponentActivity() {
     private val heldMenuKeys = HashSet<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        PlayerCrashes.step(this, "activity create")
         super.onCreate(savedInstanceState)
+        try {
+            create()
+        } catch (t: Throwable) {
+            // whatever stops the page from starting is shown and noted, not a crash
+            PlayerCrashes.step(this, "create failed: ${t.javaClass.simpleName}")
+            NxLog.e(LOG, "the player could not start", t)
+            runCatching { java.io.File(PlayerCrashes.logsDir(this), "player-exception.txt").writeText(t.stackTraceToString()) }
+            Toast.makeText(this, "The player could not start: $t", Toast.LENGTH_LONG).show()
+            finish()
+        }
+    }
+
+    private fun create() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply {
@@ -110,6 +124,7 @@ class RetroActivity : ComponentActivity() {
             }
         }
         immersive()
+        PlayerCrashes.step(this, "window ready")
 
         val path = intent.getStringExtra(EXTRA_PATH)
         val found = intent.getStringExtra(EXTRA_SYSTEM)?.let { BuiltInCores.forSystem(it) }
@@ -121,6 +136,7 @@ class RetroActivity : ComponentActivity() {
         files = RetroFiles(this, system)
         padWanted = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_PAD, true)
         startDiagnostics(path)
+        PlayerCrashes.step(this, "diagnostics on (${system.core.id})")
 
         root = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
         overlay = ComposeView(this).apply {
@@ -144,6 +160,7 @@ class RetroActivity : ComponentActivity() {
         }
         root.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        PlayerCrashes.step(this, "page shown")
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placePicture() }
         // the overlay is in the way only while it shows something: otherwise touches reach the pad and the game
         lifecycleScope.launch {
@@ -182,6 +199,7 @@ class RetroActivity : ComponentActivity() {
             }
             prepared.onFailure { error = it.message ?: it.toString(); loading = false; return@launch }
             hasSlot = files.slotFile(stem).isFile
+            PlayerCrashes.step(this@RetroActivity, "files ready")
             val (game, sram, resume) = prepared.getOrThrow()
             NxLog.i(LOG, "starting ${system.core.id} on ${game.absolutePath} (${game.length()} bytes)")
             runCatching { attach(coreFile, game, sram, resume) }.onFailure {
@@ -197,7 +215,6 @@ class RetroActivity : ComponentActivity() {
     private var logcat: java.lang.Process? = null
 
     private fun startDiagnostics(path: String) {
-        PlayerCrashes.installHandler(this) { "${system.core.name} (${system.systemId}) on $path" }
         runCatching {
             val logs = PlayerCrashes.logsDir(this)
             @Suppress("DEPRECATION")
@@ -232,8 +249,10 @@ class RetroActivity : ComponentActivity() {
                 else -> ShaderConfig.Sharp
             }
         }
+        PlayerCrashes.step(this, "creating the runner")
         val view = GLRetroView(this, data)
         retroView = view
+        PlayerCrashes.step(this, "runner created")
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val pad = PadView(this, system.pad, object : PadView.Output {
             override fun key(code: Int, down: Boolean) =
@@ -244,7 +263,9 @@ class RetroActivity : ComponentActivity() {
         padView = pad
         root.addView(pad, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         showPad()
+        PlayerCrashes.step(this, "pad shown")
         lifecycle.addObserver(view)
+        PlayerCrashes.step(this, "core created")
 
         lifecycleScope.launch {
             view.getGLRetroErrors().collect { code ->
@@ -262,6 +283,7 @@ class RetroActivity : ComponentActivity() {
             loaded = true
             loading = false
             NxLog.i(LOG, "first frame")
+            PlayerCrashes.step(this@RetroActivity, "playing")
             // the start is what a report needs; the rest of the session logs errors only
             lifecycleScope.launch { kotlinx.coroutines.delay(20_000); NxLog.enabled = false }
             if (resume != null) {
@@ -381,7 +403,7 @@ class RetroActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         // the screen touched again: the touch pad comes back (not on the DS and 3DS, whose screen is the game's)
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && padHiddenForController && !menuOpen && !system.tall) {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && padHiddenForController && !menuOpen && ::system.isInitialized && !system.tall) {
             padHiddenForController = false
             showPad()
         }
@@ -484,7 +506,7 @@ class RetroActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         val view = retroView
-        if (view != null && loaded && !quitting && system.core.resume) {
+        if (view != null && loaded && !quitting && ::system.isInitialized && system.core.resume) {
             runCatching {
                 val state = view.serializeState(useEmulationThread = false)
                 if (state.isNotEmpty()) writeAtomically(files.resumeFile(stem), state)
@@ -501,7 +523,7 @@ class RetroActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // Another game: this one is saved, then the player starts over on the new one (in the same process; the
         // runner unloads the old core when its view goes).
-        if (intent.getStringExtra(EXTRA_PATH) == romPath) return
+        if (::romPath.isInitialized && intent.getStringExtra(EXTRA_PATH) == romPath) return
         val view = retroView
         lifecycleScope.launch {
             if (view != null && loaded) withContext(Dispatchers.IO) { saveAll(view, onEmulationThread = true) }
