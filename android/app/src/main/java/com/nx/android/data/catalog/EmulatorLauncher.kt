@@ -18,6 +18,7 @@ import com.nx.android.domain.catalog.EmulatorRecipe
 import com.nx.android.domain.catalog.EmulatorRecipes
 import com.nx.android.domain.catalog.GameSystem
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.NxRedux
 import com.nx.android.domain.catalog.RomFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -55,6 +56,19 @@ class EmulatorLauncher @Inject constructor(
 ) {
     private companion object {
         const val CHOICES = "catalog.emulators"
+        const val NXREDUX_FOLDER = "catalog.nxredux.folder"
+    }
+
+    /**
+     * The folder the player added to NX Redux that holds their ROMs (empty: the top folder of the ROM's
+     * storage, such as /storage/emulated/0/ROMs).
+     */
+    var nxReduxFolder by mutableStateOf(prefs.str(NXREDUX_FOLDER))
+        private set
+
+    fun setNxReduxFolder(path: String) {
+        nxReduxFolder = path.trim()
+        prefs.put(NXREDUX_FOLDER, nxReduxFolder)
     }
 
     /** The installed package of each known emulator, by its recipe id. */
@@ -110,12 +124,13 @@ class EmulatorLauncher @Inject constructor(
         ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrNull()
 
-    /** Hands [rom] to its system's emulator. */
-    fun launch(rom: RomFile): LaunchResult {
+    /** Hands [rom] to its system's emulator; [title] is the name the game shows (NX Redux's launch cover). */
+    fun launch(rom: RomFile, title: String = rom.title): LaunchResult {
         val file = File(rom.path)
         if (!file.isFile) return LaunchResult.Gone
         val system = GameSystems.byId(rom.systemId) ?: return LaunchResult.NoEmulator
         val choice = choiceFor(system) ?: return LaunchResult.NoEmulator
+        if (choice.id == NxRedux.ID) return nxRedux(choice, file, title)
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
         val attempts = buildList {
             if (choice.id == EmulatorRecipes.RETROARCH) retroArch(choice.packageName, system, file)?.let(::add)
@@ -138,6 +153,39 @@ class EmulatorLauncher @Inject constructor(
         val open = ctx.packageManager.getLaunchIntentForPackage(choice.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (open != null && runCatching { ctx.startActivity(open) }.isSuccess) LaunchResult.OpenedOnly(choice.name)
         else LaunchResult.NoEmulator
+    }
+
+    /**
+     * NX Redux's own launch: its LaunchActivity with the game's path in its library (the way its
+     * home-screen shortcuts start a game). A ROM neither in NX Redux's home nor in the folder added to it
+     * has no such path: NX Redux then opens on its menu.
+     */
+    private fun nxRedux(choice: EmulatorChoice, file: File, title: String): LaunchResult {
+        val picked = nxReduxFolder.trimEnd('/').takeIf { it.isNotEmpty() && file.path.startsWith("$it/") }
+        val path = NxRedux.gamePath(file.path, ::isNxReduxHome, picked ?: NxRedux.topFolder(file.path))
+        if (path != null) {
+            val intent = Intent(Intent.ACTION_VIEW).setComponent(ComponentName(choice.packageName, NxRedux.ACTIVITY))
+                .putExtra(NxRedux.EXTRA_GAME, path)
+                .putExtra(NxRedux.EXTRA_NAME, title)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { ctx.startActivity(intent) }.isSuccess) return LaunchResult.Started(choice.name)
+        }
+        val open = ctx.packageManager.getLaunchIntentForPackage(choice.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return if (open != null && runCatching { ctx.startActivity(open) }.isSuccess) LaunchResult.OpenedOnly(choice.name)
+        else LaunchResult.NoEmulator
+    }
+
+    /** NX Redux's home: its NXRedux folder, or any folder holding its Bios/, Saves/ or Collections/ next to Roms/. */
+    private fun isNxReduxHome(dir: String): Boolean {
+        val d = File(dir)
+        return d.name.startsWith("NXRedux") || listOf("Bios", "Saves", "Collections").any { File(d, it).isDirectory }
+    }
+
+    /** Plays every one of [systemIds] that NX Redux runs in it. */
+    fun useNxReduxFor(systemIds: Collection<String>) {
+        if (installed[NxRedux.ID] == null) return
+        choices = choices + systemIds.filter { it in NxRedux.SYSTEMS }.associateWith { NxRedux.ID }
+        prefs.putJson(CHOICES, JSONObject(choices))
     }
 
     /**

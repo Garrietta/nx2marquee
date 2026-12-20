@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +34,7 @@ import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.ArtAccounts
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.NxRedux
 import com.nx.android.feature.filepicker.PickerMode
 import com.nx.android.feature.filepicker.PickerRequest
 import java.io.File
@@ -101,6 +104,25 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
                     }
                 }
             }
+        }
+
+        if (viewModel.emulators.installed[NxRedux.ID] != null) {
+            Spacer(Modifier.height(6.dp))
+            Text("NX Redux", fontWeight = FontWeight.SemiBold)
+            Hint(stringResource(R.string.games_nxredux_hint), size = 11.sp)
+            var folder by remember { mutableStateOf(viewModel.emulators.nxReduxFolder) }
+            OutlinedTextField(
+                value = folder,
+                onValueChange = { folder = it; viewModel.emulators.setNxReduxFolder(it) },
+                label = { Text(stringResource(R.string.games_nxredux_folder)) },
+                placeholder = { Text(roms.roms.firstOrNull()?.path?.let(NxRedux::topFolder) ?: "/storage/emulated/0/ROMs") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            QuietButton(
+                stringResource(R.string.games_nxredux_all),
+                { viewModel.emulators.useNxReduxFor(systems.map { it.id }) },
+            )
         }
 
         Title(stringResource(R.string.games_set_art))

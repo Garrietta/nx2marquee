@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.nx.android.appstate.LibraryState
+import com.nx.android.data.PrefsStore
 import com.nx.android.data.catalog.AndroidGames
 import com.nx.android.data.catalog.ArtRequest
 import com.nx.android.data.catalog.EmulatorLauncher
@@ -26,6 +27,7 @@ import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortGame
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import org.json.JSONObject
 
 /**
  * One game of the Games tab: a Switch game nx2arm built ([Built]), a ROM on the phone ([Rom]), an
@@ -39,33 +41,44 @@ sealed interface GameItem {
     val group: String
     val artKey: String
 
-    data class Built(val titleId: String, val name: String) : GameItem {
+    /** The name the player gave the game (null: its own). */
+    val rename: String?
+
+    data class Built(val titleId: String, val name: String, override val rename: String? = null) : GameItem {
         override val key get() = "built:$titleId"
-        override val title get() = name
+        override val title get() = rename ?: name
         override val group get() = GamesViewModel.NX2ARM
         override val artKey get() = "switch:${titleId.uppercase()}"
     }
 
-    data class Rom(val rom: RomFile) : GameItem {
+    data class Rom(val rom: RomFile, override val rename: String? = null) : GameItem {
         override val key get() = "rom:${rom.path}"
-        override val title get() = rom.title
+        override val title get() = rename ?: rom.title
         override val group get() = rom.systemId
         override val artKey get() = rom.artKey
     }
 
-    data class App(val game: AndroidGame) : GameItem {
+    data class App(val game: AndroidGame, override val rename: String? = null) : GameItem {
         override val key get() = game.artKey
-        override val title get() = game.label
+        override val title get() = rename ?: game.label
         override val group get() = GamesViewModel.ANDROID
         override val artKey get() = game.artKey
     }
 
-    data class Ported(val game: PortGame, val port: Port, val packageName: String) : GameItem {
+    data class Ported(val game: PortGame, val port: Port, val packageName: String, override val rename: String? = null) : GameItem {
         override val key get() = "port:${game.key}"
-        override val title get() = game.title
+        override val title get() = rename ?: game.title
         override val group get() = GamesViewModel.PORTS
         override val artKey get() = key
     }
+}
+
+/** The game under the name the player gave it ([to]; null: its own name). */
+fun GameItem.renamed(to: String?): GameItem = when (this) {
+    is GameItem.Built -> copy(rename = to)
+    is GameItem.Rom -> copy(rename = to)
+    is GameItem.App -> copy(rename = to)
+    is GameItem.Ported -> copy(rename = to)
 }
 
 /** A chip of the tab: what it shows and how many games it holds. */
@@ -86,9 +99,12 @@ class GamesViewModel @Inject constructor(
     val romm: RommLibrary,
     val downloads: GameDownloads,
     private val portApps: PortApps,
+    private val prefs: PrefsStore,
 ) : ViewModel() {
 
     companion object {
+        /** The names the player gave games (a JSON object: game key -> name). */
+        private const val NAMES = "catalog.names"
         const val ALL = "all"
         const val NX2ARM = "nx2arm"
         const val ANDROID = "android"
@@ -105,6 +121,30 @@ class GamesViewModel @Inject constructor(
     var posterKey by mutableStateOf<String?>(null)
     /** The RomM library page is open. */
     var rommOpen by mutableStateOf(false)
+    /** The game whose rename dialog is open (null when none is). */
+    var renameKey by mutableStateOf<String?>(null)
+
+    /** The names the player gave games, by the game's key. */
+    var names by mutableStateOf(readNames())
+        private set
+
+    private fun readNames(): Map<String, String> {
+        val o = prefs.json(NAMES)
+        return o.keys().asSequence().mapNotNull { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+    }
+
+    /**
+     * Gives [item] the name [to] (blank, or its own name: back to its own). The name shows on the home, in
+     * the library and on the launch, and the art services are asked by it; a game with no cover yet is
+     * asked again under it.
+     */
+    fun rename(item: GameItem, to: String?) {
+        val own = item.renamed(null).title
+        val name = to?.trim()?.takeIf { it.isNotEmpty() && it != own }
+        names = if (name == null) names - item.key else names + (item.key to name)
+        prefs.putJson(NAMES, JSONObject(names))
+        if (infoOf(item)?.art == null) art.fetch(listOf(artRequest(item.renamed(name))), force = true)
+    }
     /** The game whose launch splash is up (null when none is). */
     var splash by mutableStateOf<GameItem?>(null)
     /** The Android-games picker is open (the home's empty state opens it). */
@@ -130,6 +170,7 @@ class GamesViewModel @Inject constructor(
             g.ports.firstNotNullOfOrNull { p -> portApps.installed[p.id]?.let { GameItem.Ported(g, p, it) } }
         }
         (built + roms.roms.map { GameItem.Rom(it) } + apps.games.map { GameItem.App(it) } + ported)
+            .map { item -> names[item.key]?.let(item::renamed) ?: item }
             .sortedBy { it.title.lowercase() }
     }
 
@@ -157,10 +198,10 @@ class GamesViewModel @Inject constructor(
 
     /** What the art services are asked about a game. */
     fun artRequest(item: GameItem): ArtRequest = when (item) {
-        is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.rom.title, GameSystems.byId(item.rom.systemId), item.rom.size, rom = true)
-        is GameItem.App -> ArtRequest(item.artKey, "${item.game.label}.apk", item.game.label, null, android = true)
-        is GameItem.Ported -> ArtRequest(item.artKey, item.game.title, item.game.title, null)
-        is GameItem.Built -> ArtRequest(item.artKey, "${item.name}.nsp", item.name, GameSystems.byId("switch"))
+        is GameItem.Rom -> ArtRequest(item.artKey, item.rom.name, item.title, GameSystems.byId(item.rom.systemId), item.rom.size, rom = true)
+        is GameItem.App -> ArtRequest(item.artKey, "${item.game.label}.apk", item.title, null, android = true)
+        is GameItem.Ported -> ArtRequest(item.artKey, item.game.title, item.title, null)
+        is GameItem.Built -> ArtRequest(item.artKey, "${item.name}.nsp", item.title, GameSystems.byId("switch"))
     }
 
     /** Covers for every game without one (the tab's "Fetch art"). */
@@ -196,7 +237,7 @@ class GamesViewModel @Inject constructor(
     /** Play: a ROM to its emulator, an app or a port opened. */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {
         when (item) {
-            is GameItem.Rom -> say(words(emulators.launch(item.rom)))
+            is GameItem.Rom -> say(words(emulators.launch(item.rom, item.title)))
             is GameItem.App -> if (!apps.launch(item.game.packageName)) say(words(LaunchResult.Gone))
             is GameItem.Ported -> if (!portApps.launch(item.packageName)) say(words(LaunchResult.Gone))
             is GameItem.Built -> Unit

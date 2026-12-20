@@ -300,7 +300,7 @@ private fun RommBody(
                         onTap = {
                             view.switchTap()
                             when {
-                                local != null -> onPlay(GameItem.Rom(local))
+                                local != null -> onPlay(viewModel.items.firstOrNull { it.key == "rom:${local.path}" } ?: GameItem.Rom(local))
                                 progress != null -> {}
                                 game.systemId == null -> Toast.makeText(ctx, ctx.getString(R.string.romm_unsupported), Toast.LENGTH_SHORT).show()
                                 else -> romm.download(game)

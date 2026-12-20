@@ -188,6 +188,13 @@
     <string name="home_options">选项</string>
     <string name="home_played">%1$s玩过</string>
     <string name="home_all_ports_note">全部游戏：已移植的、手机上的、来源里的。</string>
+    <string name="games_rename">重命名</string>
+    <string name="games_rename_title">重命名游戏</string>
+    <string name="games_rename_hint">主页、游戏库和启动时都显示这个名字，查找封面也用它。原本的名字：%1$s</string>
+    <string name="games_rename_reset">用原本的名字</string>
+    <string name="games_nxredux_hint">NX Redux 只从它自己的游戏库里打开游戏：把 ROM 放在它的 NXRedux/Roms 文件夹里，或者在 NX Redux 里添加你的 ROM 文件夹（打开“所有文件访问”），并在这里填同一个文件夹。找不到的游戏会打开 NX Redux 的菜单。</string>
+    <string name="games_nxredux_folder">你在 NX Redux 里添加的文件夹</string>
+    <string name="games_nxredux_all">所有它支持的系统都用 NX Redux</string>
     <string name="romm_library">RomM 游戏库</string>
     <string name="romm_source">RomM</string>
     <string name="romm_hint">浏览你的 RomM 服务器上的游戏并下载到手机（按系统存进 ROMs/，并出现在主页）。在 RomM 里打开 Client API Tokens 新建一个令牌：把令牌（rmm_…）粘贴到这里，或选择配对后填入 8 位配对码；也可以用用户名和密码登录。</string>

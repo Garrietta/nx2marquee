@@ -1,0 +1,90 @@
+package com.nx.android.domain.catalog
+
+/**
+ * NX Redux (https://nxredux.com, com.nxredux.mobile): an emulator and frontend that plays most of the
+ * Nintendo systems but the Switch, and Sony's, Sega's, Atari's and more. It opens a game from another
+ * app the way its own home-screen shortcuts do: its LaunchActivity, with VIEW and the game's path in
+ * [EXTRA_GAME]. That path is NX Redux's own library path, not a file's:
+ *
+ * - a game in NX Redux's home folder (the NXRedux folder with Roms/, Bios/, Saves/...) is
+ *   `/Roms/<System (TAG)>/<file>`;
+ * - a game in a folder added to NX Redux is `/Extra/<id>/<path in that folder>`, the id being the
+ *   folder's name (letters, digits, '_' and '-' kept, others '_') and the FNV-1a hash of how NX Redux
+ *   keeps the folder — `file://` and its path, for a folder picked with All files access on.
+ *
+ * A game NX Redux does not have in its library at that path is refused there ("game is gone"), so the
+ * ROM must be in NX Redux's home or in a folder added to it. Read from NX Redux's own source
+ * (LaunchActivity.kt, AndroidPhoneShortcuts.kt, GamePath.kt, Sources.kt).
+ */
+object NxRedux {
+    const val ID = "nxredux"
+    val PACKAGES = listOf("com.nxredux.mobile", "com.nxredux.mobile.dev")
+    const val ACTIVITY = "com.nxredux.mobile.LaunchActivity"
+    const val EXTRA_GAME = "com.nxredux.mobile.SHORTCUT_GAME"
+    const val EXTRA_NAME = "com.nxredux.mobile.SHORTCUT_NAME"
+
+    /** The app's systems NX Redux plays on Android (its site's list; not the Switch). */
+    val SYSTEMS = setOf(
+        "nes", "fds", "snes", "n64", "gb", "gbc", "gba", "nds", "3ds", "vb", "gc", "wii", "wiiu", "pokemini",
+        "psx", "ps2", "psp", "sg1000", "sms", "gg", "md", "segacd", "32x", "saturn", "dc",
+        "a2600", "a7800", "lynx", "arcade", "ngp", "ngpc", "pce", "ws", "wsc", "coleco",
+    )
+
+    /**
+     * NX Redux's path for the ROM at [romPath]: under its home (a folder [isHome] says is NX Redux's, with
+     * the ROM in its Roms/<system folder>/), else under [extraRoot], the folder added to NX Redux that
+     * holds it. Null when neither holds it.
+     */
+    fun gamePath(romPath: String, isHome: (String) -> Boolean, extraRoot: String?): String? {
+        val roms = romPath.lastIndexOf("/Roms/")
+        if (roms > 0 && isHome(romPath.substring(0, roms))) {
+            val inRoms = romPath.substring(roms + "/Roms/".length)
+            // Roms/<System (TAG)>/<file>: a file straight in Roms/ is no game there
+            if (inRoms.contains('/') && !inRoms.endsWith("/")) return romPath.substring(roms)
+        }
+        val root = extraRoot?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+        if (!romPath.startsWith("$root/")) return null
+        val inside = romPath.substring(root.length + 1)
+        if (inside.isEmpty() || inside.endsWith("/")) return null
+        return "/Extra/${extraId(root)}/$inside"
+    }
+
+    /** The id NX Redux gives a folder added with All files access on. */
+    fun extraId(folder: String): String {
+        val path = folder.trimEnd('/').ifEmpty { "/" }
+        val name = path.substringAfterLast('/').ifEmpty { path }
+        return idFor(name, "file://$path")
+    }
+
+    /** NX Redux's Sources.idFor: the name made safe (at most 32 characters) and the reference's hash. */
+    fun idFor(displayName: String, ref: String): String {
+        val kept = buildString {
+            for (c in displayName) append(if (c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '-') c else '_')
+        }
+        val name = kept.replace(Regex("_+"), "_").trim('_', '-').take(32).ifEmpty { "folder" }
+        return "$name-${fnv1a32(ref)}"
+    }
+
+    /** FNV-1a, 32 bits, of the text's UTF-8 bytes, as 8 hex digits. */
+    fun fnv1a32(text: String): String {
+        var h = 0x811c9dc5.toInt()
+        for (b in text.encodeToByteArray()) {
+            h = h xor (b.toInt() and 0xff)
+            h *= 0x01000193
+        }
+        return h.toUInt().toString(16).padStart(8, '0')
+    }
+
+    /**
+     * The folder a ROM's path most likely sits in as NX Redux sees it: the top folder of its storage
+     * (/storage/emulated/0/ROMs for /storage/emulated/0/ROMs/gba/game.gba, /storage/ABCD-1234/Games on a
+     * card). Null for a path on no storage volume.
+     */
+    fun topFolder(romPath: String): String? {
+        val volume = Regex("""^(/storage/emulated/\d+|/storage/[^/]+|/sdcard|/mnt/media_rw/[^/]+)/""").find(romPath)?.groupValues?.get(1)
+            ?: return null
+        val rest = romPath.substring(volume.length + 1)
+        val top = rest.substringBefore('/')
+        return if (top.isEmpty() || top == rest) null else "$volume/$top"
+    }
+}

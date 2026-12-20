@@ -191,6 +191,13 @@
     <string name="home_options">Options</string>
     <string name="home_played">Played %1$s</string>
     <string name="home_all_ports_note">Every game: ported, on this phone, and in your sources.</string>
+    <string name="games_rename">Rename</string>
+    <string name="games_rename_title">Rename game</string>
+    <string name="games_rename_hint">Shown on the home, in the library and when it launches, and used to search for its art. Its own name: %1$s</string>
+    <string name="games_rename_reset">Its own name</string>
+    <string name="games_nxredux_hint">NX Redux opens a game from its own library, so keep the ROMs in its NXRedux/Roms folder, or add your ROMs folder in NX Redux (with All files access on) and give the same folder here. A game it doesn’t find opens NX Redux on its menu.</string>
+    <string name="games_nxredux_folder">Folder you added in NX Redux</string>
+    <string name="games_nxredux_all">Play every system it runs in NX Redux</string>
     <string name="romm_library">RomM library</string>
     <string name="romm_source">RomM</string>
     <string name="romm_hint">Your RomM server’s games, to browse and download onto the phone (they go to ROMs/ by system and join the home). In RomM, open Client API Tokens and make a token: paste it here (rmm_…), or choose Pair and type the 8-digit code. Or sign in with your username and password.</string>

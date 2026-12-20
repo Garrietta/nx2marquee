@@ -644,7 +644,7 @@ fun MainScreen(
     // the home is on top: no sheet over it, nothing else covering it
     val homeOnTop = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal
     val homeNavActive = homeOnTop && gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null &&
-        gamesViewModel.posterKey == null && !gamesViewModel.rommOpen &&
+        gamesViewModel.posterKey == null && !gamesViewModel.rommOpen && gamesViewModel.renameKey == null &&
         gamesViewModel.splash == null
 
     /**

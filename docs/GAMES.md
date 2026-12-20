@@ -101,6 +101,30 @@ is the default, and the player can change it in the game's sheet or in Settings 
 The package names and activities come from what those apps are known to accept; an app that does not
 take a ROM is opened instead, and says so.
 
+## Names
+
+Any game can be renamed (the long-press options, or its details: **Rename**). The name is kept by the
+game's key (`catalog.names`) and shows on the home, in the library and on the launch; the art services
+and the poster picker search by it, and a game with no cover yet is asked about again under it. *Its own
+name* in the dialog goes back to the file's or the app's.
+
+## NX Redux
+
+NX Redux (`com.nxredux.mobile`) is offered as the emulator for every system it plays on Android
+(`NxRedux.SYSTEMS`: the Nintendo systems but the Switch, Sony's, Sega's, Atari's and more). It opens a
+game the way its own home-screen shortcuts do — its `LaunchActivity`, `VIEW`, and the game's path in its
+library in `com.nxredux.mobile.SHORTCUT_GAME` — so the ROM must be in its library:
+
+- in its home folder: `…/NXRedux/Roms/<System (TAG)>/<file>` goes as `/Roms/<System (TAG)>/<file>`;
+- in a folder added to NX Redux with All files access on: `/Extra/<id>/<path inside>`, the id being the
+  folder's name and the FNV-1a hash of `file://<its path>` (NX Redux's `Sources.idFor`). The folder is the
+  one given in Settings → Games → NX Redux, else the top folder of the ROM's storage (`ROMs` for
+  `/storage/emulated/0/ROMs/gba/game.gba`, where RomM's downloads go).
+
+A ROM with no such path opens NX Redux on its menu. *Play every system it runs in NX Redux* picks it for
+each of the library's systems it plays. The paths and the id were read from NX Redux's source
+(`GamePath.kt`, `Sources.kt`, `AndroidPhoneShortcuts.kt`); `NxReduxTest` checks them.
+
 ## Art and info
 
 `data/catalog/GameArt.kt` asks the services in turn until a game has a cover, and keeps what it finds

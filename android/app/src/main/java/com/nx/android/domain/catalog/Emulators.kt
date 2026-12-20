@@ -64,6 +64,8 @@ object EmulatorRecipes {
         EmulatorRecipe("sudachi", "Sudachi", listOf("org.sudachi.sudachi_emu")),
         EmulatorRecipe("yuzu", "yuzu", listOf("org.yuzu.yuzu_emu")),
         EmulatorRecipe("strato", "Strato", listOf("org.stratoemu.strato", "emu.strato")),
+        // opened by its library path, not the file ([NxRedux]; the launcher's own case)
+        EmulatorRecipe(NxRedux.ID, "NX Redux", NxRedux.PACKAGES, NxRedux.ACTIVITY),
     )
 
     private val byId = ALL.associateBy { it.id }
@@ -72,10 +74,12 @@ object EmulatorRecipes {
 
     /**
      * The emulators that play [system], in the order the catalog offers them: its own standalone ones,
-     * then RetroArch when one of its cores plays the system.
+     * NX Redux when it plays the system, then RetroArch when one of its cores plays the system.
      */
     fun forSystem(system: GameSystem): List<EmulatorRecipe> =
-        system.emulators.mapNotNull { byId[it] } + listOfNotNull(byId[RETROARCH]?.takeIf { system.core != null })
+        system.emulators.mapNotNull { byId[it] } +
+            listOfNotNull(byId[NxRedux.ID]?.takeIf { system.id in NxRedux.SYSTEMS }) +
+            listOfNotNull(byId[RETROARCH]?.takeIf { system.core != null })
 
     /** The core file RetroArch loads for [system] inside its own data folder. */
     fun retroarchCore(system: GameSystem, packageName: String): String? =

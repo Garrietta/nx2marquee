@@ -92,6 +92,7 @@ import com.nx.android.feature.switch2.SwitchLaunchSplash
 import com.nx.android.feature.switch2.rememberLatest
 import com.nx.android.feature.switch2.switchLaunch
 import com.nx.android.feature.switch2.PosterPicker
+import com.nx.android.feature.switch2.RenameDialog
 import com.nx.android.feature.switch2.RommPage
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
@@ -213,6 +214,7 @@ fun GamesOverlays(
         onPlay = { item -> viewModel.optionsKey = null; launch(item) },
         onDetails = { item -> viewModel.optionsKey = null; viewModel.selectedKey = item.key },
         onPoster = { item -> viewModel.optionsKey = null; viewModel.posterKey = item.key },
+        onRename = { item -> viewModel.optionsKey = null; viewModel.renameKey = item.key },
         onOpenOnDiscover = { item ->
             viewModel.optionsKey = null
             if (item is GameItem.Ported) onOpenOnDiscover("port:${item.game.key}")
@@ -228,6 +230,12 @@ fun GamesOverlays(
         viewModel = viewModel,
         item = viewModel.posterKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
         onDismiss = { viewModel.posterKey = null },
+    )
+
+    RenameDialog(
+        item = viewModel.renameKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
+        onRename = { item, name -> viewModel.rename(item, name) },
+        onDismiss = { viewModel.renameKey = null },
     )
 
     RommPage(
@@ -421,6 +429,7 @@ private fun GameSheet(
                 info?.synopsis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     QuietButton(stringResource(R.string.poster_change), { viewModel.posterKey = item.key })
+                    QuietButton(stringResource(R.string.games_rename), { viewModel.renameKey = item.key })
                     QuietButton(stringResource(R.string.games_fetch_again), { viewModel.fetchAgain(item) })
                     if (item is GameItem.App) QuietButton(stringResource(R.string.games_remove_app), { viewModel.apps.remove(item.game.packageName); onClose() })
                 }

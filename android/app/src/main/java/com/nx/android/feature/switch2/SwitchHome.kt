@@ -72,6 +72,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1130,7 +1131,7 @@ private fun railGroupName(item: GameItem): String = when (item) {
 }
 
 /**
- * The long-press options for a game: Play, Details, Change poster, On Discover (a port), Remove from Home.
+ * The long-press options for a game: Play, Details, Change poster, Rename, On Discover (a port), Remove from Home.
  * Removing takes the game off the home rail only — it stays in Ports.
  *
  * The scrim fades in and the sheet springs up from the bottom; both go the same way out. [item] is the
@@ -1143,6 +1144,7 @@ fun SwitchOptionsPopup(
     onPlay: (GameItem) -> Unit,
     onDetails: (GameItem) -> Unit,
     onPoster: (GameItem) -> Unit,
+    onRename: (GameItem) -> Unit,
     onOpenOnDiscover: (GameItem) -> Unit,
     onRemoveFromHome: (GameItem) -> Unit,
 ) {
@@ -1179,6 +1181,7 @@ fun SwitchOptionsPopup(
                     }
                     OptionRow(Icons.Filled.Info, stringResource(R.string.ui_nav_details)) { onDetails(game) }
                     OptionRow(Icons.Filled.Wallpaper, stringResource(R.string.poster_change)) { onPoster(game) }
+                    OptionRow(Icons.Filled.Edit, stringResource(R.string.games_rename)) { onRename(game) }
                     if (game is GameItem.Ported) {
                         OptionRow(Icons.Filled.TravelExplore, stringResource(R.string.games_on_discover)) { onOpenOnDiscover(game) }
                     }
