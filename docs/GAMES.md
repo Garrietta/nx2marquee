@@ -116,12 +116,15 @@ game the way its own home-screen shortcuts do — its `LaunchActivity`, `VIEW`, 
 library in `com.nxredux.mobile.SHORTCUT_GAME` — so the ROM must be in its library:
 
 - in its home folder: `…/NXRedux/Roms/<System (TAG)>/<file>` goes as `/Roms/<System (TAG)>/<file>`;
-- in a folder added to NX Redux with All files access on: `/Extra/<id>/<path inside>`, the id being the
-  folder's name and the FNV-1a hash of `file://<its path>` (NX Redux's `Sources.idFor`). The folder is the
-  one given in Settings → Games → NX Redux, else the top folder of the ROM's storage (`ROMs` for
-  `/storage/emulated/0/ROMs/gba/game.gba`, where RomM's downloads go).
+- in a folder added to NX Redux: `/Extra/<id>/<path inside>`. The id is learnt from NX Redux's own lists
+  in its home folder (`.userdata/shared/.minui/recent.txt`, `shortcuts.txt`, `hidden.txt` and
+  `Collections/*.txt`): the nearest folder above the ROM in which a game listed as `/Extra/<id>/<inside>`
+  is the file `<folder>/<inside>` is that id's folder (`NxRedux.learnRoot`). With nothing learnt, the id
+  is worked out as NX Redux makes it for a folder added with All files access — the folder's name and the
+  FNV-1a hash of `file://<its path>` (`Sources.idFor`) — for the folder given in Settings → Games → NX
+  Redux, else the top folder of the ROM's storage.
 
-A ROM with no such path opens NX Redux on its menu. *Play every system it runs in NX Redux* picks it for
+A ROM with no path opens NX Redux on its menu and says why; the game's details show the path sent. *Play every system it runs in NX Redux* picks it for
 each of the library's systems it plays. The paths and the id were read from NX Redux's source
 (`GamePath.kt`, `Sources.kt`, `AndroidPhoneShortcuts.kt`); `NxReduxTest` checks them.
 

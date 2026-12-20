@@ -30,17 +30,57 @@ object NxRedux {
         "a2600", "a7800", "lynx", "arcade", "ngp", "ngpc", "pce", "ws", "wsc", "coleco",
     )
 
+    /** Where NX Redux keeps its lists under its home (the data root, with All files access on). */
+    const val LISTS = ".userdata/shared/.minui"
+
+    /** The lists whose lines are games' library paths. */
+    val LIST_FILES = listOf("recent.txt", "shortcuts.txt", "hidden.txt")
+
+    /** The game paths in one of NX Redux's lists (recent.txt, shortcuts.txt, a collection): a path a line, an alias after a tab. */
+    fun parseList(text: String): List<String> =
+        text.lines().map { it.substringBefore('\t').trim() }.filter { it.startsWith("/Roms/") || it.startsWith("/Extra/") }
+
+    /**
+     * The folder added to NX Redux that holds [romPath], and its id, learnt from NX Redux's own lists
+     * ([nxPaths]): the nearest folder above the ROM in which a game NX Redux lists as `/Extra/<id>/<inside>`
+     * is the file `<folder>/<inside>` ([exists]). Null when no listed game is found that way.
+     */
+    fun learnRoot(romPath: String, nxPaths: List<String>, exists: (String) -> Boolean): Pair<String, String>? {
+        val entries = nxPaths.mapNotNull { p ->
+            if (!p.startsWith("/Extra/")) return@mapNotNull null
+            val rest = p.removePrefix("/Extra/")
+            val id = rest.substringBefore('/', "")
+            val inside = rest.substringAfter('/', "")
+            if (id.isEmpty() || inside.isEmpty() || inside.endsWith("/")) null else id to inside
+        }.distinct()
+        if (entries.isEmpty()) return null
+        var dir = romPath.substringBeforeLast('/', "")
+        while (dir.count { it == '/' } >= 2) {
+            for ((id, inside) in entries) if (exists("$dir/$inside")) return dir to id
+            dir = dir.substringBeforeLast('/', "")
+        }
+        return null
+    }
+
     /**
      * NX Redux's path for the ROM at [romPath]: under its home (a folder [isHome] says is NX Redux's, with
-     * the ROM in its Roms/<system folder>/), else under [extraRoot], the folder added to NX Redux that
-     * holds it. Null when neither holds it.
+     * the ROM in its Roms/<system folder>/); else under the added folder [learnt] from NX Redux's lists;
+     * else under [extraRoot], an added folder whose id is worked out ([extraId]). Null when none holds it.
      */
-    fun gamePath(romPath: String, isHome: (String) -> Boolean, extraRoot: String?): String? {
+    fun gamePath(
+        romPath: String,
+        isHome: (String) -> Boolean,
+        extraRoot: String?,
+        learnt: Pair<String, String>? = null,
+    ): String? {
         val roms = romPath.lastIndexOf("/Roms/")
         if (roms > 0 && isHome(romPath.substring(0, roms))) {
             val inRoms = romPath.substring(roms + "/Roms/".length)
             // Roms/<System (TAG)>/<file>: a file straight in Roms/ is no game there
             if (inRoms.contains('/') && !inRoms.endsWith("/")) return romPath.substring(roms)
+        }
+        learnt?.let { (root, id) ->
+            if (romPath.startsWith("$root/")) return "/Extra/$id/${romPath.substring(root.length + 1)}"
         }
         val root = extraRoot?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
         if (!romPath.startsWith("$root/")) return null

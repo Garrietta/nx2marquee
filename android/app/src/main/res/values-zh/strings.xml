@@ -192,7 +192,9 @@
     <string name="games_rename_title">重命名游戏</string>
     <string name="games_rename_hint">主页、游戏库和启动时都显示这个名字，查找封面也用它。原本的名字：%1$s</string>
     <string name="games_rename_reset">用原本的名字</string>
-    <string name="games_nxredux_hint">NX Redux 只从它自己的游戏库里打开游戏：把 ROM 放在它的 NXRedux/Roms 文件夹里，或者在 NX Redux 里添加你的 ROM 文件夹（打开“所有文件访问”），并在这里填同一个文件夹。找不到的游戏会打开 NX Redux 的菜单。</string>
+    <string name="games_nxredux_hint">NX Redux 只从它自己的游戏库里打开游戏：把 ROM 放在它的 NXRedux/Roms 文件夹里，或者在 NX Redux 里添加它们所在的文件夹（打开“所有文件访问”）。在 NX Redux 里玩过该文件夹里的任意一个游戏后，这个应用会读取 NX Redux 自己的列表找到其余游戏。下面的文件夹只是备用。</string>
+    <string name="games_nxredux_not_listed">NX Redux 里没有这个游戏的路径，所以只打开了它的菜单。请在 NX Redux 里添加这个游戏所在的文件夹（设置 › 游戏库，打开“所有文件访问”），并在那里玩一次该文件夹里的任意游戏：之后在这里点“开始”就能直接打开。</string>
+    <string name="games_nxredux_path">NX Redux 用这个路径打开它：%1$s</string>
     <string name="games_nxredux_folder">你在 NX Redux 里添加的文件夹</string>
     <string name="games_nxredux_all">所有它支持的系统都用 NX Redux</string>
     <string name="romm_library">RomM 游戏库</string>

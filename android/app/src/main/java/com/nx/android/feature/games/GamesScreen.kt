@@ -369,6 +369,7 @@ private fun launchWords(): (LaunchResult, String) -> String? {
             is LaunchResult.OpenedOnly -> ctx.getString(R.string.games_opened_only, r.emulator)
             LaunchResult.NoEmulator -> ctx.getString(R.string.games_no_emulator, system)
             LaunchResult.Gone -> ctx.getString(R.string.games_gone)
+            is LaunchResult.NotInLibrary -> ctx.getString(R.string.games_nxredux_not_listed)
         }
     }
 }
@@ -462,5 +463,17 @@ private fun EmulatorLine(viewModel: GamesViewModel, item: GameItem.Rom) {
     }
     if (current?.id == com.nx.android.domain.catalog.EmulatorRecipes.RETROARCH) {
         Hint(stringResource(R.string.games_retroarch_core, system.core.orEmpty()), size = 10.sp)
+    }
+    // NX Redux opens the game by its own library path: which one, so a game it cannot find says why
+    if (current?.id == com.nx.android.domain.catalog.NxRedux.ID) {
+        val path by produceState<String?>(null, item.rom.path) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { viewModel.emulators.nxReduxPath(item.rom.path) }.orEmpty()
+        }
+        path?.let {
+            Hint(
+                if (it.isNotEmpty()) stringResource(R.string.games_nxredux_path, it) else stringResource(R.string.games_nxredux_not_listed),
+                size = 10.sp,
+            )
+        }
     }
 }

@@ -41,6 +41,9 @@ sealed interface LaunchResult {
 
     data object NoEmulator : LaunchResult
     data object Gone : LaunchResult
+
+    /** NX Redux has no path for the game (it is in no folder of its library): it is open on its menu. */
+    data class NotInLibrary(val emulator: String) : LaunchResult
 }
 
 /**
@@ -161,8 +164,7 @@ class EmulatorLauncher @Inject constructor(
      * has no such path: NX Redux then opens on its menu.
      */
     private fun nxRedux(choice: EmulatorChoice, file: File, title: String): LaunchResult {
-        val picked = nxReduxFolder.trimEnd('/').takeIf { it.isNotEmpty() && file.path.startsWith("$it/") }
-        val path = NxRedux.gamePath(file.path, ::isNxReduxHome, picked ?: NxRedux.topFolder(file.path))
+        val path = nxReduxPath(file.path)
         if (path != null) {
             val intent = Intent(Intent.ACTION_VIEW).setComponent(ComponentName(choice.packageName, NxRedux.ACTIVITY))
                 .putExtra(NxRedux.EXTRA_GAME, path)
@@ -171,14 +173,52 @@ class EmulatorLauncher @Inject constructor(
             if (runCatching { ctx.startActivity(intent) }.isSuccess) return LaunchResult.Started(choice.name)
         }
         val open = ctx.packageManager.getLaunchIntentForPackage(choice.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return if (open != null && runCatching { ctx.startActivity(open) }.isSuccess) LaunchResult.OpenedOnly(choice.name)
-        else LaunchResult.NoEmulator
+        return if (open != null && runCatching { ctx.startActivity(open) }.isSuccess) {
+            if (path == null) LaunchResult.NotInLibrary(choice.name) else LaunchResult.OpenedOnly(choice.name)
+        } else LaunchResult.NoEmulator
     }
 
-    /** NX Redux's home: its NXRedux folder, or any folder holding its Bios/, Saves/ or Collections/ next to Roms/. */
-    private fun isNxReduxHome(dir: String): Boolean {
+    /**
+     * The path NX Redux knows the ROM at [romPath] by (null: none). Its home first; then the folder added
+     * to it that holds the ROM, learnt from NX Redux's own lists (recent, pinned, hidden, collections: the
+     * id it really uses); then the folder named in Settings, else the ROM's top folder, with the id worked
+     * out the way NX Redux makes it for a folder added with All files access.
+     */
+    fun nxReduxPath(romPath: String): String? {
+        val homes = nxReduxHomes()
+        val learnt = NxRedux.learnRoot(romPath, nxReduxLists(homes)) { File(it).isFile }
+        val picked = nxReduxFolder.trimEnd('/').takeIf { it.isNotEmpty() && romPath.startsWith("$it/") }
+        return NxRedux.gamePath(romPath, { isNxReduxHome(it, homes) }, picked ?: NxRedux.topFolder(romPath), learnt)
+    }
+
+    /** The phone's storage volumes (the main one first). */
+    private fun volumes(): List<File> {
+        val main = Environment.getExternalStorageDirectory()
+        val others = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            ctx.getSystemService(android.os.storage.StorageManager::class.java)?.storageVolumes?.mapNotNull { it.directory }.orEmpty()
+        } else emptyList()
+        return (listOf(main) + others).filter { it.isDirectory }.distinctBy { it.path }
+    }
+
+    /** NX Redux's home folders on the phone: a top folder holding its lists, or its Roms/ beside Bios/. */
+    private fun nxReduxHomes(): List<File> = volumes().flatMap { v ->
+        v.listFiles()?.filter { d ->
+            d.isDirectory && (File(d, NxRedux.LISTS).isDirectory || (File(d, "Roms").isDirectory && File(d, "Bios").isDirectory))
+        }.orEmpty()
+    }
+
+    /** Every game path NX Redux's lists name: its recent, pinned and hidden games and its collections. */
+    private fun nxReduxLists(homes: List<File>): List<String> = homes.flatMap { home ->
+        val lists = NxRedux.LIST_FILES.map { File(File(home, NxRedux.LISTS), it) } +
+            File(home, "Collections").listFiles()?.filter { it.isFile && it.extension.equals("txt", true) }.orEmpty()
+        lists.filter { it.isFile }.flatMap { f -> runCatching { NxRedux.parseList(f.readText()) }.getOrDefault(emptyList()) }
+    }
+
+    /** NX Redux's home: one found on the phone, its NXRedux folder, or a folder holding its Bios/, Saves/ or Collections/. */
+    private fun isNxReduxHome(dir: String, homes: List<File>): Boolean {
         val d = File(dir)
-        return d.name.startsWith("NXRedux") || listOf("Bios", "Saves", "Collections").any { File(d, it).isDirectory }
+        return homes.any { it.path == d.path } || d.name.startsWith("NXRedux") ||
+            listOf("Bios", "Saves", "Collections").any { File(d, it).isDirectory }
     }
 
     /** Plays every one of [systemIds] that NX Redux runs in it. */

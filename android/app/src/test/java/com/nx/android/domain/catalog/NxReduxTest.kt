@@ -69,4 +69,32 @@ class NxReduxTest {
         assertTrue(EmulatorRecipes.forSystem(gba).any { it.id == NxRedux.ID })
         assertFalse(EmulatorRecipes.forSystem(GameSystems.byId("switch")!!).any { it.id == NxRedux.ID })
     }
+
+    @Test
+    fun `NX Redux's lists give its games' paths`() {
+        val recent = "/Extra/Roms-9a8b7c6d/GBA/Pokemon Emerald.gba\tEmerald\n/Roms/Super Nintendo (SFC)/smw.sfc\n\n# not a path\n"
+        assertEquals(
+            listOf("/Extra/Roms-9a8b7c6d/GBA/Pokemon Emerald.gba", "/Roms/Super Nintendo (SFC)/smw.sfc"),
+            NxRedux.parseList(recent),
+        )
+    }
+
+    @Test
+    fun `an added folder's id is learnt from a game NX Redux lists in it`() {
+        val files = setOf(
+            "/storage/emulated/0/Games/Roms/GBA/Pokemon Emerald.gba",
+            "/storage/emulated/0/Games/Roms/GBA/monomyth v1.0.gba",
+        )
+        val listed = listOf("/Extra/Roms-9a8b7c6d/GBA/Pokemon Emerald.gba", "/Roms/Super Nintendo (SFC)/smw.sfc")
+        val learnt = NxRedux.learnRoot("/storage/emulated/0/Games/Roms/GBA/monomyth v1.0.gba", listed) { it in files }
+        assertEquals("/storage/emulated/0/Games/Roms" to "Roms-9a8b7c6d", learnt)
+        // the learnt id wins over the worked-out one, and over the top folder
+        assertEquals(
+            "/Extra/Roms-9a8b7c6d/GBA/monomyth v1.0.gba",
+            NxRedux.gamePath("/storage/emulated/0/Games/Roms/GBA/monomyth v1.0.gba", { false }, "/storage/emulated/0/Games", learnt),
+        )
+        // no listed game under the ROM's folders: nothing learnt
+        assertNull(NxRedux.learnRoot("/storage/emulated/0/Other/x.gba", listed) { it in files })
+        assertNull(NxRedux.learnRoot("/storage/emulated/0/Games/Roms/GBA/x.gba", emptyList()) { true })
+    }
 }
