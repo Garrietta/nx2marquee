@@ -66,7 +66,7 @@ class EmulatorLauncher @Inject constructor(
     var nxReduxFolder by mutableStateOf(prefs.str(NXREDUX_FOLDER))
         private set
 
-    fun setNxReduxFolder(path: String) {
+    fun keepNxReduxFolder(path: String) {
         nxReduxFolder = path.trim()
         prefs.put(NXREDUX_FOLDER, nxReduxFolder)
     }

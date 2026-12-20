@@ -113,7 +113,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
             var folder by remember { mutableStateOf(viewModel.emulators.nxReduxFolder) }
             OutlinedTextField(
                 value = folder,
-                onValueChange = { folder = it; viewModel.emulators.setNxReduxFolder(it) },
+                onValueChange = { folder = it; viewModel.emulators.keepNxReduxFolder(it) },
                 label = { Text(stringResource(R.string.games_nxredux_folder)) },
                 placeholder = { Text(roms.roms.firstOrNull()?.path?.let(NxRedux::topFolder) ?: "/storage/emulated/0/ROMs") },
                 singleLine = true,
