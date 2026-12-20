@@ -30,6 +30,9 @@ libadrenotools hook libraries are left out for the app's own.
 - `0001-system-bars-own-pages-only.patch`: Peanuts fits the system bars of its own pages only (it fitted every
   activity of the app, Marquee's included).
 - `0002-themes-own-pages-only.patch`: likewise its theme colours.
+- `0003-marquee-play-starts-the-game.patch`: a game started from Marquee's Play (the frontend entry with the
+  `marquee` extra) starts at once on the system GPU driver too, as Home's "Play anyway" does, instead of going
+  through Home's Turnip recommendation.
 
 ## Updating to another release
 

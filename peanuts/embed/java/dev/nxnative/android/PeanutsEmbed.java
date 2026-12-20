@@ -63,11 +63,14 @@ public final class PeanutsEmbed {
     }
 
     /**
-     * Play: the game of this title ID through Peanuts' own frontend entry (FRONTENDS.md), which starts it when it
-     * is built and opens Peanuts' Home on it when it needs the player (a build, shaders to make).
+     * Play: the game of this title ID through Peanuts' own frontend entry (FRONTENDS.md), which starts it at once when
+     * it is built (on the system driver too) and opens Peanuts' Home on it only when it needs the player (a build,
+     * shaders to make, a pack that does not fit).
      */
     public static Intent play(Context c, String titleId) {
-        return new Intent(c, FrontendLaunch.class).putExtra("title_id", titleId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // "marquee": started straight away when it is built (patches/0003), not through Home's driver recommendation
+        return new Intent(c, FrontendLaunch.class).putExtra("title_id", titleId).putExtra("marquee", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     /** The release this is (for Marquee's settings and reports). */
