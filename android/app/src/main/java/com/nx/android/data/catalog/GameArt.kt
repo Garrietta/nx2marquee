@@ -639,13 +639,13 @@ class GameArt @Inject constructor(
     private fun parse(file: File): Map<String, GameInfo>? = runCatching {
         if (!file.isFile) return@runCatching null
         val o = JSONObject(file.readText())
-        buildMap {
-            for (k in o.keys()) {
-                val g = o.optJSONObject(k) ?: continue
-                fun s(n: String) = g.optString(n).takeIf { it.isNotEmpty() }
-                put(k, GameInfo(s("a")?.takeIf { File(it).isFile }, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m")))
-            }
+        val map = HashMap<String, GameInfo>()
+        for (k in o.keys()) {
+            val g: JSONObject = o.optJSONObject(k) ?: continue
+            val s = { n: String -> g.optString(n).takeIf { it.isNotEmpty() } }
+            map[k] = GameInfo(s("a")?.takeIf { File(it).isFile }, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m"))
         }
+        map as Map<String, GameInfo>
     }.getOrNull()
 
     @Synchronized
