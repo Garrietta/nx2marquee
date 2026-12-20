@@ -23,3 +23,5 @@ rootProject.name = "nx2android-phone"
 include(":app")
 // The built-in emulation's runner (NX Redux's fork of LibretroDroid): native, built with the NDK and CMake.
 include(":libretrodroid")
+// The Peanuts Native engine (peanuts/README.md): its release's Java and resources, its compiled engine from the release APK
+include(":peanuts")

@@ -73,3 +73,5 @@ browse/
 /emulation/cores/build/
 /android/libretrodroid/.cxx/
 /android/libretrodroid/build/
+# the Peanuts Native engine's library module build (android/peanuts; its sources are peanuts/)
+/android/peanuts/build/

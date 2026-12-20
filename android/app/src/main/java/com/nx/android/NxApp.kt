@@ -21,6 +21,8 @@ class NxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppProcess.markStarted()
+        // The Peanuts Native engine Marquee carries (peanuts/README.md): its application's start, in every process
+        dev.nxnative.android.PeanutsEmbed.install(this)
         if (isMainProcess) AdbPairing.attach(this, locale)
     }
 }

@@ -93,6 +93,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -441,6 +442,16 @@ fun SwitchHeader(
                     text = { Text(stringResource(R.string.romm_library)) },
                     leadingIcon = { Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)) },
                     onClick = { menuOpen = false; onRomm() },
+                )
+                // the Peanuts Native engine Marquee carries (peanuts/README.md): its own home, library and builds
+                val menuCtx = LocalContext.current
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.peanuts_open)) },
+                    leadingIcon = { Icon(Icons.Filled.SportsEsports, null, Modifier.size(18.dp)) },
+                    onClick = {
+                        menuOpen = false
+                        runCatching { menuCtx.startActivity(dev.nxnative.android.PeanutsEmbed.open(menuCtx)) }
+                    },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.app_refresh_library)) },

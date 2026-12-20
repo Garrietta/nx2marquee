@@ -115,8 +115,8 @@ android {
         targetSdk = 28
         // The version the release's tag carries, without the "v": v0.3.0-alpha02 -> 0.3.0-alpha02. The update
         // check compares the two, so the app can tell which release is newer than the one running.
-        versionCode = 39
-        versionName = "0.4.1-alpha19"
+        versionCode = 40
+        versionName = "0.4.1-alpha20"
         ndk { abiFilters += listOf("arm64-v8a") }
         // nx2marquee: the fork's build number - CI's run number (NX2A_FORK_BUILD, .github/workflows/android-apk.yml),
         // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a
@@ -206,6 +206,8 @@ android {
     dependencies {
         // The built-in emulation's runner: NX Redux's fork of LibretroDroid (GPL-3.0), android/libretrodroid
         implementation(project(":libretrodroid"))
+        // The Peanuts Native engine: a second way to build and play Switch games (peanuts/README.md)
+        implementation(project(":peanuts"))
         implementation(platform("androidx.compose:compose-bom:2026.09.00"))
         implementation("androidx.compose.ui:ui")
         implementation("androidx.compose.ui:ui-tooling-preview")

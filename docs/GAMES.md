@@ -128,6 +128,13 @@ Azahar and Dolphin.
 - A `.zip` of a cartridge game is opened inside (the largest file the core reads); GameCube, Wii and 3DS
   games must be unzipped. Wii games play with a sideways Wii Remote.
 
+## Peanuts Native
+
+Marquee carries Peanuts Native (igawa6/peanuts-native, GPL-3.0) as a second way to build and play Switch
+games: the home's ⋮ menu › **Peanuts Native** opens its own home, library, builds and settings, all inside
+Marquee. Its engine is the same family as Marquee's porter; its table of games is its own. What is embedded
+and how it is updated: `peanuts/README.md`.
+
 ## Names
 
 Any game can be renamed (the long-press options, or its details: **Rename**). The name is kept by the

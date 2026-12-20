@@ -1292,4 +1292,5 @@
     <string name="player_crash_body">内置播放器发生了 %1$s。带日志的报告已保存在 %2$s。可以复制下来发给开发者。</string>
     <string name="player_crash_copy">复制报告</string>
     <string name="player_crash_copied">报告已复制</string>
+    <string name="peanuts_open">Peanuts Native</string>
 </resources>

@@ -1,0 +1,11 @@
+--- a/main/java/dev/peanuts/ui/Themes.java	2026-12-20 16:32:26.722647989 -0500
++++ b/main/java/dev/peanuts/ui/Themes.java	2026-12-20 16:32:26.724013327 -0500
+@@ -226,7 +226,7 @@
+         apply(app, app.getTheme(), false);
+         int banana = id(app, "Theme.Banana", "style");
+         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+-            @Override public void onActivityPreCreated(Activity a, Bundle saved) { apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }
++            @Override public void onActivityPreCreated(Activity a, Bundle saved) { if (SystemBars.ownPage(a)) apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }   // nx2marquee: Peanuts' own pages only (Marquee's keep their look)
+             @Override public void onActivityCreated(Activity a, Bundle saved) {}
+             @Override public void onActivityStarted(Activity a) {}
+             @Override public void onActivityResumed(Activity a) { resumed = new java.lang.ref.WeakReference<>(banana != 0 && themeOf(a) == banana ? a : null); }
