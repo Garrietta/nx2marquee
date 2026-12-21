@@ -11,9 +11,9 @@ import org.junit.Test
 class SettingsSectionTest {
 
     @Test
-    fun theSettingsPageHasEightSections() {
+    fun theSettingsPageHasNineSections() {
         assertEquals(
-            listOf("ENVIRONMENT", "GAMES", "SOURCES", "STORAGE", "DRIVERS", "BUILD_CORES", "AGENT", "ABOUT"),
+            listOf("ENVIRONMENT", "GAMES", "SOURCES", "PORTS", "STORAGE", "DRIVERS", "BUILD_CORES", "AGENT", "ABOUT"),
             SettingsSection.entries.map { it.name },
         )
     }
