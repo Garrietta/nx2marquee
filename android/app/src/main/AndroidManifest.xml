@@ -135,6 +135,11 @@
         <!-- The Wireless debugging pairing code typed into the notification (data/AdbPairing.kt):
              the child-process limit fix and the game export both pair through it. -->
         <receiver android:name=".data.AdbPairingReceiver" android:exported="false" />
+        <!-- The ROM library's test entry for the shell (the Android app workflow's smoke job), guarded by DUMP. -->
+        <receiver
+            android:name=".data.catalog.LibraryTestReceiver"
+            android:permission="android.permission.DUMP"
+            android:exported="true" />
 
         <!-- The export of a game as its own installable APK (ExportService.kt): the build, the install and
              the data's transfer are minutes of work that must not die when the app goes to the background. -->

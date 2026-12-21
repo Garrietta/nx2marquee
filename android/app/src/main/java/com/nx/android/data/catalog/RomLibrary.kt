@@ -3,6 +3,7 @@ package com.nx.android.data.catalog
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import android.os.Process
 import android.os.storage.StorageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,8 +16,12 @@ import com.nx.android.domain.catalog.RomRefresh
 import com.nx.android.domain.catalog.RomScan
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,11 +38,12 @@ data class ScanProgress(val folders: Int, val found: Int, val whole: Boolean)
  * The ROMs on the phone, for the Games tab: a scan of the whole phone (Scan phone: every storage
  * volume, the media folders and Android's own skipped) and the player's ROM folders.
  *
- * The list is kept on disk (with a backup of the one before), so the app opens on it at once, after an
- * update too. A quiet refresh then reads the ROM folders again in the background - shortly after the
- * app starts, and whenever it comes back to the front - and changes the list only by what it could read
- * ([RomRefresh]): a folder or a card it could not read keeps its games, a game goes only when its file is
- * known to be gone, and the storage not being ready (right after an update or a restart) changes nothing.
+ * The list is kept on disk in two places — the app's own files (with a backup of the one before) and a copy in the
+ * Marquee folder on the phone's storage — and the app opens on it at once, after an update or a restart too. Every
+ * time the app comes to the front a quiet refresh reads the ROM folders and every folder a kept game is in, so new
+ * games join and deleted ones leave without a scan; once a day the whole phone is scanned again in the background.
+ * Nothing leaves the list on a guess ([RomRefresh]). Each load, refresh, scan and write is noted in
+ * Marquee/Logs/library.log.
  */
 @Singleton
 class RomLibrary @Inject constructor(
@@ -49,10 +55,22 @@ class RomLibrary @Inject constructor(
     private companion object {
         const val FOLDERS = "catalog.rom.folders"
         const val SCANNED_AT = "catalog.rom.scannedAt"
+        const val DAY = 24 * 60 * 60 * 1000L
     }
 
     private val index = File(File(paths.files, "catalog"), "roms.json")
     private val backup = File(index.path + ".bak")
+
+    /** The copy on the phone's storage (Marquee/Library), which outlives the app's own files. */
+    private val mirror: File by lazy {
+        val shared = File(Environment.getExternalStorageDirectory(), "Marquee/Library")
+        val dir = if ((shared.isDirectory || shared.mkdirs()) && shared.canWrite()) shared
+        else File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Marquee/Library").apply { mkdirs() }
+        File(dir, "roms.json")
+    }
+
+    /** The kept list is in [roms]: nothing reads the folders against it before then. */
+    private val loaded = CompletableDeferred<Unit>()
 
     /** When the folders were last read in the background (0: not yet in this process). */
     @Volatile private var refreshedAt = 0L
@@ -77,45 +95,64 @@ class RomLibrary @Inject constructor(
         folders = prefs.array(FOLDERS).let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         scannedAt = prefs.str(SCANNED_AT).toLongOrNull() ?: 0L
         scope.launch(Dispatchers.IO) {
-            // the kept list at once, as it was: nothing is dropped before the folders have been read again
-            roms = read()
-            // then a quiet look at the folders, once the app has settled
-            delay(3_000)
-            refresh(force = true)
+            // the kept list at once, as it was: nothing is read against it before it is in
+            val (list, from) = load()
+            show(list)
+            note("start: ${list.size} games from $from (folders ${folders.size}, phone scanned ${stamp(scannedAt)})")
+            loaded.complete(Unit)
+            // then a quiet look at the folders, once the app has settled (unless the app's coming to the front has
+            // asked for one already)
+            delay(1_500)
+            if (refreshedAt == 0L) refresh(force = true)
         }
     }
+
+    /** The list on screen: set on the main thread, where the screens read it. */
+    private suspend fun show(list: List<RomFile>) = withContext(Dispatchers.Main.immediate) { roms = list }
 
     /** Whether the phone's storage can be read now (it may not be, for a moment, after an update or a restart). */
     private fun storageReady(): Boolean =
         Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED &&
             Environment.getExternalStorageDirectory().listFiles() != null
 
+    /** Whether a kept game's file is there: null when its storage cannot be read now. */
+    private fun exists(path: String, volumes: List<String>): Boolean? {
+        val vol = volumes.firstOrNull { path.startsWith(it) }
+        return if (vol != null && File(vol).listFiles() != null) File(path).isFile else null
+    }
+
     /**
-     * Reads the ROM folders again in the background, without the scan's progress, and updates the list (and the
-     * kept copy) by what it read. At most once every two minutes unless [force]d; nothing while a scan runs.
+     * Reads the ROM folders and every folder a kept game is in again, without the scan's progress, and updates the
+     * list (and the kept copies) by what it read. [force]: the app came to the front (always); otherwise at most once
+     * a minute. Nothing while a scan runs. A whole-phone scan more than a day old runs again, quietly, after it.
      */
     fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!force && now - refreshedAt < 120_000) return
+        if (!force && now - refreshedAt < 60_000) return
         if (job?.isActive == true) return
         refreshedAt = now
         job = scope.launch(Dispatchers.IO) {
-            if (!storageReady()) { refreshedAt = 0L; return@launch }   // tried again at the next resume
+            loaded.await()
+            if (!storageReady()) {
+                refreshedAt = 0L   // tried again at the next resume
+                note("refresh: the storage is not ready; the list stands (${roms.size} games)")
+                return@launch
+            }
+            val volumes = roots().map { it.path.trimEnd('/') + "/" }
+            val cached = roms
+            val targets = (folders + RomRefresh.folders(cached, volumes)).distinct()
             val read = HashMap<String, List<RomFile>>()
-            for (folder in folders) {
+            for (folder in targets) {
                 val dir = File(folder)
                 if (dir.isDirectory && dir.listFiles() != null) read[folder] = RomScan.walk(dir, false)
             }
-            val volumes = roots().map { it.path.trimEnd('/') + "/" }
-            val next = RomRefresh.merge(roms, read) { path ->
-                // its volume is readable: the file's presence is known; otherwise it is not
-                val vol = volumes.firstOrNull { path.startsWith(it) }
-                if (vol != null && File(vol).listFiles() != null) File(path).isFile else null
+            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
+            if (RomRefresh.worthWriting(cached, next, readAnything = read.isNotEmpty())) {
+                show(next)
+                write(next, "refresh")
             }
-            if (RomRefresh.worthWriting(roms, next, readAnything = read.isNotEmpty())) {
-                roms = next
-                write(next)
-            }
+            note("refresh: read ${read.size}/${targets.size} folders, ${cached.size} -> ${next.size} games")
+            if (scannedAt > 0 && System.currentTimeMillis() - scannedAt > DAY) scan(whole = true, quiet = true)
         }
     }
 
@@ -128,10 +165,10 @@ class RomLibrary @Inject constructor(
         return (listOf(main) + volumes).filter { it.isDirectory }.distinctBy { it.canonicalPath }
     }
 
-    /** Scans the whole phone and the ROM folders; the result replaces the list. */
+    /** Scans the whole phone and the ROM folders; what it finds joins the list. */
     fun scanPhone() = run(whole = true)
 
-    /** Reads the ROM folders again; what the last phone scan found elsewhere stays. */
+    /** Reads the ROM folders again. */
     fun rescanFolders() = run(whole = false)
 
     fun cancel() {
@@ -148,10 +185,10 @@ class RomLibrary @Inject constructor(
     fun removeFolder(path: String) {
         folders = folders - path
         prefs.putArray(FOLDERS, JSONArray(folders))
-        val under = path.trimEnd('/') + "/"
+        val under = RomRefresh.under(path)
         val left = roms.filterNot { it.path.startsWith(under) }
         roms = left
-        scope.launch(Dispatchers.IO) { write(left) }
+        scope.launch(Dispatchers.IO) { write(left, "folder removed") }
     }
 
     /**
@@ -164,76 +201,132 @@ class RomLibrary @Inject constructor(
             folders = folders + folder
             prefs.putArray(FOLDERS, JSONArray(folders))
         }
-        val list = (roms.filterNot { it.path == rom.path } + rom).sortedBy { it.title.lowercase() }
-        roms = list
-        scope.launch(Dispatchers.IO) { write(list) }
+        scope.launch(Dispatchers.IO) {
+            loaded.await()
+            val list = (roms.filterNot { it.path == rom.path } + rom).sortedBy { it.title.lowercase() }
+            show(list)
+            write(list, "added ${rom.name}")
+        }
     }
 
     private fun run(whole: Boolean) {
         if (job?.isActive == true) return
-        cancelled = false
-        job = scope.launch(Dispatchers.IO) {
-            var entered = 0
-            var found = 0
-            scanning = ScanProgress(0, 0, whole)
-            val folderFiles = folders.map(::File).filter { it.isDirectory }
-            val result = ArrayList<RomFile>()
-            val targets = (if (whole) roots().map { it to true } else emptyList()) + folderFiles.map { it to false }
-            for ((root, top) in targets) {
-                if (cancelled) break
-                result += RomScan.walk(root, top, { cancelled }) {
-                    entered++
-                    if (entered % 25 == 0) scanning = ScanProgress(entered, found + result.size, whole)
-                }
-                found = result.size
-            }
-            // the storage not readable (right after an update, say): the kept list stands
-            if (!cancelled && (storageReady() || result.isNotEmpty())) {
-                val merged = if (whole) result else {
-                    val roots = folderFiles.map { it.path.trimEnd('/') + "/" }
-                    roms.filter { rom -> roots.none { rom.path.startsWith(it) } && File(rom.path).isFile } + result
-                }
-                val list = merged.distinctBy { it.path }.sortedBy { it.title.lowercase() }
-                roms = list
-                write(list)
-                refreshedAt = System.currentTimeMillis()
-                if (whole) {
-                    scannedAt = System.currentTimeMillis()
-                    prefs.put(SCANNED_AT, scannedAt.toString())
-                }
-            }
-            scanning = null
-        }
+        job = scope.launch(Dispatchers.IO) { scan(whole, quiet = false) }
     }
 
-    /** The kept list: the index, or its backup when the index is missing or cannot be read. */
-    private fun read(): List<RomFile> = parse(index) ?: parse(backup) ?: emptyList()
-
-    private fun parse(file: File): List<RomFile>? = runCatching {
-        if (!file.isFile) return null
-        val a = JSONObject(file.readText()).optJSONArray("roms") ?: return null
-        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
-            val p = o.optString("p").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            RomFile(p, o.optString("s"), o.optLong("z"))
+    /** A scan: the whole phone ([whole]) or the ROM folders. [quiet]: no progress on screen (the daily one). */
+    private suspend fun scan(whole: Boolean, quiet: Boolean) {
+        loaded.await()
+        cancelled = false
+        var entered = 0
+        var found = 0
+        if (!quiet) scanning = ScanProgress(0, 0, whole)
+        val folderFiles = folders.map(::File).filter { it.isDirectory }
+        val read = HashMap<String, List<RomFile>>()
+        val targets = (if (whole) roots().map { it to true } else emptyList()) + folderFiles.map { it to false }
+        for ((root, top) in targets) {
+            if (cancelled) break
+            val games = RomScan.walk(root, top, { cancelled }) {
+                entered++
+                if (!quiet && entered % 25 == 0) scanning = ScanProgress(entered, found, whole)
+            }
+            found += games.size
+            read[root.path] = games
         }
-    }.getOrNull()
+        if (!cancelled && storageReady()) {
+            val volumes = roots().map { it.path.trimEnd('/') + "/" }
+            val cached = roms
+            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
+            if (RomRefresh.worthWriting(cached, next, readAnything = read.isNotEmpty())) {
+                show(next)
+                write(next, if (whole) "phone scan" else "folder scan")
+            }
+            refreshedAt = System.currentTimeMillis()
+            if (whole) {
+                scannedAt = System.currentTimeMillis()
+                prefs.put(SCANNED_AT, scannedAt.toString())
+            }
+            note("${if (quiet) "daily " else ""}${if (whole) "phone" else "folder"} scan: $entered folders, $found games found, ${cached.size} -> ${next.size} games")
+        } else {
+            note("scan stopped (${if (cancelled) "cancelled" else "storage not ready"}): the list stands (${roms.size} games)")
+        }
+        if (!quiet) scanning = null
+    }
 
-    /** Writes the list through a temporary file; the list it replaces (when it held games) becomes the backup. */
+    /** The kept list and where it came from: the app's index, its backup, then the copy in the Marquee folder. */
+    private fun load(): Pair<List<RomFile>, String> {
+        val tries = listOf("index" to index, "backup" to backup, "Marquee copy" to mirror)
+        val seen = ArrayList<String>()
+        for ((name, file) in tries) {
+            val list = parse(file)
+            seen += "$name ${if (file.isFile) "${file.length()} bytes" else "missing"}${list?.let { ", ${it.size} games" } ?: ""}"
+            if (!list.isNullOrEmpty()) return list to "$name [${seen.joinToString("; ")}]"
+        }
+        return emptyList<RomFile>() to "nothing kept [${seen.joinToString("; ")}]"
+    }
+
+    private fun parse(file: File): List<RomFile>? = try {
+        if (!file.isFile) null else {
+            val a = JSONObject(file.readText()).optJSONArray("roms")
+            if (a == null) null else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
+                o.optString("p").takeIf { it.isNotEmpty() }?.let { p -> RomFile(p, o.optString("s"), o.optLong("z")) }
+            }
+        }
+    } catch (e: Exception) {
+        note("could not read ${file.path}: $e")
+        null
+    }
+
+    /**
+     * Writes the list to the app's index through a temporary file (the list it replaces, when it held games, becomes
+     * the backup) and to the copy in the Marquee folder.
+     */
     @Synchronized
-    private fun writeNow(list: List<RomFile>) {
-        runCatching {
+    private fun writeNow(list: List<RomFile>, why: String) {
+        val a = JSONArray()
+        for (r in list) a.put(JSONObject().put("p", r.path).put("s", r.systemId).put("z", r.size))
+        val text = JSONObject().put("roms", a).put("at", System.currentTimeMillis()).toString()
+        val inApp = runCatching {
             index.parentFile?.mkdirs()
-            val a = JSONArray()
-            for (r in list) a.put(JSONObject().put("p", r.path).put("s", r.systemId).put("z", r.size))
             val tmp = File(index.path + ".tmp")
-            tmp.writeText(JSONObject().put("roms", a).toString())
-            if (index.isFile && (parse(index)?.isNotEmpty() == true)) index.copyTo(backup, overwrite = true)
+            tmp.writeText(text)
+            if ((parse(index)?.isNotEmpty() == true)) index.copyTo(backup, overwrite = true)
             if (!tmp.renameTo(index)) {
                 index.delete()
-                tmp.renameTo(index)
+                check(tmp.renameTo(index)) { "could not move ${tmp.path} into place" }
+            }
+            check(parse(index)?.size == list.size) { "the index does not read back" }
+        }
+        val copy = runCatching {
+            mirror.parentFile?.mkdirs()
+            val tmp = File(mirror.path + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(mirror)) {
+                mirror.delete()
+                check(tmp.renameTo(mirror)) { "could not move ${tmp.path} into place" }
             }
         }
+        note(
+            "write ($why): ${list.size} games; index ${inApp.exceptionOrNull()?.toString() ?: "ok"}, " +
+                "Marquee copy ${copy.exceptionOrNull()?.toString() ?: "ok"}",
+        )
     }
 
-    private suspend fun write(list: List<RomFile>) = withContext(Dispatchers.IO) { writeNow(list) }
+    private suspend fun write(list: List<RomFile>, why: String) = withContext(Dispatchers.IO) { writeNow(list, why) }
+
+    private fun stamp(t: Long): String = if (t <= 0) "never" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(t))
+
+    /** A line in Marquee/Logs/library.log (the last 64 KB kept). */
+    @Synchronized
+    private fun note(line: String) {
+        runCatching {
+            val dir = File(Environment.getExternalStorageDirectory(), "Marquee/Logs")
+                .takeIf { (it.isDirectory || it.mkdirs()) && it.canWrite() }
+                ?: File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Marquee/Logs").apply { mkdirs() }
+            val log = File(dir, "library.log")
+            if (log.length() > 64 * 1024) log.writeText(log.readText().takeLast(32 * 1024))
+            val time = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+            log.appendText("$time pid ${Process.myPid()} $line\n")
+        }
+    }
 }

@@ -72,10 +72,9 @@ object BuiltInCores {
     val MELONDSDS = BuiltInCore(
         "melondsds", "libmelondsds_libretro_android.so", "melonDS DS", setOf("nds", "ids", "dsi"),
         options = mapOf(
-            "melonds_render_mode" to "opengl",
-            "melonds_opengl_resolution" to "3",
-            "melonds_opengl_filtering" to "nearest",
-            "melonds_opengl_better_polygons" to "disabled",
+            // the software renderer: the core's GL one drew white screens in this runner on the phone (a GLES 3.2
+            // hardware context; NX Redux sizes and lays it out through video views, which this player does not use)
+            "melonds_render_mode" to "software",
             // one frame with the two screens one above the other; the touch screen is the lower one
             "melonds_frontend_layout" to "disabled",
             "melonds_number_of_screen_layouts" to "1",

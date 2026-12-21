@@ -71,12 +71,17 @@ The player's RomM server (https://romm.app) is a library to download from: `data
 
 - **ROMs** (`data/catalog/RomLibrary.kt`, `domain/catalog/`): *Scan phone* walks every storage volume
   (an SD card too), skipping hidden folders, Android's own folder and the media folders (DCIM,
-  Pictures, Movies, Music...). ROM folders the player adds (Settings → Games) are read again quietly in
-  the background, a few seconds after the app starts and whenever it comes back to the front (at most every
-  two minutes), and the list changes only by what that reading found (`domain/catalog/RomRefresh.kt`): a
-  folder or card that cannot be read keeps its games, a game goes only when its file is known to be gone,
-  and storage that is not ready yet (right after an update) changes nothing. The list is kept on disk
-  (`files/catalog/roms.json`, the one before it as `roms.json.bak`), so the app opens on it at once.
+  Pictures, Movies, Music...). Every time the app comes to the front (`MainActivity.onStart`) a quiet
+  refresh reads the ROM folders the player added (Settings → Games) and every folder a kept game is in, so new
+  games join and deleted ones leave without a scan; a whole-phone scan more than a day old runs again, quietly,
+  after it. The list is a union (`domain/catalog/RomRefresh.kt`): what a reading finds joins, and a game
+  leaves only when its file is known to be gone (its storage could be read and the file is not there); a
+  folder or card that cannot be read, storage not ready yet (right after an update) or a reading that missed a
+  file changes nothing. The list is kept on disk twice — `files/catalog/roms.json` (the one before it as
+  `roms.json.bak`) and `Marquee/Library/roms.json` on the phone's storage — and the app opens on the first
+  of them that holds games, before any refresh reads against it. Each load, refresh, scan and write is a line
+  in `Marquee/Logs/library.log`; the Android app workflow's smoke job scans, closes, reopens and reinstalls
+  the app on an emulator and checks that each start opens on the kept list.
   A file's system is decided by `GameSystems.identify`: the nearest of its three folders that names
   a system (`SNES`, `PlayStation`, NX Redux's `Super Nintendo (SFC)`) when that system reads the
   extension, else an extension only one system uses. Extensions other files use too (`.iso`, `.chd`,
@@ -112,7 +117,7 @@ first choice for NES / Famicom Disk System, Super Nintendo, Game Boy / Color, Ga
 Nintendo 64, Virtual Boy, Pokémon mini, Nintendo 3DS, GameCube and Wii, so it is their default unless the
 player picked another emulator. The runner and the cores are NX Redux's (GPL-3.0), built into the APK
 (`emulation/README.md`): FCEUmm, Snes9x, Gambatte, mGBA, melonDS DS, Mupen64Plus-Next, Beetle VB, PokeMini,
-Azahar and Dolphin.
+Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white screens in this runner).
 
 - **The player** (`feature/player/RetroActivity.kt`) runs in a process of its own (`:retro`), turns with the
   phone (portrait puts the picture above the controls, landscape lays them over its sides), and pauses on

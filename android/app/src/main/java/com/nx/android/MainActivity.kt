@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Inject lateinit var locale: AppLocale
+    @Inject lateinit var romLibrary: com.nx.android.data.catalog.RomLibrary
     @Inject lateinit var prefs: PrefsStore
     @Inject lateinit var library: LibraryState
     @Inject lateinit var player: PlayerState
@@ -398,6 +399,12 @@ class MainActivity : ComponentActivity() {
         Player.run(this, ported, name, rebuild, config) { ok ->
             if (!ok) toast(locale.str(R.string.main_cannot_run_no_host, ported.pack.name) + "\n" + locale.str(R.string.runtime_play_failed))
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // the app came to the front: the ROM list is read against the folders again (new games join, deleted ones go)
+        romLibrary.refresh(force = true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
