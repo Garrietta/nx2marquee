@@ -216,17 +216,20 @@ object WebImages {
     private val COMMON = setOf("the", "of", "and", "a", "an", "version", "edition", "rom", "hack", "box", "art", "cover", "poster")
 
     /**
-     * The results whose titles name the game first: by how many of the name's words a title has (a hack's own word,
-     * "Boundless", is what tells its fan box art from the game it was made from), the engines' order kept within.
+     * The results whose titles name the game first: each of the name's words a title has counts, the rarer among the
+     * results the more (a hack's own word, "Boundless", is what tells its fan box art from the game it was made from,
+     * whose words every result has), the engines' order kept within a tie.
      */
     fun rank(images: List<Image>, term: String): List<Image> {
         val words = WORD.findAll(plain(term).lowercase()).map { it.value }.filter { it !in COMMON }.toSet()
-        if (words.isEmpty()) return images
-        fun score(im: Image): Int {
-            val title = WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet()
-            return words.count { it in title }
+        if (words.isEmpty() || images.isEmpty()) return images
+        val titles = images.map { im -> WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet() }
+        val weight = words.associateWith { w ->
+            val df = titles.count { w in it }
+            if (df == 0) 0.0 else kotlin.math.ln((titles.size + 1).toDouble() / df)
         }
-        return images.withIndex().sortedWith(compareByDescending<IndexedValue<Image>> { score(it.value) }.thenBy { it.index }).map { it.value }
+        fun score(i: Int) = words.sumOf { w -> if (w in titles[i]) weight.getValue(w) else 0.0 }
+        return images.indices.sortedWith(compareByDescending<Int> { score(it) }.thenBy { it }).map { images[it] }
     }
 
     /** A picture link the player copied: Google's result links carry the picture's own address in imgurl. */
