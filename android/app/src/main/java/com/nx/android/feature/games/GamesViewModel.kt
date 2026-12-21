@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.nxnative.android.PeanutsEmbed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.derivedStateOf
@@ -196,7 +197,14 @@ class GamesViewModel @Inject constructor(
         }
     }
 
-    init { refreshPeanuts() }
+    init {
+        refreshPeanuts()
+        // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { art.ready && items.isNotEmpty() }.first { it }
+            for (item in items.take(16)) art.info[item.artKey]?.art?.let { com.nx.android.core.ui.components.loadCover(it, 720) }
+        }
+    }
 
     val items: List<GameItem> by derivedStateOf {
         val built = library.games.filter { it.pack != null || it.isImported }.map {
@@ -233,6 +241,9 @@ class GamesViewModel @Inject constructor(
     val selected: GameItem? get() = shown.firstOrNull { it.key == selectedKey }
 
     fun infoOf(item: GameItem): GameInfo? = art.info[item.artKey]
+
+    /** The kept art has been read (until then a card without art shows nothing rather than its name). */
+    val artReady: Boolean get() = art.ready
 
     /** What the art services are asked about a game. */
     fun artRequest(item: GameItem): ArtRequest = when (item) {

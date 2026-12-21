@@ -33,7 +33,7 @@ suspend fun loadCover(path: String, maxPx: Int = 512): ImageBitmap? {
 }
 
 /**
- * A game's cover, or [placeholder] while it loads and when there is none.
+ * A game's cover, nothing while it loads, or [placeholder] when there is none.
  */
 @Composable
 fun CoverImage(
@@ -46,5 +46,9 @@ fun CoverImage(
         value = path?.let { loadCover(it) }
     }
     val bitmap = image
-    if (bitmap == null) placeholder() else Image(bitmap, null, modifier, contentScale = contentScale)
+    when {
+        bitmap != null -> Image(bitmap, null, modifier, contentScale = contentScale)
+        path == null -> placeholder()
+        else -> Unit // still decoding: the cover is on its way, the name would only flash
+    }
 }

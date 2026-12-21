@@ -220,6 +220,8 @@
     <string name="romm_games">%1$d games</string>
     <string name="romm_sync">Sync</string>
     <string name="romm_syncing">Syncing… %1$d games so far</string>
+    <string name="romm_offline_summary">Offline · %1$d games · list from %2$s</string>
+    <string name="romm_offline_download">RomM can’t be reached here: downloads come back when it can</string>
     <string name="romm_summary">%1$s · %2$d games · synced %3$s</string>
     <string name="romm_all">All %1$d</string>
     <string name="romm_search">Search your RomM library</string>

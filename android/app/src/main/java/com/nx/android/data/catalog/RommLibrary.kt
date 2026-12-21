@@ -74,7 +74,8 @@ class RommLibrary @Inject constructor(
     private val folder = File(paths.files, "catalog")
     private val listFile = File(folder, "romm.json")
     private val downloadedFile = File(folder, "romm-downloaded.json")
-    private val coverFolder = File(ctx.cacheDir, "romm-covers")
+    /** The covers, kept with the list (not in the cache, which Android may empty): the list shows them away from the server. */
+    private val coverFolder = File(folder, "romm-covers")
     private val coverGate = Semaphore(4)
 
     /** The server's address (empty: none set up). */
@@ -107,6 +108,13 @@ class RommLibrary @Inject constructor(
     var error by mutableStateOf<RommError?>(null)
         private set
 
+    /**
+     * Whether the server answered the last time it was asked (null: not asked yet). Away from it the kept list
+     * still shows, its downloads greyed out.
+     */
+    var reachable by mutableStateOf<Boolean?>(null)
+        private set
+
     /** The games downloaded through the app, by RomM id: the file the library knows them by. */
     private var downloaded by mutableStateOf<Map<Long, String>>(emptyMap())
 
@@ -114,9 +122,26 @@ class RommLibrary @Inject constructor(
 
     init {
         scope.launch(Dispatchers.IO) {
-            ready = origin.isNotBlank() && headers().isNotEmpty()
             readList()
             downloaded = readDownloaded()
+            ready = origin.isNotBlank() && headers().isNotEmpty()
+            if (origin.isNotBlank()) {
+                note("romm: ${games.size} games kept [romm.json ${if (listFile.isFile) "${listFile.length()} bytes" else "missing"}]")
+            }
+            if (ready) check()
+        }
+    }
+
+    private fun note(line: String) = com.nx.android.core.storage.MarqueeLog.note(ctx, "library.log", line)
+
+    /** Asks the server whether it is there (quickly), for [reachable]; a list older than a day is synced when it is. */
+    fun check() {
+        if (!ready) return
+        scope.launch(Dispatchers.IO) {
+            val answer = request(RommApi.checkUrl(origin), "GET", null, headers(), timeout = 5_000)
+            reachable = answer != null
+            if (answer != null && System.currentTimeMillis() - syncedAt > 24 * 60 * 60 * 1000L) sync()
+            else if (answer != null) prefetchCovers(games)
         }
     }
 
@@ -251,6 +276,7 @@ class RommLibrary @Inject constructor(
             while (true) {
                 val answer = request(RommApi.romsUrl(base, offset), "GET", null, auth)
                 if (answer == null) { failed = RommError.UNREACHABLE; break }
+                reachable = true
                 if (answer.first == 401 || answer.first == 403) { failed = RommError.SIGN_IN; break }
                 if (answer.first !in 200..299) { failed = RommError.SERVER; break }
                 val page = RommApi.parsePage(answer.second) ?: run { failed = RommError.SERVER; null } ?: break
@@ -259,14 +285,38 @@ class RommLibrary @Inject constructor(
                 offset += RommApi.PAGE
                 if (page.games.size < RommApi.PAGE || (page.total >= 0 && offset >= page.total)) break
             }
+            // an empty answer over a list of games is not taken (a sign-in page or a proxy answering for the server)
+            if (failed == null && all.isEmpty() && games.isNotEmpty()) failed = RommError.SERVER
+            if (failed == RommError.UNREACHABLE) reachable = false
             if (failed == null) {
                 val list = all.distinctBy { it.id }
                 games = list
                 syncedAt = System.currentTimeMillis()
                 writeList(list, syncedAt)
             }
+            note("romm sync: ${failed ?: "ok"}, ${games.size} games kept")
             error = failed
             syncing = null
+            if (failed == null) prefetchCovers(games)
+        }
+    }
+
+    /**
+     * Every game's small cover fetched ahead, quietly, while the server is there: the page then draws at once, and
+     * away from the server too. Stops when the server stops answering.
+     */
+    private suspend fun prefetchCovers(list: List<RommGame>) {
+        var misses = 0
+        for (game in list) {
+            if (reachable == false || misses >= 6) return
+            val out = File(coverFolder, "${game.id}.img")
+            if (out.isFile && out.length() > 0) continue
+            val url = RommApi.coverUrl(origin, game.coverSmall) ?: continue
+            val ok = coverGate.withPermit {
+                coverFolder.mkdirs()
+                out.isFile && out.length() > 0 || fetchImage(url, out)
+            }
+            misses = if (ok) 0 else misses + 1
         }
     }
 
@@ -277,6 +327,8 @@ class RommLibrary @Inject constructor(
         val url = RommApi.coverUrl(origin, game.coverSmall) ?: return@withContext null
         val out = File(coverFolder, "${game.id}.img")
         if (out.isFile && out.length() > 0) return@withContext out.path
+        // away from the server: only the covers already kept
+        if (reachable == false) return@withContext null
         coverGate.withPermit {
             if (out.isFile && out.length() > 0) return@withPermit out.path
             coverFolder.mkdirs()
@@ -317,6 +369,7 @@ class RommLibrary @Inject constructor(
      * a game of a system the app does not run.
      */
     fun download(game: RommGame) {
+        if (reachable == false) return
         val system = game.systemId ?: return
         val root = romsRoot()
         val systemFolder = File(root, system)
@@ -374,9 +427,9 @@ class RommLibrary @Inject constructor(
 
     // ---- HTTP and files -----------------------------------------------------------------------------
 
-    private fun open(url: String, headers: Map<String, String>): HttpURLConnection =
+    private fun open(url: String, headers: Map<String, String>, timeout: Int = 15_000): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
+            connectTimeout = timeout
             readTimeout = 60_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", UA)
@@ -385,9 +438,9 @@ class RommLibrary @Inject constructor(
         }
 
     /** The answer's code and body, or null when the server could not be reached. */
-    private fun request(url: String, method: String, json: String?, headers: Map<String, String>): Pair<Int, String>? =
+    private fun request(url: String, method: String, json: String?, headers: Map<String, String>, timeout: Int = 15_000): Pair<Int, String>? =
         try {
-            val conn = open(url, headers)
+            val conn = open(url, headers, timeout)
             try {
                 conn.requestMethod = method
                 if (json != null) {
@@ -428,7 +481,10 @@ class RommLibrary @Inject constructor(
         }
         val tmp = File(listFile.path + ".tmp")
         tmp.writeText(JSONObject().put("at", at).put("games", a).toString())
-        tmp.renameTo(listFile)
+        if (!tmp.renameTo(listFile)) {
+            listFile.delete()
+            tmp.renameTo(listFile)
+        }
     }
 
     private fun readDownloaded(): Map<Long, String> = runCatching {

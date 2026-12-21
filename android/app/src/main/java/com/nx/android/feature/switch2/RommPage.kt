@@ -51,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -180,10 +181,12 @@ private fun RommBody(
             DownloadResult.Cancelled -> {}
         }
     }
-    // an open page with a list older than a day reads the server again
+    // the page opens on the kept list at once; then the server is asked whether it is there (a list older than a
+    // day is read again when it is, the covers not kept yet are fetched)
     LaunchedEffect(romm.ready) {
-        if (romm.ready && System.currentTimeMillis() - romm.syncedAt > DateUtils.DAY_IN_MILLIS) romm.sync()
+        if (romm.ready) romm.check()
     }
+    val offline = romm.reachable == false
 
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
         // the title, the server and the list's age; Sync and Close
@@ -191,8 +194,13 @@ private fun RommBody(
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.romm_library), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 val line = when {
-                    !romm.ready -> null
+                    romm.origin.isBlank() -> null
                     romm.syncing != null -> stringResource(R.string.romm_syncing, romm.syncing ?: 0)
+                    offline -> stringResource(
+                        R.string.romm_offline_summary,
+                        romm.games.size,
+                        if (romm.syncedAt > 0) DateUtils.getRelativeTimeSpanString(romm.syncedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() else "—",
+                    )
                     romm.syncedAt > 0 -> stringResource(
                         R.string.romm_summary,
                         romm.origin.substringAfter("://"),
@@ -215,7 +223,7 @@ private fun RommBody(
             RoundButton(Icons.Filled.Close, stringResource(R.string.common_close)) { view.switchTap(); onDismiss() }
         }
 
-        if (!romm.ready) {
+        if (romm.origin.isBlank()) {
             Column(
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.Center,
@@ -230,7 +238,8 @@ private fun RommBody(
             return@Column
         }
 
-        romm.error?.let { e ->
+        // away from the server the kept list is the page: no error line for that, the summary says it
+        romm.error?.takeIf { !(offline && it == RommError.UNREACHABLE) }?.let { e ->
             Text(
                 errorText(e), fontSize = 12.sp, color = NxPalette.SwitchRed,
                 modifier = Modifier.padding(top = 6.dp),
@@ -297,12 +306,14 @@ private fun RommBody(
                         local = local,
                         progress = progress?.fraction,
                         busy = progress != null,
+                        offline = offline,
                         onTap = {
                             view.switchTap()
                             when {
                                 local != null -> onPlay(viewModel.items.firstOrNull { it.key == "rom:${local.path}" } ?: GameItem.Rom(local))
                                 progress != null -> {}
                                 game.systemId == null -> Toast.makeText(ctx, ctx.getString(R.string.romm_unsupported), Toast.LENGTH_SHORT).show()
+                                offline -> Toast.makeText(ctx, ctx.getString(R.string.romm_offline_download), Toast.LENGTH_SHORT).show()
                                 else -> romm.download(game)
                             }
                         },
@@ -323,6 +334,7 @@ private fun RommTile(
     local: RomFile?,
     progress: Float?,
     busy: Boolean,
+    offline: Boolean,
     onTap: () -> Unit,
     onLongTap: () -> Unit,
 ) {
@@ -383,11 +395,18 @@ private fun RommTile(
                             CircularProgressIndicator(Modifier.size(24.dp), color = NxPalette.FocusCyan, strokeWidth = 3.dp)
                         }
                     }
+                    // away from the server: the download greyed out
                     supported -> Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(NxPalette.Cream),
+                        Modifier.size(30.dp).clip(CircleShape)
+                            .background(if (offline) Color(0xFF8E8E93).copy(alpha = 0.55f) else NxPalette.Cream),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.CloudDownload, stringResource(R.string.romm_download), Modifier.size(18.dp), tint = NxPalette.OnCream)
+                        Icon(
+                            if (offline) Icons.Filled.CloudOff else Icons.Filled.CloudDownload,
+                            stringResource(if (offline) R.string.romm_offline_download else R.string.romm_download),
+                            Modifier.size(18.dp),
+                            tint = if (offline) Color.White.copy(alpha = 0.85f) else NxPalette.OnCream,
+                        )
                     }
                 }
             }

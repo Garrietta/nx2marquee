@@ -217,6 +217,8 @@
     <string name="romm_games">%1$d 个游戏</string>
     <string name="romm_sync">同步</string>
     <string name="romm_syncing">正在同步…已读到 %1$d 个游戏</string>
+    <string name="romm_offline_summary">离线 · %1$d 个游戏 · 列表来自%2$s</string>
+    <string name="romm_offline_download">这里连不上 RomM：能连上时就可以下载</string>
     <string name="romm_summary">%1$s · %2$d 个游戏 · %3$s同步</string>
     <string name="romm_all">全部 %1$d</string>
     <string name="romm_search">搜索你的 RomM 游戏库</string>

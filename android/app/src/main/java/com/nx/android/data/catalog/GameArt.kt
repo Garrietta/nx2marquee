@@ -123,6 +123,10 @@ class GameArt @Inject constructor(
     var info by mutableStateOf<Map<String, GameInfo>>(emptyMap())
         private set
 
+    /** The info file has been read: until then a game without art in [info] may just not be known yet. */
+    var ready by mutableStateOf(false)
+        private set
+
     var progress by mutableStateOf<ArtProgress?>(null)
         private set
 
@@ -134,11 +138,23 @@ class GameArt @Inject constructor(
 
     init {
         scope.launch(Dispatchers.IO) {
-            info = read()
+            val read = read()
+            withContext(Dispatchers.Main.immediate) {
+                info = read
+                ready = true
+            }
+            note(
+                "art: ${read.size} games known, ${read.values.count { it.art != null }} with art " +
+                    "[info.json ${if (infoFile.isFile) "${infoFile.length()} bytes" else "missing"}, " +
+                    "backup ${if (backupFile.isFile) "${backupFile.length()} bytes" else "missing"}, " +
+                    "art folder ${artFolder.listFiles()?.size ?: 0} files]",
+            )
             accounts = loadAccounts()
             loaded.complete(Unit)
         }
     }
+
+    private fun note(line: String) = com.nx.android.core.storage.MarqueeLog.note(ctx, "library.log", line)
 
     private fun loadAccounts() = ArtAccounts(
         ssUser = sources.secret("ss.user"),
@@ -207,17 +223,20 @@ class GameArt @Inject constructor(
                 force || (known?.art == null && (known == null || now - known.missAt > WEEK))
             }
             if (todo.isEmpty()) return@launch
+            // the bar shows for games never asked about; a week-old miss asked again goes quietly
+            val shown = todo.any { info[it.key] == null } || force
+            note("art fetch: ${todo.size} games (${todo.count { info[it.key] == null }} never asked)")
             var found = 0
             todo.forEachIndexed { i, r ->
                 if (cancelled) return@forEachIndexed
-                progress = ArtProgress(i, todo.size, found, r.title)
+                if (shown) progress = ArtProgress(i, todo.size, found, r.title)
                 val got = runCatching { ask(r) }.getOrNull()
                 if (got?.art != null) found++
                 // a poster the player picked while this ran stays
                 if (info[r.key]?.art == null || got?.art != null) put(r.key, got ?: GameInfo(missAt = System.currentTimeMillis()))
-                if (i % 5 == 4) write(info)
+                // kept after every game: an app closed half way through keeps what was found (and what was not)
+                write(info)
             }
-            write(info)
             progress = null
         }
     }
@@ -254,7 +273,10 @@ class GameArt @Inject constructor(
             put(r.key, (known ?: GameInfo()).copy(art = file.path, missAt = 0L))
             back++
         }
-        if (back > 0) write(info)
+        if (back > 0) {
+            write(info)
+            note("art: $back games' art put back from the art folder")
+        }
         return back
     }
 

@@ -52,8 +52,12 @@ The player's RomM server (https://romm.app) is a library to download from: `data
   field takes either; the token is sent as `Authorization: Bearer rmm_…` — or a username and password
   (HTTP Basic). Both are kept with the app's other secrets, encrypted.
 - **The list**: `GET /api/roms`, 500 a page (`limit`/`offset`, without the provider metadata), kept in
-  `files/catalog/romm.json` so the page opens on it at once; Sync reads it again, and an open page reads
-  it again when it is more than a day old. RomM's platforms are the app's systems by slug
+  `files/catalog/romm.json` so the page opens on it at once; Sync reads it again, and an open page asks
+  the server whether it is there (a quick check) and reads the list again when it is more than a day
+  old. An empty answer never replaces a list of games. Every game's small cover is fetched ahead after
+  a sync and kept with the list (`files/catalog/romm-covers/`, not the cache), so away from the server
+  the page shows the kept list with its covers, "Offline" in its summary, and the downloads greyed
+  out (the games already on the phone still play). RomM's platforms are the app's systems by slug
   (`RommSystems`: IGDB's slugs such as `genesis-slash-megadrive`), else by the platform's folder or name,
   else by the file's extension; a game of another system shows "not a system this app runs".
 - **The page** (the cloud button in the home's header, or ⋮ → RomM library): platform chips, a search,
@@ -194,7 +198,12 @@ nothing is fetched or written before the file is read, an entry that cannot be r
 file that cannot be read at all is kept aside as `info.json.broken` and the copy read instead; a game
 whose art file is still in the folder but missing from the list gets it back, with no network). The home starts the fetch by itself
 for the games without art, a moment after it opens, when the phone is on an unmetered network
-(Wi-Fi); Settings → Games → Fetch art runs it on any network.
+(Wi-Fi); Settings → Games → Fetch art runs it on any network. The list is written after every game
+asked (an app closed half way keeps what was found and what was missed), and the fetch's bar shows
+only for games never asked about (a week-old miss is asked again quietly). The ROM list, the art and
+RomM's list are read at the app's start, off the main thread (`NxApp.warmCatalog`), and the first
+cards' covers are decoded ahead; a card whose art is not known yet stays blank rather than flashing
+its name. Their loads and writes are lines in `Marquee/Logs/library.log`.
 
 0. **A poster** (`domain/catalog/Posters.kt`), the 2:3 portrait art the cards are shaped for: the
    Steam store's library poster (no key; not asked for ROMs), then SteamGridDB's best 600 × 900

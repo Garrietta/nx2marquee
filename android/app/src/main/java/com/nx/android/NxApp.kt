@@ -29,6 +29,29 @@ class NxApp : Application() {
         AppProcess.markStarted()
         // The Peanuts Native engine Marquee carries (peanuts/README.md): its application's start, in every process
         dev.nxnative.android.PeanutsEmbed.install(this)
-        if (isMainProcess) AdbPairing.attach(this, locale)
+        if (isMainProcess) {
+            AdbPairing.attach(this, locale)
+            warmCatalog()
+        }
+    }
+
+    /** The libraries the home shows, built now, off the main thread: their kept lists are read before the home draws. */
+    @dagger.hilt.EntryPoint
+    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+    interface Catalog {
+        fun roms(): com.nx.android.data.catalog.RomLibrary
+        fun art(): com.nx.android.data.catalog.GameArt
+        fun romm(): com.nx.android.data.catalog.RommLibrary
+    }
+
+    private fun warmCatalog() {
+        Thread({
+            runCatching {
+                val c = dagger.hilt.android.EntryPointAccessors.fromApplication(this, Catalog::class.java)
+                c.roms()
+                c.art()
+                c.romm()
+            }
+        }, "warm-catalog").start()
     }
 }

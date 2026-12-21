@@ -316,17 +316,6 @@ class RomLibrary @Inject constructor(
 
     private fun stamp(t: Long): String = if (t <= 0) "never" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(t))
 
-    /** A line in Marquee/Logs/library.log (the last 64 KB kept). */
-    @Synchronized
-    private fun note(line: String) {
-        runCatching {
-            val dir = File(Environment.getExternalStorageDirectory(), "Marquee/Logs")
-                .takeIf { (it.isDirectory || it.mkdirs()) && it.canWrite() }
-                ?: File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Marquee/Logs").apply { mkdirs() }
-            val log = File(dir, "library.log")
-            if (log.length() > 64 * 1024) log.writeText(log.readText().takeLast(32 * 1024))
-            val time = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-            log.appendText("$time pid ${Process.myPid()} $line\n")
-        }
-    }
+    /** A line in Marquee/Logs/library.log. */
+    private fun note(line: String) = com.nx.android.core.storage.MarqueeLog.note(ctx, "library.log", line)
 }

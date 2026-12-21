@@ -1049,9 +1049,11 @@ private fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
         else -> null
     }
     val key = art ?: pkg?.let { "icon:$it" }
-    val face by produceState<Face>(key?.let { faces.get(it) } ?: if (key == null) Face.Words else Face.Blank, key) {
+    // until the kept art is read, a game without art may only be unknown yet: a blank face, not its name
+    val known = viewModel.artReady
+    val face by produceState<Face>(key?.let { faces.get(it) } ?: if (key == null && known) Face.Words else Face.Blank, key, known) {
         if (key == null) {
-            value = Face.Words
+            value = if (known) Face.Words else Face.Blank
             return@produceState
         }
         faces.get(key)?.let {
