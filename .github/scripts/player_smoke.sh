@@ -79,15 +79,16 @@ echo "-- after the scan:"; adb shell cat /sdcard/Marquee/Logs/library.log
 adb shell am force-stop $pkg
 adb shell am start -n $pkg/com.nx.android.MainActivity > /dev/null
 sleep 12
-echo "-- after closing and opening:"; adb shell cat /sdcard/Marquee/Logs/library.log | tail -4
+echo "-- after closing and opening:"; adb shell cat /sdcard/Marquee/Logs/library.log | grep -E "start:|art:|art fetch" | tail -6
 adb install -r -g marquee.apk > /dev/null 2>&1
 adb shell am start -n $pkg/com.nx.android.MainActivity > /dev/null
 sleep 12
-echo "-- after an update:"; adb shell cat /sdcard/Marquee/Logs/library.log | tail -4
+echo "-- after an update:"; adb shell cat /sdcard/Marquee/Logs/library.log | grep -E "start:|art:|art fetch" | tail -6
 adb shell cat /sdcard/Marquee/Logs/library.log > "$out/library.log"
 starts=$(grep -c "start: " "$out/library.log")
 kept=$(grep "start: " "$out/library.log" | tail -2 | grep -cE "start: [1-9][0-9]* games")
 echo "LIBRARY: $starts starts, $kept of the last 2 opened on the kept list"
+echo "ART: $(grep -E "art: [0-9]+ games known" "$out/library.log" | sed -E 's/.*art: ([0-9]+) games known.*/\1/' | tr '\n' ' ')(games known at each start)"
 adb shell ls -la /sdcard/Marquee/Logs > "$out/marquee-logs.txt" 2>&1
 adb pull /sdcard/Marquee/Logs "$out/Logs" > /dev/null 2>&1 || true
 true
