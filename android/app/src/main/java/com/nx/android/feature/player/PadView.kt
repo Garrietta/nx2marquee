@@ -32,7 +32,8 @@ class PadView(
     context: Context,
     private val system: BuiltInSystem,
     private val out: Output,
-    private val onScreen: (RectF) -> Unit,
+    /** Where the skin puts the game's screens, in pixels: the picture (a two-screen console's top screen) and its touch screen. */
+    private val onScreen: (RectF, RectF?) -> Unit,
 ) : View(context) {
 
     /** Where the pad's presses go. */
@@ -57,11 +58,11 @@ class PadView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         releaseAll()
-        val layout = PadLayouts.skin(kind, system.aspect, w / density, h / density)
+        val layout = PadLayouts.skin(kind, system.aspect, w / density, h / density, system.dual)
         skin = layout
         controls = layout.controls
-        val s = layout.screen
-        onScreen(RectF(s.left * density, s.top * density, s.right * density, s.bottom * density))
+        fun px(b: com.nx.android.domain.emulation.Box) = RectF(b.left * density, b.top * density, b.right * density, b.bottom * density)
+        onScreen(px(layout.screen), layout.second?.let(::px))
         invalidate()
     }
 
@@ -104,7 +105,8 @@ class PadView(
                 if (c == null) {
                     // the first finger on the picture: the touch belongs to the game under the pad; on the shell,
                     // to nothing
-                    val pic = skin?.screen
+                    // a two-screen console's touches go to its touch screen; its top screen is a picture only
+                    val pic = skin?.let { it.second ?: it.screen }
                     val onPicture = pic != null && x >= pic.left && x <= pic.right && y >= pic.top && y <= pic.bottom
                     if (e.actionMasked == MotionEvent.ACTION_DOWN && onPicture) return false
                 } else {

@@ -91,6 +91,9 @@ object NxPalette {
     /** The ink on the main action (Basic White: white on red; Basic Black: dark on cream). */
     var OnCream by mutableStateOf(Color(0xFFFFFFFF))
         private set
+    /** The Switch 2's settings blue: a setting's value, a switch that is on, the chosen section. */
+    var Accent by mutableStateOf(Color(0xFF1A73E8))
+        private set
 
     fun apply(mode: SwitchThemeMode) {
         when (mode) {
@@ -100,6 +103,7 @@ object NxPalette {
                 Cream = SwitchRed
                 Unbuilt = Color(0xFF8A8A8E)
                 OnCream = Color(0xFFFFFFFF)
+                Accent = Color(0xFF1A73E8)
             }
             SwitchThemeMode.BLACK -> {
                 Background = Color(0xFF1C1C1E)
@@ -107,6 +111,7 @@ object NxPalette {
                 Cream = Color(0xFFFFF0D6)
                 Unbuilt = Color(0xFF91949B)
                 OnCream = Color(0xFF141416)
+                Accent = Color(0xFF45AEF5)
             }
         }
     }

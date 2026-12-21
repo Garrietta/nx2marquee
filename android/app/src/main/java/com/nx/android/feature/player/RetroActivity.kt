@@ -32,6 +32,8 @@ import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.emulation.BuiltInSystem
 import com.nx.android.domain.emulation.PadKind
 import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.libretrodroid.ScreenRect
+import com.swordfish.libretrodroid.ScreenRegion
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.NxLog
@@ -100,6 +102,8 @@ class RetroActivity : ComponentActivity() {
     private var padHiddenForController = false
     /** Where the skin puts the game's picture, in pixels (the pad's own size is the root's). */
     private var skinScreen: RectF? = null
+    /** A two-screen console's touch screen in the skin, in pixels. */
+    private var skinSecond: RectF? = null
     private val heldMenuKeys = HashSet<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -270,8 +274,9 @@ class RetroActivity : ComponentActivity() {
                 view.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0)
             override fun stick(source: Int, x: Float, y: Float) = view.sendMotionEvent(source, x, y, 0)
             override fun menu() = openMenu()
-        }) { screen ->
+        }) { screen, second ->
             skinScreen = screen
+            skinSecond = second
             placePicture()
         }
         padView = pad
@@ -310,7 +315,10 @@ class RetroActivity : ComponentActivity() {
 
     // ---- the picture and the pad ----
 
-    /** With the touch pad: the picture in the skin's screen; without it (a controller is played): the whole screen. */
+    /**
+     * With the touch pad: the picture in the skin's screen — a two-screen console's two screens cut from the core's one
+     * frame and drawn apart, the touch screen taking the touches; without it (a controller is played): the whole screen.
+     */
     private fun placePicture() {
         val view = retroView ?: return
         val w = root.width.toFloat()
@@ -318,6 +326,20 @@ class RetroActivity : ComponentActivity() {
         if (w <= 0f || h <= 0f) return
         val padOn = padView?.visibility == View.VISIBLE
         val s = skinScreen
+        val second = skinSecond
+        val dual = if (::system.isInitialized) system.dual else null
+        fun norm(r: RectF) = ScreenRect(r.left / w, r.top / h, r.right / w, r.bottom / h)
+        fun src(b: com.nx.android.domain.emulation.Box) = ScreenRect(b.left, b.top, b.right, b.bottom)
+        if (padOn && s != null && second != null && dual != null) {
+            val full = RectF(0f, 0f, 1f, 1f)
+            if (view.viewport != full) view.viewport = full
+            view.screenRegions = listOf(
+                ScreenRegion(src(dual.topSrc), norm(s), shaded = true, touch = false),
+                ScreenRegion(src(dual.bottomSrc), norm(second), shaded = true, touch = true),
+            )
+            return
+        }
+        view.screenRegions = emptyList()
         val rect = if (padOn && s != null) RectF(s.left / w, s.top / h, s.right / w, s.bottom / h) else RectF(0f, 0f, 1f, 1f)
         if (view.viewport != rect) view.viewport = rect
     }

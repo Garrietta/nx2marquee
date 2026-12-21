@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.theme.NxPalette
 
@@ -64,7 +65,7 @@ fun InfoRow(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(vertical = 7.dp),
+            .padding(vertical = ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -72,7 +73,7 @@ fun InfoRow(
             Spacer(Modifier.width(10.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (note != null) {
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -82,12 +83,10 @@ fun InfoRow(
             Text(
                 value,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (onClick != null) NxPalette.Cream else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (onClick != null) NxPalette.Accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End,
-                // 可点的那一行：下划线告诉玩家它点得开
-                textDecoration = if (onClick != null) TextDecoration.Underline else null,
             )
         }
         if (trailing != null) {
@@ -111,11 +110,11 @@ fun ChoiceRow(
     onNext: () -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        Modifier.fillMaxWidth().padding(vertical = ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = RowTitle)
             if (note != null) {
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -123,8 +122,8 @@ fun ChoiceRow(
         Step(Icons.AutoMirrored.Filled.KeyboardArrowLeft, onPrev)
         Text(
             value,
-            style = MaterialTheme.typography.titleMedium,
-            color = NxPalette.Cream,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+            color = NxPalette.Accent,
             modifier = Modifier
                 .widthIn(min = 80.dp)
                 .clip(RoundedCornerShape(8.dp))
@@ -138,7 +137,29 @@ fun ChoiceRow(
     }
 }
 
-/** 开 / 关两态的一行：右边写着当前是哪一态，点一下就翻面。 */
+/** A row's height and its title, after the Switch 2's System Settings: roomy rows, a plain title. */
+private val ROW_PAD = 11.dp
+private val RowTitle: androidx.compose.ui.text.TextStyle
+    @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
+
+/** The Switch 2's switch: a pill that is the settings blue when on, its knob sliding across. */
+@Composable
+fun Toggle(checked: Boolean) {
+    val on = androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, androidx.compose.animation.core.tween(160), label = "toggle")
+    val off = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    androidx.compose.foundation.Canvas(Modifier.size(width = 46.dp, height = 26.dp)) {
+        val r = size.height / 2f
+        drawRoundRect(
+            androidx.compose.ui.graphics.lerp(off, NxPalette.Accent, on.value),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        )
+        val knob = r - 3.dp.toPx()
+        val x = r + (size.width - 2 * r) * on.value
+        drawCircle(androidx.compose.ui.graphics.Color.White, radius = knob, center = androidx.compose.ui.geometry.Offset(x, r))
+    }
+}
+
+/** 开 / 关两态的一行：右边是开关，点这一行就翻面。 */
 @Composable
 fun SwitchRow(
     title: String,
@@ -146,26 +167,23 @@ fun SwitchRow(
     note: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
+    val stateLabel = if (checked) androidx.compose.ui.res.stringResource(R.string.common_on)
+    else androidx.compose.ui.res.stringResource(R.string.common_off)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = stateLabel) { onChange(!checked) }
+            .padding(vertical = ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = RowTitle)
             if (note != null) {
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(
-            if (checked) androidx.compose.ui.res.stringResource(R.string.common_on)
-            else androidx.compose.ui.res.stringResource(R.string.common_off),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (checked) NxPalette.Cream else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50.dp))
-                .clickable { onChange(!checked) }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        )
+        Spacer(Modifier.width(12.dp))
+        Toggle(checked)
     }
 }
 
@@ -179,13 +197,13 @@ fun ActionRow(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        Modifier.fillMaxWidth().padding(vertical = ROW_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = RowTitle,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (note != null) {

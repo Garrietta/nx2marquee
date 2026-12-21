@@ -54,18 +54,32 @@ class BuiltInEmulationTest {
         )
         for (system in BuiltInCores.SYSTEM_IDS.mapNotNull { BuiltInCores.forSystem(it) }) for ((w, h) in screens) {
             val kind = system.pad
-            val skin = PadLayouts.skin(kind, system.aspect, w, h)
+            val skin = PadLayouts.skin(kind, system.aspect, w, h, system.dual)
             val where = "${system.systemId} ${w}x$h (${if (skin.wings) "wings" else "band"})"
             val controls = skin.controls
             val pic = skin.screen
             assertTrue("$where has a menu", controls.any { it is PadControl.Menu })
-            assertTrue("$where: the picture is on the screen", pic.left >= 0f && pic.top >= 0f && pic.right <= w && pic.bottom <= h)
-            assertEquals("$where keeps the picture's shape", system.aspect, pic.width / pic.height, 0.01f)
-            assertTrue("$where: the picture is not tiny ($pic)", pic.width * pic.height >= w * h * 0.14f)
+            val screens = listOfNotNull(pic, skin.second)
+            for (p in screens) assertTrue("$where: $p is on the screen", p.left >= 0f && p.top >= 0f && p.right <= w && p.bottom <= h)
+            val dual = system.dual
+            if (dual == null) {
+                assertEquals("$where keeps the picture's shape", system.aspect, pic.width / pic.height, 0.01f)
+                assertTrue("$where: the picture is not tiny ($pic)", pic.width * pic.height >= w * h * 0.14f)
+            } else {
+                val second = skin.second
+                assertNotNull("$where shows the touch screen apart", second)
+                second!!
+                assertEquals("$where: the top screen's shape", dual.topAspect, pic.width / pic.height, 0.01f)
+                assertEquals("$where: the touch screen's shape", dual.bottomAspect, second.width / second.height, 0.01f)
+                assertTrue("$where: the touch screen is the smaller", second.width < pic.width)
+                assertTrue("$where: the touch screen is under the top one", second.top > pic.bottom)
+                assertFalse("$where: the screens' bezels meet", pic.inflate(PadLayouts.BEZEL).intersects(second.inflate(PadLayouts.BEZEL)))
+                assertTrue("$where: the top screen is not tiny ($pic)", pic.width * pic.height >= w * h * 0.12f)
+            }
             for (c in controls) {
                 val b = PadLayouts.boundsOf(c)
                 assertTrue("$where: $c leaves the screen", b.left >= 0f && b.top >= 0f && b.right <= w && b.bottom <= h)
-                assertFalse("$where: $c is on the picture", b.intersects(pic.inflate(PadLayouts.BEZEL)))
+                for (p in screens) assertFalse("$where: $c is on a screen", b.intersects(p.inflate(PadLayouts.BEZEL)))
             }
             skin.grille?.let { g -> for (c in controls) assertFalse("$where: the grille is under $c", g.intersects(PadLayouts.boundsOf(c))) }
             for (i in controls.indices) for (j in i + 1 until controls.size) {
@@ -95,9 +109,13 @@ class BuiltInEmulationTest {
         for (c in upright.controls) assertTrue("$c", c.y > upright.screen.bottom)
         val sideways = PadLayouts.skin(PadKind.SNES, 4f / 3f, 920f, 411f)
         assertTrue(sideways.wings)
-        // the DS's tall picture stands between the hands on the near-square inner screen
-        assertTrue(PadLayouts.skin(PadKind.DS, 256f / 384f, 840f, 760f).wings)
-        assertNotNull(PadLayouts.skin(PadKind.N3DS, 400f / 480f, 445f, 704f).controls.firstOrNull { it is PadControl.Stick })
+        val ds = BuiltInCores.forSystem("nds")!!
+        // the folded phone upright: the DS's top screen across the top, its touch screen small in the band under it
+        val upright2 = PadLayouts.skin(PadKind.DS, ds.aspect, 445f, 704f, ds.dual)
+        assertFalse(upright2.wings)
+        assertTrue(upright2.second!!.width <= upright2.screen.width * 0.55f)
+        val n3ds = BuiltInCores.forSystem("3ds")!!
+        assertNotNull(PadLayouts.skin(PadKind.N3DS, n3ds.aspect, 445f, 704f, n3ds.dual).controls.firstOrNull { it is PadControl.Stick })
     }
 
     private fun radius(c: PadControl): Float? = when (c) {

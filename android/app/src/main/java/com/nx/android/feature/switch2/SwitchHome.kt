@@ -195,6 +195,14 @@ private val GLOW = 12.dp
 private val HaloRed = Color(0xFFE60012)
 private val HaloRedLight = Color(0xFFFF4757)
 
+/** The Switch 2's focus ring: a sweep of cyan, blue, violet and pink that turns slowly around the card. */
+private val SweepColors = intArrayOf(
+    0xFF19D3F5.toInt(), 0xFF3C7BFF.toInt(), 0xFF9A5CF5.toInt(), 0xFFF75CB0.toInt(), 0xFF19D3F5.toInt(),
+)
+
+/** Whether the rail's focus ring is the Switch 2's colour sweep (else the red halo); Settings > About. */
+val LocalSweepFocus = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 /** The icon tiles' corner: a squircle (a superellipse of this power), as on the Switch home and SwitchUNative. */
 private const val SQUIRCLE_POWER = 4.6
 
@@ -317,10 +325,12 @@ fun SwitchRail(
     val userScroll = { dragged.value || flinging.value }
     // the player's tiles (Settings > About): upright game boxes, or square icons with the squircle's corners
     val icons = viewModel.iconTiles
-    if (vertical) {
-        StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
-    } else {
-        ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
+    androidx.compose.runtime.CompositionLocalProvider(LocalSweepFocus provides viewModel.sweepFocus) {
+        if (vertical) {
+            StackRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
+        } else {
+            ShelfRail(viewModel, entries, listState, fling, focusIdx, railFocused, onFocusChange, onLaunch, onOpenPorts, userScroll, icons)
+        }
     }
 }
 
@@ -809,7 +819,8 @@ private fun RailCard(
 /**
  * One rail item: the title above the card's top-left edge (only while focused, its space always
  * reserved so the rail never shifts) and the case itself — zoomed with a FastOutSlowIn ease while
- * focused, squeezed a touch while pressed, the red halo (a ring in a soft glow) traced around its own outline.
+ * focused, squeezed a touch while pressed, the focus ring (the Switch 2's turning colour sweep, or the red halo) in
+ * a soft glow traced around its own outline.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -833,6 +844,8 @@ private fun GameBoxFrame(
     val press = animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "press")
     val shown = animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "focusShown")
     val pulse = if (focused) focusPulse() else null
+    val sweep = LocalSweepFocus.current
+    val spin = if (focused && sweep) focusSpin() else null
     val density = LocalDensity.current
     val wPx = with(density) { cardW.toPx() }
     val hPx = with(density) { cardH.toPx() }
@@ -843,10 +856,11 @@ private fun GameBoxFrame(
         if (titleAbove) Text(
             title,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (sweep) FontWeight.SemiBold else FontWeight.Bold,
                 fontSize = if (cardW < 240.dp) 16.sp else 19.sp,
             ),
-            color = MaterialTheme.colorScheme.onBackground,
+            // the Switch 2 names the focused game in its blue
+            color = if (sweep) NxPalette.Accent else MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -872,9 +886,15 @@ private fun GameBoxFrame(
                     hairline = hairline,
                     ring = {
                         val p = pulse?.value ?: 0f
-                        lerp(HaloRed, HaloRedLight, p).copy(alpha = shown.value * (0.8f + 0.2f * p))
+                        if (sweep) Color.White.copy(alpha = shown.value)
+                        else lerp(HaloRed, HaloRedLight, p).copy(alpha = shown.value * (0.8f + 0.2f * p))
                     },
-                    glow = { shown.value * (0.38f + 0.22f * (pulse?.value ?: 0f)) },
+                    glow = {
+                        val p = pulse?.value ?: 0f
+                        shown.value * (if (sweep) 0.32f + 0.12f * p else 0.38f + 0.22f * p)
+                    },
+                    sweep = sweep,
+                    spin = { spin?.value ?: 0f },
                 )
                 .clip(shape)
                 .background(NxPalette.Surface)
@@ -891,6 +911,16 @@ private fun GameBoxFrame(
     }
 }
 
+/** The colour sweep's slow turn (0 → 1, one turn in eight seconds). */
+@Composable
+private fun focusSpin(): State<Float> =
+    rememberInfiniteTransition(label = "focusSpin").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(8000, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart),
+        label = "spin",
+    )
+
 /** The focus ring's slow pulse (0 → 1 → 0, about two seconds a cycle). */
 @Composable
 private fun focusPulse(): State<Float> =
@@ -906,7 +936,14 @@ private fun focusPulse(): State<Float> =
  * [RING_GAP]: the outline is stroked wide, then everything within [RING_GAP] of it (and inside it) is
  * cleared — an exact offset of whatever shape the case has, corners and all.
  */
-private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Color, glow: () -> Float = { 0f }): Modifier = drawWithCache {
+private fun Modifier.caseOutline(
+    shape: Shape,
+    hairline: Color,
+    ring: () -> Color,
+    glow: () -> Float = { 0f },
+    sweep: Boolean = false,
+    spin: () -> Float = { 0f },
+): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
     val gap = RING_GAP.toPx()
@@ -925,8 +962,17 @@ private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Colo
         color = HaloRed.toArgb()
         maskFilter = android.graphics.BlurMaskFilter(GLOW.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
     }
+    // the Switch 2's ring and its glow share one sweep, turned about the card's centre
+    val sweepShader = if (sweep) android.graphics.SweepGradient(size.width / 2f, size.height / 2f, SweepColors, null) else null
+    val sweepBrush = sweepShader?.let { androidx.compose.ui.graphics.ShaderBrush(it) }
+    val turn = android.graphics.Matrix()
+    if (sweepShader != null) { glowPaint.shader = sweepShader; glowPaint.color = android.graphics.Color.WHITE }
     val glowPath = path.asAndroidPath()
     onDrawWithContent {
+        if (sweepShader != null) {
+            turn.setRotate(spin() * 360f, size.width / 2f, size.height / 2f)
+            sweepShader.setLocalMatrix(turn)
+        }
         val g = glow()
         if (g > 0.01f) {
             glowPaint.alpha = (255 * g.coerceIn(0f, 1f)).toInt()
@@ -937,7 +983,8 @@ private fun Modifier.caseOutline(shape: Shape, hairline: Color, ring: () -> Colo
         val color = ring()
         if (color.alpha > 0.01f) {
             drawContext.canvas.saveLayer(bounds, layer)
-            drawPath(path, color, style = outer)
+            if (sweepBrush != null) drawPath(path, sweepBrush, alpha = color.alpha, style = outer)
+            else drawPath(path, color, style = outer)
             drawPath(path, Color.Black, style = inner, blendMode = BlendMode.Clear)
             drawPath(path, Color.Black, blendMode = BlendMode.Clear)
             drawContext.canvas.restore()

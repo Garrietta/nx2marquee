@@ -130,7 +130,11 @@ Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white scr
   are always dark, whatever the app's theme. The layout is worked out for the screen's shape — the Fold's tall
   cover screen and its near-square inner one, upright or sideways: the picture takes the system's own shape
   and is as large as the controls leave it, with the controls in a band under it or on its two sides (a
-  handheld held sideways), whichever gives the larger picture, and never on it. The controls: each system's
+  handheld held sideways), whichever gives the larger picture, and never on it. The DS and 3DS show their
+  two screens apart (`DualScreens`: each screen cut from the core's one top-over-bottom frame and drawn by
+  the runner's screen regions): the top screen large, the touch screen small under it — between the hands
+  or above them in the band, with a hinge across the body, or under the top screen between the hands held
+  sideways; only the touch screen takes touches. The controls: each system's
   own buttons (the N64's C buttons, the GameCube's C-stick, the 3DS's Circle Pad, the Virtual Boy's two
   D-pads, the sideways Wii Remote's 1 and 2), several fingers at once, a finger sliding from button to button.
   A touch on the picture reaches the game (the DS and 3DS touch screen); one on the shell does nothing. The

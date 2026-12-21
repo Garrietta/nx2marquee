@@ -779,6 +779,8 @@ fun MainScreen(
         Box(Modifier.fillMaxSize().hazeSource(agentHaze)) {
             // the home: the rail, under its header
             Box(Modifier.fillMaxSize().sheetBackdrop(progress = { sheetProgress.value }, dim = if (dark) 0.45f else 0.28f)) {
+                // the Switch 2's ground: a soft arc and a warm corner under the rail
+                com.nx.android.feature.switch2.HomeBackdrop(dark)
                 // nx2marquee: the home is the Games tab - every game on the phone in one rail; a built
                 // game's card opens the library page as it was (feature/games)
                 GamesRoute(
@@ -919,6 +921,8 @@ fun MainScreen(
                         onThemeMode = { prefs.writeThemeMode(it.key) },
                         tileStyle = prefs.tileStyle,
                         onTileStyle = { prefs.writeTileStyle(it) },
+                        focusStyle = prefs.focusStyle,
+                        onFocusStyle = { prefs.writeFocusStyle(it) },
                     )
 
                     // 常见问题页：也在 sheet 里，关掉才回到底下的页面

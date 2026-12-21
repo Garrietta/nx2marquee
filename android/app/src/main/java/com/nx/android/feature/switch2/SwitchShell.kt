@@ -522,6 +522,14 @@ fun SwitchDock(
         Triple(DockTarget.COMMUNITY, Icons.Filled.People, R.string.app_tab_community),
         Triple(DockTarget.SETTINGS, Icons.Filled.Settings, R.string.app_tab_settings),
     )
+    // each circle's icon in its own colour, as the Switch 2's home buttons are (the settings gear in the ink)
+    val ink = if (dark) Color(0xFFE8E8EA) else Color(0xFF2B2B2E)
+    val tints = mapOf(
+        DockTarget.BUILDS to Color(0xFFF5A524),
+        DockTarget.PORTS to NxPalette.SwitchRed,
+        DockTarget.COMMUNITY to Color(0xFF2D8CF0),
+        DockTarget.SETTINGS to ink,
+    )
     Row(
         modifier
             .fillMaxWidth()
@@ -533,6 +541,7 @@ fun SwitchDock(
         circles.forEachIndexed { index, (target, icon, label) ->
             DockCircle(
                 icon = icon,
+                tint = tints[target] ?: ink,
                 label = stringResource(label),
                 slot = slot,
                 circle = circle,
@@ -553,6 +562,7 @@ fun SwitchDock(
 @Composable
 private fun DockCircle(
     icon: ImageVector,
+    tint: Color,
     label: String,
     slot: Dp,
     circle: Dp,
@@ -575,8 +585,9 @@ private fun DockCircle(
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 700f),
         label = "dockScale",
     )
+    // white circles on Basic White, graphite ones on Basic Black, a shade lighter when lit
     val fill by animateColorAsState(
-        if (lit) (if (dark) Color(0xFFF5F5F7) else Color.White) else (if (dark) Color(0xFF3A3A3C) else Color(0xFFDCDCDE)),
+        if (lit) (if (dark) Color(0xFF48484C) else Color.White) else (if (dark) Color(0xFF2E2E31) else Color.White),
         tween(160),
         label = "dockFill",
     )
@@ -608,10 +619,7 @@ private fun DockCircle(
                     .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    icon, label, Modifier.size(circle * 0.44f),
-                    tint = if (lit) Color(0xFF111111) else if (dark) Color(0xFFE8E8EA) else Color(0xFF333333),
-                )
+                Icon(icon, label, Modifier.size(circle * 0.46f), tint = tint)
             }
             if (badge) {
                 Box(

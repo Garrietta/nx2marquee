@@ -47,7 +47,15 @@ data class BuiltInSystem(
     val tall: Boolean = false,
     /** The picture's shape (width over height) the skin's screen is cut to; the core's own frame is fitted inside. */
     val aspect: Float = 4f / 3f,
+    /** A two-screen console (DS, 3DS): the skin shows its screens apart, the touch screen small under the top one. */
+    val dual: DualScreens? = null,
 )
+
+/**
+ * A two-screen console's screens in the core's one frame (the top screen over the touch screen): each screen's shape
+ * and where it is in the frame (0..1 of the frame each way, y down). The skin draws them apart ([PadLayouts]).
+ */
+data class DualScreens(val topAspect: Float, val bottomAspect: Float, val topSrc: Box, val bottomSrc: Box)
 
 object BuiltInCores {
 
@@ -119,6 +127,9 @@ object BuiltInCores {
             // the top screen above the touch screen, in one frame
             "citra_frontend_layout" to "off",
             "citra_layout_option" to "default",
+            // the Default layout's screens at their own sizes and in their own order, so the skin's cuts hold
+            "citra_stacked_small_proportion" to "1",
+            "citra_swap_screen" to "Top",
             "citra_use_libretro_save_path" to "LibRetro Default",
             "citra_enable_touch_touchscreen" to "enabled",
             "citra_enable_mouse_touchscreen" to "disabled",
@@ -156,11 +167,20 @@ object BuiltInCores {
         BuiltInSystem("gb", GAMBATTE, PadKind.GB, aspect = 10f / 9f),
         BuiltInSystem("gbc", GAMBATTE, PadKind.GB, aspect = 10f / 9f),
         BuiltInSystem("gba", MGBA, PadKind.GBA, aspect = 3f / 2f),
-        BuiltInSystem("nds", MELONDSDS, PadKind.DS, tall = true, aspect = 256f / 384f),
+        BuiltInSystem(
+            "nds", MELONDSDS, PadKind.DS, tall = true, aspect = 256f / 384f,
+            // melonDS DS's top-bottom frame, no gap: two 256 x 192 screens
+            dual = DualScreens(4f / 3f, 4f / 3f, Box(0f, 0f, 1f, 0.5f), Box(0f, 0.5f, 1f, 1f)),
+        ),
         BuiltInSystem("n64", MUPEN64PLUS_NEXT, PadKind.N64),
         BuiltInSystem("vb", MEDNAFEN_VB, PadKind.VB, aspect = 384f / 224f),
         BuiltInSystem("pokemini", POKEMINI, PadKind.POKEMINI, aspect = 96f / 64f),
-        BuiltInSystem("3ds", AZAHAR, PadKind.N3DS, tall = true, aspect = 400f / 480f),
+        BuiltInSystem(
+            "3ds", AZAHAR, PadKind.N3DS, tall = true, aspect = 400f / 480f,
+            // Azahar's Default layout at proportion 1, unswapped: the 400 x 240 top screen over the 320 x 240 touch
+            // screen, centred (NX Redux cuts the same rects)
+            dual = DualScreens(5f / 3f, 4f / 3f, Box(0f, 0f, 1f, 0.5f), Box(0.1f, 0.5f, 0.9f, 1f)),
+        ),
         BuiltInSystem("gc", DOLPHIN.copy(), PadKind.GC, port0Device = JOYPAD),
         BuiltInSystem("wii", DOLPHIN.copy(
             options = DOLPHIN_OPTIONS + mapOf("dolphin_ir_mode" to "2"),

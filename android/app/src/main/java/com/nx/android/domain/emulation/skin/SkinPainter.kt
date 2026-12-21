@@ -57,7 +57,10 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
 
     fun paint(pen: Pen, layout: SkinLayout, w: Float, h: Float, state: PadState) {
         shell(pen, layout, w, h)
+        // a clamshell's hinge under the top screen, when the touch screen is in the band below it
+        if (layout.second != null && !layout.wings) hinge(pen, layout.screen, w)
         bezel(pen, layout.screen)
+        layout.second?.let { bezel(pen, it, led = false) }
         layout.grille?.let { grille(pen, it) }
         for (c in layout.controls) wells(pen, c)
         for (c in layout.controls) control(pen, c, state)
@@ -73,8 +76,11 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
     }
 
     private fun shell(pen: Pen, layout: SkinLayout, w: Float, h: Float) {
-        val hole = px(layout.screen)
-        val body = Shape().roundRect(0f, 0f, w, h, 0f).roundRect(hole.left, hole.top, hole.right, hole.bottom, 0f)
+        val body = Shape().roundRect(0f, 0f, w, h, 0f)
+        for (b in listOfNotNull(layout.screen, layout.second)) {
+            val hole = px(b)
+            body.roundRect(hole.left, hole.top, hole.right, hole.bottom, 0f)
+        }
         pen.fill(body, Fill.Linear(0f, 0f, 0f, h, intArrayOf(style.shellTop, style.shellBottom), floatArrayOf(0f, 1f)))
         // a soft light from the top left, as on moulded plastic
         pen.fill(body, Fill.Radial(w * 0.15f, h * 0.05f, max(w, h) * 0.9f, intArrayOf(argb(16, 255, 255, 255), argb(0, 255, 255, 255)), floatArrayOf(0f, 1f)))
@@ -82,7 +88,22 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
         pen.stroke(Shape().roundRect(dp(1.5f), dp(1.5f), w - dp(1.5f), h - dp(1.5f), dp(18f)), dp(1f), argb(18, 255, 255, 255))
     }
 
-    private fun bezel(pen: Pen, screen: Box) {
+    /** The hinge across the body under the top screen's bezel: a dark seam with its two knuckles at the edges. */
+    private fun hinge(pen: Pen, screen: Box, w: Float) {
+        val y = dp(screen.bottom + PadLayouts.BEZEL + 4f)
+        val seam = dp(3f)
+        pen.fill(Shape().roundRect(0f, y - seam, w, y + seam, 0f), Fill.Solid(argb(90, 0, 0, 0)))
+        pen.fill(Shape().roundRect(0f, y + seam, w, y + seam + dp(1f), 0f), Fill.Solid(argb(20, 255, 255, 255)))
+        val knuckle = dp(10f)
+        for (x in listOf(0f, w - dp(56f))) {
+            pen.fill(
+                Shape().roundRect(x, y - knuckle / 2f, x + dp(56f), y + knuckle / 2f, knuckle / 2f),
+                Fill.Linear(0f, y - knuckle / 2f, 0f, y + knuckle / 2f, intArrayOf(lighten(style.shellTop, 0.08f), darken(style.shellBottom, 0.25f)), floatArrayOf(0f, 1f)),
+            )
+        }
+    }
+
+    private fun bezel(pen: Pen, screen: Box, led: Boolean = true) {
         val s = px(screen)
         val o = px(screen.inflate(PadLayouts.BEZEL))
         val ring = Shape().roundRect(o.left, o.top, o.right, o.bottom, bezelRadii()).roundRect(s.left, s.top, s.right, s.bottom, 0f)
@@ -92,7 +113,7 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
         pen.fill(ring, Fill.Linear(0f, o.top, 0f, o.bottom, intArrayOf(lighten(style.bezel, 0.06f), style.bezel), floatArrayOf(0f, 1f)))
         pen.stroke(Shape().roundRect(o.left, o.top, o.right, o.bottom, bezelRadii()), dp(1f), argb(26, 255, 255, 255))
         pen.stroke(Shape().roundRect(s.left - dp(1f), s.top - dp(1f), s.right + dp(1f), s.bottom + dp(1f), dp(2f)), dp(1.5f), argb(140, 0, 0, 0))
-        style.led?.let { led ->
+        style.led?.takeIf { led }?.let { led ->
             val x = (o.left + s.left) / 2f
             val y = s.top + min(dp(26f), s.height() * 0.2f)
             pen.fill(Shape().circle(x, y, dp(8f)), Fill.Radial(x, y, dp(8f), intArrayOf(withAlpha(led, 110), withAlpha(led, 0)), floatArrayOf(0f, 1f)))

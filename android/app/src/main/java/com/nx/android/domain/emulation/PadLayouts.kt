@@ -106,7 +106,14 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
  * around it — never on it — and a free corner of the shell for a speaker grille ([grille], or none). [wings]: the
  * controls stand on both sides of the picture (a handheld held sideways); otherwise they are in a band under it.
  */
-data class SkinLayout(val screen: Box, val wings: Boolean, val controls: List<PadControl>, val grille: Box?)
+data class SkinLayout(
+    val screen: Box,
+    val wings: Boolean,
+    val controls: List<PadControl>,
+    val grille: Box?,
+    /** A two-screen console's touch screen, apart from and smaller than the top one ([screen]); null for one screen. */
+    val second: Box? = null,
+)
 
 /**
  * Where a system's picture and touch controls go on a screen [w] x [h] dp, for every shape of screen the phone has
@@ -124,15 +131,141 @@ object PadLayouts {
     private const val GAP = 10f
     private const val BAR_H = 30f
 
-    fun skin(kind: PadKind, aspect: Float, w: Float, h: Float): SkinLayout {
+    fun skin(kind: PadKind, aspect: Float, w: Float, h: Float, dual: DualScreens? = null): SkinLayout {
         // every arrangement at every size of the controls; the largest picture wins, weighed against smaller controls
         val options = ArrayList<Pair<SkinLayout, Float>>()
         for (s in listOf(1.15f, 1f, 0.9f, 0.8f, 0.72f)) {
-            stacked(kind, aspect, w, h, s)?.let { options += it to s }
-            wings(kind, aspect, w, h, s)?.let { options += it to s }
+            if (dual != null) {
+                dualStacked(kind, dual, w, h, s, between = true)?.let { options += it to s }
+                dualStacked(kind, dual, w, h, s, between = false)?.let { options += it to s }
+                dualWings(kind, dual, w, h, s)?.let { options += it to s }
+            } else {
+                stacked(kind, aspect, w, h, s)?.let { options += it to s }
+                wings(kind, aspect, w, h, s)?.let { options += it to s }
+            }
         }
-        return options.maxByOrNull { (skin, s) -> skin.screen.width * skin.screen.height * Math.pow(s.toDouble(), 0.75).toFloat() }?.first
+        fun area(b: Box?) = if (b == null) 0f else b.width * b.height
+        return options.maxByOrNull { (skin, s) -> (area(skin.screen) + area(skin.second)) * Math.pow(s.toDouble(), 0.75).toFloat() }?.first
             ?: stacked(kind, aspect, w, h, 0.6f, force = true)!!
+    }
+
+    /** The touch screen's width against the top screen's: small, as asked (the top screen is the game's picture). */
+    private const val SMALL = 0.5f
+
+    // ---- two screens: the top one over the band, the touch screen small in it ----
+
+    /**
+     * The top screen across the top, the shoulders and the menu under it, then the touch screen centred between the
+     * two hands ([between]) or above them, Start and Select at the bottom.
+     */
+    private fun dualStacked(kind: PadKind, d: DualScreens, w: Float, h: Float, s: Float, between: Boolean): SkinLayout? {
+        val left = leftCluster(kind, s)
+        val right = rightCluster(kind, s)
+        val lb = boundsOf(left)
+        val rb = boundsOf(right)
+        if (lb.width + rb.width + 2 * EDGE + 40f > w) return null
+        val barList = bars(kind)
+        val clusterH = maxOf(lb.height, rb.height)
+        val rowH = GAP + ROW + GAP
+        val barsH = if (barList.isNotEmpty()) GAP + BAR_H else 0f
+        // the touch screen is centred: each side of it must clear the wider hand
+        val middle = w - 2 * (EDGE + 6f + maxOf(lb.width, rb.width) + GAP + BEZEL)
+        var tw = w - 2 * (EDGE + BEZEL)
+        while (tw >= 160f) {
+            val th = tw / d.topAspect
+            val bw = if (between) minOf(tw * SMALL, middle) else tw * SMALL
+            if (bw < 110f) return null
+            val bh = bw / d.bottomAspect
+            val content = if (between) maxOf(bh + 2 * BEZEL, clusterH) else bh + 2 * BEZEL + GAP + clusterH
+            if (TOP + 2 * BEZEL + th + rowH + content + barsH + EDGE <= h) {
+                val top = Box((w - tw) / 2f, TOP + BEZEL, (w + tw) / 2f, TOP + BEZEL + th)
+                val out = ArrayList<PadControl>()
+                val rowY = top.bottom + BEZEL + GAP + ROW / 2f
+                val (ls, rs) = shoulders(kind)
+                val perSide = maxOf(ls.size, rs.size)
+                if (perSide > 0) {
+                    val barW = minOf(88f, (w / 2f - EDGE - 32f - 10f * perSide) / perSide)
+                    out += shoulderBars(ls, EDGE, 1f, rowY, barW)
+                    out += shoulderBars(rs, w - EDGE, -1f, rowY, barW)
+                }
+                out += PadControl.Menu(w / 2f, rowY, 17f)
+                val areaTop = rowY + ROW / 2f + GAP
+                val barsY = h - EDGE - BAR_H / 2f
+                val areaBottom = if (barList.isNotEmpty()) barsY - BAR_H / 2f - GAP else h - EDGE
+                val start = areaTop + (areaBottom - areaTop - content) / 2f
+                val second: Box
+                val handsY: Float
+                if (between) {
+                    val mid = start + content / 2f
+                    second = Box((w - bw) / 2f, mid - bh / 2f, (w + bw) / 2f, mid + bh / 2f)
+                    handsY = mid
+                } else {
+                    second = Box((w - bw) / 2f, start + BEZEL, (w + bw) / 2f, start + BEZEL + bh)
+                    handsY = second.bottom + BEZEL + GAP + clusterH / 2f
+                }
+                out += left.at(EDGE + 6f - lb.left, handsY - lb.cy)
+                out += right.at(w - EDGE - 6f - rb.right, handsY - rb.cy)
+                val gap = 84f
+                val first = w / 2f - gap * (barList.size - 1) / 2f
+                barList.forEachIndexed { i, (label, key) ->
+                    out += PadControl.Bar(first + i * gap, barsY, 66f, BAR_H, label, key, tilt = barTilt(kind))
+                }
+                return SkinLayout(top, wings = false, controls = out, grille = null, second = second)
+            }
+            tw *= 0.96f
+        }
+        return null
+    }
+
+    /** Held sideways: the two screens one over the other between the hands, the touch screen the smaller. */
+    private fun dualWings(kind: PadKind, d: DualScreens, w: Float, h: Float, s: Float): SkinLayout? {
+        val left = leftCluster(kind, s)
+        val right = rightCluster(kind, s)
+        val lb = boundsOf(left)
+        val rb = boundsOf(right)
+        val (ls, rs) = shoulders(kind)
+        val barList = bars(kind)
+        val wing = maxOf(lb.width, rb.width) + 2 * EDGE + 8f
+        val need = EDGE + 4f + ROW + GAP + maxOf(lb.height, rb.height) + GAP + BAR_H + EDGE
+        if (need > h) return null
+        val small = 0.55f
+        val maxW = w - 2 * wing - 2 * BEZEL
+        val byHeight = (h - 2 * EDGE - 4 * BEZEL - GAP) / (1f / d.topAspect + small / d.bottomAspect)
+        val tw = minOf(maxW, byHeight)
+        if (tw < 160f) return null
+        val th = tw / d.topAspect
+        val bw = tw * small
+        val bh = bw / d.bottomAspect
+        val column = th + bh + 4 * BEZEL + GAP
+        val y0 = (h - column) / 2f
+        val top = Box((w - tw) / 2f, y0 + BEZEL, (w + tw) / 2f, y0 + BEZEL + th)
+        val second = Box((w - bw) / 2f, top.bottom + 2 * BEZEL + GAP, (w + bw) / 2f, top.bottom + 2 * BEZEL + GAP + bh)
+        val lw = Box(EDGE, EDGE, (w - tw) / 2f - BEZEL - EDGE, h - EDGE)
+        val rw = Box((w + tw) / 2f + BEZEL + EDGE, EDGE, w - EDGE, h - EDGE)
+
+        val out = ArrayList<PadControl>()
+        val rowY = EDGE + ROW / 2f + 4f
+        val menuR = 17f
+        val perSide = maxOf(ls.size, rs.size, 1)
+        val barW = minOf(88f, (rw.width - 2 * menuR - 12f - 10f * (perSide - 1)) / perSide)
+        if (barW < 40f) return null
+        out += shoulderBars(ls, lw.left, 1f, rowY, barW)
+        out += shoulderBars(rs, rw.right, -1f, rowY, barW)
+        out += PadControl.Menu(rw.left + menuR, rowY, menuR)
+        val barsY = h - EDGE - BAR_H / 2f
+        val areaTop = rowY + ROW / 2f + GAP
+        val areaBottom = barsY - BAR_H / 2f - GAP
+        val midY = (areaTop + areaBottom) / 2f + (areaBottom - areaTop) * 0.06f
+        out += left.at(lw.cx - lb.cx, (midY - lb.cy).coerceIn(areaTop - lb.top, areaBottom - lb.bottom))
+        out += right.at(rw.cx - rb.cx, (midY - rb.cy).coerceIn(areaTop - rb.top, areaBottom - rb.bottom))
+        when (barList.size) {
+            1 -> out += PadControl.Bar(rw.cx, barsY, 66f, BAR_H, barList[0].first, barList[0].second)
+            2 -> {
+                out += PadControl.Bar(lw.cx, barsY, 66f, BAR_H, barList[0].first, barList[0].second)
+                out += PadControl.Bar(rw.cx, barsY, 66f, BAR_H, barList[1].first, barList[1].second)
+            }
+        }
+        return SkinLayout(top, wings = true, controls = out, grille = null, second = second)
     }
 
     // ---- the parts ----

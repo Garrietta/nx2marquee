@@ -159,6 +159,8 @@ class GamesViewModel @Inject constructor(
      */
     /** The home shows its games as squircle icons rather than upright game boxes (Settings > About). */
     val iconTiles: Boolean get() = prefs.tileStyle == "icon"
+    /** The focus ring: the Switch 2's colour sweep, unless the player chose the red halo. */
+    val sweepFocus: Boolean get() = prefs.focusStyle != "red"
 
     fun rename(item: GameItem, to: String?) {
         val own = item.renamed(null).title

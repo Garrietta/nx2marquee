@@ -35,6 +35,7 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         // the Switch home's theme: "white" (Basic White) or "black" (Basic Black)
         const val THEME = "theme"
         const val TILES = "home.tiles"
+        const val FOCUS = "home.focus"
         // the library's memory
         const val LIB_CONFIGS = "lib.configs"
         const val LIB_PORTS = "lib.ports"
@@ -107,6 +108,15 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun writeTileStyle(style: String) {
         tileStyle = style
         prefs.edit().putString(TILES, style).apply()
+    }
+
+    /** The home's focus ring (Settings > About): "switch2", the Switch 2's colour sweep, or "red", the red halo. */
+    var focusStyle by mutableStateOf(prefs.getString(FOCUS, "switch2") ?: "switch2")
+        private set
+
+    fun writeFocusStyle(style: String) {
+        focusStyle = style
+        prefs.edit().putString(FOCUS, style).apply()
     }
 
 

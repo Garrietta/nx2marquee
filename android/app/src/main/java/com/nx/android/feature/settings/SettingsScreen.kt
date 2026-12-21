@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,6 +133,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    themeMode: SwitchThemeMode = SwitchThemeMode.AUTO,
                    onThemeMode: (SwitchThemeMode) -> Unit = {},
                    tileStyle: String = "box",
+                   focusStyle: String = "switch2",
+                   onFocusStyle: (String) -> Unit = {},
                    onTileStyle: (String) -> Unit = {}) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
@@ -146,15 +151,24 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
             Modifier.fillMaxSize().padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 14.dp else 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 页头：这一页自己的名字与出去的入口
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.app_tab_settings),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                CloseIcon(onClose)
+            // the page's head, as the Switch 2's System Settings has it: a gear, the name, a line under them
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Outlined.Settings, null,
+                        Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        stringResource(R.string.app_tab_settings),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CloseIcon(onClose)
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f))
             }
             // the sections the page has (Game sources only where the Discover page's state is at hand)
             val sections = SettingsSection.entries.filter { it != SettingsSection.SOURCES || discover != null }
@@ -171,34 +185,39 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
-                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode, tileStyle, onTileStyle)
+                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode, tileStyle, onTileStyle, focusStyle, onFocusStyle)
                     }
                 }
             }
             if (layout.widthClass == WidthClass.COMPACT) {
-                // A narrow window (the cover screen held upright): the sections become a row of pills that
-                // scrolls sideways above the content, which then has the whole width
+                // A narrow window (the cover screen held upright): the sections become a row of tabs that
+                // scrolls sideways above the content (the chosen one blue, underlined), which then has the whole width
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     sections.forEach { s ->
-                        RailItem(stringResource(s.title), s == section, Modifier) { onSelectSection(s) }
+                        SectionTab(stringResource(s.title), s == section) { onSelectSection(s) }
                     }
                 }
                 content(Modifier.fillMaxWidth().weight(1f))
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    // 左栏：分区条目（圆角 10，选中是奶油底 + 深色字，与 App 里的选择药丸同一套）
-                    Column(
-                        Modifier.width(150.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        sections.forEach { s ->
+                    // the sections down the left, the Switch 2's way: a line between them, the chosen one blue
+                    // with a bar at its edge
+                    Column(Modifier.width(190.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        sections.forEachIndexed { i, s ->
                             RailItem(stringResource(s.title), s == section, Modifier.fillMaxWidth()) { onSelectSection(s) }
+                            if (i < sections.lastIndex) {
+                                HorizontalDivider(
+                                    Modifier.padding(start = 14.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.width(16.dp))
+                    Box(Modifier.fillMaxHeight().width(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    Spacer(Modifier.width(24.dp))
                     // a tablet's width is not stretched across: the rows keep a reading width
                     content(Modifier.weight(1f).widthIn(max = layout.readingWidth).fillMaxHeight())
                 }
@@ -207,21 +226,48 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
     }
 }
 
-/** 左栏的一个分区条目 */
+/** A section in the left column: its name; the chosen one in the settings blue with a bar at its left edge. */
 @Composable
 private fun RailItem(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.titleMedium,
-        color = if (selected) NxPalette.Background else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) NxPalette.Cream else Color.Transparent)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
+    Row(
+        modifier.height(IntrinsicSize.Min).clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(4.dp).fillMaxHeight().padding(vertical = 8.dp)
+                .background(if (selected) NxPalette.Accent else Color.Transparent, RoundedCornerShape(2.dp)),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+            color = if (selected) NxPalette.Accent else MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+        )
+    }
+}
+
+/** A section on the narrow window's row: its name; the chosen one in the settings blue, underlined. */
+@Composable
+private fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.width(IntrinsicSize.Max).clip(RoundedCornerShape(8.dp)).clickable { onClick() }.padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = if (selected) NxPalette.Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(
+            Modifier.fillMaxWidth().height(3.dp)
+                .background(if (selected) NxPalette.Accent else Color.Transparent, RoundedCornerShape(2.dp)),
+        )
+    }
 }
 
 /**
@@ -343,6 +389,7 @@ private fun AboutSection(
     ob: OnboardingState, update: UpdateViewModel, actions: AppActions,
     themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
     tileStyle: String = "box", onTileStyle: (String) -> Unit = {},
+    focusStyle: String = "switch2", onFocusStyle: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val locale = LocalAppLocale.current
@@ -383,6 +430,15 @@ private fun AboutSection(
         note = stringResource(R.string.set_tiles_note),
         onPrev = { onTileStyle(step(tileStyles, tileStyle, -1)) },
         onNext = { onTileStyle(step(tileStyles, tileStyle, +1)) },
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    // the home's focus ring: the Switch 2's colour sweep, or the red halo
+    val focusStyles = listOf("switch2", "red")
+    ChoiceRow(
+        title = stringResource(R.string.set_focus_title),
+        value = stringResource(if (focusStyle == "red") R.string.set_focus_red else R.string.set_focus_sweep),
+        onPrev = { onFocusStyle(step(focusStyles, focusStyle, -1)) },
+        onNext = { onFocusStyle(step(focusStyles, focusStyle, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
