@@ -181,6 +181,62 @@ object WebImages {
         "https://www.bing.com/images/async?q=${pathEncode(query(term))}&first=0&count=50&mmasync=1&adlt=strict" +
             "&qft=+filterui:aspect-tall+filterui:imagesize-custom_${MIN_W}_$MIN_H"
 
+    // ---- a ROM's box art (a ROM hack's is fan-made and found by its own name) ----
+
+    /** A name without its accents, for a search: "Pokémon" finds the pages that write "Pokemon" too. */
+    fun plain(term: String): String =
+        java.text.Normalizer.normalize(term.trim(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+
+    /** A ROM's box art: the exact name in quotes (a hack's name, not the game it was made from), and "box art". */
+    fun boxQuery(term: String): String = "\"${plain(term)}\" box art"
+
+    /** Bing asked for a ROM's box art: any shape a box has (a DS or GBA box is near square, an SNES one wide), large. */
+    fun bingBoxUrl(term: String): String =
+        "https://www.bing.com/images/async?q=${pathEncode(boxQuery(term))}&first=0&count=50&mmasync=1&adlt=strict" +
+            "&qft=+filterui:imagesize-large"
+
+    fun duckBoxTokenUrl(term: String): String = "https://duckduckgo.com/?q=${pathEncode(boxQuery(term))}&iax=images&ia=images"
+
+    fun duckBoxUrl(term: String, token: String): String =
+        "https://duckduckgo.com/i.js?l=us-en&o=json&p=1&f=,size:Large,,,&q=${pathEncode(boxQuery(term))}&vqd=$token"
+
+    /** Google Images for a ROM's box art, opened in the browser (its results are not served to an app). */
+    fun googleUrl(term: String): String = "https://www.google.com/search?tbm=isch&q=${pathEncode("${plain(term)} box art")}"
+
+    /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */
+    fun goodBox(width: Int, height: Int): Boolean {
+        if (minOf(width, height) < 360) return false
+        val r = width.toFloat() / height
+        return r in 0.55f..1.5f
+    }
+
+    fun keepBox(image: Image): Boolean = image.width <= 0 || image.height <= 0 || goodBox(image.width, image.height)
+
+    private val WORD = Regex("""[\p{L}\p{N}]+""")
+    private val COMMON = setOf("the", "of", "and", "a", "an", "version", "edition", "rom", "hack", "box", "art", "cover", "poster")
+
+    /**
+     * The results whose titles name the game first: by how many of the name's words a title has (a hack's own word,
+     * "Boundless", is what tells its fan box art from the game it was made from), the engines' order kept within.
+     */
+    fun rank(images: List<Image>, term: String): List<Image> {
+        val words = WORD.findAll(plain(term).lowercase()).map { it.value }.filter { it !in COMMON }.toSet()
+        if (words.isEmpty()) return images
+        fun score(im: Image): Int {
+            val title = WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet()
+            return words.count { it in title }
+        }
+        return images.withIndex().sortedWith(compareByDescending<IndexedValue<Image>> { score(it.value) }.thenBy { it.index }).map { it.value }
+    }
+
+    /** A picture link the player copied: Google's result links carry the picture's own address in imgurl. */
+    fun linkFrom(text: String): String? {
+        val t = text.trim()
+        if (!t.startsWith("http")) return null
+        Regex("""[?&]imgurl=([^&]+)""").find(t)?.let { return java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }
+        return t.takeIf { !it.contains(' ') }
+    }
+
     private val ANCHOR = Regex("""<a\b[^>]*\bclass="iusc[^"]*"[^>]*>""")
     private val M_ATTR = Regex("""\sm="([^"]*)"""")
     private val SIZE = Regex("""img_info[^>]*>\s*<span[^>]*>\s*(\d{2,5})\s*(?:×|x|X|&#215;|&times;)\s*(\d{2,5})""")

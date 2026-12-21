@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -260,6 +261,40 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
             )
+        }
+        // Google Images in the browser (its results are not served to an app), and the picture brought back: long-press
+        // it there, copy the image or its address, and paste it here
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                view.switchTap()
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.nx.android.domain.catalog.WebImages.googleUrl(query)))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }) {
+                Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.poster_google))
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                view.switchTap()
+                val clip = (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.primaryClip
+                val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+                val uri = item?.uri
+                val link = item?.text?.toString()?.let(com.nx.android.domain.catalog.WebImages::linkFrom)
+                when {
+                    uri != null -> scope.launch { done(viewModel.usePosterFrom(game, uri)) }
+                    link != null -> scope.launch { done(viewModel.usePoster(game, PosterHit(link, link, game.title, "Link"))) }
+                    else -> Toast.makeText(ctx, ctx.getString(R.string.poster_paste_empty), Toast.LENGTH_LONG).show()
+                }
+            }) {
+                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.poster_paste))
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = {

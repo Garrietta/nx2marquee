@@ -246,6 +246,9 @@
     <string name="poster_none_found">No posters found for “%1$s”. Try the game’s full name, or another spelling.</string>
     <string name="poster_offline">The poster services can’t be reached. Check the connection and search again.</string>
     <string name="poster_use_none">No poster</string>
+    <string name="poster_google">Google Images</string>
+    <string name="poster_paste">Paste</string>
+    <string name="poster_paste_empty">Copy a picture or its address first (in Google Images: long-press it)</string>
     <string name="poster_from_photos">From photos</string>
     <string name="poster_source_web">Web</string>
     <string name="poster_set">Poster changed</string>

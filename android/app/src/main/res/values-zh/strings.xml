@@ -243,6 +243,9 @@
     <string name="poster_none_found">没有找到“%1$s”的海报。试试游戏的全名，或换一种写法。</string>
     <string name="poster_offline">连不上海报服务。请检查网络后再搜一次。</string>
     <string name="poster_use_none">不用海报</string>
+    <string name="poster_google">Google 图片</string>
+    <string name="poster_paste">粘贴</string>
+    <string name="poster_paste_empty">请先复制一张图片或它的地址（在 Google 图片里长按它）</string>
     <string name="poster_from_photos">从相册选</string>
     <string name="poster_source_web">网络</string>
     <string name="poster_set">海报已更换</string>

@@ -2,6 +2,7 @@ package com.nx.android.domain.catalog
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -127,5 +128,30 @@ class PostersTest {
         val body = """{"results":[{"height":1500,"width":1000,"image":"https://site/a.jpg","thumbnail":"https://tse2.mm.bing.net/th?id=1","title":"A poster"},
             {"height":10,"width":10,"image":"","title":"none"}]}"""
         assertEquals(listOf(WebImages.Image("https://site/a.jpg", "https://tse2.mm.bing.net/th?id=1", "A poster", 1000, 1500)), WebImages.parseDuck(body))
+    }
+
+    @Test
+    fun `a ROM hack's box art is searched by its exact name and ranked by it`() {
+        assertEquals("\"Pokemon Boundless Black 2\" box art", WebImages.boxQuery("Pokémon Boundless Black 2"))
+        fun im(title: String) = WebImages.Image("https://x/$title.jpg", "https://x/t.jpg", title, 800, 900)
+        val ranked = WebImages.rank(
+            listOf(im("Pokémon Black and White 2 poster"), im("Made a box art for Boundless Black 2"), im("Pokemon Black 2")),
+            "Pokémon Boundless Black 2",
+        )
+        assertEquals("Made a box art for Boundless Black 2", ranked.first().title)
+        // a DS box is near square: kept for a ROM, not for a poster
+        assertTrue(WebImages.goodBox(1000, 1100))
+        assertFalse(WebImages.good(1000, 1100))
+        assertFalse(WebImages.goodBox(300, 300))
+    }
+
+    @Test
+    fun `a copied Google result gives the picture's own address`() {
+        assertEquals(
+            "https://i.redd.it/a b.png",
+            WebImages.linkFrom("https://www.google.com/imgres?imgurl=https%3A%2F%2Fi.redd.it%2Fa%20b.png&tbnid=x"),
+        )
+        assertEquals("https://i.redd.it/x.png", WebImages.linkFrom(" https://i.redd.it/x.png "))
+        assertNull(WebImages.linkFrom("Boundless Black 2"))
     }
 }

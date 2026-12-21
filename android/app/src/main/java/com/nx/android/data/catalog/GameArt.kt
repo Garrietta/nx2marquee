@@ -382,7 +382,7 @@ class GameArt @Inject constructor(
                 }.awaitAll().flatten()
             }
         }
-        val web = webImages(name).map { im ->
+        val web = webImages(name, rom).map { im ->
             PosterHit(im.url, im.thumb, im.title.ifBlank { name }, WebImages.SOURCE, im.width, im.height)
         }
         if (web.isNotEmpty()) reached = true
@@ -405,18 +405,28 @@ class GameArt @Inject constructor(
      * The web's posters for [term]: Bing's results (asked for tall images of a poster's size), then
      * DuckDuckGo's when Bing gave few; each kept only when its size is a good poster's.
      */
-    private fun webImages(term: String): List<WebImages.Image> {
+    private fun webImages(term: String, rom: Boolean = false): List<WebImages.Image> {
         val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
-        val found = getText(WebImages.bingUrl(term), browser)?.let(WebImages::parseBing).orEmpty().filter(WebImages::keep).toMutableList()
-        if (found.size < 6) {
-            val duck = browser + ("Referer" to "https://duckduckgo.com/")
-            getText(WebImages.duckTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
-                getText(WebImages.duckUrl(term, token), duck + ("Accept" to "application/json"))
-                    ?.let(WebImages::parseDuck).orEmpty().filter(WebImages::keep)
-                    .forEach { im -> if (found.none { it.url == im.url }) found += im }
+        val duck = browser + ("Referer" to "https://duckduckgo.com/")
+        val found = ArrayList<WebImages.Image>()
+        fun add(list: List<WebImages.Image>) = list.forEach { im -> if (found.none { it.url == im.url }) found += im }
+        if (rom) {
+            // a ROM's box art first, by its exact name (a ROM hack's fan box art is found by the hack's own name)
+            add(getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty().filter(WebImages::keepBox))
+            getText(WebImages.duckBoxTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
+                add(getText(WebImages.duckBoxUrl(term, token), duck + ("Accept" to "application/json"))
+                    ?.let(WebImages::parseDuck).orEmpty().filter(WebImages::keepBox))
             }
         }
-        return found.take(18)
+        add(getText(WebImages.bingUrl(term), browser)?.let(WebImages::parseBing).orEmpty().filter(WebImages::keep))
+        if (found.size < 6) {
+            getText(WebImages.duckTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
+                add(getText(WebImages.duckUrl(term, token), duck + ("Accept" to "application/json"))
+                    ?.let(WebImages::parseDuck).orEmpty().filter(WebImages::keep))
+            }
+        }
+        // the results that name the game first
+        return WebImages.rank(found, term).take(if (rom) 24 else 18)
     }
 
     /**
