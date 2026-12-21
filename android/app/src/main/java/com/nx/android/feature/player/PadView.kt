@@ -3,30 +3,37 @@ package com.nx.android.feature.player
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.nx.android.domain.emulation.BuiltInSystem
 import com.nx.android.domain.emulation.PadControl
 import com.nx.android.domain.emulation.PadKind
 import com.nx.android.domain.emulation.PadLayouts
+import com.nx.android.domain.emulation.SkinLayout
+import com.nx.android.domain.emulation.skin.PadState
+import com.nx.android.domain.emulation.skin.SkinPainter
+import com.nx.android.domain.emulation.skin.SkinStyles
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
- * The built-in player's touch pad: the controls [PadLayouts] places for the system, drawn in the Switch's
- * plain style (white outlines, the main button in red) and played with several fingers at once. A finger
- * can slide from one button to the next. A touch that starts on no control is not taken: it reaches the
- * game under the pad (the DS and 3DS touch screen).
+ * The built-in player's touch pad, drawn as the console's skin: a dark take on the console's body around the game's
+ * picture ([SkinPainter], [SkinStyles]), with the controls [PadLayouts] places for the screen's shape, played with
+ * several fingers at once. A finger can slide from one button to the next. The picture's rectangle is left empty
+ * (the game shows through, [onScreen] tells the player where it goes); a touch that starts there reaches the game
+ * (the DS and 3DS touch screen), one on the shell does nothing.
  */
 @SuppressLint("ViewConstructor")
-class PadView(context: Context, private val kind: PadKind, private val out: Output) : View(context) {
+class PadView(
+    context: Context,
+    private val system: BuiltInSystem,
+    private val out: Output,
+    private val onScreen: (RectF) -> Unit,
+) : View(context) {
 
     /** Where the pad's presses go. */
     interface Output {
@@ -35,7 +42,10 @@ class PadView(context: Context, private val kind: PadKind, private val out: Outp
         fun menu()
     }
 
+    private val kind: PadKind = system.pad
     private val density = resources.displayMetrics.density
+    private val painter = SkinPainter(SkinStyles.forSystem(system.systemId), density)
+    private var skin: SkinLayout? = null
     private var controls: List<PadControl> = emptyList()
 
     /** The control each finger holds (sticks and the D-pad keep their finger until it lifts). */
@@ -44,26 +54,14 @@ class PadView(context: Context, private val kind: PadKind, private val out: Outp
     private val keysDown = HashSet<Int>()
     private val stickValues = HashMap<Int, Pair<Float, Float>>()
 
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * density
-        color = Color.argb(200, 255, 255, 255)
-    }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(70, 20, 20, 24) }
-    private val pressedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(140, 255, 255, 255) }
-    private val accentFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.argb(150, 230, 0, 18) }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    private val rect = RectF()
-    private val path = Path()
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         releaseAll()
-        controls = PadLayouts.layout(kind, w / density, h / density)
+        val layout = PadLayouts.skin(kind, system.aspect, w / density, h / density)
+        skin = layout
+        controls = layout.controls
+        val s = layout.screen
+        onScreen(RectF(s.left * density, s.top * density, s.right * density, s.bottom * density))
         invalidate()
     }
 
@@ -84,8 +82,16 @@ class PadView(context: Context, private val kind: PadKind, private val out: Outp
         controls.filter { hypot(xDp - it.x, yDp - it.y) <= it.reach || barHit(it, xDp, yDp) }
             .minByOrNull { hypot(xDp - it.x, yDp - it.y) }
 
-    private fun barHit(c: PadControl, x: Float, y: Float): Boolean =
-        c is PadControl.Bar && abs(x - c.x) <= c.width / 2f + 8f && abs(y - c.y) <= c.height / 2f + 8f
+    private fun barHit(c: PadControl, x: Float, y: Float): Boolean {
+        if (c !is PadControl.Bar) return false
+        // a leaning bar: the touch turned back into the bar's own frame
+        val rad = Math.toRadians(-c.tilt.toDouble())
+        val dx = x - c.x
+        val dy = y - c.y
+        val ux = (dx * kotlin.math.cos(rad) - dy * kotlin.math.sin(rad)).toFloat()
+        val uy = (dx * kotlin.math.sin(rad) + dy * kotlin.math.cos(rad)).toFloat()
+        return abs(ux) <= c.width / 2f + 8f && abs(uy) <= c.height / 2f + 8f
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -96,8 +102,11 @@ class PadView(context: Context, private val kind: PadKind, private val out: Outp
                 val y = e.getY(i) / density
                 val c = hit(x, y)
                 if (c == null) {
-                    // the first finger on no control: the touch belongs to the game under the pad
-                    if (e.actionMasked == MotionEvent.ACTION_DOWN) return false
+                    // the first finger on the picture: the touch belongs to the game under the pad; on the shell,
+                    // to nothing
+                    val pic = skin?.screen
+                    val onPicture = pic != null && x >= pic.left && x <= pic.right && y >= pic.top && y <= pic.bottom
+                    if (e.actionMasked == MotionEvent.ACTION_DOWN && onPicture) return false
                 } else {
                     if (c is PadControl.Menu) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -192,82 +201,12 @@ class PadView(context: Context, private val kind: PadKind, private val out: Outp
 
     // ---- drawing ----
 
-    private fun pressed(c: PadControl): Boolean = held.values.any { it == c }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val d = density
-        for (c in controls) {
-            val x = c.x * d
-            val y = c.y * d
-            when (c) {
-                is PadControl.Button -> {
-                    val r = c.radius * d
-                    canvas.drawCircle(x, y, r, if (pressed(c)) pressedFill else if (c.accent) accentFill else fill)
-                    canvas.drawCircle(x, y, r, line)
-                    label(canvas, c.label, x, y, r * 0.8f)
-                }
-                is PadControl.StickButton -> {
-                    val r = c.radius * d
-                    canvas.drawCircle(x, y, r, if (pressed(c)) pressedFill else fill)
-                    canvas.drawCircle(x, y, r, line)
-                    label(canvas, c.label, x, y, r * 0.75f)
-                }
-                is PadControl.Bar -> {
-                    rect.set(x - c.width * d / 2, y - c.height * d / 2, x + c.width * d / 2, y + c.height * d / 2)
-                    val r = c.height * d / 2
-                    canvas.drawRoundRect(rect, r, r, if (pressed(c)) pressedFill else fill)
-                    canvas.drawRoundRect(rect, r, r, line)
-                    label(canvas, c.label, x, y, c.height * d * 0.42f)
-                }
-                is PadControl.Dpad -> drawDpad(canvas, c, x, y)
-                is PadControl.Stick -> {
-                    val r = c.radius * d
-                    canvas.drawCircle(x, y, r, fill)
-                    canvas.drawCircle(x, y, r, line)
-                    val v = stickValues[c.source]?.takeIf { held.values.any { h -> h == c } }
-                    val kx = x + (v?.first ?: 0f) * r * 0.55f
-                    val ky = y + (v?.second ?: 0f) * r * 0.55f
-                    canvas.drawCircle(kx, ky, r * 0.45f, if (v != null) pressedFill else fill)
-                    canvas.drawCircle(kx, ky, r * 0.45f, line)
-                    if (c.label.isNotEmpty()) label(canvas, c.label, kx, ky, r * 0.4f)
-                }
-                is PadControl.Menu -> {
-                    val r = c.radius * d
-                    canvas.drawCircle(x, y, r, fill)
-                    canvas.drawCircle(x, y, r, line)
-                    // three short lines
-                    val half = r * 0.42f
-                    for (k in -1..1) canvas.drawLine(x - half, y + k * r * 0.3f, x + half, y + k * r * 0.3f, line)
-                }
-            }
-        }
-    }
-
-    private fun drawDpad(canvas: Canvas, c: PadControl.Dpad, x: Float, y: Float) {
-        val r = c.radius * density
-        val t = r * 0.36f
-        path.reset()
-        path.moveTo(x - t, y - r); path.lineTo(x + t, y - r); path.lineTo(x + t, y - t); path.lineTo(x + r, y - t)
-        path.lineTo(x + r, y + t); path.lineTo(x + t, y + t); path.lineTo(x + t, y + r); path.lineTo(x - t, y + r)
-        path.lineTo(x - t, y + t); path.lineTo(x - r, y + t); path.lineTo(x - r, y - t); path.lineTo(x - t, y - t); path.close()
-        canvas.drawPath(path, fill)
-        canvas.drawPath(path, line)
-        // the pressed arms
-        val id = held.entries.firstOrNull { it.value == c }?.key
-        val at = id?.let { fingerAt[it] }
-        if (at != null) {
-            val keys = dpadKeys(c, at.first, at.second)
-            val (up, down, left, right) = c.keys
-            if (up in keys) { rect.set(x - t, y - r, x + t, y - t); canvas.drawRect(rect, pressedFill) }
-            if (down in keys) { rect.set(x - t, y + t, x + t, y + r); canvas.drawRect(rect, pressedFill) }
-            if (left in keys) { rect.set(x - r, y - t, x - t, y + t); canvas.drawRect(rect, pressedFill) }
-            if (right in keys) { rect.set(x + t, y - t, x + r, y + t); canvas.drawRect(rect, pressedFill) }
-        }
-    }
-
-    private fun label(canvas: Canvas, s: String, x: Float, y: Float, size: Float) {
-        text.textSize = size.coerceAtMost(15f * density)
-        canvas.drawText(s, x, y - (text.descent() + text.ascent()) / 2f, text)
+        val layout = skin ?: return
+        val dpads = HashMap<PadControl.Dpad, Set<Int>>()
+        for ((id, c) in held) if (c is PadControl.Dpad) fingerAt[id]?.let { (x, y) -> dpads[c] = dpadKeys(c, x, y).toSet() }
+        val state = PadState(held = held.values.toSet(), dpadKeys = dpads, sticks = HashMap(stickValues))
+        painter.paint(CanvasPen(canvas), layout, width.toFloat(), height.toFloat(), state)
     }
 }

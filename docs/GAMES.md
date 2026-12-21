@@ -120,14 +120,22 @@ player picked another emulator. The runner and the cores are NX Redux's (GPL-3.0
 Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white screens in this runner).
 
 - **The player** (`feature/player/RetroActivity.kt`) runs in a process of its own (`:retro`), turns with the
-  phone (portrait puts the picture above the controls, landscape lays them over its sides), and pauses on
-  Back, a controller's Home button, or Select and Start together. Its menu: Resume, Save state, Load state,
-  Reset, Show / Hide touch controls, Quit game.
-- **Touch controls** (`PadView`, layouts in `domain/emulation/PadLayouts.kt`): each system's own buttons (the
-  N64's C buttons, the GameCube's big A and C-stick, the 3DS's Circle Pad, the Virtual Boy's two D-pads, the
-  sideways Wii Remote's 1 and 2), several fingers at once, a finger sliding from button to button. A touch
-  that starts on no control reaches the game (the DS and 3DS touch screen). They step aside while a
-  controller is played and come back when the screen is touched.
+  phone, and pauses on the skin's menu button, Back, a controller's Home button, or Select and Start together.
+  Its menu: Resume, Save state, Load state, Reset, Show / Hide touch controls, Quit game.
+- **Skins** (`domain/emulation/PadLayouts.kt`, `domain/emulation/skin/`, drawn by `PadView` through
+  `CanvasPen`): each system plays inside a dark take on its own console — the body's colour, the bezel around
+  the picture with its power light, the D-pad in its well, the face buttons in the console's colours (the
+  four-colour diamond, the N64's yellow C buttons, the GameCube's big green A), slanted Start and Select on the
+  Game Boy, a speaker grille where the shell has room. No console's name, logo or lettering is drawn. The skins
+  are always dark, whatever the app's theme. The layout is worked out for the screen's shape — the Fold's tall
+  cover screen and its near-square inner one, upright or sideways: the picture takes the system's own shape
+  and is as large as the controls leave it, with the controls in a band under it or on its two sides (a
+  handheld held sideways), whichever gives the larger picture, and never on it. The controls: each system's
+  own buttons (the N64's C buttons, the GameCube's C-stick, the 3DS's Circle Pad, the Virtual Boy's two
+  D-pads, the sideways Wii Remote's 1 and 2), several fingers at once, a finger sliding from button to button.
+  A touch on the picture reaches the game (the DS and 3DS touch screen); one on the shell does nothing. The
+  skin steps aside while a controller is played (the picture then fills the screen) and comes back when the
+  screen is touched.
 - **Controllers** play as they are, port by port; the analog triggers reach the GameCube's L and R.
 - **Saves**: `Marquee/Saves/<system>/` at the top of the phone's storage (the battery save, written whenever
   the game leaves the screen, and the files Dolphin and Azahar keep), `Marquee/States/<system>/` (the menu's

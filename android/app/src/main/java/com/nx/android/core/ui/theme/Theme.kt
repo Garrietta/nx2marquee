@@ -36,7 +36,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * The Switch home's two themes: Basic White and Basic Black. The whole app follows the one the
- * player picks in Settings > About (the default is White, the way the mockups were drawn).
+ * player picks in Settings > About; the default, Automatic, follows the phone's own light or dark
+ * setting ([resolve]: the palette and the screens only ever see White or Black).
  *
  * The palette is one object whose fields are Compose state: every screen reads [NxPalette] or the
  * Material scheme built from it, so flipping the theme re-reads everywhere at once — no call site
@@ -47,14 +48,26 @@ import androidx.compose.ui.unit.sp
  * avatar. The focus ring is cyan, the way the Switch draws it.
  */
 enum class SwitchThemeMode(val key: String) {
+    AUTO("auto"),
     WHITE("white"),
     BLACK("black");
 
+    /** The theme drawn: Automatic is White or Black by the phone's setting ([systemDark]). */
+    fun resolve(systemDark: Boolean): SwitchThemeMode = when (this) {
+        AUTO -> if (systemDark) BLACK else WHITE
+        else -> this
+    }
+
     companion object {
         fun fromString(key: String?): SwitchThemeMode =
-            entries.firstOrNull { it.key == key } ?: WHITE
+            entries.firstOrNull { it.key == key } ?: AUTO
     }
 }
+
+/** Whether the phone is in its dark mode, outside Compose (before the first frame). */
+fun android.content.Context.systemDark(): Boolean =
+    (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
 
 object NxPalette {
     // The Switch 2 red, and the cyan of its focus ring — the same in both themes.
@@ -81,7 +94,7 @@ object NxPalette {
 
     fun apply(mode: SwitchThemeMode) {
         when (mode) {
-            SwitchThemeMode.WHITE -> {
+            SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> {
                 Background = Color(0xFFF2F2F2)
                 Surface = Color(0xFFFFFFFF)
                 Cream = SwitchRed
@@ -102,7 +115,7 @@ object NxPalette {
 /** The Material scheme for the active theme, built from the palette's current values. */
 @Composable
 private fun nxColors(mode: SwitchThemeMode) = when (mode) {
-    SwitchThemeMode.WHITE -> lightColorScheme(
+    SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> lightColorScheme(
         primary = NxPalette.Cream,
         onPrimary = NxPalette.OnCream,
         secondary = NxPalette.Cream.copy(alpha = 0.16f),
@@ -164,12 +177,18 @@ private val NxTypography = Typography(
 )
 
 /**
- * The app's theme: Basic White or Basic Black, from the player's setting (the system's scheme is
- * not followed). The palette is applied on every composition whose mode changed, so a switch in
- * Settings re-reads the whole tree at once.
+ * The app's theme: Basic White or Basic Black, from the player's setting — Automatic follows the phone's light or
+ * dark mode, and turns with it. The palette is applied on every composition whose mode changed, so a switch in
+ * Settings (or in the phone's quick settings) re-reads the whole tree at once.
  */
 @Composable
-fun NxTheme(mode: SwitchThemeMode = SwitchThemeMode.WHITE, content: @Composable () -> Unit) {
+fun NxTheme(mode: SwitchThemeMode = SwitchThemeMode.AUTO, content: @Composable () -> Unit) {
+    val drawn = mode.resolve(androidx.compose.foundation.isSystemInDarkTheme())
+    NxThemeDrawn(drawn, content)
+}
+
+@Composable
+private fun NxThemeDrawn(mode: SwitchThemeMode, content: @Composable () -> Unit) {
     SideEffect { NxPalette.apply(mode) }
     val colors = nxColors(mode)
     MaterialTheme(colorScheme = colors, typography = NxTypography) {

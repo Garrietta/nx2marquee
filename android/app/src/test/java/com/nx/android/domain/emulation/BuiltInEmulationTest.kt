@@ -1,6 +1,7 @@
 package com.nx.android.domain.emulation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,20 +47,31 @@ class BuiltInEmulationTest {
     }
 
     @Test
-    fun `the touch pad fits the screen without controls on top of each other`() {
-        // the Fold's cover screen and inner screen, both ways round, and a plain phone
-        val screens = listOf(411f to 920f, 920f to 411f, 840f to 760f, 760f to 840f, 360f to 780f, 780f to 360f)
-        for (kind in PadKind.entries) for ((w, h) in screens) {
-            val controls = PadLayouts.layout(kind, w, h)
-            assertTrue("$kind has a menu", controls.any { it is PadControl.Menu })
+    fun `every skin fits the screen with its controls apart and off the picture`() {
+        // the Fold's cover screen and inner screen, both ways round, a wide phone, and a plain phone
+        val screens = listOf(
+            445f to 704f, 704f to 445f, 411f to 920f, 920f to 411f, 840f to 760f, 760f to 840f, 360f to 780f, 780f to 360f,
+        )
+        for (system in BuiltInCores.SYSTEM_IDS.mapNotNull { BuiltInCores.forSystem(it) }) for ((w, h) in screens) {
+            val kind = system.pad
+            val skin = PadLayouts.skin(kind, system.aspect, w, h)
+            val where = "${system.systemId} ${w}x$h (${if (skin.wings) "wings" else "band"})"
+            val controls = skin.controls
+            val pic = skin.screen
+            assertTrue("$where has a menu", controls.any { it is PadControl.Menu })
+            assertTrue("$where: the picture is on the screen", pic.left >= 0f && pic.top >= 0f && pic.right <= w && pic.bottom <= h)
+            assertEquals("$where keeps the picture's shape", system.aspect, pic.width / pic.height, 0.01f)
+            assertTrue("$where: the picture is not tiny ($pic)", pic.width * pic.height >= w * h * 0.14f)
             for (c in controls) {
-                val b = bounds(c)
-                assertTrue("$kind ${w}x$h: $c leaves the screen", b[0] >= 0f && b[1] >= 0f && b[2] <= w && b[3] <= h)
+                val b = PadLayouts.boundsOf(c)
+                assertTrue("$where: $c leaves the screen", b.left >= 0f && b.top >= 0f && b.right <= w && b.bottom <= h)
+                assertFalse("$where: $c is on the picture", b.intersects(pic.inflate(PadLayouts.BEZEL)))
             }
+            skin.grille?.let { g -> for (c in controls) assertFalse("$where: the grille is under $c", g.intersects(PadLayouts.boundsOf(c))) }
             for (i in controls.indices) for (j in i + 1 until controls.size) {
-                val a = bounds(controls[i])
-                val b = bounds(controls[j])
-                val overlap = a[0] < b[2] - 2f && b[0] < a[2] - 2f && a[1] < b[3] - 2f && b[1] < a[3] - 2f
+                val a = PadLayouts.boundsOf(controls[i])
+                val b = PadLayouts.boundsOf(controls[j])
+                val overlap = a.left < b.right - 2f && b.left < a.right - 2f && a.top < b.bottom - 2f && b.top < a.bottom - 2f
                 if (overlap) {
                     // two round controls only clash when the circles meet, not their boxes
                     val ra = radius(controls[i])
@@ -67,9 +79,9 @@ class BuiltInEmulationTest {
                     if (ra != null && rb != null) {
                         val dx = controls[i].x - controls[j].x
                         val dy = controls[i].y - controls[j].y
-                        assertTrue("$kind ${w}x$h: ${controls[i]} meets ${controls[j]}", dx * dx + dy * dy >= (ra + rb) * (ra + rb))
+                        assertTrue("$where: ${controls[i]} meets ${controls[j]}", dx * dx + dy * dy >= (ra + rb) * (ra + rb))
                     } else {
-                        throw AssertionError("$kind ${w}x$h: ${controls[i]} is on ${controls[j]}")
+                        throw AssertionError("$where: ${controls[i]} is on ${controls[j]}")
                     }
                 }
             }
@@ -77,12 +89,15 @@ class BuiltInEmulationTest {
     }
 
     @Test
-    fun `portrait keeps a band under the picture`() {
-        val band = PadLayouts.bandHeight(411f, 920f)
-        assertTrue(band in 250f..380f)
-        // every control but the menu sits in the band
-        for (c in PadLayouts.layout(PadKind.SNES, 411f, 920f)) assertTrue("$c", c.y >= 920f - band - 1f)
-        assertNotNull(PadLayouts.layout(PadKind.N3DS, 411f, 920f).firstOrNull { it is PadControl.Stick })
+    fun `the folded phone held upright puts the controls under the picture, sideways beside it`() {
+        val upright = PadLayouts.skin(PadKind.SNES, 4f / 3f, 445f, 704f)
+        assertFalse(upright.wings)
+        for (c in upright.controls) assertTrue("$c", c.y > upright.screen.bottom)
+        val sideways = PadLayouts.skin(PadKind.SNES, 4f / 3f, 920f, 411f)
+        assertTrue(sideways.wings)
+        // the DS's tall picture stands between the hands on the near-square inner screen
+        assertTrue(PadLayouts.skin(PadKind.DS, 256f / 384f, 840f, 760f).wings)
+        assertNotNull(PadLayouts.skin(PadKind.N3DS, 400f / 480f, 445f, 704f).controls.firstOrNull { it is PadControl.Stick })
     }
 
     private fun radius(c: PadControl): Float? = when (c) {
@@ -94,9 +109,4 @@ class BuiltInEmulationTest {
         is PadControl.Bar -> null
     }
 
-    private fun bounds(c: PadControl): FloatArray {
-        val r = radius(c)
-        return if (r != null) floatArrayOf(c.x - r, c.y - r, c.x + r, c.y + r)
-        else (c as PadControl.Bar).let { floatArrayOf(it.x - it.width / 2, it.y - it.height / 2, it.x + it.width / 2, it.y + it.height / 2) }
-    }
 }

@@ -45,6 +45,8 @@ data class BuiltInSystem(
     val port0Device: Int? = null,
     /** The picture is taller than wide (two screens one above the other): portrait suits it. */
     val tall: Boolean = false,
+    /** The picture's shape (width over height) the skin's screen is cut to; the core's own frame is fitted inside. */
+    val aspect: Float = 4f / 3f,
 )
 
 object BuiltInCores {
@@ -151,18 +153,18 @@ object BuiltInCores {
         BuiltInSystem("nes", FCEUMM, PadKind.NES),
         BuiltInSystem("fds", FCEUMM, PadKind.NES),
         BuiltInSystem("snes", SNES9X, PadKind.SNES),
-        BuiltInSystem("gb", GAMBATTE, PadKind.GB),
-        BuiltInSystem("gbc", GAMBATTE, PadKind.GB),
-        BuiltInSystem("gba", MGBA, PadKind.GBA),
-        BuiltInSystem("nds", MELONDSDS, PadKind.DS, tall = true),
+        BuiltInSystem("gb", GAMBATTE, PadKind.GB, aspect = 10f / 9f),
+        BuiltInSystem("gbc", GAMBATTE, PadKind.GB, aspect = 10f / 9f),
+        BuiltInSystem("gba", MGBA, PadKind.GBA, aspect = 3f / 2f),
+        BuiltInSystem("nds", MELONDSDS, PadKind.DS, tall = true, aspect = 256f / 384f),
         BuiltInSystem("n64", MUPEN64PLUS_NEXT, PadKind.N64),
-        BuiltInSystem("vb", MEDNAFEN_VB, PadKind.VB),
-        BuiltInSystem("pokemini", POKEMINI, PadKind.POKEMINI),
-        BuiltInSystem("3ds", AZAHAR, PadKind.N3DS, tall = true),
+        BuiltInSystem("vb", MEDNAFEN_VB, PadKind.VB, aspect = 384f / 224f),
+        BuiltInSystem("pokemini", POKEMINI, PadKind.POKEMINI, aspect = 96f / 64f),
+        BuiltInSystem("3ds", AZAHAR, PadKind.N3DS, tall = true, aspect = 400f / 480f),
         BuiltInSystem("gc", DOLPHIN.copy(), PadKind.GC, port0Device = JOYPAD),
         BuiltInSystem("wii", DOLPHIN.copy(
             options = DOLPHIN_OPTIONS + mapOf("dolphin_ir_mode" to "2"),
-        ), PadKind.WII, port0Device = WIIMOTE_SIDEWAYS),
+        ), PadKind.WII, port0Device = WIIMOTE_SIDEWAYS, aspect = 16f / 9f),
     ).associateBy { it.systemId }
 
     /** The system ids the built-in player runs. */

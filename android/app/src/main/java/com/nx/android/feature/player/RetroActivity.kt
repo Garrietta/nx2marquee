@@ -31,7 +31,6 @@ import com.nx.android.R
 import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.emulation.BuiltInSystem
 import com.nx.android.domain.emulation.PadKind
-import com.nx.android.domain.emulation.PadLayouts
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
 import com.swordfish.libretrodroid.LibretroDroid
@@ -99,6 +98,8 @@ class RetroActivity : ComponentActivity() {
 
     /** The touch pad is out of the way because a controller is being played. */
     private var padHiddenForController = false
+    /** Where the skin puts the game's picture, in pixels (the pad's own size is the root's). */
+    private var skinScreen: RectF? = null
     private val heldMenuKeys = HashSet<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -264,12 +265,15 @@ class RetroActivity : ComponentActivity() {
         retroView = view
         PlayerCrashes.step(this, "runner created")
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val pad = PadView(this, system.pad, object : PadView.Output {
+        val pad = PadView(this, system, object : PadView.Output {
             override fun key(code: Int, down: Boolean) =
                 view.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0)
             override fun stick(source: Int, x: Float, y: Float) = view.sendMotionEvent(source, x, y, 0)
             override fun menu() = openMenu()
-        })
+        }) { screen ->
+            skinScreen = screen
+            placePicture()
+        }
         padView = pad
         root.addView(pad, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         showPad()
@@ -306,18 +310,15 @@ class RetroActivity : ComponentActivity() {
 
     // ---- the picture and the pad ----
 
-    /** Portrait with the touch pad: the picture over the pad's band; otherwise the whole screen. */
+    /** With the touch pad: the picture in the skin's screen; without it (a controller is played): the whole screen. */
     private fun placePicture() {
         val view = retroView ?: return
-        val w = root.width
-        val h = root.height
-        if (w <= 0 || h <= 0) return
-        val d = resources.displayMetrics.density
+        val w = root.width.toFloat()
+        val h = root.height.toFloat()
+        if (w <= 0f || h <= 0f) return
         val padOn = padView?.visibility == View.VISIBLE
-        val rect = if (padOn && h > w) {
-            val band = PadLayouts.bandHeight(w / d, h / d) * d
-            RectF(0f, 0f, 1f, ((h - band) / h).coerceIn(0.35f, 1f))
-        } else RectF(0f, 0f, 1f, 1f)
+        val s = skinScreen
+        val rect = if (padOn && s != null) RectF(s.left / w, s.top / h, s.right / w, s.bottom / h) else RectF(0f, 0f, 1f, 1f)
         if (view.viewport != rect) view.viewport = rect
     }
 

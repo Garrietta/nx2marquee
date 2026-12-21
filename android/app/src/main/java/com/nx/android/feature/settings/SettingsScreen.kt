@@ -127,7 +127,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false,
                    discover: DiscoverViewModel? = null,
                    games: GamesViewModel? = null,
-                   themeMode: SwitchThemeMode = SwitchThemeMode.WHITE,
+                   themeMode: SwitchThemeMode = SwitchThemeMode.AUTO,
                    onThemeMode: (SwitchThemeMode) -> Unit = {},
                    tileStyle: String = "box",
                    onTileStyle: (String) -> Unit = {}) {
@@ -414,6 +414,7 @@ private fun languageLabel(mode: AppLocale.Mode): String = when (mode) {
 /** 主题那一行中间的值：当前是哪一套 */
 @Composable
 private fun themeLabel(mode: SwitchThemeMode): String = when (mode) {
+    SwitchThemeMode.AUTO -> stringResource(R.string.set_theme_auto)
     SwitchThemeMode.WHITE -> stringResource(R.string.set_theme_white)
     SwitchThemeMode.BLACK -> stringResource(R.string.set_theme_black)
 }

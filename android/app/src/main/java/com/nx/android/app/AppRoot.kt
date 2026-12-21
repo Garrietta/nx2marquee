@@ -278,7 +278,7 @@ fun AppRoot(
     NxTheme(mode = SwitchThemeMode.fromString(prefs.themeMode)) {
         // the real status and navigation bars, transparent over the app's flat ground: dark icons on
         // Basic White, light ones on Basic Black (the window is edge to edge; nothing is hidden)
-        SwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode) == SwitchThemeMode.BLACK)
+        SwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode).resolve(androidx.compose.foundation.isSystemInDarkTheme()) == SwitchThemeMode.BLACK)
         // 界面语言：整棵树读同一份资源，玩家在设置里换语言时这里跟着换
         ProvideAppLocale(locale) {
           // the window's shape (folded, unfolded, upright, on its side): every page reads it
@@ -762,7 +762,9 @@ fun MainScreen(
     // bar float above both with no bar of their own - the rail and the pages run on under them. The
     // game's overlays and the full covers come last, over everything.
     // agent 抽屉的磨砂：这几层被抽屉捕获做背景模糊（hazeSource → hazeBlur）
-    val themeMode = SwitchThemeMode.fromString(prefs.themeMode)
+    // the player's choice (Settings shows it) and the theme drawn (Automatic resolved by the phone's dark mode)
+    val themeChoice = SwitchThemeMode.fromString(prefs.themeMode)
+    val themeMode = themeChoice.resolve(androidx.compose.foundation.isSystemInDarkTheme())
     val dark = themeMode == SwitchThemeMode.BLACK
     val density = LocalDensity.current
     var activityBarHeight by remember { mutableStateOf(0.dp) }
@@ -913,7 +915,7 @@ fun MainScreen(
                         navActive = navHost == NavHost.SETTINGS,
                         discover = discoverViewModel,
                         games = gamesViewModel,
-                        themeMode = themeMode,
+                        themeMode = themeChoice,
                         onThemeMode = { prefs.writeThemeMode(it.key) },
                         tileStyle = prefs.tileStyle,
                         onTileStyle = { prefs.writeTileStyle(it) },

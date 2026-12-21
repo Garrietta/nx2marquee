@@ -179,6 +179,7 @@
     <string name="set_language_en">English</string>
     <string name="set_language_note">The app\'s own language. The game\'s own language is in the library\'s drawer, one game at a time.</string>
     <string name="set_theme_title">Theme</string>
+    <string name="set_theme_auto">Automatic</string>
     <string name="set_theme_white">Basic White</string>
     <string name="set_theme_black">Basic Black</string>
     <string name="set_theme_note">Basic White or Basic Black — the whole app follows it.</string>
