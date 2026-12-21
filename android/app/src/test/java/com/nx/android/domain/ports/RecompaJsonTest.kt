@@ -47,6 +47,25 @@ class RecompaJsonTest {
     }
 
     @Test
+    fun `the key art, the logo and the first screenshot are read`() {
+        val index = RecompaJson.parseIndex(
+            """
+            {"schema_version":1,"ports":[{"id":"mm","game":"Majora's Mask","original_platform":"n64",
+              "art":{"steamgriddb_id":1,"cover":"https://cdn2.steamgriddb.com/grid/c.png",
+                "hero":"https://cdn2.steamgriddb.com/hero/h.png","logo":"https://cdn2.steamgriddb.com/logo/l.png",
+                "igdb_id":2,"igdb_cover":null,"genres":["Adventure"],
+                "screenshots":["https://images.igdb.com/s1.jpg","https://images.igdb.com/s2.jpg"]}}]}
+            """.trimIndent(),
+        )!!
+        val mapped = mapCatalogPort(index.ports.single(), "Nintendo 64")
+        assertEquals("https://cdn2.steamgriddb.com/grid/c.png", mapped.coverArtUrl)
+        assertEquals("https://cdn2.steamgriddb.com/hero/h.png", mapped.heroArtUrl)
+        assertEquals("https://cdn2.steamgriddb.com/logo/l.png", mapped.logoArtUrl)
+        assertEquals("https://images.igdb.com/s1.jpg", mapped.screenshotUrl)
+        assertNull(index.ports.single().art!!.igdbCover)
+    }
+
+    @Test
     fun `no assets array is no file info, an empty one is file info without formats`() {
         val index = RecompaJson.parseIndex(
             """{"schema_version":1,"ports":[{"id":"a","game":"A"},{"id":"b","game":"B","assets":[]}]}""",

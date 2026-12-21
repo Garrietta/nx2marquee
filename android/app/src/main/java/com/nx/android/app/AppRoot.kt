@@ -902,6 +902,11 @@ fun MainScreen(
                         },
                         onOpenInLibrary = { titleId -> openInLibrary(titleId) },
                         navActive = navHost == NavHost.LIBRARY,
+                        // which systems the page shows: Settings > Ports
+                        onOpenSystems = {
+                            settingsSection = SettingsSection.PORTS
+                            settingsOpen = true
+                        },
                         viewModel = discoverViewModel,
                     )
 

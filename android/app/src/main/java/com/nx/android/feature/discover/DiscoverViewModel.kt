@@ -15,6 +15,13 @@ import com.nx.android.data.discover.DiscoverSnapshot
 import com.nx.android.data.discover.DiscoverSources
 import com.nx.android.data.discover.DownloadResult
 import com.nx.android.data.discover.GameDownloads
+import com.nx.android.data.catalog.ArtRequest
+import com.nx.android.data.catalog.GameArt
+import com.nx.android.data.ports.PortArt
+import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.ports.CardArt
+import com.nx.android.domain.ports.PortSystems
+import com.nx.android.domain.ports.StoreArt
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.ContentKind
 import com.nx.android.domain.discover.DiscoverFilter
@@ -87,6 +94,8 @@ class DiscoverViewModel @Inject constructor(
     private val prefs: PrefsStore,
     private val portCatalog: PortCatalog,
     val apps: PortApps,
+    private val gameArt: GameArt,
+    val portArt: PortArt,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -147,18 +156,67 @@ class DiscoverViewModel @Inject constructor(
     var noticeSeq by mutableIntStateOf(0)
         private set
 
-    /** Every game: the porter's Switch games and the ports' games, by name. */
-    val entries: List<DiscoverEntry> by derivedStateOf {
+    /** Every game of the catalog, whatever systems the player chose: the porter's Switch games and the ports' games, by name. */
+    val allEntries: List<DiscoverEntry> by derivedStateOf {
         (games.map { DiscoverEntry.Switch(it) } + portGames.map { DiscoverEntry.Ported(it) })
             .sortedWith(compareBy<DiscoverEntry> { it.name.lowercase() }.thenBy { it.platformId })
     }
 
-    /** The platforms of the list, the Switch first (the porter's own), then by how many games each has. */
-    val platforms: List<PlatformChip> by derivedStateOf {
+    /** The systems' names by the catalog's id (the Switch's own for the porter's games). */
+    private val platformNames: Map<String, String> by derivedStateOf {
         val names = HashMap<String, String>()
-        for (g in portGames) names.putIfAbsent(g.platformId.ifEmpty { DiscoverEntry.OTHER }, g.platform)
+        names[DiscoverEntry.SWITCH] = "Nintendo Switch"
+        names[DiscoverEntry.OTHER] = "Other"
+        for (g in portGames) if (g.platform.isNotBlank()) names.putIfAbsent(g.platformId.ifEmpty { DiscoverEntry.OTHER }, g.platform)
+        names
+    }
+
+    /** A system's name ("Nintendo 64"), by the catalog's id. */
+    fun platformName(id: String): String = platformNames[id] ?: id
+
+    /** The short name a card's band shows ("N64", "XBOX"). */
+    fun platformShort(id: String): String = PortSystems.shortName(id, platformName(id))
+
+    /** The Ports page shows the system [id] (Settings > Ports: the player's choice, else the default). */
+    fun systemShown(id: String): Boolean = PortSystems.shown(id, platformName(id), prefs.portSystems)
+
+    /** The games of the systems the page shows (Settings > Ports): everything the page lists, counts and shelves. */
+    val entries: List<DiscoverEntry> by derivedStateOf { allEntries.filter { systemShown(it.platformId) } }
+
+    /** Every system the catalog has, with its number of games: Nintendo, PlayStation, Xbox, then the rest. */
+    val allPlatforms: List<PlatformChip> by derivedStateOf {
+        PortSystems.ordered(
+            allEntries.groupingBy { it.platformId }.eachCount().map { (id, count) -> PlatformChip(id, platformName(id), count) },
+            { it.id }, { it.name },
+        )
+    }
+
+    /** How many of the catalog's games the systems the player turned off hide. */
+    val hiddenGames: Int by derivedStateOf { allEntries.size - entries.size }
+
+    /** Shows or hides a system on the Ports page; a choice that is the default is not kept (it follows the default). */
+    fun setSystemShown(id: String, shown: Boolean) {
+        val choices = prefs.portSystems.toMutableMap()
+        if (shown == PortSystems.shownByDefault(id, platformName(id))) choices.remove(id) else choices[id] = shown
+        prefs.writePortSystems(choices)
+        if (!shown && platform == id) platform = null
+    }
+
+    /** Every system on (Settings > Ports' "Show all"). */
+    fun showAllSystems() {
+        prefs.writePortSystems(allPlatforms.associate { it.id to true }.filter { (id, _) -> !PortSystems.shownByDefault(id, platformName(id)) })
+    }
+
+    /** Back to the defaults: Nintendo, the PlayStation consoles and Xbox. */
+    fun defaultSystems() {
+        prefs.writePortSystems(emptyMap())
+        platform?.let { if (!systemShown(it)) platform = null }
+    }
+
+    /** The systems the page shows, as its chips: the Switch first (the porter's own), then by how many games each has. */
+    val platforms: List<PlatformChip> by derivedStateOf {
         entries.groupingBy { it.platformId }.eachCount()
-            .map { (id, count) -> PlatformChip(id, if (id == DiscoverEntry.SWITCH) "Switch" else names[id] ?: id, count) }
+            .map { (id, count) -> PlatformChip(id, if (id == DiscoverEntry.SWITCH) "Switch" else platformName(id), count) }
             .sortedWith(compareByDescending<PlatformChip> { it.id == DiscoverEntry.SWITCH }.thenByDescending { it.count })
     }
 
@@ -187,11 +245,60 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    /** The games with at least one file, and the ported ones (the header's counts). */
+    /** The games with at least one file, and the ported ones (the header's counts), of the systems the page shows. */
     val withFiles: Int by derivedStateOf {
-        (snapshot.links.keys + snapshot.magnets.keys).size + (snapshot.portLinks.keys + snapshot.portMagnets.keys).size
+        entries.count { e ->
+            when (e) {
+                is DiscoverEntry.Switch -> filesOf(e.game.titleId).isNotEmpty() || magnetsOf(e.game.titleId).isNotEmpty()
+                is DiscoverEntry.Ported -> portFilesOf(e.game).isNotEmpty() || portMagnetsOf(e.game).isNotEmpty()
+            }
+        }
     }
-    val ported: Int by derivedStateOf { games.count { it.ported } + portGames.size }
+    val ported: Int by derivedStateOf { entries.count { it is DiscoverEntry.Ported || (it as DiscoverEntry.Switch).game.ported } }
+
+    // ---- the cards' art ----
+
+    private val cardArts = HashMap<String, CardArt>()
+
+    /** A port game's card art: the catalog's key art and logo (kept on the phone by [portArt]). */
+    fun cardArt(game: PortGame): CardArt = cardArts.getOrPut(game.key) { StoreArt.forGame(game) }
+
+    /** A Switch game's art on the phone (the home's, the same the library shows), or null. */
+    fun switchArt(titleId: String): String? = gameArt.info[switchArtKey(titleId)]?.art
+
+    /** The art stores have read what they keep (until then a card does not draw its placeholder). */
+    val artReady: Boolean get() = gameArt.ready && portArt.ready
+
+    private fun switchArtKey(titleId: String) = "switch:${titleId.uppercase()}"
+
+    /** A card came on screen: its picture first. */
+    fun wantArt(entry: DiscoverEntry) {
+        if (entry is DiscoverEntry.Ported) {
+            val art = cardArt(entry.game)
+            portArt.want(art.picture)
+            portArt.want(art.logo)
+        }
+    }
+
+    /**
+     * The art of every game the page shows, in the background: from the game at [from] of the list on (the ones
+     * on screen first), then the rest of the list, then the other games of the shown systems. Switch games go to
+     * the art services quietly (no progress bar; Wi-Fi only), the ports' pictures to [portArt] (Wi-Fi only).
+     */
+    fun artInBackground(from: Int = 0) {
+        val list = shown
+        val at = from.coerceIn(0, list.size)
+        val shownKeys = list.mapTo(HashSet()) { it.key }
+        val order = list.drop(at) + list.take(at) + entries.filter { it.key !in shownKeys }
+        gameArt.fetchQuietly(
+            order.filterIsInstance<DiscoverEntry.Switch>().map { e ->
+                ArtRequest(switchArtKey(e.game.titleId), "${e.game.name}.nsp", e.game.name, GameSystems.byId("switch"))
+            },
+        )
+        portArt.prefetch(
+            order.filterIsInstance<DiscoverEntry.Ported>().flatMap { e -> cardArt(e.game).let { listOf(it.picture, it.logo) } },
+        )
+    }
 
     /** The game on the detail side. */
     val selected: DiscoverEntry?
@@ -226,7 +333,9 @@ class DiscoverViewModel @Inject constructor(
      * by name.
      */
     val readyPorts: List<PortGame> by derivedStateOf {
-        portGames.filter { snapshot.portLinks[it.key].orEmpty().isNotEmpty() }.sortedWith(
+        portGames.filter {
+            snapshot.portLinks[it.key].orEmpty().isNotEmpty() && systemShown(it.platformId.ifEmpty { DiscoverEntry.OTHER })
+        }.sortedWith(
             compareByDescending<PortGame> { installedPort(it) != null && localPortFile(it) != null }
                 .thenByDescending { localPortFile(it) != null }
                 .thenBy { it.title.lowercase() },
@@ -246,6 +355,7 @@ class DiscoverViewModel @Inject constructor(
      */
     val readyToPort: List<CatalogGame> by derivedStateOf {
         val inLibrary = library.games.filter { it.pack != null }.map { it.titleId.uppercase() }.toSet()
+        if (!systemShown(DiscoverEntry.SWITCH)) return@derivedStateOf emptyList<CatalogGame>()
         games.filter { game ->
             game.ported && game.titleId !in inLibrary && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
         }.sortedWith(
@@ -359,7 +469,12 @@ class DiscoverViewModel @Inject constructor(
     fun select(key: String) {
         selectedId = key
         detailOpen = true
+        padFocus = false
     }
+
+    /** The gamepad moved the selection: the selected card shows the focus ring (a tap does not). */
+    var padFocus by mutableStateOf(false)
+        private set
 
     /** Back from the game to the list (one pane). */
     fun closeDetail() {
@@ -390,8 +505,9 @@ class DiscoverViewModel @Inject constructor(
     fun move(delta: Int) {
         val list = shown
         if (list.isEmpty()) return
-        val at = list.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
-        selectedId = list[(at + delta).coerceIn(0, list.lastIndex)].key
+        val at = list.indexOfFirst { it.key == selected?.key }
+        selectedId = if (at < 0 || !padFocus) list[at.coerceAtLeast(0)].key else list[(at + delta).coerceIn(0, list.lastIndex)].key
+        padFocus = true
     }
 
     /**

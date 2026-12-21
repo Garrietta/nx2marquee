@@ -14,21 +14,46 @@ The games already on the phone (ROMs, Android games, installed ports, nx2arm's b
 
 ## What the page shows
 
-- **The list**: every game, with its status dot (green playable, yellow work in progress or
-  boots, orange experimental, grey profile only), its title ID, and a chip for every source that has
-  a file for it. Search by name or title ID; filter by *All*, *Ported* (has an `android.tsv`), *Has
-  files*, *Ready to port* (ported and a base game dump is somewhere).
+The page (the *Ports* circle of the dock) is a storefront after the Switch 2's eShop
+(`feature/discover/PortsStore.kt`):
+
+- **The cards**: every game of the systems the player keeps on, as a grid of cards. A card has a band
+  in its system maker's colour with the system's short name (Nintendo red, PlayStation blue, Xbox
+  green, grey for the rest), the game's art (16:9), its name with a tag for what the player can do
+  (*Ready to port* or *Ready to play* filled green, *Has files* or *Magnet* outlined, *In library*,
+  *App installed*), and a line of what is known: a Switch game's status (playable, work in progress or
+  boots, experimental, profile only, with its dot), a port's kind and how many ports play it, and where
+  its files are. Search by name or title ID; lists *All games*, *Ready to port*, *Has files*, *Ported*
+  (has an `android.tsv`); one system or all.
+- **The art**: a port game's card shows the catalog's SteamGridDB key art with the game's logo laid
+  over it, else an IGDB screenshot, else its cover; SteamGridDB's small copies are asked for first and
+  every picture is kept at no more than 1280 px across (`data/ports/PortArt.kt`,
+  `files/catalog/port-art/`). A Switch game's card shows the library's art for it (the same
+  `switch:<title ID>` entry the home uses, so a poster picked there shows here), its box standing on a
+  blurred copy of itself. Cards on screen are fetched first on any network; the rest of the list in
+  the background on Wi-Fi only, the Switch games through the art services one at a time with no
+  progress bar and only while the home's own fetch is not running (`GameArt.fetchQuietly`). A game
+  with no art shows its name on its maker's colour.
+- **The layout**: on a tablet-size screen (the shorter side at least 600 dp: the unfolded phone or a
+  tablet, either way up) a side bar with the store's red head, *Search*, the lists, the systems with
+  their counts, and at its foot *Choose systems*, the sources and refresh; on the folded phone a red
+  top bar (search, refresh, systems, sources) with the lists and the systems as chips under it.
+- **Systems** (Settings > Ports, `PortSystemsSection.kt`): every system the catalog has, by maker,
+  each with a switch. Out of the box every Nintendo system, the PlayStation consoles (1 to 5, not the
+  PSP or Vita) and every Xbox are on, the rest off (`domain/ports/PortSystems.kt`); a system the
+  catalog adds later follows its maker's default until the player chooses. A system turned off is gone
+  from the page — cards, chips, counts — and from the library's ready shelf; the page's summary says
+  how many games are hidden, a tap opening Settings > Ports.
 - **The game**: its status and the checklist's facts, its files (base game, update, DLC; where
   each is; matched by title ID or by name), and the three things a port needs — the base game's dump
   on the phone, `prod.keys`, and the port on the Builds tab. A game already in the library has
   *Open in library*.
-- On a wide window the list and the game sit side by side; on a narrow one (a phone upright, a
-  foldable's cover screen) the list fills the page and the game opens over it, closed by its back
-  arrow, the system back or the gamepad's back.
+- A card opens the game in the cards' place (its art and band on top, except on a short screen),
+  closed by its back arrow, the system back or the gamepad's back.
 - **The actions**: *Download* fetches a file from a server or the cloud; *Unpack* takes the dumps out
   of a `.zip`; *Port* hands a dump on the phone to the Builds page as its target (the same door the
-  library's build button uses). The gamepad works too: up/down walk the list, confirm takes the first
-  action.
+  library's build button uses). The gamepad works too: the arrows walk the cards (up and down a row;
+  the card it is on wears the focus ring), confirm opens the game and then takes its first action.
 
 ## Other systems' games (Marquee's port catalog)
 
@@ -48,8 +73,7 @@ are the catalog.
   for, a distinctive hint plus the 90% title-similarity gate (a *by name* match, labelled so).
 - **The sources keep every system's files** now (`DiscoverFiles.keeps`): Switch dumps and zips as
   before, plus Marquee's game extensions and `.7z` / `.rar`.
-- **The page**: platform chips under the search (all systems, the Switch first, then by size). A
-  port's game shows its port type, its app (Open when installed, *Get app* otherwise), the player's
+- **The page**: a port's game shows its port type, its app (Open when installed, *Get app* otherwise), the player's
   files with Download (into `Download/nx2arm/<title> (<platform>)/`; a zip holding the port's file has
   that one file taken out, as Marquee does) and the catalog's own words on what the port needs.
 - **Port apps** (`data/ports/PortApps.kt`): installed apps are found by the packages the catalog
@@ -150,9 +174,9 @@ reloaded.
 
 | Window (Galaxy Z Fold 8, about) | What changes |
 |---|---|
-| Cover, upright (475 x 750 dp) | Tabs in a bottom bar; the top bar keeps the title, the environment dot and a *More* menu (import, refresh, FAQ). Discover shows one pane at a time; a game's panel, the settings' sections (as a scrolling row) and the source fields go full width. The assistant opens as a full page. |
-| Cover, on its side (750 x 475 dp) | Tabs in the top bar, labels smaller, the rest in *More*. A short window: the library's ready games as one line. Discover in two panes; the assistant still a full page. |
-| Inner, upright (700 x 930 dp) | As on the cover's side, but tall: the library's shelf under the selected game. The community's cards in one column. |
+| Cover, upright (475 x 750 dp) | Tabs in a bottom bar; the top bar keeps the title, the environment dot and a *More* menu (import, refresh, FAQ). The Ports store has its top bar and one card a row; a game's panel, the settings' sections (as a scrolling row) and the source fields go full width. The assistant opens as a full page. |
+| Cover, on its side (750 x 475 dp) | Tabs in the top bar, labels smaller, the rest in *More*. A short window: the library's ready games as one line. The Ports store keeps its top bar (two cards a row), a game without its art banner; the assistant still a full page. |
+| Inner, upright (700 x 930 dp) | The Ports store with its side bar (as on any tablet-size screen). As on the cover's side, but tall: the library's shelf under the selected game. The community's cards in one column. |
 | Inner, on its side (930 x 700 dp) | The assistant as a side drawer, the community's cards in two columns, the builds and settings pages capped at a reading width and centered. The clock and the top bar's own buttons return from 1000 dp up. |
 
 The assistant's chat page no longer forces portrait: on a wide window it keeps a reading width
@@ -195,5 +219,10 @@ takes its game profiles package from the upstream release of that version.
 - The whole app compiles in Gradle and its unit tests run there: the fork's *Compile (fork)*
   workflow (`./gradlew :app:testDebugUnitTest -PnoPayload`) on every push of `nx2marquee` or
   `nx2marquee-wip`, and the APK on a push of `nx2marquee`.
+- The Ports store's systems, their defaults and its card art's addresses have unit tests
+  (`PortSystemsTest`, `RecompaJsonTest`); the emulator smoke job puts screenshots of the store (phone,
+  tablet in the dark theme, tablet on its side) into its log. SteamGridDB's small copies (`hero_thumb`,
+  `thumb`, `logo_thumb`) are tried before the full images; that those paths exist was not checked
+  from here.
 - The window layouts were reasoned from the Fold 8's screen sizes and pinned in unit tests; they
   have not been looked at on a device, and nothing of this page has run on a device yet.

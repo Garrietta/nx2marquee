@@ -18,6 +18,9 @@ private val covers = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
 }
 
+/** A cover already decoded (no disk read): what a card shows on its first frame, before [loadCover] answers. */
+fun cachedCover(path: String): ImageBitmap? = covers.get(path)
+
 /** A cover from a file on the phone, decoded off the main thread at about [maxPx] on its long side. */
 suspend fun loadCover(path: String, maxPx: Int = 512): ImageBitmap? {
     covers.get(path)?.let { return it }

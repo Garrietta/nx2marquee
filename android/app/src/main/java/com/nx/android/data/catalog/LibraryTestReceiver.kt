@@ -10,7 +10,8 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * The ROM library's test entry for the shell (the Android app workflow's smoke job): `--es do scan` scans the
- * phone, `--es do refresh` reads the folders again. The manifest guards it with DUMP, which only the shell and the
+ * phone, `--es do refresh` reads the folders again, `--es do onboarded` marks the first-run setup as done (so a
+ * screenshot shows the pages, not the setup). The manifest guards it with DUMP, which only the shell and the
  * system hold, so no app can send it.
  */
 class LibraryTestReceiver : BroadcastReceiver() {
@@ -19,13 +20,15 @@ class LibraryTestReceiver : BroadcastReceiver() {
     @InstallIn(SingletonComponent::class)
     interface Entry {
         fun roms(): RomLibrary
+        fun prefs(): com.nx.android.data.PrefsStore
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val roms = EntryPointAccessors.fromApplication(context.applicationContext, Entry::class.java).roms()
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, Entry::class.java)
         when (intent.getStringExtra("do")) {
-            "scan" -> roms.scanPhone()
-            "refresh" -> roms.refresh(force = true)
+            "scan" -> entry.roms().scanPhone()
+            "refresh" -> entry.roms().refresh(force = true)
+            "onboarded" -> entry.prefs().put(com.nx.android.data.PrefsStore.OB_COMPLETED, true)
         }
     }
 }

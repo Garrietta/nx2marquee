@@ -707,10 +707,9 @@ fun SwitchSheetHost(
                 SheetGrip(
                     title = when (page) {
                         SwitchSheet.BUILDS -> stringResource(R.string.app_tab_builds)
-                        SwitchSheet.PORTS -> stringResource(R.string.games_ports)
                         SwitchSheet.COMMUNITY -> stringResource(R.string.app_tab_community)
-                        // Settings and the FAQ carry their own title bar
-                        SwitchSheet.SETTINGS, SwitchSheet.FAQ -> null
+                        // Settings, the FAQ and the Ports store carry their own title bar
+                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS -> null
                     },
                     onHome = { view.switchTap(); onHome() },
                     modifier = Modifier.draggable(

@@ -70,7 +70,15 @@ object RecompaJson {
         },
         // absent and empty are different: no assets[] at all means "no file info in the catalog"
         assets = p.optJSONArray("assets")?.objects()?.map(::asset),
-        art = p.optJSONObject("art")?.let { RecompaArt(it.str("cover")) },
+        art = p.optJSONObject("art")?.let {
+            RecompaArt(
+                cover = it.str("cover"),
+                hero = it.str("hero"),
+                logo = it.str("logo"),
+                igdbCover = it.str("igdb_cover"),
+                screenshot = it.optJSONArray("screenshots").strings().firstOrNull(),
+            )
+        },
     )
 
     private fun fork(f: JSONObject) = RecompaFork(

@@ -3,6 +3,7 @@ package com.nx.android.feature.settings
 import com.nx.android.feature.games.GamesSettingsSection
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.discover.GameSourcesSection
+import com.nx.android.feature.discover.PortSystemsSection
 import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.core.ui.layout.WidthClass
 import com.nx.android.core.ui.layout.LocalWindowLayout
@@ -114,6 +115,8 @@ enum class SettingsSection(@StringRes val title: Int) {
     // where the player's game files are (feature/discover): the Discover page, the library's shelf and the
     // builds page read them
     SOURCES(R.string.set_section_sources),
+    // which systems the Ports page shows (feature/discover/PortSystemsSection.kt)
+    PORTS(R.string.set_section_ports),
     STORAGE(R.string.set_section_storage),
     DRIVERS(R.string.driver_section),
     BUILD_CORES(R.string.set_section_build_cores),
@@ -171,7 +174,9 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                 HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f))
             }
             // the sections the page has (Game sources only where the Discover page's state is at hand)
-            val sections = SettingsSection.entries.filter { it != SettingsSection.SOURCES || discover != null }
+            val sections = SettingsSection.entries.filter {
+                (it != SettingsSection.SOURCES && it != SettingsSection.PORTS) || discover != null
+            }
             val content = @Composable { modifier: Modifier ->
                 Column(
                     modifier.verticalScroll(scroll),
@@ -180,6 +185,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                     when (section) {
                         SettingsSection.ENVIRONMENT -> EnvironmentSection(ob, build, actions, onRequest)
                         SettingsSection.SOURCES -> discover?.let { GameSourcesSection(it, onRequest, romm = games?.romm) }
+                        SettingsSection.PORTS -> discover?.let { PortSystemsSection(it) }
                         SettingsSection.GAMES -> games?.let { GamesSettingsSection(it, onRequest) }
                         SettingsSection.STORAGE -> StorageSection(storageViewModel)
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)

@@ -1302,4 +1302,26 @@
     <string name="player_crash_copy">复制报告</string>
     <string name="player_crash_copied">报告已复制</string>
     <string name="peanuts_open">Peanuts Native</string>
+
+    <!-- 移植商店（feature/discover/PortsStore.kt）与 设置 > 移植 -->
+    <string name="store_search">搜索</string>
+    <string name="store_all_games">全部游戏</string>
+    <string name="store_systems">平台</string>
+    <string name="store_choose_systems">选择平台</string>
+    <string name="store_hidden">已隐藏 %1$d 个 · 选择平台</string>
+    <string name="store_ports_count">%1$d 个移植</string>
+    <string name="store_tag_library">已在游戏库</string>
+    <string name="store_tag_play">可以开玩</string>
+    <string name="store_tag_magnet">磁力</string>
+    <string name="set_section_ports">移植</string>
+    <string name="set_ports_note">移植页显示哪些平台。关掉的平台不会出现在移植页、它的计数和游戏库的“可用”一栏里。默认显示：任天堂全部平台、PlayStation 主机和 Xbox。</string>
+    <string name="set_ports_defaults">任天堂、PlayStation 和 Xbox</string>
+    <string name="set_ports_show_all">全部显示</string>
+    <string name="set_family_nintendo">任天堂</string>
+    <string name="set_family_playstation">PlayStation</string>
+    <string name="set_family_xbox">Xbox</string>
+    <string name="set_family_other">其他平台</string>
+    <plurals name="set_ports_games">
+        <item quantity="other">%1$d 个游戏</item>
+    </plurals>
 </resources>

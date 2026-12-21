@@ -89,6 +89,38 @@ starts=$(grep -c "start: " "$out/library.log")
 kept=$(grep "start: " "$out/library.log" | tail -2 | grep -cE "start: [1-9][0-9]* games")
 echo "LIBRARY: $starts starts, $kept of the last 2 opened on the kept list"
 echo "ART: $(grep -E "art: [0-9]+ games known" "$out/library.log" | sed -E 's/.*art: ([0-9]+) games known.*/\1/' | tr '\n' ' ')(games known at each start)"
+# The Ports store: the phone's top bar (light), then a tablet-size screen (the side bar) in the dark theme. Each
+# screen goes into the log as a small JPEG (base64; the job's artifacts cannot be downloaded everywhere).
+echo "== ports store"
+shot() {
+  adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$out/$1.png" > /dev/null
+  if command -v ffmpeg > /dev/null; then
+    ffmpeg -loglevel error -y -i "$out/$1.png" -vf scale=600:-2 -q:v 6 "$out/$1.jpg" && {
+      echo "-- $1.jpg base64 begin"; base64 -w 0 "$out/$1.jpg"; echo; echo "-- $1.jpg base64 end"; }
+  fi
+}
+adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded > /dev/null
+sleep 2
+adb shell am force-stop $pkg
+# the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt)
+adb shell am start -n $pkg/com.nx.android.MainActivity --ei tab 3 > /dev/null
+sleep 60
+shot ports-phone
+adb shell input swipe 500 1500 500 700 300
+sleep 15
+shot ports-phone-scrolled
+adb shell wm size 1812x2176
+adb shell wm density 420
+adb shell cmd uimode night yes
+sleep 25
+shot ports-tablet-dark
+adb shell wm size 2176x1812
+sleep 20
+shot ports-tablet-landscape
+adb shell wm size reset
+adb shell wm density reset
+adb shell cmd uimode night no
+adb shell ls -la /data/user/0/$pkg/files/catalog/port-art 2>/dev/null | head -3
 adb shell ls -la /sdcard/Marquee/Logs > "$out/marquee-logs.txt" 2>&1
 adb pull /sdcard/Marquee/Logs "$out/Logs" > /dev/null 2>&1 || true
 true

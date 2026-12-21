@@ -87,7 +87,14 @@ data class RecompaAccepted(
     val format: String = ""
 )
 data class RecompaArt(
-    val cover: String? = null
+    val cover: String? = null,
+    /** SteamGridDB's wide key art (no title on it: the logo goes over it). */
+    val hero: String? = null,
+    /** SteamGridDB's title logo, a transparent PNG. */
+    val logo: String? = null,
+    val igdbCover: String? = null,
+    /** The first of IGDB's screenshots (16:9). */
+    val screenshot: String? = null,
 )
 
 // parseRecompaIndex: RecompaJson.kt (org.json)
@@ -278,6 +285,9 @@ fun mapCatalogPort(port: RecompaPort, platformName: String): Port {
         platformName = platformName,
         description = port.description,
         coverArtUrl = port.art?.cover.orEmpty(),
+        heroArtUrl = port.art?.hero.orEmpty(),
+        logoArtUrl = port.art?.logo.orEmpty(),
+        screenshotUrl = port.art?.screenshot.orEmpty(),
         forks = port.forks.map { mapFork(it) },
         archiveOk = zipOk,
         fileInstructions = instructions,
@@ -376,6 +386,9 @@ fun mergeCatalogs(curated: List<Port>, catalog: List<Port>): CatalogMerge {
                     platformName = match.platformName,
                     description = match.description,
                     coverArtUrl = match.coverArtUrl,
+                    heroArtUrl = match.heroArtUrl,
+                    logoArtUrl = match.logoArtUrl,
+                    screenshotUrl = match.screenshotUrl,
                     forks = match.forks
                 )
             )

@@ -241,6 +241,38 @@ class GameArt @Inject constructor(
         }
     }
 
+    private var quietJob: Job? = null
+    @Volatile private var quietTodo: List<ArtRequest> = emptyList()
+
+    /**
+     * Asks about [requests] in the background with no progress bar (the Ports page's Switch games), one game at a
+     * time and only while the home's own fetch is not running, on Wi-Fi only. A newer list replaces the one being
+     * worked through (the page sends the games in the order they are on screen); a game asked about here once is
+     * not asked again in this run of the app.
+     */
+    fun fetchQuietly(requests: List<ArtRequest>) {
+        quietTodo = requests
+        if (quietJob?.isActive == true) return
+        quietJob = scope.launch(Dispatchers.IO) {
+            loaded.await()
+            recover(requests)
+            while (true) {
+                while (job?.isActive == true) delay(2_000)
+                if (metered()) return@launch
+                val now = System.currentTimeMillis()
+                val r = quietTodo.firstOrNull { r ->
+                    r.key !in quietAsked && info[r.key].let { known -> known?.art == null && (known == null || now - known.missAt > WEEK) }
+                } ?: return@launch
+                quietAsked += r.key
+                val got = runCatching { ask(r) }.getOrNull()
+                if (info[r.key]?.art == null || got?.art != null) put(r.key, got ?: GameInfo(missAt = System.currentTimeMillis()))
+                write(info)
+            }
+        }
+    }
+
+    private val quietAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     fun cancel() {
         cancelled = true
     }

@@ -45,6 +45,12 @@ data class Port(
     val description: String = "",
     /** SteamGridDB cover URL from the catalog, "" when none. */
     val coverArtUrl: String = "",
+    /** SteamGridDB's wide key art, "" when none (the Ports page's cards). */
+    val heroArtUrl: String = "",
+    /** SteamGridDB's title logo (a transparent PNG laid over the key art), "" when none. */
+    val logoArtUrl: String = "",
+    /** A 16:9 screenshot, "" when none (the card's art when there is no key art). */
+    val screenshotUrl: String = "",
     /** Forks from the catalog; empty for curated-only ports. */
     val forks: List<PortFork> = emptyList(),
     /**

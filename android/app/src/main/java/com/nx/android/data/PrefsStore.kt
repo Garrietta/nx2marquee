@@ -36,6 +36,8 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val THEME = "theme"
         const val TILES = "home.tiles"
         const val FOCUS = "home.focus"
+        /** The Ports page's systems: a JSON object, a system's id → shown or not (the player's own choices only). */
+        const val PORT_SYSTEMS = "ports.systems"
         // the library's memory
         const val LIB_CONFIGS = "lib.configs"
         const val LIB_PORTS = "lib.ports"
@@ -117,6 +119,24 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     fun writeFocusStyle(style: String) {
         focusStyle = style
         prefs.edit().putString(FOCUS, style).apply()
+    }
+
+    /**
+     * The systems the player turned on or off for the Ports page (Settings > Ports), by the catalog's id. A system
+     * not here follows its default ([com.nx.android.domain.ports.PortSystems.shownByDefault]).
+     */
+    var portSystems by mutableStateOf(readPortSystems())
+        private set
+
+    private fun readPortSystems(): Map<String, Boolean> = runCatching {
+        val o = JSONObject(prefs.getString(PORT_SYSTEMS, "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.getBoolean(it) }
+    }.getOrDefault(emptyMap())
+
+    /** Sets the player's choices for the Ports page's systems (an empty map: every system back to its default). */
+    fun writePortSystems(choices: Map<String, Boolean>) {
+        portSystems = choices
+        prefs.edit().putString(PORT_SYSTEMS, JSONObject(choices).toString()).apply()
     }
 
 
