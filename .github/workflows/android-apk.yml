@@ -330,6 +330,9 @@ jobs:
           path: apk
       - name: the build
         run: mv apk/*.apk marquee.apk && ls -la marquee.apk
+      # the screenshots go into the log as small JPEGs (the script makes them with Pillow)
+      - name: Pillow
+        run: python3 -m pip install --quiet pillow || true
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

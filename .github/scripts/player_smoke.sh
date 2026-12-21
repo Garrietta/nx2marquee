@@ -94,10 +94,14 @@ echo "ART: $(grep -E "art: [0-9]+ games known" "$out/library.log" | sed -E 's/.*
 echo "== ports store"
 shot() {
   adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$out/$1.png" > /dev/null
-  if command -v ffmpeg > /dev/null; then
-    ffmpeg -loglevel error -y -i "$out/$1.png" -vf scale=600:-2 -q:v 6 "$out/$1.jpg" && {
-      echo "-- $1.jpg base64 begin"; base64 -w 0 "$out/$1.jpg"; echo; echo "-- $1.jpg base64 end"; }
-  fi
+  python3 - "$out/$1.png" "$out/$1.jpg" <<'PY' && {
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+w = 600 if im.width < im.height else 800
+im.resize((w, round(im.height * w / im.width))).save(sys.argv[2], quality=70)
+PY
+    echo "-- $1.jpg base64 begin"; base64 -w 0 "$out/$1.jpg"; echo; echo "-- $1.jpg base64 end"; }
 }
 adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded > /dev/null
 sleep 2
