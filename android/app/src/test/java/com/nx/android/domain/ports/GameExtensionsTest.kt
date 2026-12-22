@@ -42,7 +42,7 @@ class GameExtensionsTest {
         assertEquals(setOf("32x"), GAME_FILE_EXTENSIONS["32x"])
         assertEquals(setOf("iso"), GAME_FILE_EXTENSIONS["ps2"])
         assertEquals(setOf("wad", "rvz", "wbfs", "gcz"), GAME_FILE_EXTENSIONS["wii"])
-        assertEquals(setOf("nup"), GAME_FILE_EXTENSIONS["switch2"])
+        assertEquals(setOf("nup", "nx"), GAME_FILE_EXTENSIONS["switch2"])
         assertEquals(setOf("sms"), GAME_FILE_EXTENSIONS["mastersystem"])
         assertEquals(setOf("gdi", "cdi", "chd"), GAME_FILE_EXTENSIONS["dreamcast"])
         assertTrue(ALL_GAME_EXTENSIONS.containsAll(listOf("z64", "nds", "nup", "pkg", "cia")))

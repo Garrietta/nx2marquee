@@ -18,6 +18,9 @@ import com.nx.android.data.discover.GameDownloads
 import com.nx.android.data.catalog.ArtRequest
 import com.nx.android.data.catalog.GameArt
 import com.nx.android.data.ports.EshopCatalog
+import com.nx.android.data.recomp.RecompBuilds
+import com.nx.android.domain.recomp.RecompFiles
+import com.nx.android.domain.recomp.RecompRequest
 import com.nx.android.data.ports.PortArt
 import com.nx.android.domain.discover.EshopArt
 import com.nx.android.domain.catalog.GameSystems
@@ -102,6 +105,8 @@ class DiscoverViewModel @Inject constructor(
     private val gameArt: GameArt,
     val portArt: PortArt,
     private val eshop: EshopCatalog,
+    /** The Switch engine's builds (Peanuts Native, inside Marquee). */
+    val recomp: RecompBuilds,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -482,7 +487,7 @@ class DiscoverViewModel @Inject constructor(
         val inLibrary = library.games.filter { it.pack != null }.map { it.titleId.uppercase() }.toSet()
         if (!systemShown(DiscoverEntry.SWITCH)) return@derivedStateOf emptyList<CatalogGame>()
         games.filter { game ->
-            game.ported && game.titleId !in inLibrary && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
+            game.ported && game.titleId !in inLibrary && !recomp.isBuilt(game.titleId) && recomp.of(game.titleId) == null && DiscoverMatcher.hasBase(snapshot.links[game.titleId].orEmpty())
         }.sortedWith(
             compareByDescending<CatalogGame> { localBase(it.titleId) != null }
                 .thenBy { it.name.lowercase() },
@@ -503,6 +508,28 @@ class DiscoverViewModel @Inject constructor(
     /** The game is in the player's library already (the app ported it). */
     fun inLibrary(titleId: String): Boolean =
         library.games.any { it.titleId.equals(titleId, ignoreCase = true) && it.pack != null }
+
+    /** What the Switch engine would build [game] from: its base game on this phone ([base], or the first), its update and its DLC. */
+    fun recompRequest(game: CatalogGame, base: LinkedFile? = null): RecompRequest? =
+        if (!game.recomp) null else RecompFiles.request(game.titleId, game.name, filesOf(game.titleId), base)
+
+    /**
+     * A game file the player picked: the Switch engine builds it when it knows the game; [onPort] takes every other (nx2arm's porter,
+     * which says what it makes of it).
+     */
+    fun buildPicked(file: File, onPort: (File) -> Unit) {
+        viewModelScope.launch {
+            val id = com.nx.android.domain.GameIdentity.titleIdIn(file.name)?.uppercase() ?: recomp.identify(file)?.first
+            val game = games.firstOrNull { it.recomp && it.titleId == id }
+            if (game == null) {
+                onPort(file)
+                return@launch
+            }
+            // its update and DLC, where a source folder has them
+            val beside = RecompFiles.request(game.titleId, game.name, filesOf(game.titleId))
+            recomp.build(RecompRequest(game.titleId, game.name, file.path, beside?.update, beside?.dlc.orEmpty()))
+        }
+    }
 
     /** prod.keys is set and still there: the porter can read the dump. */
     val keysReady: Boolean get() = prefs.keys.isNotEmpty() && File(prefs.keys).isFile
@@ -639,8 +666,8 @@ class DiscoverViewModel @Inject constructor(
     }
 
     /**
-     * A file row's action. A dump on this phone is handed to the builds page ([onPort]); a zip on
-     * this phone is unpacked first; a file elsewhere is downloaded.
+     * A file row's action. A dump on this phone is built by the Switch engine when it knows the game, else handed to the
+     * builds page ([onPort]); a zip on this phone is unpacked first; a file elsewhere is downloaded.
      */
     fun act(game: CatalogGame, link: LinkedFile, onPort: (File) -> Unit) {
         when {
@@ -648,7 +675,10 @@ class DiscoverViewModel @Inject constructor(
                 // an update or a DLC is not ported on its own: the porter finds it beside the base game
                 if (link.content != ContentKind.BASE) return
                 val file = File(link.file.location)
-                if (file.isFile) onPort(file) else {
+                if (file.isFile) {
+                    val request = recompRequest(game, link)
+                    if (request != null) recomp.build(request) else onPort(file)
+                } else {
                     say(Notice.FileGone)
                     refresh()
                 }
@@ -685,15 +715,15 @@ class DiscoverViewModel @Inject constructor(
         when {
             link.file.kind != SourceKind.LOCAL -> downloads.startPortFile(game, port, link)
             link.archive -> downloads.unpackPortLocal(game, port, link)
-            else -> installedPort(game)?.let { (p, pkg) -> openApp(p, pkg) }
+            else -> installedPort(game)?.let { (p, pkg) -> openApp(p, pkg, link.file.location) }
         }
     }
 
     fun cancelPort(link: PortFileLink) = downloads.cancel(link.file.key)
 
     /** Opens a port's app; a word when it is gone. */
-    fun openApp(port: Port, pkg: String) {
-        if (!apps.launch(pkg)) {
+    fun openApp(port: Port, pkg: String, file: String? = null) {
+        if (!apps.open(port, pkg, file)) {
             say(Notice.AppGone(port.title))
             refreshInstalled()
         }

@@ -2,11 +2,11 @@ name: Looks (fork)
 
 # This fork (nx2marquee): the app's screens on an emulator without the full APK build. The app alone is built (no payload,
 # no emulation cores) and the Spotlight and Shelf looks are walked through with made-up games
-# (.github/scripts/looks_smoke.sh); the screens are in the job's log. For the work-in-progress branch, or by hand.
+# (.github/scripts/looks_smoke.sh; on nx2marquee-engines, the build pages: recomp_smoke.sh); the screens are in the job's log. For the work-in-progress branch, or by hand.
 on:
   workflow_dispatch:
   push:
-    branches: ['nx2marquee-looks']
+    branches: ['nx2marquee-looks', 'nx2marquee-engines']
 
 concurrency:
   group: looks-${{ github.ref }}
@@ -65,4 +65,4 @@ jobs:
           script: |
             adb install -r -g marquee.apk
             adb shell appops set com.nx.arm.marquee MANAGE_EXTERNAL_STORAGE allow
-            bash .github/scripts/looks_smoke.sh
+            bash .github/scripts/${{ github.ref_name == 'nx2marquee-engines' && 'recomp_smoke.sh' || 'looks_smoke.sh' }}

@@ -1304,7 +1304,7 @@
     <string name="player_crash_body">The built-in player had a %1$s. A report with its log is saved at %2$s. Copy it to send it on.</string>
     <string name="player_crash_copy">Copy report</string>
     <string name="player_crash_copied">Report copied</string>
-    <string name="peanuts_open">Peanuts Native</string>
+    <string name="peanuts_open">Switch engine settings</string>
 
     <!-- the Ports store (feature/discover/PortsStore.kt) and Settings > Ports -->
     <string name="store_search">Search</string>
@@ -1367,4 +1367,55 @@
     <string name="look_no_games">No games match. Try a shorter name.</string>
     <string name="look_see_game">View game</string>
     <string name="look_family_other">Other</string>
+    <!-- Switch recompilation inside Marquee (feature/recomp): the Peanuts Native engine's builds -->
+    <string name="recomp_section">Switch builds</string>
+    <string name="recomp_build">Build</string>
+    <string name="recomp_ready">Ready to build</string>
+    <string name="recomp_ready_note">It keeps going with Marquee closed.</string>
+    <string name="recomp_files_base">Uses the base game on this phone.</string>
+    <string name="recomp_files_update">Uses the base game and its update.</string>
+    <string name="recomp_files_dlc">Uses the base game and %1$d DLC.</string>
+    <string name="recomp_files_all">Uses the base game, its update and %1$d DLC.</string>
+    <string name="recomp_needs_file">Marquee can build this game</string>
+    <string name="recomp_needs_file_note">It needs the base game on this phone: an NSP, XCI, NSZ or XCZ from your own console. Download it below, or add its folder in Settings › Game sources.</string>
+    <string name="recomp_use_porter">Use nx2arm\'s porter instead</string>
+    <string name="recomp_built">Built for this phone</string>
+    <string name="recomp_rebuild">Build again</string>
+    <string name="recomp_engine_pages">Mods and game settings</string>
+    <string name="recomp_building">Building</string>
+    <string name="recomp_waiting">In the queue</string>
+    <string name="recomp_stopped">The build stopped</string>
+    <string name="recomp_waiting_behind">Starts after %1$s.</string>
+    <string name="recomp_waiting_soon">Starts in a moment.</string>
+    <string name="recomp_you_stopped">You stopped it. What is done is kept, so it goes on from there.</string>
+    <string name="recomp_no_reason">The engine did not say why.</string>
+    <string name="recomp_go_on">Go on</string>
+    <string name="recomp_again">Try again</string>
+    <string name="recomp_anyway">Try anyway</string>
+    <string name="recomp_dismiss">Dismiss</string>
+    <string name="recomp_remove">Remove from the queue</string>
+    <string name="recomp_stop">Stop the build</string>
+    <string name="recomp_stop_title">Stop this build?</string>
+    <string name="recomp_stop_text">What is done is kept. You can go on later from the same place.</string>
+    <string name="recomp_keep">Keep building</string>
+    <string name="recomp_minutes_left">about %1$d min left</string>
+    <string name="recomp_step_start">Starting</string>
+    <string name="recomp_step_import">Reading the game files</string>
+    <string name="recomp_step_code">Recompiling the code</string>
+    <string name="recomp_step_find">Finding the shaders</string>
+    <string name="recomp_step_shaders">Making the shaders</string>
+    <string name="recomp_step_finish">Packing</string>
+    <string name="recomp_step_built">Built here, then played from the home</string>
+    <string name="recomp_ask_title">Before %1$s can build</string>
+    <string name="recomp_need_keys">Your prod.keys</string>
+    <string name="recomp_need_keys_note">From your own console, the same version as your firmware. They open your game files and never leave this phone.</string>
+    <string name="recomp_need_downloads">The game\'s build kit</string>
+    <string name="recomp_need_downloads_note">A small recipe for each game, a few MB at most, downloaded from Peanuts Native\'s releases on GitHub. Asked once.</string>
+    <string name="recomp_need_firmware">Your console\'s firmware</string>
+    <string name="recomp_need_firmware_note">This game needs the console\'s fonts to start. You can build now and add a firmware .zip later.</string>
+    <string name="recomp_choose_file">Choose the file</string>
+    <string name="recomp_allow">Allow the download</string>
+    <string name="engine_banana_note">Banana Native is a separate app that its maker gives out only on its own site, so Marquee opens that page: download the newest APK there and install it. Then your games start in it from here.</string>
+    <string name="engine_banana_play_note">The first start prepares the game, which can take a long while and a lot of memory (it was tested on a phone with 12 GB).</string>
+    <string name="engine_fulldex_note">FullDex reads 3DS games from its own ROMs folder. In FullDex, open ROMs › Choose ROMs Folder and pick the folder this file is in. It offers to build the game once, in about 25 minutes, and Play here starts it from then on.</string>
 </resources>

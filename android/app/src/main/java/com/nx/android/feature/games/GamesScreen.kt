@@ -137,6 +137,12 @@ fun GamesRoute(
     val ctx = LocalContext.current
     LaunchedEffect(discover.games) { viewModel.switchNames = discover.games.associate { it.titleId.uppercase() to it.name } }
     LaunchedEffect(discover.portGames) { viewModel.portGames = discover.portGames }
+    LaunchedEffect(discover.portGames, discover.snapshot) {
+        viewModel.engineFiles = discover.portGames.filter { g -> g.ports.any { it.engine.isNotEmpty() } }
+            .mapNotNull { g -> discover.localPortFile(g)?.let { g.key to it.file.location } }.toMap()
+    }
+    // a build that ended is on the home at once
+    LaunchedEffect(viewModel.recomp.builds.map { it.titleId to it.state }) { viewModel.refreshPeanuts() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshApps() }
     LaunchedEffect(viewModel.noticeSeq) {
         viewModel.notice?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
@@ -305,6 +311,9 @@ private fun gameLauncher(viewModel: GamesViewModel, onLaunched: () -> Unit): (Ga
     return { item ->
         if (item is GameItem.Built) {
             viewModel.group = GamesViewModel.NX2ARM
+        } else if (item is GameItem.Peanuts && !item.ready) {
+            // not built yet: to its page, where Build is
+            viewModel.toBuild = item.titleId
         } else {
             view.switchLaunch()
             RecentPlays.record(ctx, item.key)
@@ -345,7 +354,7 @@ private fun groupName(item: GameItem): String = when (item) {
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"
     is GameItem.Ported -> item.game.platform
-    is GameItem.Peanuts -> "Peanuts"
+    is GameItem.Peanuts -> "Switch"
 }
 
 /** No cover: an app's icon, or the system's name over the game's title. */

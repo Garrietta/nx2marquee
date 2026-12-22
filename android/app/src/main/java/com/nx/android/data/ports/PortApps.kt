@@ -1,6 +1,7 @@
 package com.nx.android.data.ports
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortFork
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,14 +43,59 @@ class PortApps @Inject constructor(@ApplicationContext private val ctx: Context)
                 ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .mapTo(HashSet()) { it.activityInfo.packageName }
             }.getOrDefault(HashSet())
+            val banana = if (ports.any { it.engine == EnginePorts.BANANA }) bananaPackages(launchable) else emptyList()
             buildMap {
                 for (port in ports) {
-                    val packages = (port.packageNames + port.forks.mapNotNull { it.packageName }).distinct()
+                    val packages = if (port.engine == EnginePorts.BANANA) banana
+                    else (port.packageNames + port.forks.mapNotNull { it.packageName }).distinct()
                     packages.firstOrNull { it in launchable }?.let { put(port.id, it) }
                 }
             }
         }
         installed = found
+    }
+
+    /** Whether a package is Banana Native, once it was looked at (its label is read once per app process). */
+    private val bananas = HashMap<String, Boolean>()
+
+    /**
+     * Banana Native under whatever package name it has: its new maintainer's builds install beside the old ones, so a name written
+     * here would find only one of them. It is the app called that which has the frontends' entry, `<package>.Launch`. The one
+     * updated last comes first.
+     */
+    private fun bananaPackages(launchable: Set<String>): List<String> {
+        val pm = ctx.packageManager
+        return launchable.filter { pkg ->
+            bananas.getOrPut(pkg) {
+                runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault("")
+                    .contains("banana native", ignoreCase = true) && entry(pkg) != null
+            }
+        }.sortedByDescending { runCatching { pm.getPackageInfo(it, 0).lastUpdateTime }.getOrDefault(0L) }
+    }
+
+    /** The entry Banana Native has for other launchers, null when this app has none. */
+    private fun entry(pkg: String): ComponentName? = ComponentName(pkg, "$pkg.Launch").takeIf {
+        runCatching { ctx.packageManager.getActivityInfo(it, 0).exported }.getOrDefault(false)
+    }
+
+    /**
+     * Opens a port: the game itself where its app takes one from another launcher ([EnginePorts]) - [file] on this phone, or the
+     * game it has already -, else the app.
+     */
+    fun open(port: Port, pkg: String, file: String? = null): Boolean {
+        val intent = when (port.engine) {
+            EnginePorts.BANANA -> entry(pkg)?.let { to ->
+                when {
+                    file != null -> Intent().setComponent(to).putExtra("game", file)
+                    port.engineGame.isNotEmpty() -> Intent().setComponent(to).putExtra("title_id", port.engineGame)
+                    else -> null
+                }
+            }
+            EnginePorts.FULLDEX -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.putExtra("$pkg.GAME", port.engineGame)
+            else -> null
+        }
+        if (intent != null && runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
+        return launch(pkg)
     }
 
     /** Opens an installed port; false when it is gone (the caller says so and looks again). */

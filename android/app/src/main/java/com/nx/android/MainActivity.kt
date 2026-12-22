@@ -102,6 +102,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TAB = "tab"   // the notification's tap lands on the builds page
         const val EXTRA_BUILD_ID = "buildId"
 
+        /** The Switch engine's build notification starts the app with this (its BuildPipeline.OPEN_BUILDS). */
+        private val ENGINE_BUILDS = dev.peanuts.build.BuildPipeline.OPEN_BUILDS
+
         /** 十字键帽推到底才算方向（帽子只有 -1/0/1，门槛比摇杆低）。 */
         const val HAT_THRESHOLD = 0.5f
 
@@ -167,7 +170,7 @@ class MainActivity : ComponentActivity() {
         onboarding.storageOk = storageGranted()
         onboarding.batteryOk = batteryUnrestricted()
         GamepadScan.start(this)   // 顶栏的手柄入口要知道有几只手柄接着
-        launchTab = intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
+        launchTab = if (intent?.hasExtra(ENGINE_BUILDS) == true) Tab.BUILDS.ordinal else intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
         launchBuildId = intent?.getStringExtra(EXTRA_BUILD_ID).orEmpty()
         if (!prefs.bool(PrefsStore.OB_COMPLETED)) onboarding.open()
         AppLog.init(this)
@@ -546,7 +549,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasExtra(EXTRA_TAB)) {
+        if (intent.hasExtra(ENGINE_BUILDS)) {
+            launchTab = Tab.BUILDS.ordinal
+            launchSeq++
+        } else if (intent.hasExtra(EXTRA_TAB)) {
             launchTab = intent.getIntExtra(EXTRA_TAB, 0)
             launchSeq++
         }

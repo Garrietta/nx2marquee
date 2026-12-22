@@ -60,6 +60,7 @@ class DiscoverRepository @Inject constructor(
     private val server: ServerClient,
     private val premiumize: PremiumizeClient,
     private val local: LocalScanner,
+    private val recomp: com.nx.android.data.recomp.RecompBuilds,
 ) {
 
     private companion object {
@@ -69,10 +70,10 @@ class DiscoverRepository @Inject constructor(
 
     private val cacheFile = File(File(paths.files, "discover"), "links.json")
 
-    /** The games the porter knows (read once: the list is the build's own). */
+    /** The games the porter and the Switch engine know (read once: both lists are the build's own). */
     val catalog: List<CatalogGame> by lazy {
         val text = runCatching { ctx.assets.open(CATALOG_ASSET).bufferedReader().use { it.readText() } }.getOrDefault("")
-        DiscoverCatalog.parse(text)
+        DiscoverCatalog.withRecomp(DiscoverCatalog.parse(text), recomp.titles())
     }
 
     private val matcher by lazy { DiscoverMatcher(catalog) }

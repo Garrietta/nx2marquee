@@ -68,6 +68,8 @@ internal fun GameFileRow(
     onAct: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What the base game's button says; null: the page has that button elsewhere. */
+    act: Int? = R.string.discover_port,
 ) {
     val shape = RoundedCornerShape(12.dp)
     Column(
@@ -102,7 +104,8 @@ internal fun GameFileRow(
                 link.file.kind == SourceKind.LOCAL && link.archive ->
                     SmallCapsule(stringResource(R.string.discover_unpack), primary = false, onClick = onAct)
                 link.file.kind == SourceKind.LOCAL && link.content == ContentKind.BASE ->
-                    SmallCapsule(stringResource(R.string.discover_port), primary = true, onClick = onAct)
+                    if (act != null) SmallCapsule(stringResource(act), primary = true, onClick = onAct)
+                    else Hint(stringResource(R.string.port_on_phone), size = 11.sp)
                 link.file.kind == SourceKind.LOCAL ->
                     Hint(stringResource(R.string.discover_beside_base), size = 11.sp)
                 else -> SmallCapsule(stringResource(R.string.common_download), primary = false, onClick = onAct)

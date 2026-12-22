@@ -118,6 +118,7 @@ class GamesViewModel @Inject constructor(
     val romm: RommLibrary,
     val downloads: GameDownloads,
     private val portApps: PortApps,
+    val recomp: com.nx.android.data.recomp.RecompBuilds,
     private val prefs: PrefsStore,
     @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
@@ -195,7 +196,14 @@ class GamesViewModel @Inject constructor(
     var peanutsGames by mutableStateOf<List<PeanutsEmbed.Title>>(emptyList())
         private set
 
-    private fun refreshPeanuts() {
+    /** The files on this phone for the games of the recompiler apps (EnginePorts), by the game's key: a game with none is not the player's. */
+    var engineFiles by mutableStateOf<Map<String, String>>(emptyMap())
+
+    /** A Switch game that is not built yet was played: its page, where it is built, opens. */
+    var toBuild by mutableStateOf<String?>(null)
+
+    fun refreshPeanuts() {
+        recomp.refreshBuilt()
         viewModelScope.launch {
             peanutsGames = withContext(Dispatchers.IO) { runCatching { PeanutsEmbed.games(ctx) }.getOrDefault(emptyList()) }
         }
@@ -206,6 +214,8 @@ class GamesViewModel @Inject constructor(
             GameItem.Built(it.titleId, switchNames[it.titleId.uppercase()] ?: it.titleId)
         }
         val ported = portGames.mapNotNull { g ->
+            // one app plays many games: only those the player has a file for are on the home
+            if (g.ports.all { it.engine.isNotEmpty() } && g.key !in engineFiles) return@mapNotNull null
             g.ports.firstNotNullOfOrNull { p -> portApps.installed[p.id]?.let { GameItem.Ported(g, p, it) } }
         }
         val peanuts = peanutsGames.map { GameItem.Peanuts(it.titleId, switchNames[it.titleId.uppercase()] ?: it.name, it.ready) }
@@ -219,7 +229,7 @@ class GamesViewModel @Inject constructor(
         val fixed = listOf(NX2ARM, ANDROID, PORTS, PEANUTS)
         listOf(GroupChip(ALL, "", items.size)) +
             listOfNotNull(GroupChip(NX2ARM, "nx2arm", counts[NX2ARM] ?: 0)) +
-            listOfNotNull(counts[PEANUTS]?.let { GroupChip(PEANUTS, "Peanuts", it) }) +
+            listOfNotNull(counts[PEANUTS]?.let { GroupChip(PEANUTS, "Switch", it) }) +
             counts.filterKeys { it !in fixed }.map { (id, n) -> GroupChip(id, GameSystems.byId(id)?.name ?: id, n) }
                 .sortedByDescending { it.count } +
             listOfNotNull(
@@ -281,9 +291,9 @@ class GamesViewModel @Inject constructor(
         when (item) {
             is GameItem.Rom -> say(words(emulators.launch(item.rom, item.title)))
             is GameItem.App -> if (!apps.launch(item.game.packageName)) say(words(LaunchResult.Gone))
-            is GameItem.Ported -> if (!portApps.launch(item.packageName)) say(words(LaunchResult.Gone))
+            is GameItem.Ported -> if (!portApps.open(item.port, item.packageName, engineFiles[item.game.key])) say(words(LaunchResult.Gone))
             is GameItem.Built -> Unit
-            is GameItem.Peanuts -> if (runCatching { ctx.startActivity(PeanutsEmbed.play(ctx, item.titleId)) }.isFailure) say(words(LaunchResult.Gone))
+            is GameItem.Peanuts -> if (!recomp.play(item.titleId)) say(words(LaunchResult.Gone))
         }
     }
 

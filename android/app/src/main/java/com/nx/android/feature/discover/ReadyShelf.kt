@@ -125,13 +125,13 @@ private fun SwitchTile(
         file = file?.file,
         primary = here,
         icon = if (here) Icons.Filled.PlayArrow else Icons.Filled.Download,
-        actionLabel = stringResource(if (here) R.string.discover_port else R.string.common_download),
+        actionLabel = stringResource(if (here) (if (game.recomp) R.string.recomp_build else R.string.discover_port) else R.string.common_download),
         progress = file?.let { viewModel.downloads.active[it.file.key]?.fraction },
         busy = file?.let { it.file.key in viewModel.downloads.active } == true,
         onOpen = { onOpenGame(game.titleId) },
         onAct = {
             when {
-                local != null -> onPortFile(File(local.file.location))
+                local != null -> viewModel.act(game, local, onPortFile)
                 file != null && file.archive && file.file.kind == SourceKind.LOCAL -> viewModel.act(game, file, onPortFile)
                 remote != null -> viewModel.act(game, remote, onPortFile)
                 else -> onOpenGame(game.titleId)
@@ -182,7 +182,7 @@ private fun PortTile(viewModel: DiscoverViewModel, entry: DiscoverEntry.Ported, 
         onOpen = { onOpenGame(entry.key) },
         onAct = {
             when {
-                installed != null && local != null -> viewModel.openApp(installed.first, installed.second)
+                installed != null && local != null -> viewModel.openApp(installed.first, installed.second, local.file.location)
                 remote != null -> viewModel.actPort(game, remote)
                 fork != null -> viewModel.getApp(port, fork)
                 else -> onOpenGame(entry.key)

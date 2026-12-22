@@ -651,6 +651,10 @@ fun MainScreen(
             discoverViewModel.clearNotice()
         }
     }
+    // the Switch engine's builds: followed from the start, wherever they were started from
+    val recomp = discoverViewModel.recomp
+    LaunchedEffect(Unit) { recomp.start() }
+    LaunchedEffect(recomp.refusedSeq) { if (recomp.refused.isNotEmpty()) actions.onToast(recomp.refused) }
     // the Switch home's focus (the arrows): the rail's cards, then the dock's circles. Only while
     // the home tab is on top and no sheet or options cover it — a sheet or a popup owns the keys
     // while it is open. The rail's own Confirm (launch the focused card) lives in the rail itself,
@@ -806,6 +810,10 @@ fun MainScreen(
         discoverViewModel.openGame(titleId)
         tab = Tab.DISCOVER.ordinal
     }
+    // a Switch game that is not built yet was played from the home: its page has Build
+    LaunchedEffect(gamesViewModel.toBuild) {
+        gamesViewModel.toBuild?.let { gamesPageOpen = false; openOnDiscover(it); gamesViewModel.toBuild = null }
+    }
     // a notification tapped while the app is open (a download, a port): its page, over whatever sheet is up
     LaunchedEffect(launchSeq) {
         if (launchSeq > 0) openTab(Tab.entries.getOrElse(startTab) { Tab.LIBRARY })
@@ -842,7 +850,7 @@ fun MainScreen(
     val dark = !classic || themeMode == SwitchThemeMode.BLACK
     val density = LocalDensity.current
     var activityBarHeight by remember { mutableStateOf(0.dp) }
-    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty()
+    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty() || recomp.running != null
     val activityRoom = if (activityShowing) activityBarHeight else 0.dp
     val shell = if (classic) shellInsets(layout, activityRoom) else lookInsets(layout, activityRoom)
     val sheetProgress = animateFloatAsState(
@@ -1104,6 +1112,7 @@ fun MainScreen(
                         ActivityBar(
                             port,
                             reading = buildsViewModel.gameInfo.reading,
+                            recomp = recomp.running,
                             downloads = downloads.active.values.toList(),
                             downloadName = downloads.names.values.firstOrNull().orEmpty(),
                             openBuilds = { openTab(Tab.BUILDS) },
@@ -1140,6 +1149,8 @@ fun MainScreen(
                 settingsOpen = true
             },
         )
+        // (a dialog is a window of its own: it would cover the file picker it opens)
+        if (!outerOverlayOpen) com.nx.android.feature.recomp.RecompAskDialog(recomp, onRequest)
         // 配置面板画在最上层：它的遮罩要盖住顶栏与整块页面
         val panelFile = remember { mutableStateOf<GameEntry?>(null) }
         LaunchedEffect(lib.selected) { if (lib.selected != null) panelFile.value = lib.selected }
@@ -1353,6 +1364,7 @@ private fun importFailureText(code: String?): Int = when (code) {
 private fun ActivityBar(
     port: PortState,
     reading: Boolean,
+    recomp: com.nx.android.domain.recomp.RecompBuild?,
     downloads: List<DownloadProgress>,
     downloadName: String,
     openBuilds: () -> Unit,
@@ -1364,6 +1376,7 @@ private fun ActivityBar(
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = if (layout.short) 4.dp else 8.dp)) {
         Column(Modifier.fillMaxWidth()) {
+        recomp?.let { com.nx.android.feature.recomp.RecompLine(it, onClick = openBuilds) }
         if (port.running || reading) Column(
             Modifier
                 .fillMaxWidth()

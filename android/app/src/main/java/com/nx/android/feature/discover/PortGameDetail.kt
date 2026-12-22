@@ -41,6 +41,7 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.discover.DownloadProgress
 import com.nx.android.data.ports.PortApps
 import com.nx.android.domain.discover.SourceKind
+import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.MatchKind
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortFileLink
@@ -162,6 +163,10 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
 
             SectionTitle(stringResource(R.string.port_apps_title))
             for (port in game.ports) PortAppRow(viewModel, port)
+            when (game.ports.firstOrNull { it.engine.isNotEmpty() }?.engine) {
+                EnginePorts.BANANA -> Hint(stringResource(if (installed == null) R.string.engine_banana_note else R.string.engine_banana_play_note))
+                EnginePorts.FULLDEX -> Hint(stringResource(R.string.engine_fulldex_note))
+            }
 
             SectionTitle(stringResource(R.string.discover_files_title))
             if (files.isEmpty()) {

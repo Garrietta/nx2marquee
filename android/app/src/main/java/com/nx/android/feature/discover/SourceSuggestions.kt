@@ -92,8 +92,8 @@ fun SourceSuggestions(
                         progress != null -> TextButton(onClick = { base?.let { viewModel.cancel(it) } }) {
                             Text(stringResource(R.string.common_cancel), style = MaterialTheme.typography.labelLarge)
                         }
-                        local != null -> SmallCapsule(stringResource(R.string.discover_port), primary = true) {
-                            onPortFile(File(local.file.location))
+                        local != null -> SmallCapsule(stringResource(if (game.recomp) R.string.recomp_build else R.string.discover_port), primary = true) {
+                            viewModel.act(game, local, onPortFile)
                         }
                         base != null && base.file.kind == SourceKind.LOCAL ->
                             SmallCapsule(stringResource(R.string.discover_unpack), primary = false) {

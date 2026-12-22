@@ -133,6 +133,10 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
         onOpenAgent = onOpenAgent, onOpenSettings = onOpenSettings,
         onManageBuildCores = onManageBuildCores, agentVisible = agentVisible,
         // the games the player can port now, from their sources: right under "pick a file"
+        recomp = discover?.let { d ->
+            @Composable { com.nx.android.feature.recomp.RecompSection(d.recomp, onOpenGame = onOpenDiscoverGame) }
+        },
+        onPicked = { file -> discover?.buildPicked(file) { viewModel.setTarget(it) } ?: viewModel.setTarget(file) },
         suggestions = discover?.let { d ->
             @Composable {
                 SourceSuggestions(d, onPortFile = { viewModel.setTarget(it) }, onOpenGame = onOpenDiscoverGame,
@@ -148,6 +152,8 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                          onImportProfiles: () -> Unit, onOpenGameList: () -> Unit,
                          onOpenAgent: () -> Unit, onOpenSettings: () -> Unit = {},
                          onManageBuildCores: () -> Unit = {}, agentVisible: Boolean = true,
+                         recomp: (@Composable () -> Unit)? = null,
+                         onPicked: (File) -> Unit = { viewModel.setTarget(it) },
                          suggestions: (@Composable () -> Unit)? = null) {
     val locale = LocalAppLocale.current
     val layout = LocalWindowLayout.current
@@ -166,6 +172,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
             .padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 10.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        recomp?.invoke()
         when {
             selected != null -> TaskDetail(
                 lib, selected, viewModel, actions, onLog,
@@ -228,7 +235,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CapsuleButton(stringResource(R.string.builds_choose_game_file), onClick = {
                             onRequest(PickerRequest(PickerMode.FILE, GAME_FILE_EXTENSIONS, File("/storage"),
-                                locale.str(R.string.builds_choose_game_file), onPicked = { viewModel.setTarget(it) }))
+                                locale.str(R.string.builds_choose_game_file), onPicked = onPicked))
                         }, modifier = Modifier.weight(1f))
                         QuietButton(stringResource(R.string.builds_game_list), onClick = onOpenGameList)
                     }

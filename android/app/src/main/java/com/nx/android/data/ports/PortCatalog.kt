@@ -3,7 +3,9 @@ package com.nx.android.data.ports
 import android.content.Context
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.data.discover.DiscoverHttp
+import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.Port
+import com.nx.android.domain.ports.PortFork
 import com.nx.android.domain.ports.PortGame
 import com.nx.android.domain.ports.RecompaJson
 import com.nx.android.domain.ports.groupPortsByGame
@@ -18,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The games other Android ports play, as [PortCatalog] read them.
@@ -51,6 +55,7 @@ class PortCatalog @Inject constructor(
     private val folder = File(paths.files, "discover")
     private val indexFile = File(folder, "recompa-index.json")
     private val etagFile = File(folder, "recompa-index.etag")
+    private val fulldexFile = File(folder, "fulldex-release.json")
     private val mutex = Mutex()
 
     private val curated: List<Port> by lazy {
@@ -79,7 +84,10 @@ class PortCatalog @Inject constructor(
             if (!force && indexFile.isFile && System.currentTimeMillis() - indexFile.lastModified() < STALE_MS) {
                 return@withContext null
             }
-            val text = runCatching { fetch() }.getOrNull() ?: return@withContext null
+            val newer = runCatching { fetchFulldex() }.getOrDefault(false)
+            val text = runCatching { fetch() }.getOrNull()
+                ?: (if (newer) runCatching { indexFile.readText() }.getOrNull() else null)
+                ?: return@withContext null
             withContext(Dispatchers.Default) { build(text) }
         }
     }
@@ -114,10 +122,43 @@ class PortCatalog @Inject constructor(
 
     private fun build(indexText: String?): PortCatalogState {
         val index = indexText?.let(RecompaJson::parseIndex)
-            ?: return PortCatalogState(groupPortsByGame(withDistinctiveHints(curated)))
+            ?: return PortCatalogState(groupPortsByGame(EnginePorts.merge(withDistinctiveHints(curated), fulldex())))
         val names = index.platforms.associate { it.id to it.name }
         val ports = index.ports.map { mapCatalogPort(it, names[it.original_platform].orEmpty()) }
         val merged = mergeCatalogs(curated, ports).merged
-        return PortCatalogState(groupPortsByGame(merged), index.generated_at)
+        return PortCatalogState(groupPortsByGame(EnginePorts.merge(merged, fulldex())), index.generated_at)
+    }
+
+    /** FullDex's newest release with an Android app, as GitHub last said; null: the one the app was built with. */
+    private fun fulldex(): PortFork? = runCatching {
+        val o = JSONObject(fulldexFile.readText())
+        EnginePorts.FULLDEX_RELEASE.copy(
+            latestTag = o.getString("tag"), latestAssetUrl = o.getString("url"), latestAssetSize = o.getLong("size"), latestAssetSha256 = o.optString("sha256"),
+        )
+    }.getOrNull()
+
+    /** Asks GitHub for FullDex's releases (some have no Android app: the newest that has); true when it is another than the kept one. */
+    private fun fetchFulldex(): Boolean {
+        val conn = DiscoverHttp.open("https://api.github.com/repos/${EnginePorts.FULLDEX_REPO}/releases?per_page=10")
+        try {
+            if (conn.responseCode !in 200..299) return false
+            val releases = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+            for (i in 0 until releases.length()) {
+                val release = releases.getJSONObject(i)
+                if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+                val assets = release.getJSONArray("assets")
+                val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                    .firstOrNull { it.optString("name") == EnginePorts.FULLDEX_RELEASE.latestAssetName } ?: continue
+                val kept = JSONObject().put("tag", release.getString("tag_name")).put("url", apk.getString("browser_download_url"))
+                    .put("size", apk.getLong("size")).put("sha256", apk.optString("digest").removePrefix("sha256:"))
+                val before = fulldex()?.latestTag ?: EnginePorts.FULLDEX_RELEASE.latestTag
+                folder.mkdirs()
+                fulldexFile.writeText(kept.toString())
+                return kept.getString("tag") != before
+            }
+            return false
+        } finally {
+            conn.disconnect()
+        }
     }
 }

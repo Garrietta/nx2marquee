@@ -63,7 +63,7 @@ val GAME_FILE_EXTENSIONS: Map<String, Set<String>> = mapOf(
     "ps4" to setOf("pkg"),
     "psp" to setOf("iso", "cso"),
     "switch" to setOf("nsp", "xci", "nca"),
-    "switch2" to setOf("nup"),
+    "switch2" to setOf("nup", "nx"),
     "wiiu" to setOf("wud", "wux")
 )
 

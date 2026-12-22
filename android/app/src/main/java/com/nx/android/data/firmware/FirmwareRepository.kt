@@ -37,7 +37,7 @@ class FirmwareRepository @Inject constructor(
     /** 解开 zip 到私有目录：旧的先清掉，写出的文件数是返回值 */
     fun unpack(zip: File): Int {
         val target = dir
-        target.deleteRecursively()
+        forgetFiles()
         target.mkdirs()
         val n = unpackZip(zip, target)
         prefs.put(PrefsStore.FIRMWARE, zip.name)
@@ -46,8 +46,16 @@ class FirmwareRepository @Inject constructor(
 
     /** 忘掉固件：私有目录里的那一份删掉 */
     fun clear() {
-        dir.deleteRecursively()
+        forgetFiles()
         prefs.put(PrefsStore.FIRMWARE, "")
+    }
+
+    /**
+     * The firmware's own files only: the folders beside them (fonts, miimodel, avatars) are what the Switch engine Marquee
+     * carries read out of a firmware (PeanutsPrefs.fontsDir), and went with them before.
+     */
+    private fun forgetFiles() {
+        dir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
     }
 }
 

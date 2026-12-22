@@ -441,6 +441,14 @@ private fun GameDetail(
                 }
             }
 
+            if (game.recomp) {
+                val local = viewModel.localBase(game.titleId)
+                com.nx.android.feature.recomp.RecompCard(
+                    viewModel.recomp, game.titleId, viewModel.recompRequest(game),
+                    onPorter = if (game.porter && local != null) ({ onPort(File(local.file.location)) }) else null,
+                )
+            }
+
             Text(
                 stringResource(R.string.discover_files_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -457,6 +465,9 @@ private fun GameDetail(
                         progress = viewModel.downloads.active[link.file.key],
                         onAct = { viewModel.act(game, link, onPort) },
                         onCancel = { viewModel.cancel(link) },
+                        // the engine's card above has the button; a second base game (another region) keeps its own
+                        act = if (!game.recomp) R.string.discover_port
+                        else if (link == viewModel.localBase(game.titleId)) null else R.string.recomp_build,
                     )
                 }
                 val folder = remember(game.titleId) { viewModel.downloads.folderOf(game).absolutePath }
@@ -473,7 +484,8 @@ private fun GameDetail(
             val dumpHere = links.any { it.file.kind == SourceKind.LOCAL && it.content == ContentKind.BASE && !it.archive }
             ReadyStep(dumpHere, stringResource(R.string.discover_step_dump))
             ReadyStep(viewModel.keysReady, stringResource(R.string.discover_step_keys))
-            ReadyStep(inLibrary, stringResource(R.string.discover_step_port))
+            if (game.recomp) ReadyStep(inLibrary || viewModel.recomp.isBuilt(game.titleId), stringResource(R.string.recomp_step_built))
+            else ReadyStep(inLibrary, stringResource(R.string.discover_step_port))
         }
     }
 }

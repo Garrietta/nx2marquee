@@ -1,5 +1,7 @@
 package com.nx.android.domain.discover
 
+import com.nx.android.domain.recomp.RecompTitle
+
 /**
  * One game the porter knows: a row of `docs/PORT_CHECKLIST.md`.
  *
@@ -12,6 +14,8 @@ package com.nx.android.domain.discover
  * @property status the profile's Android status (playable / wip / boots / experimental); empty for a
  *   game that has a profile only (the port would be an experimental one)
  * @property facts the rest of the row as the checklist writes it (version, frame rate, notes, credit)
+ * @property recomp the Switch engine Marquee carries (Peanuts Native) builds it: its builds go there
+ * @property porter nx2arm's own porter has an Android port of it (the other way to build it)
  */
 data class CatalogGame(
     val titleId: String,
@@ -19,6 +23,8 @@ data class CatalogGame(
     val ported: Boolean,
     val status: String,
     val facts: List<String>,
+    val recomp: Boolean = false,
+    val porter: Boolean = ported,
 ) {
     /** How far the porter's profile goes, in the four steps the page shows. */
     val readiness: Readiness
@@ -71,4 +77,25 @@ object DiscoverCatalog {
         }
         return games
     }
+
+    /**
+     * The checklist's games with the Switch engine's ([titles]) merged in: a game both know is one row (built by the engine), one only
+     * the engine knows is a row of its own, and one the porter had no port of is a ported game now.
+     */
+    fun withRecomp(games: List<CatalogGame>, titles: List<RecompTitle>): List<CatalogGame> {
+        if (titles.isEmpty()) return games
+        val byId = titles.associateBy { it.titleId.uppercase() }
+        val known = games.mapTo(HashSet()) { it.titleId }
+        val merged = games.map { game ->
+            val title = byId[game.titleId] ?: return@map game
+            if (game.ported) game.copy(recomp = true)
+            else game.copy(ported = true, status = statusOf(title), recomp = true, porter = false)
+        }
+        return merged + byId.values.filter { it.titleId.uppercase() !in known }.map {
+            CatalogGame(it.titleId.uppercase(), it.name, ported = true, status = statusOf(it), facts = emptyList(), recomp = true, porter = false)
+        }
+    }
+
+    // the engine's table marks only what is still being brought up; the rest it lists as games it builds
+    private fun statusOf(title: RecompTitle) = if (title.early) "wip" else "playable"
 }

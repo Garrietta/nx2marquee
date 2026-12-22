@@ -26,6 +26,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
         fun roms(): RomLibrary
         fun prefs(): com.nx.android.data.PrefsStore
         fun art(): GameArt
+        fun recomp(): com.nx.android.data.recomp.RecompBuilds
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -48,6 +49,10 @@ class LibraryTestReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // `--es path <file>`: prod.keys, as Settings sets it
+            "keys" -> entry.prefs().writeKeys(intent.getStringExtra("path").orEmpty())
+            // a build of each kind on the pages, for a screenshot (the engine's own queue takes their place when it next moves)
+            "recomp" -> entry.recomp().showSamples()
             "refresh" -> entry.roms().refresh(force = true)
             "onboarded" -> {
                 // written at once (commit, not apply): the shell stops the app right after

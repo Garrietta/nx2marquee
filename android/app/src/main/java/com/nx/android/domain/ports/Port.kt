@@ -85,7 +85,11 @@ data class Port(
      * catalog." then, and only then. A port can have file info (a label,
      * instructions) and still have no formats.
      */
-    val hasFileInfo: Boolean = true
+    val hasFileInfo: Boolean = true,
+    /** The recompiler app that Marquee starts this very game in ([EnginePorts]), "" for every other port. */
+    val engine: String = "",
+    /** The game as that app knows it: a title ID, or its own code. */
+    val engineGame: String = "",
 )
 data class PortCatalog(
     val catalogNote: String = "",

@@ -1301,7 +1301,7 @@
     <string name="player_crash_body">内置播放器发生了 %1$s。带日志的报告已保存在 %2$s。可以复制下来发给开发者。</string>
     <string name="player_crash_copy">复制报告</string>
     <string name="player_crash_copied">报告已复制</string>
-    <string name="peanuts_open">Peanuts Native</string>
+    <string name="peanuts_open">Switch 引擎设置</string>
 
     <!-- 移植商店（feature/discover/PortsStore.kt）与 设置 > 移植 -->
     <string name="store_search">搜索</string>
@@ -1363,4 +1363,55 @@
     <string name="look_no_games">没有匹配的游戏。试试更短的名称。</string>
     <string name="look_see_game">查看游戏</string>
     <string name="look_family_other">其他</string>
+    <!-- Switch recompilation inside Marquee (feature/recomp) -->
+    <string name="recomp_section">Switch 构建</string>
+    <string name="recomp_build">构建</string>
+    <string name="recomp_ready">可以构建</string>
+    <string name="recomp_ready_note">关闭 Marquee 后仍会继续。</string>
+    <string name="recomp_files_base">使用本机上的游戏本体。</string>
+    <string name="recomp_files_update">使用游戏本体和更新。</string>
+    <string name="recomp_files_dlc">使用游戏本体和 %1$d 个 DLC。</string>
+    <string name="recomp_files_all">使用游戏本体、更新和 %1$d 个 DLC。</string>
+    <string name="recomp_needs_file">Marquee 可以构建这个游戏</string>
+    <string name="recomp_needs_file_note">需要本机上有游戏本体：从你自己的主机导出的 NSP、XCI、NSZ 或 XCZ。可以在下方下载，或在设置 › 游戏来源中添加所在文件夹。</string>
+    <string name="recomp_use_porter">改用 nx2arm 移植器</string>
+    <string name="recomp_built">已为本机构建</string>
+    <string name="recomp_rebuild">重新构建</string>
+    <string name="recomp_engine_pages">模组与游戏设置</string>
+    <string name="recomp_building">正在构建</string>
+    <string name="recomp_waiting">排队中</string>
+    <string name="recomp_stopped">构建已停止</string>
+    <string name="recomp_waiting_behind">在 %1$s 之后开始。</string>
+    <string name="recomp_waiting_soon">即将开始。</string>
+    <string name="recomp_you_stopped">你停止了构建。已完成的部分会保留，可以从那里继续。</string>
+    <string name="recomp_no_reason">引擎没有说明原因。</string>
+    <string name="recomp_go_on">继续</string>
+    <string name="recomp_again">重试</string>
+    <string name="recomp_anyway">仍然尝试</string>
+    <string name="recomp_dismiss">关闭</string>
+    <string name="recomp_remove">移出队列</string>
+    <string name="recomp_stop">停止构建</string>
+    <string name="recomp_stop_title">停止这次构建？</string>
+    <string name="recomp_stop_text">已完成的部分会保留，之后可以从同一处继续。</string>
+    <string name="recomp_keep">继续构建</string>
+    <string name="recomp_minutes_left">约剩 %1$d 分钟</string>
+    <string name="recomp_step_start">正在开始</string>
+    <string name="recomp_step_import">读取游戏文件</string>
+    <string name="recomp_step_code">重编译代码</string>
+    <string name="recomp_step_find">查找着色器</string>
+    <string name="recomp_step_shaders">生成着色器</string>
+    <string name="recomp_step_finish">打包</string>
+    <string name="recomp_step_built">在这里构建，然后从主页游玩</string>
+    <string name="recomp_ask_title">构建 %1$s 之前</string>
+    <string name="recomp_need_keys">你的 prod.keys</string>
+    <string name="recomp_need_keys_note">来自你自己的主机，版本与固件一致。它用来打开你的游戏文件，不会离开本机。</string>
+    <string name="recomp_need_downloads">游戏的构建包</string>
+    <string name="recomp_need_downloads_note">每个游戏一份小配方，最多几 MB，从 Peanuts Native 的 GitHub 发布页下载。只询问一次。</string>
+    <string name="recomp_need_firmware">你的主机固件</string>
+    <string name="recomp_need_firmware_note">这个游戏启动时需要主机字体。可以先构建，之后再添加固件 .zip。</string>
+    <string name="recomp_choose_file">选择文件</string>
+    <string name="recomp_allow">允许下载</string>
+    <string name="engine_banana_note">Banana Native 是独立的应用，作者只在自己的网站发布，所以 Marquee 会打开那个页面：在那里下载最新的 APK 并安装。之后你的游戏可以从这里在其中启动。</string>
+    <string name="engine_banana_play_note">第一次启动会准备游戏，可能需要很长时间和大量内存（测试机为 12 GB）。</string>
+    <string name="engine_fulldex_note">FullDex 从它自己的 ROM 文件夹读取 3DS 游戏。在 FullDex 中打开 ROMs › Choose ROMs Folder，选择此文件所在的文件夹。它会提示构建一次（约 25 分钟），之后可以从这里直接启动。</string>
 </resources>
