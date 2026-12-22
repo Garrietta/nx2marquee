@@ -103,7 +103,7 @@ im.resize((w, round(im.height * w / im.width))).save(sys.argv[2], quality=70)
 PY
     echo "-- $1.jpg base64 begin"; base64 -w 0 "$out/$1.jpg"; echo; echo "-- $1.jpg base64 end"; }
 }
-adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded > /dev/null
+adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded
 sleep 2
 adb shell am force-stop $pkg
 # the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt)

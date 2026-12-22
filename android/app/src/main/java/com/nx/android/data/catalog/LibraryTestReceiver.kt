@@ -28,7 +28,14 @@ class LibraryTestReceiver : BroadcastReceiver() {
         when (intent.getStringExtra("do")) {
             "scan" -> entry.roms().scanPhone()
             "refresh" -> entry.roms().refresh(force = true)
-            "onboarded" -> entry.prefs().put(com.nx.android.data.PrefsStore.OB_COMPLETED, true)
+            "onboarded" -> {
+                // written at once (commit, not apply): the shell stops the app right after
+                val ok = context.getSharedPreferences(com.nx.android.data.PrefsStore.NAME, Context.MODE_PRIVATE).edit()
+                    .putBoolean(com.nx.android.data.PrefsStore.OB_COMPLETED, true).commit()
+                entry.prefs().put(com.nx.android.data.PrefsStore.OB_COMPLETED, true)
+                resultCode = if (ok) 1 else 0
+                resultData = "onboarded=$ok"
+            }
         }
     }
 }
