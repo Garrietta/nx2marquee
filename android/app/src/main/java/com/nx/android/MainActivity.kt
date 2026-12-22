@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity() {
         onboarding.storageOk = storageGranted()
         onboarding.batteryOk = batteryUnrestricted()
         GamepadScan.start(this)   // 顶栏的手柄入口要知道有几只手柄接着
-        launchTab = if (intent?.hasExtra(ENGINE_BUILDS) == true) Tab.BUILDS.ordinal else intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
+        launchTab = if (intent?.hasExtra(ENGINE_BUILDS) == true) com.nx.android.app.Tab.BUILDS.ordinal else intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
         launchBuildId = intent?.getStringExtra(EXTRA_BUILD_ID).orEmpty()
         if (!prefs.bool(PrefsStore.OB_COMPLETED)) onboarding.open()
         AppLog.init(this)
@@ -550,7 +550,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.hasExtra(ENGINE_BUILDS)) {
-            launchTab = Tab.BUILDS.ordinal
+            launchTab = com.nx.android.app.Tab.BUILDS.ordinal
             launchSeq++
         } else if (intent.hasExtra(EXTRA_TAB)) {
             launchTab = intent.getIntExtra(EXTRA_TAB, 0)
