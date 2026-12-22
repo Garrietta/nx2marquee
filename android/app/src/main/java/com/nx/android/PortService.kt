@@ -268,7 +268,7 @@ class PortService : Service() {
             else -> locale.str(R.string.port_failed_no_pack)
         }
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)   // the mark's shapes: the notification tints the silhouette
+            .setSmallIcon(R.drawable.ic_stat_marquee)
             // 用标记的图形：通知会把剪影染成单色
             .setContentTitle(
                 if (port.gameFile.isEmpty()) locale.str(R.string.app_name) else GameIdentity.displayName(

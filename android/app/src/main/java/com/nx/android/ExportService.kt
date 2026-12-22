@@ -162,7 +162,7 @@ class ExportService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_marquee)
             .setContentTitle(game.ifEmpty { locale.str(R.string.app_name) })
             .setContentText(what)
             .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)

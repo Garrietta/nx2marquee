@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notifications' icon: the same gamepad, filling the 24 dp of the status bar's icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.06818" android:scaleY="0.06818" android:translateX="-5.455" android:translateY="-6.682">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M88,366C80,292 88,186 126,154C150,134 184,140 204,162L256,220L308,162C328,140 362,134 386,154C424,186 432,292 424,366C419,408 368,414 350,380L320,322C314,311 303,304 290,304H222C209,304 198,311 192,322L162,380C144,414 93,408 88,366ZM148,196h26v26h26v26h-26v26h-26v-26h-26v-26h26zM337,205a14,14 0 1,0 28,0a14,14 0 1,0 -28,0zM337,265a14,14 0 1,0 28,0a14,14 0 1,0 -28,0zM307,235a14,14 0 1,0 28,0a14,14 0 1,0 -28,0zM367,235a14,14 0 1,0 28,0a14,14 0 1,0 -28,0z" />
+    </group>
+</vector>

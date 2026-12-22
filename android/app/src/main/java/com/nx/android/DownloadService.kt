@@ -105,7 +105,7 @@ class DownloadService : Service() {
             else -> locale.str(R.string.discover_notification_running, active.size)
         }
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_marquee)
             .setContentTitle(first.ifEmpty { locale.str(R.string.app_name) })
             .setContentText(if (percent >= 0) "$text · $percent%" else text)
             .setProgress(100, percent.coerceAtLeast(0), percent < 0 && active.isNotEmpty())
