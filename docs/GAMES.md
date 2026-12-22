@@ -36,7 +36,12 @@ Ports, Community, Settings) floating over the bottom. The submenus open as sheet
   for it, then the web's (`WebImages`: Bing's image results, DuckDuckGo's as a second source, kept
   only when portrait, between 0.58 and 0.78 wide to tall and at least 560 × 840; a web picture must
   also download whole and at least 800 px tall), each shown in the card's own art window. *From photos*
-  takes a picture from the phone; *No poster* goes back to the made cover. The automatic fetch never
+  takes a picture from the phone; *No poster* goes back to the made cover. *Google Images* shows
+  Google's own results in the picker (`GoogleImages.kt`, a web view): a tap on a picture picks it — its
+  own address found in the page, not Google's small copy — and it shows in the shape of the case,
+  filling it or whole on a soft copy of itself, until *Use this* sets it. When the page does not say
+  where a picture is, the tap opens it larger in Google and a tap there picks it; a long press picks any
+  picture on any page. The automatic fetch never
   takes a web picture: a name alone does not make one trustworthy ("Moonlight" finds the film).
 - **The way home**: the Home pill on a sheet's grip, a drag of the grip down, a tap on the dimmed
   home above it, the lit dock circle, or Back.

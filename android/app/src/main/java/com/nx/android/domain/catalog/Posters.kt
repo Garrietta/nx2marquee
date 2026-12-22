@@ -200,7 +200,7 @@ object WebImages {
     fun duckBoxUrl(term: String, token: String): String =
         "https://duckduckgo.com/i.js?l=us-en&o=json&p=1&f=,size:Large,,,&q=${pathEncode(boxQuery(term))}&vqd=$token"
 
-    /** Google Images for a ROM's box art, opened in the browser (its results are not served to an app). */
+    /** Google Images for a game's box art (the picker shows the page itself: feature/switch2/GoogleImages.kt). */
     fun googleUrl(term: String): String = "https://www.google.com/search?tbm=isch&q=${pathEncode("${plain(term)} box art")}"
 
     /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */

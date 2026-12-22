@@ -1328,4 +1328,11 @@
     <string name="games_set_hidden">已从主屏移除</string>
     <string name="games_set_hidden_hint">你从主屏移除了 %1$d 个游戏，它们仍在手机上。</string>
     <string name="games_set_hidden_show">重新显示</string>
+    <string name="poster_google_hint">点一张图片来选它。如果 Google 先把它放大，就在那里再点一次。</string>
+    <string name="poster_google_use">使用</string>
+    <string name="poster_google_saving">正在设置…</string>
+    <string name="poster_google_back">全部海报</string>
+    <string name="poster_google_size_unknown">已选图片</string>
+    <string name="poster_fill">填满封面</string>
+    <string name="poster_whole">完整盒图</string>
 </resources>

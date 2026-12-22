@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -102,7 +103,8 @@ import kotlinx.coroutines.launch
  * — an app's label is not always the game's), and the posters the Steam store and SteamGridDB have
  * for it, then the web's (portrait pictures of a poster's size, their size on the tile), each shown in
  * the card's own art window so what is picked is what the card will show. A tap fetches the poster,
- * fits it to the card and closes the picker; "From photos" takes a picture from the phone the same way,
+ * fits it to the card and closes the picker; "Google Images" opens Google's results in the picker, where a tap picks a
+ * picture ([GoogleImages]); "From photos" takes a picture from the phone the same way,
  * and "No poster" goes back to the cover the app makes.
  *
  * It springs up from the bottom over the dimmed home (a centred panel on the unfolded screen) and goes
@@ -154,6 +156,8 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
     // what is in the field, and the name last searched (the game's own when the picker opens)
     var term by rememberSaveable(game.key) { mutableStateOf(game.title) }
     var query by rememberSaveable(game.key) { mutableStateOf(game.title) }
+    // Google Images has the picker's page (else the posters the services have)
+    var google by rememberSaveable(game.key) { mutableStateOf(false) }
     var saving by remember(game.key) { mutableStateOf<PosterHit?>(null) }
     val result by produceState<PosterSearch?>(null, game.key, query) {
         value = null
@@ -216,6 +220,33 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
             CapsuleButton(stringResource(R.string.poster_search), { view.switchTap(); search() })
         }
         Spacer(Modifier.height(12.dp))
+        if (google) {
+            GoogleImages(
+                query = query,
+                saving = saving != null,
+                onUse = { hit, whole ->
+                    if (saving == null) {
+                        view.switchTap()
+                        saving = hit
+                        scope.launch {
+                            val ok = viewModel.usePoster(game, hit, whole)
+                            saving = null
+                            done(ok)
+                        }
+                    }
+                },
+                onBack = { google = false },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { view.switchTap(); google = false }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.poster_google_back))
+                }
+            }
+            return@Column
+        }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             val r = result
             when {
@@ -262,18 +293,9 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
             )
         }
-        // Google Images in the browser (its results are not served to an app), and the picture brought back: long-press
-        // it there, copy the image or its address, and paste it here
+        // Google Images, in the picker itself; a picture copied anywhere else can be pasted
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = {
-                view.switchTap()
-                runCatching {
-                    ctx.startActivity(
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.nx.android.domain.catalog.WebImages.googleUrl(query)))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-            }) {
+            TextButton(onClick = { view.switchTap(); focus.clearFocus(); google = true }) {
                 Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.poster_google))

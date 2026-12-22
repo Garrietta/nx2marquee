@@ -265,7 +265,7 @@ class GamesViewModel @Inject constructor(
     suspend fun searchPosters(item: GameItem, term: String): PosterSearch = art.searchPosters(term, rom = item is GameItem.Rom)
 
     /** The player's poster for [item]; false when it could not be fetched. */
-    suspend fun usePoster(item: GameItem, hit: PosterHit): Boolean = art.usePoster(item.artKey, hit)
+    suspend fun usePoster(item: GameItem, hit: PosterHit, whole: Boolean = false): Boolean = art.usePoster(item.artKey, hit, whole)
 
     /** A picture from the phone's photos as [item]'s poster; false when it could not be read. */
     suspend fun usePosterFrom(item: GameItem, uri: android.net.Uri): Boolean = art.usePosterFrom(item.artKey, uri)

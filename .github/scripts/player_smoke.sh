@@ -128,6 +128,22 @@ adb shell wm size 1248x1972; adb shell wm density 420
 adb shell am start -W -n $pkg/com.nx.android.MainActivity
 sleep 25
 shot home-cover
+# the poster picker's Google Images: a long press on the card, Change poster, Google Images, a tap on a result
+adb shell input swipe 320 700 320 700 900
+sleep 3
+tap "Change poster" 600 1200
+sleep 4
+tap "Google Images" 200 1640
+sleep 20
+shot picker-google
+adb shell input tap 300 1000
+sleep 6
+shot picker-google-picked
+tap "Whole box" 700 1600
+sleep 2
+tap "Use this" 1050 1560
+sleep 10
+shot home-cover-poster
 # the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt); the app is open already, as when a
 # notification is tapped
 adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3

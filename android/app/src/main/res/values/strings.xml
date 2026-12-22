@@ -1332,4 +1332,11 @@
     <string name="games_set_hidden">Hidden from the home</string>
     <string name="games_set_hidden_hint">Games you took off the home: %1$d. They are still on the phone.</string>
     <string name="games_set_hidden_show">Show them again</string>
+    <string name="poster_google_hint">Tap a picture to pick it. If Google opens it larger instead, tap it again there.</string>
+    <string name="poster_google_use">Use this</string>
+    <string name="poster_google_saving">Setting…</string>
+    <string name="poster_google_back">All posters</string>
+    <string name="poster_google_size_unknown">Picked picture</string>
+    <string name="poster_fill">Fill the case</string>
+    <string name="poster_whole">Whole box</string>
 </resources>

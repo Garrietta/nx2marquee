@@ -534,11 +534,12 @@ class GameArt @Inject constructor(
      * poster service's small copy stands in when its full one cannot be fetched; a web picture must be
      * fetched whole and at least about a card's height, or it is refused (a thumbnail would be blurred).
      */
-    suspend fun usePoster(key: String, hit: PosterHit): Boolean = withContext(Dispatchers.IO) {
+    suspend fun usePoster(key: String, hit: PosterHit, whole: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         loaded.await()
         val web = hit.source == WebImages.SOURCE
-        val file = savePoster(hit.url, key, minHeight = if (web) WEB_MIN_HEIGHT else 0)
-            ?: (if (web) null else savePoster(hit.thumb, key))
+        val file = savePoster(hit.url, key, minHeight = if (web) WEB_MIN_HEIGHT else 0, whole = whole)
+            // the host keeps its picture to its own pages: the small copy the search has of it
+            ?: (if (web || hit.thumb.isEmpty()) null else savePoster(hit.thumb, key, whole = whole))
             ?: return@withContext false
         put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L))
         write(info)
@@ -601,24 +602,58 @@ class GameArt @Inject constructor(
      * [PosterShape.HEIGHT] tall, as a new file (so every screen's cache sees a new picture); the
      * game's earlier file goes. Null when the address has no image.
      */
-    private fun savePoster(url: String, key: String, minHeight: Int = 0): File? {
+    private fun savePoster(url: String, key: String, minHeight: Int = 0, whole: Boolean = false): File? {
         val raw = File(artFolder, "${sha1(key)}.download")
         artFolder.mkdirs()
         try {
             if (!fetchTo(url, raw)) return null
-            return keepPoster(raw, key, minHeight)
+            return keepPoster(raw, key, minHeight, whole)
         } finally {
             raw.delete()
         }
     }
 
     /** A downloaded picture, fitted into the game's new poster file; the game's earlier file goes. */
-    private fun keepPoster(raw: File, key: String, minHeight: Int): File? {
+    private fun keepPoster(raw: File, key: String, minHeight: Int, whole: Boolean = false): File? {
         val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
-        if (!fitPoster(raw, out, minHeight)) return null
+        if (!(if (whole) wholePoster(raw, out) else fitPoster(raw, out, minHeight))) return null
         info[key]?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder && it != out }?.delete() }
         return out
     }
+
+    /**
+     * [src] whole on the card, as wide or as tall as it goes, on a soft copy of itself (a DS or Game Boy box is nearly
+     * square: cropped to the card it would lose its sides).
+     */
+    private fun wholePoster(src: File, out: File): Boolean = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(src.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+        val h = PosterShape.HEIGHT
+        val w = (h * PosterShape.RATIO).toInt()
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h / 2) sample *= 2
+        val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching false
+        val poster = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        // shrunk to a few pixels and drawn large: a blur
+        val tiny = Bitmap.createScaledBitmap(image, 6, 8, true)
+        val soft = Bitmap.createScaledBitmap(tiny, 60, 80, true)
+        val scale = minOf(w.toFloat() / image.width, h.toFloat() / image.height)
+        val iw = image.width * scale
+        val ih = image.height * scale
+        val at = android.graphics.RectF((w - iw) / 2, (h - ih) / 2, (w + iw) / 2, (h + ih) / 2)
+        Canvas(poster).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(soft, null, Rect(0, 0, w, h), paint)
+            drawColor(0x33000000)
+            drawBitmap(image, null, at, paint)
+        }
+        val tmp = File(out.path + ".part")
+        val ok = tmp.outputStream().use { poster.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        poster.recycle()
+        ok && tmp.length() > 0 && tmp.renameTo(out)
+    }.getOrDefault(false)
 
     /**
      * [src] cropped to the card's ratio and scaled into [out] (a JPEG on white: a PNG may be clear);
@@ -655,7 +690,12 @@ class GameArt @Inject constructor(
      * (a web picture's host may refuse anything else; the poster services' stores do not mind).
      */
     private fun fetchTo(url: String, out: File, headers: Map<String, String> = emptyMap()): Boolean {
-        val conn = open(url, mapOf("User-Agent" to WebImages.USER_AGENT) + headers)
+        if (com.nx.android.domain.catalog.ImageData.isData(url)) {
+            val bytes = com.nx.android.domain.catalog.ImageData.bytes(url) ?: return false
+            return runCatching { out.writeBytes(bytes) }.isSuccess
+        }
+        // a picture is asked for as a page's picture is: some hosts answer a request for "anything" with a web page
+        val conn = open(url, mapOf("User-Agent" to WebImages.USER_AGENT, "Accept" to "image/webp,image/*,*/*;q=0.8") + headers)
         return try {
             if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return false
             if (conn.contentLengthLong > MAX_IMAGE) return false

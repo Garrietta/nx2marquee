@@ -46,6 +46,8 @@ class PortArt @Inject constructor(
         /** A picture no host has is asked for again after this long, one the network kept from coming after a minute. */
         const val GONE = 6 * 60 * 60 * 1000L
         const val RETRY = 60_000L
+        /** Before a picture's key: its full-size copy's. */
+        const val LARGE = "large:"
     }
 
     private val folder = File(paths.files, "catalog/port-art")
@@ -82,12 +84,19 @@ class PortArt @Inject constructor(
     /** The picture kept for [tries] (a card's addresses, first one first), or null when it is not on the phone. */
     fun path(tries: List<String>): String? {
         val key = tries.firstOrNull() ?: return null
-        val name = name(key)
-        return if (name in kept) File(folder, name).path else null
+        return listOf(name(LARGE + key), name(key)).firstOrNull { it in kept }?.let { File(folder, it).path }
     }
 
     /** A card is on screen: its picture is fetched first (before the background's). */
-    fun want(tries: List<String>) = enqueue(tries, first = true)
+    fun want(tries: List<String>) {
+        // the small copies are quick, and soft on a card as wide as the phone: on Wi-Fi the card being looked at gets the
+        // full picture too, kept beside the small one (only those looked at: together they are gigabytes)
+        val key = tries.firstOrNull() ?: return
+        val full = tries.getOrNull(1)
+        if (full != null && "/hero_thumb/" in key && !metered()) enqueue(listOf(LARGE + key, full), first = true)
+        // last, so that it is the first in line
+        enqueue(tries, first = true)
+    }
 
     /** The rest of the list, behind the cards on screen: only on Wi-Fi (or any network that is not metered). */
     fun prefetch(all: List<List<String>>) {
@@ -120,7 +129,7 @@ class PortArt @Inject constructor(
                     val next = queue.pollFirst() ?: break
                     val list = queued[next] ?: continue
                     var answered = true
-                    val got = list.any { url ->
+                    val got = list.filterNot { it.startsWith(LARGE) }.any { url ->
                         val r = fetch(url, File(folder, name(next)))
                         if (r == Fetched.NO_NETWORK) answered = false
                         r == Fetched.YES

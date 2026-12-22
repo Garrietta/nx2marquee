@@ -26,12 +26,13 @@ The page (the *Ports* circle of the dock) is a storefront after the Switch 2's e
   its files are. Search by name or title ID; lists *All games*, *Ready to port*, *Has files*, *Ported*
   (has an `android.tsv`); one system or all.
 - **The art**: a port game's card shows the catalog's SteamGridDB key art with the game's logo laid
-  over it, else an IGDB screenshot, else its cover; SteamGridDB's small copies are asked for first and
+  over it, else an IGDB screenshot, else its cover; SteamGridDB's small copies are asked for first (on Wi-Fi a card
+  being looked at then gets the full key art) and
   every picture is kept at no more than 1080 px across (`data/ports/PortArt.kt`,
   `files/catalog/port-art/`). A Switch game's card shows Nintendo's own wide store art, found by its
   title ID through Nintendo of Europe's public game search (`domain/discover/EshopArt.kt`,
   `data/ports/EshopCatalog.kt`: forty games a question, the answers kept, a game without one asked about
-  again after a month). A game the store has none for shows the library's art (the home's
+  again after a month). A regional release the store does not have takes its other release's art. A game the store has none for shows the library's art (the home's
   `switch:<title ID>` entry), its box standing on a soft copy of itself, asked of the art services one at
   a time with no progress bar and only while the home's own fetch is not running
   (`GameArt.fetchQuietly`). Cards on screen are fetched first on any network; the rest of the list in

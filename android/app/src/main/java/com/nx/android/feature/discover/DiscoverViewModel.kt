@@ -21,6 +21,7 @@ import com.nx.android.data.ports.EshopCatalog
 import com.nx.android.data.ports.PortArt
 import com.nx.android.domain.discover.EshopArt
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.catalog.PosterNames
 import com.nx.android.domain.ports.CardArt
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.StoreArt
@@ -300,7 +301,17 @@ class DiscoverViewModel @Inject constructor(
     fun cardArt(game: PortGame): CardArt = cardArts.getOrPut(game.key) { StoreArt.forGame(game) }
 
     /** A Switch game's store art (Nintendo's own wide picture for it, by its title ID); empty when it has none. */
-    fun switchWide(titleId: String): List<String> = eshop.urls[titleId.uppercase()]?.let(EshopArt::sizes).orEmpty()
+    fun switchWide(titleId: String): List<String> =
+        (eshop.urls[titleId.uppercase()] ?: siblingArt[titleId.uppercase()])?.let(EshopArt::sizes).orEmpty()
+
+    /** The art of a game's other release ("13 Sentinels (Asia)" takes "13 Sentinels"'), for one the store does not have. */
+    private val siblingArt: Map<String, String> by derivedStateOf {
+        val urls = eshop.urls
+        val byName = HashMap<String, String>()
+        for (g in games) urls[g.titleId.uppercase()]?.let { byName.putIfAbsent(PosterNames.normalize(g.name), it) }
+        games.filter { it.titleId.uppercase() !in urls }
+            .mapNotNull { g -> byName[PosterNames.normalize(g.name)]?.let { g.titleId.uppercase() to it } }.toMap()
+    }
 
     /** The addresses of the Switch games' store art are in (the kept ones, then the store's answers). */
     val storeArtKnown: Int get() = eshop.urls.size
