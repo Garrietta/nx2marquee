@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -61,12 +62,15 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.GlassPanel
+import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.ContentKind
 import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.Readiness
 import com.nx.android.domain.discover.SourceKind
+import com.nx.android.domain.look.AppLook
+import com.nx.android.feature.switch2.LocalShellInsets
 import java.io.File
 
 /**
@@ -131,11 +135,16 @@ private fun DiscoverScreen(
 ) {
     val layout = LocalWindowLayout.current
     val tablet = layout.tablet
+    // the Spotlight and Shelf looks lay the page out their own way (LookPorts.kt); the rest is the same page
+    val look = NxLook.look
+    val classic = look == AppLook.SWITCH2
+    LaunchedEffect(classic) { if (classic) viewModel.family = null }
     val shown = viewModel.shown
     val selected = viewModel.selected
     val gridState = rememberLazyGridState()
     // the rows above the cards that scroll with them: the summary, and on the phone the two rows of chips
-    val heads = if (tablet) 1 else 3
+    val feature = shown.firstOrNull().takeIf { look == AppLook.SPOTLIGHT && !viewModel.searchOpen && viewModel.query.isEmpty() }
+    val heads = if (!classic) lookHeads(feature != null) else if (tablet) 1 else 3
     // the cards per row (the grid works it out from its width): the gamepad's up and down move by a row
     var columns by remember { mutableIntStateOf(1) }
     val showingDetail = viewModel.detailOpen && selected != null
@@ -182,7 +191,7 @@ private fun DiscoverScreen(
     }
     // another list, system or search starts at its top
     LaunchedEffect(gridState) {
-        snapshotFlow { Triple(viewModel.filter, viewModel.platform, viewModel.query) }.drop(1).collect { gridState.scrollToItem(0) }
+        snapshotFlow { listOf(viewModel.filter, viewModel.platform, viewModel.family, viewModel.query) }.drop(1).collect { gridState.scrollToItem(0) }
     }
     // the art of the list in the background, the cards on screen first (once the scrolling rests)
     LaunchedEffect(gridState, shown, viewModel.artReady) {
@@ -192,6 +201,22 @@ private fun DiscoverScreen(
             delay(600)
             viewModel.artInBackground((first - heads).coerceAtLeast(0))
         }
+    }
+
+    if (!classic) {
+        if (showingDetail) {
+            val shell = LocalShellInsets.current
+            Box(Modifier.fillMaxSize().padding(top = shell.top, bottom = shell.bottom), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 860.dp).fillMaxSize().padding(horizontal = if (layout.widthDp < 600f) 16.dp else 28.dp)) {
+                    StoreDetail(viewModel, selected!!, onPort, onOpenSources, onOpenInLibrary, banner = !layout.short)
+                }
+            }
+        } else LookPorts(
+            viewModel, gridState, feature, onColumns = { columns = it }, onFilter = chooseFilter,
+            summary = { SummaryLine(viewModel, onOpenSources, onOpenSystems) },
+            empty = emptyWord(viewModel),
+        )
+        return
     }
 
     val content = @Composable { modifier: Modifier ->
@@ -229,16 +254,7 @@ private fun DiscoverScreen(
                     }
                     item(key = "summary", span = whole) { SummaryLine(viewModel, onOpenSources, onOpenSystems) }
                     if (shown.isEmpty()) item(key = "nothing", span = whole) {
-                        Hint(
-                            stringResource(
-                                when {
-                                    viewModel.loading -> R.string.discover_loading
-                                    viewModel.entries.isEmpty() -> R.string.builds_game_list_empty
-                                    else -> R.string.discover_no_match
-                                },
-                            ),
-                            Modifier.padding(vertical = 24.dp),
-                        )
+                        Hint(emptyWord(viewModel), Modifier.padding(vertical = 24.dp))
                     }
                     items(shown, key = { it.key }) { entry ->
                         StoreCard(
@@ -269,6 +285,16 @@ private fun DiscoverScreen(
         content(Modifier.fillMaxSize().padding(horizontal = layout.gutter))
     }
 }
+
+/** What the page says when its list is empty. */
+@Composable
+private fun emptyWord(viewModel: DiscoverViewModel): String = stringResource(
+    when {
+        viewModel.loading -> R.string.discover_loading
+        viewModel.entries.isEmpty() -> R.string.builds_game_list_empty
+        else -> R.string.discover_no_match
+    },
+)
 
 /**
  * A game opened from its card, in the cards' place: the way back, then one page that scrolls whole - its art with the

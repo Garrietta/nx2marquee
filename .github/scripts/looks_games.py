@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Made-up games for the looks' screenshots: small files that stand for ROMs (no game is in them) and a drawn cover for
+each, so the shelves and the backdrops have something to show. Usage: looks_games.py <out folder>"""
+import math
+import os
+import random
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+GAMES = {
+    "switch/nsp": ["Harbor Lights", "Paper Lanterns", "Sky Ferry", "Frostline", "Garden of Glass", "Quiet Machines", "Tin Parade",
+                   "The Long Way Down to the Sea", "Orbit Kitchen", "Foxglove"],
+    "nds/nds": ["Comet Courier", "Lantern Lake", "Pocket Botanist", "Clockwork Circus"],
+    "gba/gba": ["Pixel Orchard", "Moss Kingdom", "Rally Pocket", "Dune Sparrow", "Tide Pool"],
+    "gb/gb": ["Snail Mail"],
+    "n64/z64": ["Tidebreaker 64", "Canyon Kart"],
+    "gc/rvz": ["Iron Atlas", "Mirror Bay"],
+    "psx/chd": ["Night Rally 98", "Static Garden", "Cinder City"],
+    "snes/sfc": ["Marble Knights", "Aurora Bound", "Crow and Crown"],
+    "wii/wbfs": ["Balloon Post"],
+}
+# a game with no cover: the app's own made cover shows
+BARE = {"Tin Parade", "Snail Mail"}
+SKIES = [((78, 74, 112), (228, 120, 90)), ((9, 52, 72), (30, 122, 128)), ((120, 190, 220), (214, 236, 214)), ((44, 28, 70), (190, 60, 90)),
+         ((236, 178, 92), (250, 226, 170)), ((20, 40, 90), (90, 130, 200)), ((30, 80, 60), (150, 200, 130)), ((90, 20, 30), (240, 130, 60))]
+
+
+def cover(name, path):
+    rnd = random.Random(name)
+    w, h = 640, 960
+    top, low = rnd.choice(SKIES)
+    im = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(im)
+    for y in range(h):
+        t = y / h
+        d.line((0, y, w, y), fill=tuple(int(a + (b - a) * t) for a, b in zip(top, low)))
+    sun = tuple(min(255, c + 70) for c in low)
+    x, y, r = rnd.randint(140, 500), rnd.randint(330, 520), rnd.randint(70, 140)
+    d.ellipse((x - r, y - r, x + r, y + r), fill=sun)
+    for k in range(3):
+        shade = 0.62 - 0.17 * k
+        base = 560 + 110 * k
+        a, b, p = rnd.uniform(24, 70), rnd.uniform(0.006, 0.016), rnd.uniform(0, 6)
+        pts = [(i, base + a * math.sin(i * b + p) + 20 * math.sin(i * b * 3.1)) for i in range(0, w + 8, 8)]
+        d.polygon(pts + [(w, h), (0, h)], fill=tuple(int(c * shade) for c in low))
+    hue = rnd.choice([(230, 70, 50), (250, 200, 70), (240, 240, 235), (60, 170, 160)])
+    cx, cy = rnd.randint(200, 440), 600
+    kind = rnd.randint(0, 2)
+    if kind == 0:
+        d.polygon([(cx - 34, cy + 70), (cx + 34, cy + 70), (cx + 20, cy - 190), (cx - 20, cy - 190)], fill=(245, 240, 230))
+        d.rectangle((cx - 30, cy - 60, cx + 30, cy - 10), fill=hue)
+        d.polygon([(cx - 30, cy - 190), (cx + 30, cy - 190), (cx, cy - 240)], fill=hue)
+    elif kind == 1:
+        d.ellipse((cx - 110, cy - 70, cx + 110, cy + 70), fill=hue)
+        d.ellipse((cx + 10, cy - 34, cx + 70, cy + 26), fill=(20, 40, 60))
+        d.rectangle((cx - 34, cy - 116, cx + 24, cy - 60), fill=hue)
+    else:
+        d.polygon([(cx - 90, cy + 90), (cx, cy - 170), (cx + 90, cy + 90)], fill=hue)
+        d.polygon([(cx - 30, cy - 84), (cx, cy - 170), (cx + 30, cy - 84)], fill=(250, 250, 250))
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 74)
+    lines, line = [], ""
+    for word in name.split():
+        if d.textlength((line + " " + word).strip(), font=font) > w - 90 and line:
+            lines.append(line)
+            line = word
+        else:
+            line = (line + " " + word).strip()
+    lines.append(line)
+    for i, text in enumerate(lines):
+        d.text((45 + 3, 60 + i * 84 + 3), text, font=font, fill=tuple(c // 3 for c in top))
+        d.text((45, 60 + i * 84), text, font=font, fill=(255, 250, 240))
+    im.save(path, quality=88)
+
+
+out = sys.argv[1]
+os.makedirs(f"{out}/covers", exist_ok=True)
+for where, names in GAMES.items():
+    folder, ext = where.split("/")
+    os.makedirs(f"{out}/ROMs/{folder}", exist_ok=True)
+    for name in names:
+        with open(f"{out}/ROMs/{folder}/{name}.{ext}", "wb") as f:
+            f.write(os.urandom(4096))
+        if name not in BARE:
+            cover(name, f"{out}/covers/{name}.jpg")
+print(sum(len(v) for v in GAMES.values()), "made-up games")

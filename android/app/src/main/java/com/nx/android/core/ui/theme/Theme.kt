@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nx.android.domain.look.AppLook
 
 /**
  * The Switch home's two themes: Basic White and Basic Black. The whole app follows the one the
@@ -106,7 +108,30 @@ object NxPalette {
     var Accent by mutableStateOf(Color(0xFF1A73E8))
         private set
 
-    fun apply(mode: SwitchThemeMode) {
+    /** The palette of [look]; the Switch 2 look's is [mode]'s, the others have colours of their own. */
+    fun apply(mode: SwitchThemeMode, look: AppLook) {
+        NxLook.look = look
+        if (look == AppLook.SWITCH2) apply(mode) else applyLook()
+    }
+
+    /** The colours of the look being drawn (Spotlight's follow the game on screen: [NxLook.tint]). */
+    internal fun applyLook() {
+        if (NxLook.look == AppLook.SWITCH2) return
+        val p = lookPalette(NxLook.look, NxLook.tint)
+        Background = p.background
+        Surface = p.surface
+        Cream = p.action
+        OnCream = p.onAction
+        Accent = p.accent
+        // the status colours are words as often as dots: light ones, readable on a mid-dark ground
+        Unbuilt = Color(0xFFB9C4CF)
+        Brand = Color(0xFFFFC078)
+        Ready = Color(0xFF7BE3A0)
+        Building = Color(0xFFFFD66B)
+        Danger = Color(0xFFFFA8A2)
+    }
+
+    private fun apply(mode: SwitchThemeMode) {
         when (mode) {
             SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> {
                 Background = Color(0xFFF2F2F2)
@@ -138,7 +163,7 @@ object NxPalette {
 
 /** The Material scheme for the active theme, built from the palette's current values. */
 @Composable
-private fun nxColors(mode: SwitchThemeMode) = when (mode) {
+private fun nxColors(mode: SwitchThemeMode, look: AppLook) = if (look != AppLook.SWITCH2) lookScheme(look) else when (mode) {
     SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> lightColorScheme(
         primary = NxPalette.Cream,
         onPrimary = NxPalette.OnCream,
@@ -203,19 +228,21 @@ private val NxTypography = Typography(
 /**
  * The app's theme: Basic White or Basic Black, from the player's setting — Automatic follows the phone's light or
  * dark mode, and turns with it. The palette is applied on every composition whose mode changed, so a switch in
- * Settings (or in the phone's quick settings) re-reads the whole tree at once.
+ * Settings (or in the phone's quick settings) re-reads the whole tree at once. A [look] other than the Switch 2's
+ * brings its own colours and type (Look.kt), whatever the mode.
  */
 @Composable
-fun NxTheme(mode: SwitchThemeMode = SwitchThemeMode.AUTO, content: @Composable () -> Unit) {
+fun NxTheme(mode: SwitchThemeMode = SwitchThemeMode.AUTO, look: AppLook = AppLook.SWITCH2, content: @Composable () -> Unit) {
     val drawn = mode.resolve(androidx.compose.foundation.isSystemInDarkTheme())
-    NxThemeDrawn(drawn, content)
+    NxThemeDrawn(drawn, look, content)
 }
 
 @Composable
-private fun NxThemeDrawn(mode: SwitchThemeMode, content: @Composable () -> Unit) {
-    SideEffect { NxPalette.apply(mode) }
-    val colors = nxColors(mode)
-    MaterialTheme(colorScheme = colors, typography = NxTypography) {
+private fun NxThemeDrawn(mode: SwitchThemeMode, look: AppLook, content: @Composable () -> Unit) {
+    SideEffect { NxPalette.apply(mode, look) }
+    val colors = nxColors(mode, look)
+    val type = remember(look) { lookTypography(NxTypography, look) }
+    MaterialTheme(colorScheme = colors, typography = type) {
         // 页面自己画背景（不用 Surface），默认的文字颜色在这里给足：没写 color 的 Text 才不会黑字落黑底
         // 水波纹全关：Material3 的主题波纹读 LocalRippleConfiguration，给 null 就不再画。
         // 组件自己的 ripple() 与裸 Modifier.clickable 都走这一条路（MaterialTheme 把 LocalIndication

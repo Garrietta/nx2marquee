@@ -7,11 +7,15 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * The ROM library's test entry for the shell (the Android app workflow's smoke job): `--es do scan` scans the
  * phone, `--es do refresh` reads the folders again, `--es do onboarded` marks the first-run setup as done (so a
- * screenshot shows the pages, not the setup). The manifest guards it with DUMP, which only the shell and the
+ * screenshot shows the pages, not the setup), `--es do look` picks a look, `--es do art` gives the games covers from a
+ * folder. The manifest guards it with DUMP, which only the shell and the
  * system hold, so no app can send it.
  */
 class LibraryTestReceiver : BroadcastReceiver() {
@@ -21,12 +25,29 @@ class LibraryTestReceiver : BroadcastReceiver() {
     interface Entry {
         fun roms(): RomLibrary
         fun prefs(): com.nx.android.data.PrefsStore
+        fun art(): GameArt
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val entry = EntryPointAccessors.fromApplication(context.applicationContext, Entry::class.java)
         when (intent.getStringExtra("do")) {
             "scan" -> entry.roms().scanPhone()
+            // `--es look shelf`: the look, as Settings > Look sets it
+            "look" -> entry.prefs().writeLook(com.nx.android.domain.look.AppLook.fromString(intent.getStringExtra("look")))
+            // `--es dir <folder>`: each game's cover from the folder's "<title>.jpg", and the first few marked as played
+            "art" -> {
+                val dir = java.io.File(intent.getStringExtra("dir").orEmpty())
+                val roms = entry.roms().roms
+                for (rom in roms.sortedBy { it.title.hashCode() }.take(9)) {
+                    com.nx.android.feature.switch2.RecentPlays.record(context, "rom:${rom.path}")
+                }
+                CoroutineScope(Dispatchers.Default).launch {
+                    for (rom in roms) {
+                        val file = java.io.File(dir, "${rom.title}.jpg")
+                        if (file.isFile) entry.art().usePosterFrom(rom.artKey, android.net.Uri.fromFile(file))
+                    }
+                }
+            }
             "refresh" -> entry.roms().refresh(force = true)
             "onboarded" -> {
                 // written at once (commit, not apply): the shell stops the app right after

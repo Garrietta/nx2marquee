@@ -25,6 +25,8 @@ import com.nx.android.domain.catalog.PosterNames
 import com.nx.android.domain.ports.CardArt
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.StoreArt
+import com.nx.android.domain.ports.SystemFamily
+import com.nx.android.feature.games.GameItem
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.ContentKind
 import com.nx.android.domain.discover.DiscoverFilter
@@ -242,14 +244,36 @@ class DiscoverViewModel @Inject constructor(
             .sortedWith(compareByDescending<PlatformChip> { it.id == DiscoverEntry.SWITCH }.thenByDescending { it.count })
     }
 
+    /** The maker the Spotlight and Shelf looks' chips chose (null: every maker); a system of another one is let go. */
+    private var makerChosen by mutableStateOf<SystemFamily?>(null)
+    var family: SystemFamily?
+        get() = makerChosen
+        set(value) {
+            if (value != makerChosen) platform = null
+            makerChosen = value
+        }
+
+    /** The makers the page has games of, in their order. */
+    val families: List<SystemFamily> by derivedStateOf {
+        entries.mapTo(HashSet()) { it.platformId }.mapTo(HashSet()) { PortSystems.family(it, platformName(it)) }.sortedBy { it.ordinal }
+    }
+
+    /** The chosen maker's systems. */
+    val familyPlatforms: List<PlatformChip> by derivedStateOf {
+        val f = family
+        if (f == null) emptyList() else platforms.filter { PortSystems.family(it.id, platformName(it.id)) == f }
+    }
+
     /** The list as the page shows it: the platform, the filter and the search. */
     val shown: List<DiscoverEntry> by derivedStateOf {
         val q = query.trim()
+        val maker = family
         // "has files" counts a magnet link too (Marquee does); "ready" needs a file
         val switchLinks = if (filter == DiscoverFilter.HAS_FILES) withMagnets(snapshot.links, snapshot.magnets) else snapshot.links
         val switchShown = DiscoverMatcher.filter(games, switchLinks, q, filter).map { it.titleId }.toHashSet()
         val list = entries.filter { entry ->
-            (platform == null || entry.platformId == platform) && when (entry) {
+            (platform == null || entry.platformId == platform) &&
+                (maker == null || PortSystems.family(entry.platformId, platformName(entry.platformId)) == maker) && when (entry) {
                 is DiscoverEntry.Switch -> entry.game.titleId in switchShown
                 is DiscoverEntry.Ported -> {
                     val files = snapshot.portLinks[entry.game.key].orEmpty()
@@ -315,6 +339,40 @@ class DiscoverViewModel @Inject constructor(
 
     /** The addresses of the Switch games' store art are in (the kept ones, then the store's answers). */
     val storeArtKnown: Int get() = eshop.urls.size
+
+    /** A game's wide picture on the phone, or its cover when it has none; null until one lands. */
+    fun widePicture(entry: DiscoverEntry): String? = when (entry) {
+        is DiscoverEntry.Switch -> portArt.path(switchWide(entry.game.titleId)) ?: switchArt(entry.game.titleId)
+        is DiscoverEntry.Ported -> portArt.path(cardArt(entry.game).picture)
+    }
+
+    /** The addresses of a wide picture for a game of the home: a port's key art, a Switch game's store art. */
+    private fun wideTries(item: GameItem): List<String> = when (item) {
+        is GameItem.Ported -> cardArt(item.game).picture
+        is GameItem.Built -> switchWide(item.titleId)
+        is GameItem.Peanuts -> switchWide(item.titleId)
+        else -> emptyList()
+    }
+
+    /** That picture on the phone, or null (none, or not here yet: [wantWideFor] asks for it). */
+    fun wideFor(item: GameItem): String? = portArt.path(wideTries(item))
+
+    fun wantWideFor(item: GameItem) = portArt.want(wideTries(item))
+
+    private val boxArts = HashMap<String, List<String>>()
+    private fun boxArt(game: PortGame): List<String> = boxArts.getOrPut(game.key) { StoreArt.box(game) }
+
+    /** A game's box art on the phone (the Shelf look's cases), or its wide picture until there is one. */
+    fun boxPicture(entry: DiscoverEntry): String? = when (entry) {
+        is DiscoverEntry.Switch -> switchArt(entry.game.titleId) ?: portArt.path(switchWide(entry.game.titleId))
+        is DiscoverEntry.Ported -> portArt.path(boxArt(entry.game)) ?: portArt.path(cardArt(entry.game).picture)
+    }
+
+    /** A case is on screen: its box art is fetched first; a game without any asks for its wide picture. */
+    fun wantBox(entry: DiscoverEntry) {
+        val box = (entry as? DiscoverEntry.Ported)?.let { boxArt(it.game) }.orEmpty()
+        if (box.isEmpty()) wantArt(entry) else portArt.want(box)
+    }
 
     /** The game's card has a picture on the way: it shows its plain ground until then, not the name in its place. */
     fun artComing(entry: DiscoverEntry): Boolean = !artReady || (entry is DiscoverEntry.Switch && !eshop.ready)
@@ -555,6 +613,7 @@ class DiscoverViewModel @Inject constructor(
      */
     fun openGame(key: String, filter: DiscoverFilter = DiscoverFilter.ALL) {
         query = ""
+        family = null
         platform = null
         this.filter = filter
         selectedId = key
@@ -564,6 +623,7 @@ class DiscoverViewModel @Inject constructor(
     /** Opens the list itself with a filter, on one platform or all (the shelf's "see all", the builds page's list). */
     fun openList(filter: DiscoverFilter, platform: String? = null) {
         query = ""
+        family = null
         this.platform = platform
         this.filter = filter
         detailOpen = false

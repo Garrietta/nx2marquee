@@ -85,6 +85,8 @@ import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
+import com.nx.android.domain.look.AppLook
+import com.nx.android.feature.look.LookPicker
 import com.nx.android.feature.updates.UpdateCheckRow
 import com.nx.android.feature.updates.openRepo
 import kotlinx.coroutines.launch
@@ -109,6 +111,8 @@ import java.io.File
  * 驱动下载页盖住整屏，它在更上面组合（App.kt），所以这个页面只请它。
  */
 enum class SettingsSection(@StringRes val title: Int) {
+    // nx2marquee: how the app looks (feature/look), its theme and the home's tiles
+    LOOK(R.string.set_section_look),
     ENVIRONMENT(R.string.env_section),
     // nx2marquee: the Games tab's ROMs, Android games, emulators and art services (feature/games)
     GAMES(R.string.set_section_games),
@@ -138,7 +142,9 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    tileStyle: String = "box",
                    focusStyle: String = "switch2",
                    onFocusStyle: (String) -> Unit = {},
-                   onTileStyle: (String) -> Unit = {}) {
+                   onTileStyle: (String) -> Unit = {},
+                   look: AppLook = AppLook.SWITCH2,
+                   onLook: (AppLook) -> Unit = {}) {
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
@@ -149,13 +155,14 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
 
     val layout = LocalWindowLayout.current
     // 它是一页，不是一个浮在上面的东西：整块盖住，连边框圆角都不留
-    Box(Modifier.fillMaxSize().background(NxPalette.Surface)) {
+    Box(Modifier.fillMaxSize().then(if (look == AppLook.SWITCH2) Modifier.background(NxPalette.Surface) else Modifier)) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 14.dp else 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // the page's head, as the Switch 2's System Settings has it: a gear, the name, a line under them
-            Column {
+            // (the Shelf look's header carries the name already)
+            if (look != AppLook.SHELF) Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Settings, null,
@@ -191,7 +198,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                         SettingsSection.BUILD_CORES -> BuildCoresSection(onOpenCommunity = onOpenCommunity)
                         SettingsSection.DRIVERS -> DriversSection(drivers, driverRepository, actions, onRequest, onDrivers)
                         SettingsSection.AGENT -> AgentSettingsSection(agentViewModel)
-                        SettingsSection.ABOUT -> AboutSection(ob, update, actions, themeMode, onThemeMode, tileStyle, onTileStyle, focusStyle, onFocusStyle)
+                        SettingsSection.ABOUT -> AboutSection(ob, update, actions)
+                        SettingsSection.LOOK -> LookSection(look, onLook, themeMode, onThemeMode, tileStyle, onTileStyle, focusStyle, onFocusStyle)
                     }
                 }
             }
@@ -393,9 +401,6 @@ private fun DriversSection(drivers: List<Driver>, repository: DriverRepository, 
 @Composable
 private fun AboutSection(
     ob: OnboardingState, update: UpdateViewModel, actions: AppActions,
-    themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
-    tileStyle: String = "box", onTileStyle: (String) -> Unit = {},
-    focusStyle: String = "switch2", onFocusStyle: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val locale = LocalAppLocale.current
@@ -418,6 +423,38 @@ private fun AboutSection(
         onNext = { locale.pick(step(modes, locale.mode, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
+    // 看见运行时、存档、日志，也能自己改。关掉它，那一个根就消失。
+    SwitchRow(
+        title = stringResource(R.string.set_file_provider_title),
+        checked = fileProviderOn,
+        note = stringResource(R.string.set_file_provider_note),
+        onChange = { on ->
+            actions.onSetFileProvider(on)
+            fileProviderOn = on
+        },
+    )
+    ActionRow(
+        title = stringResource(R.string.set_rerun_onboarding),
+        label = stringResource(R.string.set_run_onboarding),
+        note = stringResource(R.string.set_rerun_onboarding_hint),
+    ) { ob.open() }
+}
+
+/**
+ * Look: the three looks as small pictures, a tap switches the whole app at once. The theme, the tiles and the focus
+ * ring are the Switch 2 look's own, so they show while it is on; the others bring their own colours.
+ */
+@Composable
+private fun LookSection(
+    look: AppLook, onLook: (AppLook) -> Unit,
+    themeMode: SwitchThemeMode, onThemeMode: (SwitchThemeMode) -> Unit,
+    tileStyle: String, onTileStyle: (String) -> Unit,
+    focusStyle: String, onFocusStyle: (String) -> Unit,
+) {
+    LookPicker(look, onLook)
+    if (look != AppLook.SWITCH2) return
+    Spacer(Modifier.height(10.dp))
     // 主题：Basic White 或 Basic Black，整个 App 都跟着变（Switch 主页的那两套）
     val themeModes = SwitchThemeMode.entries.toList()
     ChoiceRow(
@@ -446,23 +483,6 @@ private fun AboutSection(
         onPrev = { onFocusStyle(step(focusStyles, focusStyle, -1)) },
         onNext = { onFocusStyle(step(focusStyles, focusStyle, +1)) },
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
-    // 看见运行时、存档、日志，也能自己改。关掉它，那一个根就消失。
-    SwitchRow(
-        title = stringResource(R.string.set_file_provider_title),
-        checked = fileProviderOn,
-        note = stringResource(R.string.set_file_provider_note),
-        onChange = { on ->
-            actions.onSetFileProvider(on)
-            fileProviderOn = on
-        },
-    )
-    ActionRow(
-        title = stringResource(R.string.set_rerun_onboarding),
-        label = stringResource(R.string.set_run_onboarding),
-        note = stringResource(R.string.set_rerun_onboarding_hint),
-    ) { ob.open() }
 }
 
 /** 语言那一行中间的值：当前是哪一档 */

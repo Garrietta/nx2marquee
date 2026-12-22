@@ -85,7 +85,12 @@ import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.LaunchResult
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.look.AppLook
+import com.nx.android.domain.look.ShelfSort
 import com.nx.android.feature.discover.DiscoverViewModel
+import com.nx.android.feature.look.ShelfHome
+import com.nx.android.feature.look.ShelfNav
+import com.nx.android.feature.look.SpotlightHome
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
@@ -119,6 +124,12 @@ fun GamesRoute(
     railFocused: Boolean,
     railVertical: Boolean,
     active: Boolean,
+    look: AppLook = AppLook.SWITCH2,
+    /** A wide picture for a game that has one (the Spotlight look's backdrop). */
+    wideArt: (GameItem) -> String? = { null },
+    shelfSort: ShelfSort = ShelfSort.CONSOLE,
+    onShelfSort: (ShelfSort) -> Unit = {},
+    shelfNav: ShelfNav = ShelfNav(),
     classicLibrary: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -142,6 +153,19 @@ fun GamesRoute(
     // the library page is one level under the rail: Back goes up to the rail
     BackHandler(enabled = active && viewModel.group == GamesViewModel.NX2ARM) { viewModel.group = GamesViewModel.ALL }
 
+    if (look != AppLook.SWITCH2 && viewModel.group != GamesViewModel.NX2ARM && viewModel.items.isNotEmpty()) {
+        Box(Modifier.fillMaxSize()) {
+            if (look == AppLook.SPOTLIGHT) SpotlightHome(
+                viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts, wideArt = wideArt,
+            ) else ShelfHome(
+                viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts,
+                sort = shelfSort, onSort = onShelfSort, nav = shelfNav,
+            )
+            // a scan or an art fetch says how far it is, over the home
+            Column(Modifier.fillMaxWidth().padding(top = shell.top)) { ProgressLines(viewModel) }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(top = shell.top)) {
         ProgressLines(viewModel)
         Box(Modifier.fillMaxWidth().weight(1f)) {

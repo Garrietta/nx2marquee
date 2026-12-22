@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,8 +100,21 @@ import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.NxTheme
 import com.nx.android.core.ui.theme.SwitchThemeMode
+import com.nx.android.domain.look.AppLook
+import com.nx.android.domain.look.LookPlace
+import com.nx.android.domain.look.places
+import com.nx.android.feature.games.GameItem
+import com.nx.android.feature.look.GamesPage
+import com.nx.android.feature.look.LookBottomNav
+import com.nx.android.feature.look.LookHeader
+import com.nx.android.feature.look.LookPageHost
+import com.nx.android.feature.look.ShelfNav
+import com.nx.android.feature.look.lookInsets
+import com.nx.android.feature.look.lookTopNav
+import com.nx.android.feature.look.placeOf
 import com.nx.android.feature.switch2.DockTarget
 import com.nx.android.feature.switch2.EdgeCover
+import com.nx.android.feature.switch2.HomeMenuActions
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchDock
@@ -108,6 +123,7 @@ import com.nx.android.feature.switch2.SwitchSheet
 import com.nx.android.feature.switch2.SwitchSheetHost
 import com.nx.android.feature.switch2.SwitchSystemBars
 import com.nx.android.feature.switch2.dockFloor
+import com.nx.android.feature.switch2.fadingEdges
 import com.nx.android.feature.switch2.railVertical
 import com.nx.android.feature.switch2.sheetBackdrop
 import com.nx.android.feature.switch2.shellInsets
@@ -277,10 +293,10 @@ fun AppRoot(
     /** 导出一局用的构建包（这局不是 main 构建的时候才有） */
     onExportBuildCore: ((String, String) -> Unit)? = null,
 ) {
-    NxTheme(mode = SwitchThemeMode.fromString(prefs.themeMode)) {
+    NxTheme(mode = SwitchThemeMode.fromString(prefs.themeMode), look = prefs.look) {
         // the real status and navigation bars, transparent over the app's flat ground: dark icons on
         // Basic White, light ones on Basic Black (the window is edge to edge; nothing is hidden)
-        SwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode).resolve(androidx.compose.foundation.isSystemInDarkTheme()) == SwitchThemeMode.BLACK)
+        SwitchSystemBars(dark = prefs.look != AppLook.SWITCH2 || SwitchThemeMode.fromString(prefs.themeMode).resolve(androidx.compose.foundation.isSystemInDarkTheme()) == SwitchThemeMode.BLACK)
         // 界面语言：整棵树读同一份资源，玩家在设置里换语言时这里跟着换
         ProvideAppLocale(locale) {
           // the window's shape (folded, unfolded, upright, on its side): every page reads it
@@ -579,6 +595,14 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     // 常见问题：也是一整页，从顶栏设置旁边的那个图标进来
     var faqOpen by remember { mutableStateOf(false) }
+    // the player's look (Settings > Look): its own home, navigation and Ports page
+    val look = prefs.look
+    val classic = look == AppLook.SWITCH2
+    // every game on the phone, a page of the Spotlight and Shelf looks; the search button counts its presses
+    var gamesPageOpen by rememberSaveable { mutableStateOf(false) }
+    var searchSeq by remember { mutableIntStateOf(0) }
+    if (classic && gamesPageOpen) LaunchedEffect(Unit) { gamesPageOpen = false }
+    val shelfNav = remember { ShelfNav() }
     // 助手的侧面板：从悬浮球进来（悬浮球自己也是这层画的），盖在页面内容的右缘。
     // 面板是横屏原生的：它不转竖屏，只有面板里的「展开详聊」才进竖屏的全屏页
     var agentPanelOpen by remember { mutableStateOf(false) }
@@ -640,10 +664,13 @@ fun MainScreen(
         tab == Tab.BUILDS.ordinal -> SwitchSheet.BUILDS
         tab == Tab.DISCOVER.ordinal -> SwitchSheet.PORTS
         tab == Tab.COMMUNITY.ordinal -> SwitchSheet.COMMUNITY
+        gamesPageOpen && !classic -> SwitchSheet.GAMES
         else -> null
     }
     // the home is on top: no sheet over it, nothing else covering it
-    val homeOnTop = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal
+    val homeOnTop = navHost == NavHost.LIBRARY && tab == Tab.LIBRARY.ordinal && !gamesPageOpen
+    // a built game opened from the games' page: its library page is under the home
+    LaunchedEffect(gamesViewModel.group) { if (gamesViewModel.group == GamesViewModel.NX2ARM) gamesPageOpen = false }
     val homeNavActive = homeOnTop && gamesViewModel.selectedKey == null && gamesViewModel.optionsKey == null &&
         gamesViewModel.posterKey == null && !gamesViewModel.rommOpen && gamesViewModel.renameKey == null &&
         gamesViewModel.splash == null
@@ -655,6 +682,7 @@ fun MainScreen(
     fun goHome() {
         settingsOpen = false
         faqOpen = false
+        gamesPageOpen = false
         tab = Tab.LIBRARY.ordinal
         gamesViewModel.group = GamesViewModel.ALL
         homeZone = 0
@@ -664,7 +692,23 @@ fun MainScreen(
     fun openTab(t: Tab) {
         settingsOpen = false
         faqOpen = false
+        gamesPageOpen = false
         tab = t.ordinal
+    }
+
+    /** A place of the Spotlight and Shelf looks' navigation; the one already on screen goes home. */
+    fun goPlace(place: LookPlace) {
+        if (place == LookPlace.HOME || (sheet != null && placeOf(sheet) == place)) {
+            goHome()
+            return
+        }
+        when (place) {
+            LookPlace.PORTS -> openTab(Tab.DISCOVER)
+            LookPlace.BUILDS -> openTab(Tab.BUILDS)
+            LookPlace.GAMES -> { settingsOpen = false; faqOpen = false; tab = Tab.LIBRARY.ordinal; gamesPageOpen = true }
+            LookPlace.SETTINGS -> { faqOpen = false; settingsOpen = true }
+            LookPlace.HOME -> {}
+        }
     }
 
     /** A dock circle: its sheet — or home, when its sheet is the one already up. */
@@ -682,7 +726,31 @@ fun MainScreen(
         }
     }
 
-    OnNavKey(enabled = homeNavActive) { key ->
+    // the same keys in the Spotlight and Shelf looks: the places stand over the home on a wide window, under it on a
+    // narrow one, and the shelves say themselves where an arrow leads
+    val navAbove = lookTopNav(layout)
+    OnNavKey(enabled = homeNavActive && !classic) { key ->
+        val away = if (navAbove) NavKey.Up else NavKey.Down
+        val back = if (navAbove) NavKey.Down else NavKey.Up
+        if (homeZone == 1) when (key) {
+            NavKey.Left -> dockFocus = (dockFocus - 1).coerceIn(0, 3)
+            NavKey.Right -> dockFocus = (dockFocus + 1).coerceIn(0, 3)
+            back, NavKey.Back -> homeZone = 0
+            NavKey.Confirm -> goPlace(look.places()[dockFocus])
+            else -> {}
+        } else when (key) {
+            NavKey.Left, NavKey.Right, NavKey.Up, NavKey.Down -> {
+                val to = if (look == AppLook.SHELF) shelfNav.step(railFocus, key) else when (key) {
+                    NavKey.Left -> (railFocus - 1).takeIf { it >= 0 }
+                    NavKey.Right -> (railFocus + 1).takeIf { it <= railLast }
+                    else -> null
+                }
+                if (to != null) railFocus = to else if (key == away) homeZone = 1
+            }
+            else -> {}
+        }
+    }
+    OnNavKey(enabled = homeNavActive && classic) { key ->
         when (key) {
             NavKey.Up -> if (railDown) {
                 if (homeZone == 0) railFocus = (railFocus - 1).coerceIn(0, railLast)
@@ -770,22 +838,50 @@ fun MainScreen(
     // the player's choice (Settings shows it) and the theme drawn (Automatic resolved by the phone's dark mode)
     val themeChoice = SwitchThemeMode.fromString(prefs.themeMode)
     val themeMode = themeChoice.resolve(androidx.compose.foundation.isSystemInDarkTheme())
-    val dark = themeMode == SwitchThemeMode.BLACK
+    val dark = !classic || themeMode == SwitchThemeMode.BLACK
     val density = LocalDensity.current
     var activityBarHeight by remember { mutableStateOf(0.dp) }
     val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty()
-    val shell = shellInsets(layout, if (activityShowing) activityBarHeight else 0.dp)
+    val activityRoom = if (activityShowing) activityBarHeight else 0.dp
+    val shell = if (classic) shellInsets(layout, activityRoom) else lookInsets(layout, activityRoom)
     val sheetProgress = animateFloatAsState(
         if (sheet != null) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "sheetBackdrop",
     )
+    // RomM's downloads are on its page; the others on Discover's
+    val openDownloads = {
+        if (downloads.active.keys.all { it.startsWith("romm:") }) gamesViewModel.rommOpen = true
+        else openTab(Tab.DISCOVER)
+    }
+    val homeMenu = HomeMenuActions(
+        look = look,
+        onLook = { prefs.writeLook(it) },
+        onImportPack = { importPackHelp = true },
+        onRomm = { gamesViewModel.rommOpen = true },
+        onRefresh = { lib.rescan(); discoverViewModel.refresh(); gamesViewModel.romm.sync() },
+        onFaq = { settingsOpen = false; faqOpen = true },
+        onCommunity = if (classic) null else ({ openTab(Tab.COMMUNITY) }),
+        onSources = if (sheet != SwitchSheet.PORTS || classic) null else ({ settingsSection = SettingsSection.SOURCES; settingsOpen = true }),
+    )
+    // the wide pictures of the games that have one (a port's key art, a Switch game's store art), for Spotlight's backdrop
+    val wideArt: (GameItem) -> String? = { item -> discoverViewModel.wideFor(item) }
+    LaunchedEffect(look, railFocus, gamesViewModel.items, discoverViewModel.storeArtKnown) {
+        if (look != AppLook.SPOTLIGHT) return@LaunchedEffect
+        delay(250)
+        val entries = RecentPlays.entries(padCtx, gamesViewModel.items)
+        for (i in railFocus - 1..railFocus + 2) (entries.getOrNull(i) as? RecentPlays.RailEntry.Game)?.let { discoverViewModel.wantWideFor(it.item) }
+    }
     val agentHaze = rememberHazeState()
     Box(Modifier.fillMaxSize()) {
       CompositionLocalProvider(LocalShellInsets provides shell) {
         Box(Modifier.fillMaxSize().hazeSource(agentHaze)) {
             // the home: the rail, under its header
-            Box(Modifier.fillMaxSize().sheetBackdrop(progress = { sheetProgress.value }, dim = if (dark) 0.45f else 0.28f)) {
+            Box(
+                Modifier.fillMaxSize().then(
+                    if (classic) Modifier.sheetBackdrop(progress = { sheetProgress.value }, dim = if (dark) 0.45f else 0.28f) else Modifier,
+                ),
+            ) {
                 // the Switch 2's ground: a soft arc and a warm corner under the rail
-                com.nx.android.feature.switch2.HomeBackdrop(dark)
+                if (classic) com.nx.android.feature.switch2.HomeBackdrop(dark)
                 // nx2marquee: the home is the Games tab - every game on the phone in one rail; a built
                 // game's card opens the library page as it was (feature/games)
                 GamesRoute(
@@ -798,6 +894,11 @@ fun MainScreen(
                     railFocused = homeZone == 0 && homeNavActive,
                     railVertical = railDown,
                     active = homeOnTop,
+                    look = look,
+                    wideArt = wideArt,
+                    shelfSort = prefs.shelfSort,
+                    onShelfSort = { prefs.writeShelfSort(it) },
+                    shelfNav = shelfNav,
                 ) { LibraryRoute(
                     libraryViewModel, port, actions,
                     onGoBuilds = {
@@ -815,23 +916,17 @@ fun MainScreen(
                     },
                     onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
                 ) }
-                SwitchHeader(
+                if (classic) SwitchHeader(
                     downloads = downloads.active.values.toList(),
-                    // RomM's downloads are on its page; the others on Discover's
-                    onDownloads = {
-                        if (downloads.active.keys.all { it.startsWith("romm:") }) gamesViewModel.rommOpen = true
-                        else openTab(Tab.DISCOVER)
-                    },
-                    onRefresh = { lib.rescan(); discoverViewModel.refresh(); gamesViewModel.romm.sync() },
+                    onDownloads = openDownloads,
                     onRomm = { gamesViewModel.rommOpen = true },
                     rommReady = gamesViewModel.romm.ready,
-                    onImportPack = { importPackHelp = true },
-                    onFaq = { faqOpen = true },
                     chip = environmentCheckUiState.chip,
                     onChip = onEnvCheck,
+                    menu = homeMenu,
                 )
                 // a tap on the dimmed home above an open sheet goes home
-                if (sheet != null) {
+                if (sheet != null && classic) {
                     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { goHome() } })
                 }
             }
@@ -860,22 +955,8 @@ fun MainScreen(
                     else -> goHome()
                 }
             }
-            // the submenus, as one sheet over the home: Builds, Ports, Community, Settings, the FAQ
-            SwitchSheetHost(
-                sheet = sheet,
-                onHome = { goHome() },
-                // the Ports store's own bar: the eShop's red, or the chosen system's maker's colour
-                bar = { page ->
-                    if (page != SwitchSheet.PORTS) null
-                    else com.nx.android.feature.discover.storeBar(
-                        discoverViewModel,
-                        onOpenSystems = { settingsSection = SettingsSection.PORTS; settingsOpen = true },
-                        onOpenSources = { settingsSection = SettingsSection.SOURCES; settingsOpen = true },
-                    )
-                },
-                // Basic Black keeps the selected game's art behind the submenus, as it always had
-                underlay = { if (dark) HeroBackground(lib.visible().getOrNull(lib.heroIndex)) },
-            ) { page ->
+            // the submenus' pages: the same in every look, on a sheet over the home (Switch 2) or as full pages
+            val pages: @Composable (SwitchSheet) -> Unit = { page ->
                 when (page) {
                     SwitchSheet.BUILDS -> BuildsRoute(
                         buildsViewModel,
@@ -940,9 +1021,13 @@ fun MainScreen(
                         onThemeMode = { prefs.writeThemeMode(it.key) },
                         tileStyle = prefs.tileStyle,
                         onTileStyle = { prefs.writeTileStyle(it) },
+                        look = look,
+                        onLook = { prefs.writeLook(it) },
                         focusStyle = prefs.focusStyle,
                         onFocusStyle = { prefs.writeFocusStyle(it) },
                     )
+
+                    SwitchSheet.GAMES -> GamesPage(gamesViewModel, searchSeq)
 
                     // 常见问题页：也在 sheet 里，关掉才回到底下的页面
                     SwitchSheet.FAQ -> FaqScreen(
@@ -951,12 +1036,62 @@ fun MainScreen(
                     )
                 }
             }
+            // the submenus, as one sheet over the home: Builds, Ports, Community, Settings, the FAQ
+            if (classic) SwitchSheetHost(
+                sheet = sheet,
+                onHome = { goHome() },
+                // the Ports store's own bar: the eShop's red, or the chosen system's maker's colour
+                bar = { page ->
+                    if (page != SwitchSheet.PORTS) null
+                    else com.nx.android.feature.discover.storeBar(
+                        discoverViewModel,
+                        onOpenSystems = { settingsSection = SettingsSection.PORTS; settingsOpen = true },
+                        onOpenSources = { settingsSection = SettingsSection.SOURCES; settingsOpen = true },
+                    )
+                },
+                // Basic Black keeps the selected game's art behind the submenus, as it always had
+                underlay = { if (dark) HeroBackground(lib.visible().getOrNull(lib.heroIndex)) },
+            ) { page -> pages(page) }
+            else {
+                // the Spotlight and Shelf looks: full pages under the look's own header
+                LookPageHost(sheet, NxPalette.Background) { page ->
+                    // Ports and the games lay themselves out under the header; the others start below it
+                    if (page == SwitchSheet.PORTS || page == SwitchSheet.GAMES) pages(page)
+                    else Box(Modifier.fillMaxSize().padding(top = shell.top, bottom = shell.bottom).fadingEdges(bottom = 18.dp)) { pages(page) }
+                }
+                LookHeader(
+                    look = look,
+                    page = sheet,
+                    navFocus = if (homeZone == 1 && homeOnTop) dockFocus else null,
+                    onPlace = { goPlace(it) },
+                    downloads = downloads.active.values.toList(),
+                    onDownloads = openDownloads,
+                    chip = environmentCheckUiState.chip,
+                    onChip = onEnvCheck,
+                    // the Ports page searches itself, every other page the games
+                    onSearch = {
+                        if (sheet == SwitchSheet.PORTS) {
+                            if (discoverViewModel.searchOpen) discoverViewModel.closeSearch() else { discoverViewModel.closeDetail(); discoverViewModel.searchOpen = true }
+                        } else {
+                            if (sheet != SwitchSheet.GAMES) goPlace(LookPlace.GAMES)
+                            searchSeq++
+                        }
+                    },
+                    onSystems = if (sheet != SwitchSheet.PORTS) null else ({ settingsSection = SettingsSection.PORTS; settingsOpen = true }),
+                    menu = homeMenu,
+                )
+            }
             // the floating chrome: the activity bar (when the app is busy), and the dock under it
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .dockFloor { 1f - sheetProgress.value }
+                    // the Spotlight home has its own ground at its foot; the look's pages run on under the places
+                    .then(
+                        if (classic) Modifier.dockFloor { 1f - sheetProgress.value }
+                        else if (sheet == null && look == AppLook.SPOTLIGHT) Modifier
+                        else Modifier.dockFloor { 1f },
+                    )
             ) {
                 AnimatedVisibility(
                     visible = activityShowing,
@@ -975,7 +1110,10 @@ fun MainScreen(
                     }
                 }
                 // the dock: four circles, evenly spaced - each opens its sheet, and the lit one goes home
-                SwitchDock(
+                if (!classic) {
+                    if (navAbove) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    else LookBottomNav(look, sheet, if (homeZone == 1 && homeOnTop) dockFocus else null, onPlace = { goPlace(it) })
+                } else SwitchDock(
                     selected = sheet?.dock ?: DockTarget.NONE,
                     dockFocus = dockFocus,
                     dockFocused = homeZone == 1 && homeOnTop,

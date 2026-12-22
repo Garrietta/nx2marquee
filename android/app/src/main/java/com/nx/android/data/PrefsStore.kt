@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nx.android.domain.look.AppLook
+import com.nx.android.domain.look.ShelfSort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +37,8 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         // the Switch home's theme: "white" (Basic White) or "black" (Basic Black)
         const val THEME = "theme"
         const val TILES = "home.tiles"
+        const val LOOK = "look"
+        const val SHELF_SORT = "shelf.sort"
         const val FOCUS = "home.focus"
         /** The Ports page's systems: a JSON object, a system's id → shown or not (the player's own choices only). */
         const val PORT_SYSTEMS = "ports.systems"
@@ -139,6 +143,24 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         prefs.edit().putString(PORT_SYSTEMS, JSONObject(choices).toString()).apply()
     }
 
+
+    /** The app's look (Settings > Look): "spotlight", "shelf" or "switch2" (domain/look/AppLook.kt). */
+    var look by mutableStateOf(AppLook.fromString(prefs.getString(LOOK, null)))
+        private set
+
+    fun writeLook(next: AppLook) {
+        look = next
+        prefs.edit().putString(LOOK, next.key).apply()
+    }
+
+    /** How the Shelf look puts the games on its shelves: by console, by last play, by name. */
+    var shelfSort by mutableStateOf(ShelfSort.fromString(prefs.getString(SHELF_SORT, null)))
+        private set
+
+    fun writeShelfSort(next: ShelfSort) {
+        shelfSort = next
+        prefs.edit().putString(SHELF_SORT, next.key).apply()
+    }
 
     fun writeKeys(path: String) {
         keys = path.trim()

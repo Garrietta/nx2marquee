@@ -68,6 +68,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
@@ -76,6 +77,9 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -127,6 +131,7 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.data.discover.DownloadProgress
 import com.nx.android.domain.EnvCheck
+import com.nx.android.domain.look.AppLook
 import com.nx.android.feature.environment.EnvChip
 import kotlinx.coroutines.launch
 
@@ -143,6 +148,8 @@ enum class SwitchSheet(val dock: DockTarget, val order: Int) {
     COMMUNITY(DockTarget.COMMUNITY, 2),
     SETTINGS(DockTarget.SETTINGS, 3),
     FAQ(DockTarget.NONE, 4),
+    /** Every game on the phone, to search and pick from (the Spotlight and Shelf looks). */
+    GAMES(DockTarget.NONE, 5),
 }
 
 /**
@@ -379,11 +386,9 @@ fun Modifier.sheetBackdrop(progress: () -> Float, dim: Float): Modifier = this
 fun SwitchHeader(
     downloads: List<DownloadProgress>,
     onDownloads: () -> Unit,
-    onRefresh: () -> Unit,
-    onImportPack: () -> Unit,
-    onFaq: () -> Unit,
     chip: EnvCheck.Chip,
     onChip: () -> Unit,
+    menu: HomeMenuActions,
     modifier: Modifier = Modifier,
     onRomm: () -> Unit = {},
     rommReady: Boolean = false,
@@ -435,39 +440,53 @@ fun SwitchHeader(
                     Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.lib_pack_import_action)) },
-                    leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) },
-                    onClick = { menuOpen = false; onImportPack() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.romm_library)) },
-                    leadingIcon = { Icon(Icons.Filled.CloudDownload, null, Modifier.size(18.dp)) },
-                    onClick = { menuOpen = false; onRomm() },
-                )
-                // the Peanuts Native engine Marquee carries (peanuts/README.md): its own home, library and builds
-                val menuCtx = LocalContext.current
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.peanuts_open)) },
-                    leadingIcon = { Icon(Icons.Filled.SportsEsports, null, Modifier.size(18.dp)) },
-                    onClick = {
-                        menuOpen = false
-                        runCatching { menuCtx.startActivity(dev.nxnative.android.PeanutsEmbed.open(menuCtx)) }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.app_refresh_library)) },
-                    leadingIcon = { Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)) },
-                    onClick = { menuOpen = false; onRefresh() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.app_faq)) },
-                    leadingIcon = { Icon(Icons.Filled.HelpOutline, null, Modifier.size(18.dp)) },
-                    onClick = { menuOpen = false; onFaq() },
-                )
-            }
+            HomeMenu(menuOpen, { menuOpen = false }, menu)
         }
+    }
+}
+
+/** What the home's menu does; [onCommunity] is there where the navigation has no Community of its own. */
+class HomeMenuActions(
+    val look: AppLook,
+    val onLook: (AppLook) -> Unit,
+    val onImportPack: () -> Unit,
+    val onRomm: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onFaq: () -> Unit,
+    val onCommunity: (() -> Unit)? = null,
+    val onSources: (() -> Unit)? = null,
+)
+
+/** The home's menu: the other looks, the RomM library, the Peanuts engine, a refresh, importing a pack, the FAQ. */
+@Composable
+fun HomeMenu(open: Boolean, onDismiss: () -> Unit, actions: HomeMenuActions) {
+    val ctx = LocalContext.current
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        @Composable
+        fun item(icon: ImageVector, label: String, onClick: () -> Unit) = DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
+            onClick = { onDismiss(); onClick() },
+        )
+        // the looks first: switching between them is one tap from any page
+        for (look in AppLook.entries) if (look != actions.look) {
+            val icon = when (look) {
+                AppLook.SPOTLIGHT -> Icons.Filled.Wallpaper
+                AppLook.SHELF -> Icons.Filled.CollectionsBookmark
+                AppLook.SWITCH2 -> Icons.Filled.ViewCarousel
+            }
+            item(icon, stringResource(R.string.look_switch_to, com.nx.android.feature.look.lookName(look))) { actions.onLook(look) }
+        }
+        actions.onCommunity?.let { item(Icons.Filled.People, stringResource(R.string.app_tab_community), it) }
+        item(Icons.Filled.CloudDownload, stringResource(R.string.romm_library), actions.onRomm)
+        actions.onSources?.let { item(Icons.Filled.Tune, stringResource(R.string.discover_sources), it) }
+        // the Peanuts Native engine Marquee carries (peanuts/README.md): its own home, library and builds
+        item(Icons.Filled.SportsEsports, stringResource(R.string.peanuts_open)) {
+            runCatching { ctx.startActivity(dev.nxnative.android.PeanutsEmbed.open(ctx)) }
+        }
+        item(Icons.Filled.Add, stringResource(R.string.lib_pack_import_action), actions.onImportPack)
+        item(Icons.Filled.Refresh, stringResource(R.string.app_refresh_library), actions.onRefresh)
+        item(Icons.Filled.HelpOutline, stringResource(R.string.app_faq), actions.onFaq)
     }
 }
 
@@ -718,7 +737,7 @@ fun SwitchSheetHost(
                         SwitchSheet.BUILDS -> stringResource(R.string.app_tab_builds)
                         SwitchSheet.COMMUNITY -> stringResource(R.string.app_tab_community)
                         // Settings, the FAQ and the Ports store carry their own title bar
-                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS -> null
+                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS, SwitchSheet.GAMES -> null
                     },
                     onHome = { view.switchTap(); onHome() },
                     bar = bar(page),

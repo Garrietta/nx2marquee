@@ -33,6 +33,10 @@ object StoreArt {
         return CardArt(picture, if (wide != null && logo != null) tries(logo) else emptyList())
     }
 
+    /** The box art of [game] (a cover, taller than wide), the first address first; empty when it has none. */
+    fun box(game: PortGame): List<String> =
+        game.ports.firstNotNullOfOrNull { p -> p.coverArtUrl.takeIf { it.isNotBlank() } }?.let(::tries).orEmpty()
+
     /** An address and, first, its small copy where the host has one. */
     fun tries(url: String): List<String> = listOfNotNull(thumb(url), url).distinct()
 

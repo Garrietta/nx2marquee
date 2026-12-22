@@ -335,7 +335,7 @@ fun SwitchRail(
     }
 }
 
-private fun keyOf(entry: RecentPlays.RailEntry): String = when (entry) {
+internal fun keyOf(entry: RecentPlays.RailEntry): String = when (entry) {
     is RecentPlays.RailEntry.Game -> entry.item.key
     RecentPlays.RailEntry.AllPorts -> "all-ports"
 }
@@ -694,7 +694,7 @@ private fun PanelRound(icon: ImageVector, label: String, onClick: () -> Unit) {
  * While the finger leads, the rail is left alone: the focus follows the rail then, not the other way.
  */
 @Composable
-private fun FocusFollower(state: LazyListState, focusIdx: Int, count: Int, stepPx: Float, userScroll: () -> Boolean) {
+internal fun FocusFollower(state: LazyListState, focusIdx: Int, count: Int, stepPx: Float, userScroll: () -> Boolean) {
     LaunchedEffect(state, focusIdx, count, stepPx) {
         // measured from the laid-out rail, a frame after the change (a launched game has just moved to
         // the front, and the rail has to have re-laid itself out first); a second pass corrects what a
@@ -727,7 +727,7 @@ private fun LazyListState.anchorStep(): Float? {
 }
 
 /** The card at the leading edge. */
-private fun LazyListState.anchorIndex(): Int {
+internal fun LazyListState.anchorIndex(): Int {
     val last = (layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
     return anchorPosition()?.roundToInt()?.coerceIn(0, last) ?: firstVisibleItemIndex
 }
@@ -737,7 +737,7 @@ private fun LazyListState.anchorIndex(): Int {
  * by a whole number of cards — one for a soft flick, up to [maxTiles] for a hard one — and lands with a
  * critically damped spring, so each card passes the edge once (and ticks once).
  */
-private class TileSnapFling(
+internal class TileSnapFling(
     private val state: LazyListState,
     private val flickVelocity: Float,
     private val maxTiles: Int,
@@ -995,7 +995,7 @@ private fun Modifier.caseOutline(
 }
 
 /** What a game's card shows: its cover, its app's icon, or its name. */
-private sealed interface Face {
+internal sealed interface Face {
     /** Still loading: the bare case. */
     data object Blank : Face
 
@@ -1043,7 +1043,7 @@ private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: 
 
 /** A game's face: its cover, else its app's icon, else its name — from the session's cache when it is there. */
 @Composable
-private fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
+internal fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
     val art = viewModel.infoOf(item)?.art
     val pkg = when (item) {
         is GameItem.App -> item.game.packageName
@@ -1084,7 +1084,7 @@ private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: Strin
 
 /** A cover, filling the case under its banner (cropped to the case's shape, never stretched). */
 @Composable
-private fun BoxScope.ArtFace(image: ImageBitmap, bannerInset: Dp, icons: Boolean = false) {
+internal fun BoxScope.ArtFace(image: ImageBitmap, bannerInset: Dp, icons: Boolean = false) {
     Image(
         image, null,
         Modifier.matchParentSize().padding(top = bannerInset),
@@ -1240,7 +1240,7 @@ private fun toneOf(image: ImageBitmap): Color? = runCatching {
 }.getOrNull()
 
 /** A game's short platform name for its card and its options. */
-private fun railGroupName(item: GameItem): String = when (item) {
+internal fun railGroupName(item: GameItem): String = when (item) {
     is GameItem.Built -> "nx2arm"
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"

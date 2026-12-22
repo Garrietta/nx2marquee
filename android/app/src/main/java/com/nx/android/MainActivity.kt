@@ -74,6 +74,7 @@ import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.systemDark
 import com.nx.android.core.ui.theme.SwitchThemeMode
+import com.nx.android.domain.look.AppLook
 import com.nx.android.feature.switch2.applySwitchSystemBars
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -162,7 +163,7 @@ class MainActivity : ComponentActivity() {
         // bar and navigation bar, whose icons follow the theme (dark on Basic White, light on Basic
         // Black; AppRoot keeps them in step when the theme changes). The catalog has no reason to hide
         // the bars - the game page (GameActivity) still goes immersive on its own.
-        applySwitchSystemBars(dark = SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()) == SwitchThemeMode.BLACK)
+        applySwitchSystemBars(dark = prefs.look != AppLook.SWITCH2 || SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()) == SwitchThemeMode.BLACK)
         onboarding.storageOk = storageGranted()
         onboarding.batteryOk = batteryUnrestricted()
         GamepadScan.start(this)   // 顶栏的手柄入口要知道有几只手柄接着
@@ -184,7 +185,7 @@ class MainActivity : ComponentActivity() {
         }
         // the Switch home's theme, before the first frame: the palette's values are the theme's,
         // so the first frame already draws the player's White or Black (NxTheme re-applies on change)
-        NxPalette.apply(SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()))
+        NxPalette.apply(SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()), prefs.look)
         setContent {
             AppRoot(prefs, locale, port, library, onboarding, drivers, environmentSetup, actions,
                 launchTab, launchBuildId, agentSetup, agentConversation, pageState,

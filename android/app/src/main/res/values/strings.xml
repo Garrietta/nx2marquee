@@ -1339,4 +1339,31 @@
     <string name="poster_google_size_unknown">Picked picture</string>
     <string name="poster_fill">Fill the case</string>
     <string name="poster_whole">Whole box</string>
+    <!-- the looks (feature/look) -->
+    <string name="set_section_look">Look</string>
+    <string name="look_spotlight">Spotlight</string>
+    <string name="look_spotlight_note">The game fills the screen and gives the app its colours.</string>
+    <string name="look_shelf">Shelf</string>
+    <string name="look_shelf_note">Your games as cases and cartridges on wooden shelves.</string>
+    <string name="look_switch2">Switch 2</string>
+    <string name="look_switch2_note">The rail and dock from before, light or dark.</string>
+    <string name="look_switch_to">Switch to %1$s</string>
+    <string name="look_wordmark">Marquee</string>
+    <string name="look_your_shelf">Your shelf</string>
+    <string name="look_the_shop">The shop</string>
+    <string name="look_every_game">Every game</string>
+    <string name="look_place_shelf">Shelf</string>
+    <string name="look_place_shop">Shop</string>
+    <string name="look_place_workshop">Workshop</string>
+    <string name="look_place_library">Library</string>
+    <string name="look_android_port">Android port</string>
+    <string name="look_sort_console">By console</string>
+    <string name="look_sort_recent">Recently played</string>
+    <string name="look_sort_name">A to Z</string>
+    <string name="look_not_played">Not played yet</string>
+    <string name="look_all">All</string>
+    <string name="look_search_games">Search your games</string>
+    <string name="look_no_games">No games match. Try a shorter name.</string>
+    <string name="look_see_game">View game</string>
+    <string name="look_family_other">Other</string>
 </resources>

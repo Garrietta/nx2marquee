@@ -187,7 +187,7 @@ internal fun SystemBand(viewModel: DiscoverViewModel, platformId: String, height
 internal data class StoreTagSpec(val text: String, val color: Color, val filled: Boolean)
 
 @Composable
-private fun storeTag(viewModel: DiscoverViewModel, entry: DiscoverEntry): StoreTagSpec? = when (entry) {
+internal fun storeTag(viewModel: DiscoverViewModel, entry: DiscoverEntry): StoreTagSpec? = when (entry) {
     is DiscoverEntry.Switch -> {
         val id = entry.game.titleId
         when {
