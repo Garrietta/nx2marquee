@@ -850,7 +850,8 @@ fun MainScreen(
     val dark = !classic || themeMode == SwitchThemeMode.BLACK
     val density = LocalDensity.current
     var activityBarHeight by remember { mutableStateOf(0.dp) }
-    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty() || recomp.running != null
+    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty() ||
+        (recomp.running != null && sheet != SwitchSheet.BUILDS)   // the builds page has the build itself
     val activityRoom = if (activityShowing) activityBarHeight else 0.dp
     val shell = if (classic) shellInsets(layout, activityRoom) else lookInsets(layout, activityRoom)
     val sheetProgress = animateFloatAsState(
@@ -1112,7 +1113,7 @@ fun MainScreen(
                         ActivityBar(
                             port,
                             reading = buildsViewModel.gameInfo.reading,
-                            recomp = recomp.running,
+                            recomp = recomp.running.takeIf { sheet != SwitchSheet.BUILDS },
                             downloads = downloads.active.values.toList(),
                             downloadName = downloads.names.values.firstOrNull().orEmpty(),
                             openBuilds = { openTab(Tab.BUILDS) },

@@ -1,8 +1,9 @@
 # Peanuts Native, inside Marquee
 
 nx2marquee carries **Peanuts Native** ([igawa6/peanuts-native](https://github.com/igawa6/peanuts-native),
-GPL-3.0, like this app) as a second way to build and play Switch games: Peanuts' own home, library, builds and
-game player run inside Marquee (the home's ⋮ menu › **Peanuts Native**), next to Marquee's own porter. Both come
+GPL-3.0, like this app) as its Switch recompiler: a game's page in Ports has **Build**, and the queue, the
+progress and what to do about a stopped build are on Marquee's own pages (docs/ENGINES.md). Peanuts' own pages (its
+mods, cheats and per-game settings) are behind the home's ⋮ menu › **Switch engine settings**. Both come
 from the same engine family (nxnative); Peanuts' table of games is its own (about 200, half of them not in
 Marquee's), as are its build kits, which it fetches from its releases.
 
@@ -14,7 +15,7 @@ Marquee's), as are its build kits, which it fetches from its releases.
 | `src/` | That release's Android sources, unchanged but for `patches/`: the app (`main/java`, `main/res`), the on-device packer (`ondevice/java`), the release's look (`peanuts/res`), the test icon's badge (`variant-test/res`), Mistel (`mistel/java`, MIT) |
 | `patches/` | nx2marquee's changes to them, applied in order (see below) |
 | `gen/` | `BuildConfig.java`, generated from the release APK's own (so the Java agrees with the compiled engine on every shared constant; `APPLICATION_ID` is Marquee's, which also keeps Peanuts' self-update off), and `app_name` |
-| `embed/` | `PeanutsEmbed`: what the release's Application does at start, run from Marquee's (`NxApp`), and the way into Peanuts' home |
+| `embed/` | `PeanutsEmbed`: what the release's Application does at start, run from Marquee's (`NxApp`), the way into Peanuts' home, and its builder and queue for Marquee's pages; `EmbedConsole`: the keys and firmware without Peanuts' screens |
 | `AndroidManifest.xml` | The release's manifest as a library's: no application attributes, no launcher icon, the on-device packer's services merged in, its home in a task of its own |
 | `LICENSE`, `NOTICE-android.md` | The release's licence and notices |
 | `update.py` | Vendors a release (below) |

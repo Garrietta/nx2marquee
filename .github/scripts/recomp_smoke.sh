@@ -5,7 +5,7 @@
 set -u
 source <(sed -n '/^out=/,/^echo "== looks"/p' .github/scripts/looks_smoke.sh | sed '$d')
 find_game() {   # the Ports page's search for $1, then its card $2
-  tap Ports; sleep 6; tap Search; sleep 2
+  tap Home; sleep 2; tap Ports; sleep 6; tap Search; sleep 2
   adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 5; adb shell input keyevent 111; sleep 2
   tap "$2"; sleep 5
 }
@@ -30,16 +30,20 @@ adb shell input keyevent BACK; sleep 2
 # the keys as Marquee's own setting: the engine takes them from there
 $recv keys --es path /sdcard/Download/prod.keys > /dev/null; sleep 1
 tap Build; sleep 6; shot r5-build-started; sleep 25; shot r6-build-ended
+adb shell input keyevent BACK; sleep 2
+# before the made-up builds: their spinner never rests, and the screen's text cannot be read while it turns
+find_game "mario kart world" "Mario Kart World"; shot r11-switch2-game
+adb shell input swipe 600 1500 600 500 300; sleep 2; shot r12-switch2-game-down
+adb shell input keyevent BACK; sleep 2
+find_game "pokemon x" "Pokémon X"; shot r13-3ds-game
+adb shell input swipe 600 1500 600 500 300; sleep 2; shot r14-3ds-game-down
+adb shell input keyevent BACK; sleep 2
 tap Builds; sleep 4; shot r7-builds-page
 $recv recomp > /dev/null; sleep 2; shot r8-builds-running
 tap Home; sleep 3; shot r9-home-running
 adb shell wm size 2442x1838; sleep 8
 tap Builds; sleep 4; shot r10-builds-inner
 adb shell wm size 1248x1972; sleep 7
-find_game "mario kart world" "Mario Kart World"; shot r11-switch2-game
-adb shell input swipe 600 1500 600 700 300; sleep 2; shot r12-switch2-game-down
-adb shell input keyevent BACK; sleep 1; tap "Close"; sleep 1
-find_game "pokemon x" "Pokémon X"; shot r13-3ds-game
 echo "-- recomp log:"; adb shell run-as $pkg true; adb shell cat /sdcard/Marquee/Logs/library.log | grep recomp | tail -20
 echo "-- service:"; adb logcat -d | grep -iE "peanuts|BuildService" | tail -40 | cut -c1-260
 echo "-- crashes:"; adb logcat -d -b crash | tail -80

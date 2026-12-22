@@ -162,13 +162,9 @@ Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white scr
 
 ## Peanuts Native
 
-Marquee carries Peanuts Native (igawa6/peanuts-native, GPL-3.0) as a second way to build and play Switch
-games: the home's ⋮ menu › **Peanuts Native** opens its own home, library, builds and settings, all inside
-Marquee. Its engine is the same family as Marquee's porter; its table of games is its own. The games on
-Peanuts' list show in Marquee's library too (the **Peanuts** chip; `GameItem.Peanuts`, read through
-`PeanutsEmbed.games`), with Marquee's art and names: **Play** hands one to Peanuts' own frontend entry, which
-starts it when it is built and opens Peanuts on it when it needs building. What is embedded and how it is
-updated: `peanuts/README.md`.
+Marquee's Switch recompiler (igawa6/peanuts-native, GPL-3.0), driven from Marquee's own pages: see
+[ENGINES.md](ENGINES.md); what is embedded and how it is updated: `peanuts/README.md`. Its built games are on the
+home (`GameItem.Peanuts`, the **Switch** chip) with Marquee's art and names; one that is not built yet opens its page.
 
 ## Names
 

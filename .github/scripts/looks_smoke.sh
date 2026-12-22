@@ -20,6 +20,7 @@ PY
 }
 # taps what carries the words $1 (its text or its description); $2: "long" for a long press
 tap() {
+  rm -f "$out/ui.xml"; adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1
   at=$(python3 - "$out/ui.xml" "$1" <<'PY'
 import re, sys
