@@ -202,7 +202,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
             SectionTitle(stringResource(R.string.discover_steps_title))
             ReadyStep(installed != null, stringResource(R.string.port_step_app))
             ReadyStep(local != null, stringResource(R.string.port_step_file))
-            ReadyStep(false, stringResource(R.string.port_step_open))
+            ReadyStep(false, stringResource(if (game.ports.any { it.engine.isNotEmpty() }) R.string.engine_step_play else R.string.port_step_open))
         }
     }
 }
@@ -247,7 +247,7 @@ private fun PortAppRow(viewModel: DiscoverViewModel, port: Port) {
                     stringResource(if (fork.latestAssetUrl.endsWith(".apk", ignoreCase = true)) R.string.port_get_app else R.string.port_releases),
                     primary = false,
                 ) { viewModel.getApp(port, fork) }
-                port.releasesUrl.isNotBlank() -> SmallCapsule(stringResource(R.string.port_releases), primary = false) {
+                port.releasesUrl.isNotBlank() -> SmallCapsule(stringResource(if (port.engine.isNotEmpty()) R.string.port_get_app else R.string.port_releases), primary = false) {
                     viewModel.apps.openUrl(port.releasesUrl)
                 }
             }

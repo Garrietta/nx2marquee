@@ -115,8 +115,8 @@ android {
         targetSdk = 28
         // The version the release's tag carries, without the "v": v0.3.0-alpha02 -> 0.3.0-alpha02. The update
         // check compares the two, so the app can tell which release is newer than the one running.
-        versionCode = 59
-        versionName = "0.4.1-alpha39"
+        versionCode = 60
+        versionName = "0.4.1-alpha40"
         ndk { abiFilters += listOf("arm64-v8a") }
         // nx2marquee: the fork's build number - CI's run number (NX2A_FORK_BUILD, .github/workflows/android-apk.yml),
         // 0 for a build made anywhere else. The in-app updater offers a build of Garrietta/nx2marquee with a

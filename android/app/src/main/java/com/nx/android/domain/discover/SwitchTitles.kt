@@ -122,6 +122,14 @@ object SwitchTitles {
             .map { if (it == "asian") "asia" else if (it == "japanese") "japan" else it }
             .toSet()
 
+    /** Whether [name] holds what the player typed, whatever its case and accents: "pokemon x" finds "Pokémon X". */
+    fun found(name: String, typed: String): Boolean {
+        val q = typed.trim()
+        if (q.isEmpty() || name.contains(q, ignoreCase = true)) return true
+        val folded = fold(q)
+        return folded.isNotEmpty() && fold(name).contains(folded)
+    }
+
     /** Accents folded and lower case: "Pokémon" and "pokemon" are one word. */
     fun fold(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()

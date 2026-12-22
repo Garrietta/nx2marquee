@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.R
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.theme.NxLook
@@ -86,7 +87,7 @@ fun GamesPage(viewModel: GamesViewModel, searchSeq: Int) {
     }
     val shown = remember(items, query, system) {
         val q = query.trim()
-        items.filter { (system == null || systemNameOf(it) == system) && (q.isEmpty() || it.title.contains(q, ignoreCase = true)) }
+        items.filter { (system == null || systemNameOf(it) == system) && (q.isEmpty() || SwitchTitles.found(it.title, q)) }
     }
     LaunchedEffect(Unit) { snapshotFlow { query to system }.drop(1).collect { state.scrollToItem(0) } }
     BackHandler(enabled = query.isNotEmpty() || system != null) { query = ""; system = null }

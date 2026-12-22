@@ -10,6 +10,16 @@ import org.junit.Test
 class SwitchTitlesTest {
 
     @Test
+    fun `a search looks past case and accents`() {
+        assertTrue(SwitchTitles.found("Pokémon X", "pokemon x"))
+        assertTrue(SwitchTitles.found("Pokemon Omega Ruby", "POKÉMON"))
+        assertTrue(SwitchTitles.found("Mario Kart World", " kart "))
+        assertTrue(SwitchTitles.found("Anything", ""))
+        assertFalse(SwitchTitles.found("Pokémon X", "pokemon y"))
+        assertFalse(SwitchTitles.found("Celeste", "!"))
+    }
+
+    @Test
     fun `the title ID in brackets is found, upper-cased`() {
         assertEquals(listOf("01002B30028F6000"), SwitchTitles.titleIdsIn("Celeste [01002b30028f6000][v0].nsp"))
         assertEquals(listOf("01002B30028F6800"), SwitchTitles.titleIdsIn("Celeste [01002B30028F6800][v262144] (UPD).nsp"))

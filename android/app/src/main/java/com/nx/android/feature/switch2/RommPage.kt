@@ -87,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.R
 import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.components.loadCover
@@ -279,7 +280,7 @@ private fun RommBody(
             val q = query.trim()
             romm.games.filter { g ->
                 (platform.isEmpty() || g.platformName.ifBlank { g.platformSlug } == platform) &&
-                    (q.isEmpty() || g.name.contains(q, ignoreCase = true) || g.fileName.contains(q, ignoreCase = true))
+                    (q.isEmpty() || SwitchTitles.found(g.name, q) || g.fileName.contains(q, ignoreCase = true))
             }
         }
         if (shown.isEmpty()) {

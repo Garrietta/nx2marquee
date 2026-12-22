@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.core.ui.components.loadCover
 import androidx.lifecycle.ViewModel
 import com.nx.android.appstate.LibraryState
@@ -240,7 +241,7 @@ class GamesViewModel @Inject constructor(
 
     val shown: List<GameItem> by derivedStateOf {
         val q = query.trim()
-        items.filter { (group == ALL || it.group == group) && (q.isEmpty() || it.title.contains(q, ignoreCase = true)) }
+        items.filter { (group == ALL || it.group == group) && (q.isEmpty() || SwitchTitles.found(it.title, q)) }
     }
 
     val selected: GameItem? get() = shown.firstOrNull { it.key == selectedKey }

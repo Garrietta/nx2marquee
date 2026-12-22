@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.appstate.LibraryState
 import com.nx.android.data.PrefsStore
 import com.nx.android.data.discover.DiscoverRepository
@@ -288,7 +289,7 @@ class DiscoverViewModel @Inject constructor(
                         DiscoverFilter.HAS_FILES -> files.isNotEmpty() || snapshot.portMagnets[entry.game.key].orEmpty().isNotEmpty()
                         DiscoverFilter.READY -> files.isNotEmpty()
                     }
-                    passes && (q.isEmpty() || entry.game.title.contains(q, ignoreCase = true) ||
+                    passes && (q.isEmpty() || SwitchTitles.found(entry.game.title, q) ||
                         entry.game.platform.contains(q, ignoreCase = true) ||
                         entry.game.ports.any { it.title.contains(q, ignoreCase = true) })
                 }
