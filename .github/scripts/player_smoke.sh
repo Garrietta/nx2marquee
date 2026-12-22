@@ -106,10 +106,16 @@ PY
 adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded
 sleep 2
 adb shell am force-stop $pkg
+adb logcat -c
+adb shell am start -W -n $pkg/com.nx.android.MainActivity
+sleep 30
+shot home-phone
 # the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt)
-adb shell am start -n $pkg/com.nx.android.MainActivity --ei tab 3 > /dev/null
-sleep 60
+adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3
+sleep 45
 shot ports-phone
+echo "-- crashes so far:"; adb logcat -d -b crash | tail -80
+adb shell pidof $pkg || echo "the app is not running"
 adb shell input swipe 500 1500 500 700 300
 sleep 15
 shot ports-phone-scrolled
@@ -121,6 +127,7 @@ shot ports-tablet-dark
 adb shell wm size 2176x1812
 sleep 20
 shot ports-tablet-landscape
+echo "-- crashes at the end:"; adb logcat -d -b crash | tail -60
 adb shell wm size reset
 adb shell wm density reset
 adb shell cmd uimode night no
