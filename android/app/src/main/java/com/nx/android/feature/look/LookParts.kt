@@ -70,9 +70,11 @@ internal fun mediaOf(item: GameItem): ShelfMedia = ShelfMedias.tinted(ShelfMedia
 internal fun gameLine(item: GameItem): String {
     val ctx = LocalContext.current
     val played = RecentPlays.playedAt(ctx, item.key)?.let { at ->
-        stringResource(
+        val now = System.currentTimeMillis()
+        if (now - at < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.look_played_now)
+        else stringResource(
             R.string.home_played,
-            DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+            DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
         )
     }
     val system = systemNameOf(item)

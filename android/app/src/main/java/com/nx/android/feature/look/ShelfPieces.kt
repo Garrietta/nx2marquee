@@ -154,7 +154,7 @@ internal fun CaseFront(media: ShelfMedia, label: String, width: Dp, modifier: Mo
             .drawBehind {
                 val far = 12.dp.toPx()
                 drawRect(
-                    Brush.horizontalGradient(listOf(Color(0x73061019), Color(0x00061019)), startX = size.width, endX = size.width + far),
+                    Brush.horizontalGradient(listOf(Color(0x52061019), Color(0x00061019)), startX = size.width, endX = size.width + far),
                     Offset(size.width - 1f, 8.dp.toPx()), Size(far, size.height - 8.dp.toPx()),
                 )
             }
@@ -220,7 +220,9 @@ internal fun BoxScope.ShelfFace(viewModel: GamesViewModel, item: GameItem, width
 
 @Composable
 internal fun FaceWords(title: String, width: Dp, top: Dp = 0.dp, small: Boolean = false) {
-    val s = if (small) 10f else (width.value / 8f).coerceIn(12f, 26f)
+    // no larger than its longest word fits: a word is never cut in two
+    val word = title.split(' ', '-').maxOf { it.length }.coerceAtLeast(1)
+    val s = minOf(if (small) 10f else (width.value / 8f).coerceIn(12f, 26f), (width.value - 34f) / (word * 0.66f)).coerceAtLeast(8f)
     Text(
         title, color = Color.White, fontSize = s.sp, lineHeight = (s * 1.14f).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
         maxLines = if (small) 3 else 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = top),

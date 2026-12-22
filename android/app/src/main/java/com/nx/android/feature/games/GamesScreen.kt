@@ -127,6 +127,8 @@ fun GamesRoute(
     look: AppLook = AppLook.SWITCH2,
     /** A wide picture for a game that has one (the Spotlight look's backdrop). */
     wideArt: (GameItem) -> String? = { null },
+    /** The Spotlight home gives the app its colours (the Ports page, while it is up, its own game's). */
+    tinting: Boolean = true,
     shelfSort: ShelfSort = ShelfSort.CONSOLE,
     onShelfSort: (ShelfSort) -> Unit = {},
     shelfNav: ShelfNav = ShelfNav(),
@@ -156,7 +158,7 @@ fun GamesRoute(
     if (look != AppLook.SWITCH2 && viewModel.group != GamesViewModel.NX2ARM && viewModel.items.isNotEmpty()) {
         Box(Modifier.fillMaxSize()) {
             if (look == AppLook.SPOTLIGHT) SpotlightHome(
-                viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts, wideArt = wideArt,
+                viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts, wideArt = wideArt, tinting = tinting,
             ) else ShelfHome(
                 viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts,
                 sort = shelfSort, onSort = onShelfSort, nav = shelfNav,

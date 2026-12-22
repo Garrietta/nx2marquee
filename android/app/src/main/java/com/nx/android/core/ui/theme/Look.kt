@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.LookColors
@@ -86,7 +87,7 @@ internal fun lookTypography(base: Typography, look: AppLook): Typography {
         titleLarge = base.titleLarge.copy(fontFamily = f),
         titleMedium = base.titleMedium.copy(fontFamily = f),
         titleSmall = base.titleSmall.copy(fontFamily = f),
-        bodyLarge = base.bodyLarge.copy(fontFamily = f),
+        bodyLarge = base.bodyLarge.copy(fontFamily = f, letterSpacing = 0.sp),
         bodyMedium = base.bodyMedium.copy(fontFamily = f),
         bodySmall = base.bodySmall.copy(fontFamily = f),
         labelLarge = base.labelLarge.copy(fontFamily = f),

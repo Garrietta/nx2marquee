@@ -112,6 +112,7 @@ import com.nx.android.feature.look.ShelfNav
 import com.nx.android.feature.look.lookInsets
 import com.nx.android.feature.look.lookTopNav
 import com.nx.android.feature.look.placeOf
+import com.nx.android.feature.look.placesFloor
 import com.nx.android.feature.switch2.DockTarget
 import com.nx.android.feature.switch2.EdgeCover
 import com.nx.android.feature.switch2.HomeMenuActions
@@ -896,6 +897,7 @@ fun MainScreen(
                     active = homeOnTop,
                     look = look,
                     wideArt = wideArt,
+                    tinting = sheet != SwitchSheet.PORTS,
                     shelfSort = prefs.shelfSort,
                     onShelfSort = { prefs.writeShelfSort(it) },
                     shelfNav = shelfNav,
@@ -1090,7 +1092,7 @@ fun MainScreen(
                     .then(
                         if (classic) Modifier.dockFloor { 1f - sheetProgress.value }
                         else if (sheet == null && look == AppLook.SPOTLIGHT) Modifier
-                        else Modifier.dockFloor { 1f },
+                        else Modifier.placesFloor(),
                     )
             ) {
                 AnimatedVisibility(

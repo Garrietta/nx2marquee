@@ -1347,7 +1347,8 @@
     <string name="look_shelf_note">Your games as cases and cartridges on wooden shelves.</string>
     <string name="look_switch2">Switch 2</string>
     <string name="look_switch2_note">The rail and dock from before, light or dark.</string>
-    <string name="look_switch_to">Switch to %1$s</string>
+    <string name="look_switch_to">%1$s look</string>
+    <string name="look_played_now">Played just now</string>
     <string name="look_wordmark">Marquee</string>
     <string name="look_your_shelf">Your shelf</string>
     <string name="look_the_shop">The shop</string>

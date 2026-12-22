@@ -1343,7 +1343,8 @@
     <string name="look_shelf_note">把游戏盒和卡带摆在木架上。</string>
     <string name="look_switch2">Switch 2</string>
     <string name="look_switch2_note">原来的横排与底栏，可浅色或深色。</string>
-    <string name="look_switch_to">切换到%1$s</string>
+    <string name="look_switch_to">%1$s外观</string>
+    <string name="look_played_now">刚刚玩过</string>
     <string name="look_wordmark">Marquee</string>
     <string name="look_your_shelf">你的书架</string>
     <string name="look_the_shop">商店</string>

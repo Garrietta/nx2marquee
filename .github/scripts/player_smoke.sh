@@ -120,6 +120,8 @@ PY
   adb shell input tap ${at:-$2 $3}
 }
 adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded
+# these are the Switch 2 look's pages; the other looks have a walk of their own (looks_smoke.sh)
+adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do look --es look switch2
 sleep 2
 adb shell am force-stop $pkg
 adb logcat -c

@@ -205,7 +205,11 @@ private fun Shelves(
             }
         }
         // the picked game's shelf stays in sight on the tablet page (the arrows move past its foot)
-        if (!featured) LaunchedEffect(focusIdx, rows) {
+        var settled by remember { mutableIntStateOf(focusIdx) }
+        if (!featured) LaunchedEffect(focusIdx) {
+            // (not as the page opens: it opens at its top)
+            if (settled == focusIdx) return@LaunchedEffect
+            settled = focusIdx
             val at = rows.indexOfFirst { focusIdx in it.games }
             if (at < 0) return@LaunchedEffect
             val info = list.layoutInfo

@@ -50,6 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -186,7 +190,7 @@ fun LookHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // the wordmark gives way first: the places matter more than the app's name
-        val titleShown = shelf || !topNav || layout.widthDp >= 780f
+        val titleShown = !topNav || layout.widthDp >= if (shelf) 840f else 780f
         if (titleShown) {
             Text(
                 headerTitle(look, page),
@@ -260,6 +264,17 @@ private fun DownloadsPill(look: AppLook, downloads: List<DownloadProgress>, onCl
     }
 }
 
+/** The ground under those places: the page fades out just over them, so nothing shows through their words. */
+fun Modifier.placesFloor(): Modifier = drawBehind {
+    val ground = NxPalette.Background
+    val melt = 22.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = -melt, endY = 0f),
+        Offset(0f, -melt), Size(size.width, melt),
+    )
+    drawRect(ground)
+}
+
 /** The places at the foot of a narrow upright window. */
 @Composable
 fun LookBottomNav(look: AppLook, page: SwitchSheet?, navFocus: Int?, onPlace: (LookPlace) -> Unit, modifier: Modifier = Modifier) {
@@ -300,7 +315,7 @@ private fun PlacePill(look: AppLook, label: String, chosen: Boolean, focused: Bo
             .then(if (focused) Modifier.border(3.dp, NxPalette.Accent, shape) else Modifier)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = chosen }
-            .padding(horizontal = 17.dp),
+            .padding(horizontal = if (lookTopNav(LocalWindowLayout.current)) 14.dp else 17.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

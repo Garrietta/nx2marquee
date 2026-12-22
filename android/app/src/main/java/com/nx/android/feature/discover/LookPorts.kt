@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -259,7 +260,7 @@ private fun FeatureWords(viewModel: DiscoverViewModel, entry: DiscoverEntry, tal
                 FitTitle(entry.name, max = if (narrow) 40 else 54, min = 26, lines = if (layout.short) 1 else 2, width = room, style = TextStyle(shadow = shade))
                 Text(
                     "${viewModel.platformName(entry.platformId)} · ${stateWord(viewModel, entry)}", color = Color.White, fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = shade),
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = shade),
                 )
             }
         }

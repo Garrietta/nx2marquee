@@ -70,7 +70,7 @@ adb shell wm size 1838x2442; sleep 8; shot a11-spotlight-inner-upright
 $recv look --es look shelf > /dev/null; sleep 4; shot b9-shelf-inner-upright
 adb shell wm size 2442x1838; sleep 8; shot b1-shelf-inner
 tap "A to Z"; sleep 3; shot b2-shelf-inner-az
-tap "By console"; sleep 1
+tap "By console"; sleep 1; adb shell input swipe 500 1300 500 700 300; sleep 3; shot b2b-shelf-inner-down
 tap Shop; sleep 14; shot b3-shop-inner
 tap Shelf; sleep 2
 adb shell wm size 1248x1972; sleep 8; shot b4-shelf-cover

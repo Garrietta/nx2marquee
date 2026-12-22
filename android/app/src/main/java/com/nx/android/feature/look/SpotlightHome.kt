@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +55,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -93,6 +95,7 @@ import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.domain.look.LookColors
+import com.nx.android.domain.look.LookTint
 import com.nx.android.feature.games.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.switch2.ArtFace
@@ -133,6 +136,7 @@ private sealed interface Scene {
  * A swipe over the art (up and down, or sideways) goes to the next game or the one before; a tap on the focused tile
  * plays it, on another brings it forward; a long press opens a game's options.
  *
+ * @param tinting the app takes this home's colours (not while the Ports page has it in its own game's)
  * @param wideArt a wide picture for a game that has one (a port's or a Switch game's key art), else its cover is used
  */
 @Composable
@@ -144,6 +148,7 @@ fun SpotlightHome(
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
     wideArt: (GameItem) -> String?,
+    tinting: Boolean = true,
 ) {
     val entries = RecentPlays.rememberEntries(viewModel.items)
     val last = (entries.size - 1).coerceAtLeast(0)
@@ -190,7 +195,7 @@ fun SpotlightHome(
             if (value != entry) delay(130)
             value = entry
         }
-        Backdrop(viewModel, (settled as? RecentPlays.RailEntry.Game)?.item, wideArt, wide, ground = { ground })
+        Backdrop(viewModel, (settled as? RecentPlays.RailEntry.Game)?.item, wideArt, wide, tinting, ground = { ground })
 
         Column(Modifier.fillMaxSize().padding(top = shell.top, bottom = shell.bottom)) {
             Box(
@@ -258,7 +263,7 @@ private fun Words(
         )
         Text(
             line, color = Color.White.copy(alpha = 0.92f), fontSize = if (narrow) 15.sp else 17.sp, fontWeight = FontWeight.Medium,
-            maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = shade),
+            maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = shade),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val h = if (short) 48.dp else 56.dp
@@ -392,7 +397,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.TileFace(viewModel: Gam
  * ground rises over its foot, where the words and the strip are.
  */
 @Composable
-private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, wide: Boolean, ground: () -> Color) {
+private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, wide: Boolean, tinting: Boolean, ground: () -> Color) {
     val path = item?.let { wideArt(it) } ?: item?.let { viewModel.infoOf(it)?.art }
     val pkg = when (item) {
         is GameItem.App -> item.game.packageName
@@ -401,6 +406,9 @@ private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameI
     }
     val known = viewModel.artReady
     val key = Triple(item?.key, path, known)
+    var own by remember { mutableStateOf<LookTint?>(null) }
+    // again when the player comes back from the Ports page, which had the app in its own game's colours
+    LaunchedEffect(own, tinting) { if (tinting) own?.let(NxLook::tintFrom) }
     val scene by produceState<Pair<Any, Scene>>(key to Scene.Empty, key) {
         val image = path?.let { cachedCover(it)?.takeIf { c -> maxOf(c.width, c.height) >= 900 } ?: loadCover(it, BACKDROP_PX) }
         val next: Scene = when {
@@ -412,7 +420,7 @@ private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameI
         value = key to next
         val source = when (next) { is Scene.Art -> next.image; is Scene.AppIcon -> next.image; else -> null }
         if (source != null || next == Scene.Plain) {
-            NxLook.tintFrom(source?.let { withContext(Dispatchers.Default) { samplePixels(it)?.let(LookColors::of) } } ?: LookColors.DEFAULT)
+            own = source?.let { withContext(Dispatchers.Default) { samplePixels(it)?.let(LookColors::of) } } ?: LookColors.DEFAULT
         }
     }
     AnimatedContent(

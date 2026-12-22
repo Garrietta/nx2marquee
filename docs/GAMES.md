@@ -10,6 +10,8 @@ the other chips opens it there.
 
 ## The home screen (Switch 2 style)
 
+This is the *Switch 2* look; the *Spotlight* and *Shelf* looks have homes of their own ([LOOKS.md](LOOKS.md)).
+
 The tab opens as a Switch-style home (`feature/switch2/`): a header under the real status bar, one
 rail of game-case cards (the Switch 2 case's 104 × 170 mm face), and a dock of four circles (Builds,
 Ports, Community, Settings) floating over the bottom. The submenus open as sheets over the home.
