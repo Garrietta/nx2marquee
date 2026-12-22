@@ -35,7 +35,7 @@ class NxApp : Application() {
         }
     }
 
-    /** The libraries the home shows, built now, off the main thread: their kept lists are read before the home draws. */
+    /** The libraries the home shows, built before the first frame: their kept lists are on the way as it draws. */
     @dagger.hilt.EntryPoint
     @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
     interface Catalog {
@@ -44,14 +44,17 @@ class NxApp : Application() {
         fun romm(): com.nx.android.data.catalog.RommLibrary
     }
 
+    /**
+     * On the main thread: the constructors only read settings (each reads its files on its own IO coroutine), and
+     * their Compose state has to exist before the first composition starts - made on another thread while it runs,
+     * it is newer than the composition's snapshot, and reading it there throws.
+     */
     private fun warmCatalog() {
-        Thread({
-            runCatching {
-                val c = dagger.hilt.android.EntryPointAccessors.fromApplication(this, Catalog::class.java)
-                c.roms()
-                c.art()
-                c.romm()
-            }
-        }, "warm-catalog").start()
+        runCatching {
+            val c = dagger.hilt.android.EntryPointAccessors.fromApplication(this, Catalog::class.java)
+            c.roms()
+            c.art()
+            c.romm()
+        }
     }
 }

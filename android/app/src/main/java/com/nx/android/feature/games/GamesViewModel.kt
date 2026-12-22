@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import com.nx.android.core.ui.components.loadCover
 import androidx.lifecycle.ViewModel
 import com.nx.android.appstate.LibraryState
 import com.nx.android.data.PrefsStore
@@ -123,6 +125,8 @@ class GamesViewModel @Inject constructor(
     companion object {
         /** The names the player gave games (a JSON object: game key -> name). */
         private const val NAMES = "catalog.names"
+        /** The long side a home cover is decoded at. */
+        const val COVER_PX = 720
         const val ALL = "all"
         const val NX2ARM = "nx2arm"
         const val ANDROID = "android"
@@ -194,15 +198,6 @@ class GamesViewModel @Inject constructor(
     private fun refreshPeanuts() {
         viewModelScope.launch {
             peanutsGames = withContext(Dispatchers.IO) { runCatching { PeanutsEmbed.games(ctx) }.getOrDefault(emptyList()) }
-        }
-    }
-
-    init {
-        refreshPeanuts()
-        // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
-        viewModelScope.launch {
-            androidx.compose.runtime.snapshotFlow { art.ready && items.isNotEmpty() }.first { it }
-            for (item in items.take(16)) art.info[item.artKey]?.art?.let { com.nx.android.core.ui.components.loadCover(it, 720) }
         }
     }
 
@@ -308,5 +303,17 @@ class GamesViewModel @Inject constructor(
         if (word == null) return
         notice = word
         noticeSeq++
+    }
+
+    // Last in the class on purpose: a coroutine started here runs at once, up to its first wait, before the
+    // constructor goes on. Above [items] it read a property that was not there yet when the kept art was in first,
+    // and the app closed as it opened.
+    init {
+        refreshPeanuts()
+        // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
+        viewModelScope.launch {
+            snapshotFlow { art.ready && items.isNotEmpty() }.first { it }
+            for (item in items.take(16)) art.info[item.artKey]?.art?.let { loadCover(it, COVER_PX) }
+        }
     }
 }
