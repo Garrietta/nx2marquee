@@ -476,7 +476,8 @@ private fun StackRail(
                         viewModel, entry, index, focusIdx, railFocused, cardW, cardH,
                         onFocusChange, onLaunch, onOpenPorts, titleAbove = false, icons = icons,
                     )
-                    Spacer(Modifier.width(18.dp))
+                    // clear of the focused case's zoom and its ring
+                    Spacer(Modifier.width(26.dp))
                     FloatingInfo(viewModel, entry, focused, cardH, onLaunch, onOpenPorts)
                 }
             }

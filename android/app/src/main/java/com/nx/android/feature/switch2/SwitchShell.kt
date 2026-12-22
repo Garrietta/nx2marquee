@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -222,7 +223,9 @@ fun ComponentActivity.applySwitchSystemBars(dark: Boolean) {
 @Composable
 fun SwitchSystemBars(dark: Boolean) {
     val view = LocalView.current
-    LaunchedEffect(dark) {
+    // again when the window changes too: folding or unfolding hands the bars back their own colours
+    val window = androidx.compose.ui.platform.LocalConfiguration.current
+    LaunchedEffect(dark, window) {
         (view.context.findActivity() as? ComponentActivity)?.applySwitchSystemBars(dark)
     }
 }
@@ -649,6 +652,9 @@ private fun DockCircle(
 
 // ---- the sheets -----------------------------------------------------------------------------------------
 
+/** A sheet's own top bar: its colour, its name and the buttons at its end; the Home pill stands at its start. */
+class SheetBar(val color: Color, val title: String, val actions: @Composable RowScope.() -> Unit)
+
 /**
  * The submenus' sheet: it slides up over the home (which blurs and dims behind it), rides just under
  * the status bar with rounded top corners, and runs under the dock to the bottom of the window — its
@@ -662,6 +668,8 @@ private fun DockCircle(
 fun SwitchSheetHost(
     sheet: SwitchSheet?,
     onHome: () -> Unit,
+    /** A page whose top is a bar of its own colour (the Ports store); null: the plain grip. */
+    bar: @Composable (SwitchSheet) -> SheetBar? = { null },
     underlay: @Composable BoxScope.(SwitchSheet) -> Unit = {},
     content: @Composable (SwitchSheet) -> Unit,
 ) {
@@ -713,6 +721,7 @@ fun SwitchSheetHost(
                         SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS -> null
                     },
                     onHome = { view.switchTap(); onHome() },
+                    bar = bar(page),
                     modifier = Modifier.draggable(
                         state = dragState,
                         orientation = Orientation.Vertical,
@@ -763,9 +772,10 @@ fun SwitchSheetHost(
  * page's name when the page has no title bar of its own.
  */
 @Composable
-private fun SheetGrip(title: String?, onHome: () -> Unit, modifier: Modifier = Modifier) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    Box(modifier.fillMaxWidth().height(52.dp)) {
+private fun SheetGrip(title: String?, onHome: () -> Unit, modifier: Modifier = Modifier, bar: SheetBar? = null) {
+    val ink = if (bar != null) Color.White else MaterialTheme.colorScheme.onBackground
+    val ground = if (bar != null) Modifier.background(bar.color) else Modifier
+    Box(modifier.fillMaxWidth().then(ground).height(if (bar != null) 58.dp else 52.dp)) {
         Box(
             Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(width = 38.dp, height = 5.dp)
                 .clip(RoundedCornerShape(50)).background(ink.copy(alpha = 0.2f)),
@@ -775,7 +785,7 @@ private fun SheetGrip(title: String?, onHome: () -> Unit, modifier: Modifier = M
                 .align(Alignment.CenterStart)
                 .padding(start = 14.dp, top = 6.dp)
                 .clip(RoundedCornerShape(50))
-                .background(ink.copy(alpha = 0.07f))
+                .background(ink.copy(alpha = if (bar != null) 0.2f else 0.07f))
                 .clickable(role = Role.Button, onClick = onHome)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -784,14 +794,23 @@ private fun SheetGrip(title: String?, onHome: () -> Unit, modifier: Modifier = M
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.home_go_home), style = MaterialTheme.typography.labelLarge, color = ink)
         }
-        if (title != null) {
+        if (bar != null) {
+            Row(
+                Modifier.align(Alignment.CenterEnd).padding(end = 6.dp, top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = bar.actions,
+            )
+        }
+        val name = bar?.title ?: title
+        // the bar's name sits between the Home pill and the actions: only where there is room for it
+        if (name != null && (bar == null || LocalWindowLayout.current.widthDp >= 440f)) {
             Text(
-                title,
+                name,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = ink,
                 maxLines = 1,
-                modifier = Modifier.align(Alignment.Center).padding(top = 8.dp),
+                modifier = Modifier.align(Alignment.Center).padding(top = 6.dp),
             )
         }
     }

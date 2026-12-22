@@ -1311,7 +1311,8 @@
     <string name="store_all_games">All games</string>
     <string name="store_systems">Systems</string>
     <string name="store_choose_systems">Choose systems</string>
-    <string name="store_hidden">%1$d hidden · Choose systems</string>
+    <string name="store_hidden">%1$d hidden</string>
+    <string name="store_summary">%1$d games · %2$d with your files</string>
     <string name="store_ports_count">%1$d ports</string>
     <string name="store_tag_library">In library</string>
     <string name="store_tag_play">Ready to play</string>

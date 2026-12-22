@@ -185,7 +185,7 @@
     <string name="set_theme_note">白色或黑色，整个 App 都跟着变。</string>
     <string name="home_all_ports">全部游戏</string>
     <string name="home_remove_from_home">从主页移除</string>
-    <string name="home_removed_toast">已从主页移除，仍可在移植页找到</string>
+    <string name="home_removed_toast">已从主页移除，可在 设置 › 游戏 里重新显示</string>
     <string name="home_launching">正在启动…</string>
     <string name="home_go_home">主页</string>
     <string name="home_open">打开</string>
@@ -1308,7 +1308,8 @@
     <string name="store_all_games">全部游戏</string>
     <string name="store_systems">平台</string>
     <string name="store_choose_systems">选择平台</string>
-    <string name="store_hidden">已隐藏 %1$d 个 · 选择平台</string>
+    <string name="store_hidden">已隐藏 %1$d 个</string>
+    <string name="store_summary">%1$d 个游戏 · %2$d 个有你的文件</string>
     <string name="store_ports_count">%1$d 个移植</string>
     <string name="store_tag_library">已在游戏库</string>
     <string name="store_tag_play">可以开玩</string>

@@ -87,8 +87,9 @@ class PiSessionCatalogTest {
         val dir = File(home, ".pi/agent/sessions/--x--")
         session(dir, "2026-11-22T10-33-53-596Z_a.jsonl")
         val title = PiSessionCatalog(home).list().first().title
-        assertTrue(title.contains("11-22"))
-        assertTrue(title.contains("18:33"))   // 文件名里是 UTC，转成本地时间
+        // the file's name is in UTC, the title in the phone's own time, wherever the test runs
+        val local = java.time.Instant.parse("2026-11-22T10:33:53Z").atZone(java.time.ZoneId.systemDefault())
+        assertTrue(title.contains(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").format(local)))
     }
 
     @Test

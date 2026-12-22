@@ -864,6 +864,15 @@ fun MainScreen(
             SwitchSheetHost(
                 sheet = sheet,
                 onHome = { goHome() },
+                // the Ports store's own bar: the eShop's red, or the chosen system's maker's colour
+                bar = { page ->
+                    if (page != SwitchSheet.PORTS) null
+                    else com.nx.android.feature.discover.storeBar(
+                        discoverViewModel,
+                        onOpenSystems = { settingsSection = SettingsSection.PORTS; settingsOpen = true },
+                        onOpenSources = { settingsSection = SettingsSection.SOURCES; settingsOpen = true },
+                    )
+                },
                 // Basic Black keeps the selected game's art behind the submenus, as it always had
                 underlay = { if (dark) HeroBackground(lib.visible().getOrNull(lib.heroIndex)) },
             ) { page ->

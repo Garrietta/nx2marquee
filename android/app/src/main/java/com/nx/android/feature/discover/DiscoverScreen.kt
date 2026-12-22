@@ -18,17 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -76,8 +77,9 @@ import java.io.File
  * each: the files on this phone, in their own Premiumize cloud and on their own server.
  *
  * It lays itself out for the screen ([LocalWindowLayout]): on a tablet-size screen (the shorter side at
- * least 600 dp: the unfolded phone or a tablet, either way up) a side bar with the store's red head, the
- * lists and the systems; on the folded phone a top bar with the same as rows of chips. A card opens the
+ * least 600 dp: the unfolded phone or a tablet, either way up) a side bar with the lists and the systems; on
+ * the folded phone the same as two rows of chips that scroll away with the page. Over both, the sheet's top row
+ * is the store's bar ([storeBar]: red, or the chosen system's colour). A card opens the
  * game in the cards' place (its art on top, then what the page can do with it); Back returns to the cards.
  * The sources themselves are set in Settings > Game sources, the systems in Settings > Ports.
  *
@@ -132,18 +134,16 @@ private fun DiscoverScreen(
     val shown = viewModel.shown
     val selected = viewModel.selected
     val gridState = rememberLazyGridState()
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // the rows above the cards that scroll with them: the summary, and on the phone the two rows of chips
+    val heads = if (tablet) 1 else 3
     // the cards per row (the grid works it out from its width): the gamepad's up and down move by a row
     var columns by remember { mutableIntStateOf(1) }
     val showingDetail = viewModel.detailOpen && selected != null
+    BackHandler(enabled = !showingDetail && (viewModel.searchOpen || viewModel.query.isNotEmpty())) { viewModel.closeSearch() }
     BackHandler(enabled = showingDetail) { viewModel.closeDetail() }
-    BackHandler(enabled = !showingDetail && searchOpen) {
-        viewModel.query = ""
-        searchOpen = false
-    }
     val chooseFilter: (DiscoverFilter) -> Unit = { f ->
         viewModel.filter = f
-        if (viewModel.query.isEmpty()) searchOpen = false
+        viewModel.closeSearch()
         viewModel.closeDetail()
     }
 
@@ -169,14 +169,20 @@ private fun DiscoverScreen(
             else -> {}
         }
     }
-    // the selected card stays in sight when the gamepad moves it
-    LaunchedEffect(selected?.key, showingDetail) {
-        if (showingDetail) return@LaunchedEffect
-        val index = shown.indexOfFirst { it.key == selected?.key }
-        val visible = gridState.layoutInfo.visibleItemsInfo
-        if (index >= 0 && visible.isNotEmpty() && (index < visible.first().index || index > visible.last().index)) {
-            gridState.animateScrollToItem(index)
-        }
+    // the card the gamepad is on stays in sight (whole: not only its edge)
+    LaunchedEffect(viewModel.selectedId, viewModel.padFocus) {
+        if (!viewModel.padFocus || viewModel.detailOpen) return@LaunchedEffect
+        val index = shown.indexOfFirst { it.key == viewModel.selectedId }
+        if (index < 0) return@LaunchedEffect
+        val info = gridState.layoutInfo
+        val card = info.visibleItemsInfo.firstOrNull { it.index == index + heads }
+        val inSight = card != null && card.offset.y >= info.viewportStartOffset &&
+            card.offset.y + card.size.height <= info.viewportEndOffset
+        if (!inSight) gridState.animateScrollToItem(index + heads)
+    }
+    // another list, system or search starts at its top
+    LaunchedEffect(gridState) {
+        snapshotFlow { Triple(viewModel.filter, viewModel.platform, viewModel.query) }.drop(1).collect { gridState.scrollToItem(0) }
     }
     // the art of the list in the background, the cards on screen first (once the scrolling rests)
     LaunchedEffect(gridState, shown, viewModel.artReady) {
@@ -184,49 +190,63 @@ private fun DiscoverScreen(
         // again once the addresses of the Switch games' store art are in
         snapshotFlow { gridState.firstVisibleItemIndex to viewModel.storeArtKnown }.collectLatest { (first, _) ->
             delay(600)
-            viewModel.artInBackground(first)
+            viewModel.artInBackground((first - heads).coerceAtLeast(0))
         }
     }
 
     val content = @Composable { modifier: Modifier ->
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(if (layout.short) 8.dp else 10.dp)) {
+        Column(modifier) {
             if (showingDetail) {
                 StoreDetail(viewModel, selected!!, onPort, onOpenSources, onOpenInLibrary, banner = !layout.short)
                 return@Column
             }
-            if (tablet && (searchOpen || viewModel.query.isNotEmpty())) {
+            if (viewModel.searchOpen || viewModel.query.isNotEmpty()) {
                 StoreSearchField(
                     viewModel,
-                    Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
-                    onClose = { viewModel.query = ""; searchOpen = false },
+                    Modifier.fillMaxWidth().padding(top = 10.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+                    onClose = { viewModel.closeSearch() },
                 )
             }
-            SummaryLine(viewModel, onOpenSources, onOpenSystems)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val spacing = 14.dp
-                val min = if (tablet) 260.dp else 290.dp
+                // two across on the unfolded phone, either way up; three or four on a tablet
+                val min = if (!tablet) 290.dp else if (maxWidth < 600.dp) 190.dp else 250.dp
                 val fit = (((maxWidth + spacing) / (min + spacing)).toInt()).coerceIn(1, 4)
                 LaunchedEffect(fit) { columns = fit }
-                when {
-                    viewModel.loading -> Hint(stringResource(R.string.discover_loading))
-                    viewModel.entries.isEmpty() -> Hint(stringResource(R.string.builds_game_list_empty))
-                    shown.isEmpty() -> Hint(stringResource(R.string.discover_no_match))
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(fit),
-                        state = gridState,
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalArrangement = Arrangement.spacedBy(spacing),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp, start = 2.dp, end = 2.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(shown, key = { it.key }) { entry ->
-                            StoreCard(
-                                viewModel = viewModel,
-                                entry = entry,
-                                focused = viewModel.padFocus && entry.key == selected?.key,
-                                onClick = { viewModel.select(entry.key) },
-                            )
-                        }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(fit),
+                    state = gridState,
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp, start = 2.dp, end = 2.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                    if (!tablet) {
+                        item(key = "lists", span = whole) { StoreListChips(viewModel, chooseFilter) }
+                        item(key = "systems", span = whole) { StoreSystemChips(viewModel) }
+                    }
+                    item(key = "summary", span = whole) { SummaryLine(viewModel, onOpenSources, onOpenSystems) }
+                    if (shown.isEmpty()) item(key = "nothing", span = whole) {
+                        Hint(
+                            stringResource(
+                                when {
+                                    viewModel.loading -> R.string.discover_loading
+                                    viewModel.entries.isEmpty() -> R.string.builds_game_list_empty
+                                    else -> R.string.discover_no_match
+                                },
+                            ),
+                            Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                    items(shown, key = { it.key }) { entry ->
+                        StoreCard(
+                            viewModel = viewModel,
+                            entry = entry,
+                            focused = viewModel.padFocus && entry.key == selected?.key,
+                            onClick = { viewModel.select(entry.key) },
+                        )
                     }
                 }
             }
@@ -237,32 +257,16 @@ private fun DiscoverScreen(
         Row(Modifier.fillMaxSize()) {
             StoreRail(
                 viewModel = viewModel,
-                searchOpen = searchOpen,
-                onSearch = { searchOpen = true; viewModel.closeDetail() },
+                onSearch = { viewModel.searchOpen = true; viewModel.closeDetail() },
                 onFilter = chooseFilter,
                 onOpenSystems = onOpenSystems,
-                onOpenSources = onOpenSources,
+                modifier = Modifier.width(if (layout.widthDp < 840f) 204.dp else 236.dp),
             )
             Box(Modifier.fillMaxHeight().width(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            content(Modifier.weight(1f).fillMaxHeight().padding(start = 20.dp, end = layout.gutter, top = 14.dp))
+            content(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 16.dp))
         }
     } else {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = layout.gutter, vertical = if (layout.short) 6.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!showingDetail) {
-                StoreTopBar(
-                    viewModel = viewModel,
-                    searchOpen = searchOpen,
-                    onSearchOpen = { searchOpen = it },
-                    onFilter = chooseFilter,
-                    onOpenSystems = onOpenSystems,
-                    onOpenSources = onOpenSources,
-                )
-            }
-            content(Modifier.fillMaxWidth().weight(1f))
-        }
+        content(Modifier.fillMaxSize().padding(horizontal = layout.gutter))
     }
 }
 
@@ -307,51 +311,44 @@ private fun StoreDetail(
 }
 
 /**
- * The counts, a word for every source that gave no list (a tap on it opens the sources), and the games the
- * systems the player turned off hide (a tap opens Settings > Ports).
+ * How many games the page has and how many the player has files for, the games the systems they turned off hide (a tap
+ * opens Settings > Ports); under it, only when there is something to say, a source that gave no list, or the way to add
+ * the first one (a tap opens the sources).
  */
 @Composable
 private fun SummaryLine(viewModel: DiscoverViewModel, onOpenSources: () -> Unit, onOpenSystems: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Hint(
-            stringResource(R.string.discover_summary, viewModel.entries.size, viewModel.ported, viewModel.withFiles),
-            Modifier.weight(1f),
-        )
-        val failed = viewModel.snapshot.statuses.filter { it.error != null }
-        for (s in failed.take(2)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "${statusName(s)}: ${stringResource(errorLabel(s.error))}",
+                stringResource(R.string.store_summary, viewModel.shown.size, viewModel.withFiles),
                 style = MaterialTheme.typography.bodySmall,
-                color = NxPalette.Danger,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(onClick = onOpenSources),
+                modifier = Modifier.weight(1f),
             )
+            if (viewModel.hiddenGames > 0) SummaryLink(stringResource(R.string.store_hidden, viewModel.hiddenGames), NxPalette.Accent, onOpenSystems)
         }
-        if (viewModel.hiddenGames > 0) {
-            Text(
-                stringResource(R.string.store_hidden, viewModel.hiddenGames),
-                style = MaterialTheme.typography.bodySmall,
-                color = NxPalette.Accent,
-                fontSize = 12.sp,
-                maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenSystems)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+        for (s in viewModel.snapshot.statuses.filter { it.error != null }.take(2)) {
+            SummaryLink("${statusName(s)}: ${stringResource(errorLabel(s.error))}", NxPalette.Danger, onOpenSources)
         }
-        if (!viewModel.hasSources) {
-            Text(
-                stringResource(R.string.discover_add_sources),
-                style = MaterialTheme.typography.bodySmall,
-                color = NxPalette.Brand,
-                fontSize = 12.sp,
-                maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenSources)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
+        if (!viewModel.hasSources) SummaryLink(stringResource(R.string.discover_add_sources), NxPalette.Brand, onOpenSources)
     }
+}
+
+@Composable
+private fun SummaryLink(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(vertical = 4.dp),
+    )
 }
 
 /** The selected game's detail: a Switch game's ([GameDetail]) or a port game's ([PortGameDetail]). */

@@ -131,7 +131,7 @@ shot home-cover
 # the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt); the app is open already, as when a
 # notification is tapped
 adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3
-sleep 50
+sleep 60
 shot ports-cover
 adb shell input swipe 600 1500 600 600 300
 sleep 12
@@ -152,7 +152,7 @@ adb shell input keyevent BACK; sleep 3
 adb shell wm size 1812x2176
 sleep 15
 shot ports-inner-dark
-adb shell input tap 1100 900
+adb shell input tap 900 900
 sleep 6
 shot ports-inner-game-dark
 adb shell input keyevent BACK; sleep 2
@@ -160,14 +160,14 @@ adb shell cmd uimode night no
 adb shell wm size 2176x1812
 sleep 15
 shot ports-inner-side
-tap "PlayStation" 300 900
-sleep 4
+tap "Xbox 360" 300 1300
+sleep 12
 shot ports-inner-side-system
 adb shell input keyevent BACK; sleep 5
 shot home-inner-side
 echo "-- crashes:"; adb logcat -d -b crash | tail -80
 adb shell pidof $pkg || echo "the app is not running"
-echo "-- the catalog's own notes:"; adb shell cat /sdcard/Marquee/Logs/library.log | grep -E "ports:|store art|art fetch" | tail -8
+echo "-- the catalog's own notes:"; adb shell cat /sdcard/Marquee/Logs/library.log | grep -E "ports:|store art|art fetch" | tail -20
 adb shell wm size reset
 adb shell wm density reset
 adb shell ls -la /data/user/0/$pkg/files/catalog/port-art 2>/dev/null | head -3

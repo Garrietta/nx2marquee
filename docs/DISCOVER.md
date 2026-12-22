@@ -37,10 +37,13 @@ The page (the *Ports* circle of the dock) is a storefront after the Switch 2's e
   (`GameArt.fetchQuietly`). Cards on screen are fetched first on any network; the rest of the list in
   the background on Wi-Fi only. A picture the network kept from coming is asked for again after a
   minute, one no host has after six hours. A game with no art shows its name on its maker's colour.
-- **The layout**: on a tablet-size screen (the shorter side at least 600 dp: the unfolded phone or a
-  tablet, either way up) a side bar with the store's head (red, or the chosen system's maker's colour), *Search*, the lists, the systems with
-  their counts, and at its foot *Choose systems*, the sources and refresh; on the folded phone a red
-  top bar (search, refresh, systems, sources) with the lists and the systems as chips under it.
+- **The layout**: the sheet's top row is the store's bar, in red or the chosen system's maker's colour:
+  Home, the page's name, and the search, refresh, systems and sources. On a tablet-size screen (the
+  shorter side at least 600 dp: the unfolded phone or a tablet, either way up) a side bar under it has
+  *Search*, the lists and the systems with their counts, and the cards go two across on the unfolded
+  phone, up to four on a tablet. On the folded phone the lists and the systems are two rows of chips that
+  scroll away with the cards. *All games* opens with what the player can port or play now, then what
+  they have files for, then the rest by name.
 - **Systems** (Settings > Ports, `PortSystemsSection.kt`): every system the catalog has, by maker,
   each with a switch. Out of the box every Nintendo system, the PlayStation consoles (1 to 5, not the
   PSP or Vita) and every Xbox are on, the rest off (`domain/ports/PortSystems.kt`); a system the

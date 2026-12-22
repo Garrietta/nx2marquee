@@ -217,7 +217,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                             if (i < sections.lastIndex) {
                                 HorizontalDivider(
                                     Modifier.padding(start = 14.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
                                 )
                             }
                         }
@@ -404,10 +404,10 @@ private fun AboutSection(
 
     // 版本号点一下去 GitHub 仓库
     InfoRow(title = stringResource(R.string.set_version), value = actions.version(), onClick = { openRepo(ctx) })
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // 有没有新版本：玩家自己查一次，结果当场摆出来
     UpdateCheckRow(update)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // 界面语言：玩家选的那个，没选就是跟随系统。换了立刻生效（整棵树读的资源换一份）
     val modes = AppLocale.Mode.entries.toList()
     ChoiceRow(
@@ -417,7 +417,7 @@ private fun AboutSection(
         onPrev = { locale.pick(step(modes, locale.mode, -1)) },
         onNext = { locale.pick(step(modes, locale.mode, +1)) },
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // 主题：Basic White 或 Basic Black，整个 App 都跟着变（Switch 主页的那两套）
     val themeModes = SwitchThemeMode.entries.toList()
     ChoiceRow(
@@ -427,7 +427,7 @@ private fun AboutSection(
         onPrev = { onThemeMode(step(themeModes, themeMode, -1)) },
         onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // nx2marquee: the home's game tiles, upright game boxes or squircle icons
     val tileStyles = listOf("box", "icon")
     ChoiceRow(
@@ -437,7 +437,7 @@ private fun AboutSection(
         onPrev = { onTileStyle(step(tileStyles, tileStyle, -1)) },
         onNext = { onTileStyle(step(tileStyles, tileStyle, +1)) },
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // the home's focus ring: the Switch 2's colour sweep, or the red halo
     val focusStyles = listOf("switch2", "red")
     ChoiceRow(
@@ -446,7 +446,7 @@ private fun AboutSection(
         onPrev = { onFocusStyle(step(focusStyles, focusStyle, -1)) },
         onNext = { onFocusStyle(step(focusStyles, focusStyle, +1)) },
     )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // 私有目录交给文件管理器：系统文档提供器把 App 的目录挂成一个根，玩家能在文件管理器里
     // 看见运行时、存档、日志，也能自己改。关掉它，那一个根就消失。
     SwitchRow(

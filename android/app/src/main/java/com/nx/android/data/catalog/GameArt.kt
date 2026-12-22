@@ -485,7 +485,8 @@ class GameArt @Inject constructor(
             PosterHit(im.url, im.thumb, im.title.ifBlank { name }, WebImages.SOURCE, im.width, im.height)
         }
         if (web.isNotEmpty()) reached = true
-        val hits = (if (rom) grid + steam else steam + grid) + web
+        // one picture found twice would be the same key twice in the picker's grid, which closes the app
+        val hits = ((if (rom) grid + steam else steam + grid) + web).distinctBy { it.source + it.url }
         val gate = Semaphore(6)
         val thumbs = coroutineScope {
             hits.map { hit ->

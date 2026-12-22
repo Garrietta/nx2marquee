@@ -62,6 +62,12 @@ object PortSystems {
         }
     }
 
+    /** What a game is listed under: its name without the marks and the article before it ("'Splosion Man" under S). */
+    fun sortName(name: String): String {
+        val n = name.lowercase().trimStart { !it.isLetterOrDigit() }
+        return n.removePrefix("the ").ifEmpty { name.lowercase() }
+    }
+
     /**
      * The systems in the order Settings lists them: Nintendo, PlayStation, Xbox, then the rest; within a maker by
      * name.

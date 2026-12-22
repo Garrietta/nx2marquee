@@ -166,7 +166,7 @@ private fun FaqGroupSection(group: FaqGroup, open: String?, onToggle: (String) -
         GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = 0.dp) {
             group.entries.forEachIndexed { i, entry ->
                 if (i > 0) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 val id = "${group.key}/$i"
                 FaqRow(entry, open == id) { onToggle(id) }

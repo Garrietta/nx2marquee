@@ -47,6 +47,14 @@ class PortSystemsTest {
     }
 
     @Test
+    fun `a game is listed under its first word, not its marks or its article`() {
+        assertEquals("splosion man", PortSystems.sortName("'Splosion Man"))
+        assertEquals("legend of zelda: majora's mask", PortSystems.sortName("The Legend of Zelda: Majora's Mask"))
+        assertEquals("007: nightfire", PortSystems.sortName("007: NightFire"))
+        assertEquals("...", PortSystems.sortName("..."))
+    }
+
+    @Test
     fun `short names for the cards' bands`() {
         assertEquals("N64", PortSystems.shortName("n64", "Nintendo 64"))
         assertEquals("PS2", PortSystems.shortName("ps2", "PlayStation 2"))

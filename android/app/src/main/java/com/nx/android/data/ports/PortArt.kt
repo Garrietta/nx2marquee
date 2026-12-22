@@ -63,6 +63,8 @@ class PortArt @Inject constructor(
     private val queued = ConcurrentHashMap<String, List<String>>()
     private val queue = LinkedBlockingDeque<String>()
     private val running = AtomicInteger(0)
+    /** The first few pictures of a run are noted with their size (library.log). */
+    private val noted = AtomicInteger(0)
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -157,6 +159,13 @@ class PortArt @Inject constructor(
             folder.mkdirs()
             conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
             if (tmp.length() <= 0) return Fetched.NO
+            if (noted.getAndIncrement() < 8) {
+                val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(tmp.path, b)
+                com.nx.android.core.storage.MarqueeLog.note(
+                    ctx, "library.log", "store art: ${b.outWidth}x${b.outHeight}, ${tmp.length() / 1024} KB from ${url.substringAfter("://").substringBeforeLast('/')}",
+                )
+            }
             if (shrink(tmp, out, logo = url.endsWith(".png", ignoreCase = true) && "logo" in url)) Fetched.YES else Fetched.NO
         } catch (e: java.io.IOException) {
             Fetched.NO_NETWORK
@@ -178,8 +187,14 @@ class PortArt @Inject constructor(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
         val max = if (logo) MAX_LOGO else MAX_WIDE
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= max) sample *= 2
-        val bitmap = BitmapFactory.decodeFile(from.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
+        val shownWide = if (logo) bounds.outWidth else minOf(bounds.outWidth, bounds.outHeight * 2)
+        while (shownWide / (sample * 2) >= max) sample *= 2
+        val whole = BitmapFactory.decodeFile(from.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
+        // key art is three times as wide as it is tall and a card shows its middle: only that is kept
+        val bitmap = if (!logo && whole.width > whole.height * 2) {
+            val w = whole.height * 2
+            Bitmap.createBitmap(whole, (whole.width - w) / 2, 0, w, whole.height).also { if (it !== whole) whole.recycle() }
+        } else whole
         val scaled = if (bitmap.width > max) {
             Bitmap.createScaledBitmap(bitmap, max, (bitmap.height.toLong() * max / bitmap.width).toInt().coerceAtLeast(1), true)
         } else bitmap

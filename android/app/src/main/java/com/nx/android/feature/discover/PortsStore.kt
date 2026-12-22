@@ -36,11 +36,9 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +67,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,16 +78,18 @@ import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
+import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.DiscoverMatcher
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.SystemFamily
+import com.nx.android.feature.switch2.SheetBar
 
 /*
  * The Ports page as a storefront, after the Switch 2's eShop: cards of key art with a band in the system maker's
- * colour, the game's name and a tag for what the player can do with it; on a tablet-size screen a side bar (a red
- * head, the lists, the systems), on the folded phone a top bar.
+ * colour, the game's name and a tag for what the player can do with it, under a bar in the store's red (or the chosen
+ * system's colour); on a tablet-size screen a side bar with the lists and the systems, on the folded phone chips.
  */
 
 /** A system maker's colour, the band of its cards: Nintendo red, PlayStation blue, Xbox green, grey for the rest. */
@@ -305,7 +306,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LogoOver(path: String) {
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))))
         Image(
             it, null,
-            Modifier.align(Alignment.BottomStart).padding(12.dp).fillMaxWidth(0.5f).fillMaxHeight(0.42f),
+            Modifier.align(Alignment.BottomStart).padding(14.dp).fillMaxWidth(0.56f).fillMaxHeight(0.48f),
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomStart,
         )
@@ -354,83 +355,102 @@ private fun NameCard(name: String, band: Color) {
     }
 }
 
-// ---- the side bar (a tablet-size screen) ------------------------------------------------------------------
+// ---- the store's bar ---------------------------------------------------------------------------------------
+
+/** The store's bar colour: the chosen system's maker's, else the store's own red. */
+@Composable
+private fun barColor(viewModel: DiscoverViewModel): Color =
+    animateColorAsState(viewModel.platform?.let { viewModel.bandColor(it) } ?: NxPalette.SwitchRed, tween(240), label = "storeBar").value
 
 /**
- * The store's side bar on a tablet-size screen (the unfolded phone, a tablet; either way up): the red head, the
- * search and the lists (all games, ready, has files, ported), then the systems the player keeps on (Settings >
- * Ports), and at the foot the ways to choose the systems, to the game sources and to read them again.
+ * The bar across the top of the page, in the sheet's own top row beside its Home pill: the page's name, and the
+ * search, the refresh, the systems and the sources. On a tablet-size screen the search and the systems are in the side
+ * bar under it.
+ */
+@Composable
+internal fun storeBar(viewModel: DiscoverViewModel, onOpenSystems: () -> Unit, onOpenSources: () -> Unit): SheetBar {
+    val tablet = LocalWindowLayout.current.tablet
+    return SheetBar(barColor(viewModel), stringResource(R.string.games_ports)) {
+        if (!tablet) BarButton(Icons.Filled.Search, stringResource(R.string.store_search)) {
+            if (viewModel.searchOpen) viewModel.closeSearch() else {
+                viewModel.closeDetail()
+                viewModel.searchOpen = true
+            }
+        }
+        if (viewModel.refreshing) {
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+            }
+        } else BarButton(Icons.Filled.Refresh, stringResource(R.string.discover_refresh)) { viewModel.refreshAll() }
+        if (!tablet) BarButton(Icons.Filled.FilterList, stringResource(R.string.store_choose_systems), onOpenSystems)
+        BarButton(Icons.Filled.Tune, stringResource(R.string.discover_sources), onOpenSources)
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(22.dp), tint = Color.White) }
+}
+
+// ---- the side bar (a tablet-size screen) ------------------------------------------------------------------
+
+/** The store's lists, in the order both layouts show them. */
+private val Lists = listOf(DiscoverFilter.ALL, DiscoverFilter.READY, DiscoverFilter.HAS_FILES, DiscoverFilter.PORTED)
+
+/**
+ * The store's side bar on a tablet-size screen (the unfolded phone, a tablet; either way up), under the bar: the
+ * search and the lists (all games, ready, has files, ported), then the systems the player keeps on, with the way to
+ * choose them (Settings > Ports).
  */
 @Composable
 internal fun StoreRail(
     viewModel: DiscoverViewModel,
-    searchOpen: Boolean,
     onSearch: () -> Unit,
     onFilter: (DiscoverFilter) -> Unit,
     onOpenSystems: () -> Unit,
-    onOpenSources: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.width(240.dp).fillMaxHeight().background(NxPalette.Surface)) {
-        StoreHead(viewModel, Modifier.fillMaxWidth())
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            RailEntry(Icons.Filled.Search, stringResource(R.string.store_search), selected = searchOpen, onClick = onSearch)
-            for (f in listOf(DiscoverFilter.ALL, DiscoverFilter.READY, DiscoverFilter.HAS_FILES, DiscoverFilter.PORTED)) {
-                RailEntry(
-                    filterIcon(f),
-                    stringResource(if (f == DiscoverFilter.ALL) R.string.store_all_games else filterLabel(f)),
-                    selected = !searchOpen && viewModel.filter == f,
-                    onClick = { onFilter(f) },
-                )
-            }
+    Column(
+        modifier.fillMaxHeight().background(NxPalette.Surface).verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        RailEntry(Icons.Filled.Search, stringResource(R.string.store_search), selected = viewModel.searchOpen, onClick = onSearch)
+        for (f in Lists) {
+            RailEntry(
+                filterIcon(f),
+                stringResource(if (f == DiscoverFilter.ALL) R.string.store_all_games else filterLabel(f)),
+                selected = !viewModel.searchOpen && viewModel.filter == f,
+                onClick = { onFilter(f) },
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.store_systems),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp),
+                modifier = Modifier.weight(1f),
             )
-            RailSystem(stringResource(R.string.discover_all_systems), viewModel.entries.size, null, viewModel.platform == null) {
-                viewModel.platform = null
-            }
-            for (chip in viewModel.platforms) {
-                RailSystem(chip.name, chip.count, viewModel.bandColor(chip.id), viewModel.platform == chip.id) {
-                    viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
-                }
+            val choose = stringResource(R.string.store_choose_systems)
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = choose, onClick = onOpenSystems),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.FilterList, choose, Modifier.size(20.dp), tint = NxPalette.Accent) }
+        }
+        RailSystem(stringResource(R.string.discover_all_systems), viewModel.entries.size, null, viewModel.platform == null) {
+            viewModel.platform = null
+            viewModel.closeDetail()
+        }
+        for (chip in viewModel.platforms) {
+            RailSystem(chip.name, chip.count, viewModel.bandColor(chip.id), viewModel.platform == chip.id) {
+                viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
+                viewModel.closeDetail()
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-            RailAction(Icons.Filled.FilterList, stringResource(R.string.store_choose_systems), onClick = onOpenSystems)
-            RailAction(Icons.Filled.Tune, stringResource(R.string.discover_sources), onClick = onOpenSources)
-            RailAction(Icons.Filled.Refresh, stringResource(R.string.discover_refresh), busy = viewModel.refreshing) { viewModel.refreshAll() }
-        }
-    }
-}
-
-/** The store's head colour: the chosen system's maker's, else the store's own red. */
-@Composable
-private fun headColor(viewModel: DiscoverViewModel): Color =
-    animateColorAsState(viewModel.platform?.let { viewModel.bandColor(it) } ?: NxPalette.SwitchRed, tween(240), label = "storeHead").value
-
-/** The store's head: the store's mark and its name, on [headColor]. */
-@Composable
-private fun StoreHead(viewModel: DiscoverViewModel, modifier: Modifier = Modifier) {
-    Row(
-        modifier.background(headColor(viewModel)).padding(horizontal = 18.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Storefront, null, Modifier.size(22.dp), tint = Color.White)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            stringResource(R.string.games_ports),
-            color = Color.White,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -505,102 +525,30 @@ private fun RailSystem(name: String, count: Int, color: Color?, selected: Boolea
     }
 }
 
+// ---- the lists and the systems on the folded phone ---------------------------------------------------------
+
+/** The lists as a row of chips that scrolls sideways (it goes up with the page: the cards get the screen). */
 @Composable
-private fun RailAction(icon: ImageVector, label: String, busy: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        else Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(12.dp))
-        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun StoreListChips(viewModel: DiscoverViewModel, onFilter: (DiscoverFilter) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (f in Lists) {
+            StoreChip(
+                stringResource(if (f == DiscoverFilter.ALL) R.string.store_all_games else filterLabel(f)),
+                selected = viewModel.filter == f,
+                color = NxPalette.SwitchRed,
+            ) { onFilter(f) }
+        }
     }
 }
 
-// ---- the top bar (the folded phone) -------------------------------------------------------------------------
-
-/**
- * The store's top bar on the folded phone (and any screen narrower than a tablet's): the red head with the search,
- * the refresh, the systems and the sources; under it the lists and the systems as rows of chips that scroll sideways.
- */
+/** The systems the player keeps on, as chips in their makers' colours. */
 @Composable
-internal fun StoreTopBar(
-    viewModel: DiscoverViewModel,
-    searchOpen: Boolean,
-    onSearchOpen: (Boolean) -> Unit,
-    onFilter: (DiscoverFilter) -> Unit,
-    onOpenSystems: () -> Unit,
-    onOpenSources: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(headColor(viewModel))
-                .padding(start = 14.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (searchOpen) {
-                StoreSearchField(viewModel, Modifier.weight(1f))
-                IconButton(onClick = { viewModel.query = ""; onSearchOpen(false) }) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.common_close), tint = Color.White)
-                }
-            } else {
-                Icon(Icons.Filled.Storefront, null, Modifier.size(22.dp), tint = Color.White)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    stringResource(R.string.games_ports),
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { onSearchOpen(true) }) {
-                    Icon(Icons.Filled.Search, stringResource(R.string.store_search), tint = Color.White)
-                }
-                if (viewModel.refreshing) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                    }
-                } else {
-                    IconButton(onClick = { viewModel.refreshAll() }) {
-                        Icon(Icons.Filled.Refresh, stringResource(R.string.discover_refresh), tint = Color.White)
-                    }
-                }
-                IconButton(onClick = onOpenSystems) {
-                    Icon(Icons.Filled.FilterList, stringResource(R.string.store_choose_systems), tint = Color.White)
-                }
-                IconButton(onClick = onOpenSources) {
-                    Icon(Icons.Filled.Tune, stringResource(R.string.discover_sources), tint = Color.White)
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (f in listOf(DiscoverFilter.ALL, DiscoverFilter.READY, DiscoverFilter.HAS_FILES, DiscoverFilter.PORTED)) {
-                StoreChip(
-                    stringResource(if (f == DiscoverFilter.ALL) R.string.store_all_games else filterLabel(f)),
-                    selected = viewModel.filter == f,
-                    color = NxPalette.SwitchRed,
-                ) { onFilter(f) }
-            }
-        }
-        if (viewModel.platforms.size > 1) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StoreChip(stringResource(R.string.discover_all_systems), viewModel.platform == null, Color(0xFF3C3C40)) {
-                    viewModel.platform = null
-                }
-                for (chip in viewModel.platforms) {
-                    StoreChip("${chip.name} ${chip.count}", viewModel.platform == chip.id, viewModel.bandColor(chip.id)) {
-                        viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
-                    }
-                }
+internal fun StoreSystemChips(viewModel: DiscoverViewModel) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StoreChip(stringResource(R.string.discover_all_systems), viewModel.platform == null, Color(0xFF5F6368)) { viewModel.platform = null }
+        for (chip in viewModel.platforms) {
+            StoreChip("${chip.name} ${chip.count}", viewModel.platform == chip.id, viewModel.bandColor(chip.id)) {
+                viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
             }
         }
     }

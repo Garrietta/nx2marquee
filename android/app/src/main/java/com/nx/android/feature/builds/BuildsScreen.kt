@@ -851,7 +851,7 @@ private fun History(port: BuildsUiState, viewModel: BuildsViewModel) {
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         Hint(stringResource(R.string.builds_history_retention))
     }

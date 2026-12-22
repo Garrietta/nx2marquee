@@ -140,6 +140,15 @@ class DiscoverViewModel @Inject constructor(
         private set
 
     var query by mutableStateOf("")
+
+    /** The search field is open (the bar's button, or the side bar's Search). */
+    var searchOpen by mutableStateOf(false)
+
+    /** Closes the search, and what it was looking for with it. */
+    fun closeSearch() {
+        query = ""
+        searchOpen = false
+    }
     var filter by mutableStateOf(DiscoverFilter.ALL)
 
     /** The game the detail side shows (null: the first of the list). */
@@ -164,7 +173,9 @@ class DiscoverViewModel @Inject constructor(
         (games.map { DiscoverEntry.Switch(it) } + portGames.map { DiscoverEntry.Ported(it) })
             // two titles that differ only in their punctuation make one key, and a list may hold a key once
             .distinctBy { it.key }
-            .sortedWith(compareBy<DiscoverEntry> { it.name.lowercase() }.thenBy { it.platformId })
+            .map { PortSystems.sortName(it.name) to it }
+            .sortedWith(compareBy<Pair<String, DiscoverEntry>> { it.first }.thenBy { it.second.platformId })
+            .map { it.second }
     }
 
     /** The systems' names by the catalog's id (the Switch's own for the porter's games). */
@@ -236,7 +247,7 @@ class DiscoverViewModel @Inject constructor(
         // "has files" counts a magnet link too (Marquee does); "ready" needs a file
         val switchLinks = if (filter == DiscoverFilter.HAS_FILES) withMagnets(snapshot.links, snapshot.magnets) else snapshot.links
         val switchShown = DiscoverMatcher.filter(games, switchLinks, q, filter).map { it.titleId }.toHashSet()
-        entries.filter { entry ->
+        val list = entries.filter { entry ->
             (platform == null || entry.platformId == platform) && when (entry) {
                 is DiscoverEntry.Switch -> entry.game.titleId in switchShown
                 is DiscoverEntry.Ported -> {
@@ -252,6 +263,21 @@ class DiscoverViewModel @Inject constructor(
                         entry.game.ports.any { it.title.contains(q, ignoreCase = true) })
                 }
             }
+        }
+        // the store's front: what the player can port or play now, then what they have files for, then the rest
+        // (each by name); a filter or a search is by name alone
+        if (filter == DiscoverFilter.ALL && q.isEmpty()) list.sortedBy(::shelf) else list
+    }
+
+    private fun shelf(entry: DiscoverEntry): Int = when (entry) {
+        is DiscoverEntry.Switch -> {
+            val files = snapshot.links[entry.game.titleId].orEmpty()
+            if (files.isEmpty()) 2 else if (entry.game.ported && DiscoverMatcher.hasBase(files)) 0 else 1
+        }
+        is DiscoverEntry.Ported -> when {
+            snapshot.portLinks[entry.game.key].isNullOrEmpty() -> 2
+            localPortFile(entry.game) != null -> 0
+            else -> 1
         }
     }
 
