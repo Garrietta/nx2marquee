@@ -31,6 +31,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -139,11 +141,19 @@ class RommLibrary @Inject constructor(
         if (!ready) return
         scope.launch(Dispatchers.IO) {
             val answer = request(RommApi.checkUrl(origin), "GET", null, headers(), timeout = 5_000)
-            reachable = answer != null
-            if (answer != null && System.currentTimeMillis() - syncedAt > 24 * 60 * 60 * 1000L) sync()
-            else if (answer != null) prefetchCovers(games)
+            val there = answered(answer)
+            reachable = there
+            if (there && System.currentTimeMillis() - syncedAt > 24 * 60 * 60 * 1000L) sync()
+            else if (there) prefetchCovers(games)
         }
     }
+
+    /** RomM itself answered: not nobody, nor a proxy in front of it saying it is down (502, 503, 504). */
+    private fun answered(answer: Pair<Int, String>?): Boolean = answer != null && answer.first !in 502..504
+
+    /** The sign-in for [url], only when it is the player's own server: a cover kept elsewhere never gets the token. */
+    private fun headersFor(url: String): Map<String, String> =
+        if (RommApi.onServer(origin, url)) headers() else emptyMap()
 
     /** The download key of a game (what [GameDownloads.active] knows it by). */
     fun keyOf(game: RommGame): String = KEY_PREFIX + game.id
@@ -228,6 +238,9 @@ class RommLibrary @Inject constructor(
     }
 
     private suspend fun save(base: String, user: String, token: String, password: String) {
+        // a sync of the server before is not this one's: it stops, and what it read is not kept
+        job?.cancel()
+        job = null
         secrets.putSecret(TOKEN, token)
         secrets.putSecret(PASSWORD, password)
         prefs.put(ORIGIN, base)
@@ -244,6 +257,9 @@ class RommLibrary @Inject constructor(
     /** Forgets the server: its sign-in and its list (the games downloaded stay on the phone). */
     fun signOut() {
         job?.cancel()
+        job = null
+        syncing = null
+        reachable = null
         secrets.putSecret(TOKEN, "")
         secrets.putSecret(PASSWORD, "")
         prefs.put(ORIGIN, "")
@@ -275,7 +291,9 @@ class RommLibrary @Inject constructor(
             var failed: RommError? = null
             while (true) {
                 val answer = request(RommApi.romsUrl(base, offset), "GET", null, auth)
-                if (answer == null) { failed = RommError.UNREACHABLE; break }
+                // signed out, or signed in elsewhere, while the server answered: this list is nobody's now
+                currentCoroutineContext().ensureActive()
+                if (answer == null || !answered(answer)) { failed = RommError.UNREACHABLE; break }
                 reachable = true
                 if (answer.first == 401 || answer.first == 403) { failed = RommError.SIGN_IN; break }
                 if (answer.first !in 200..299) { failed = RommError.SERVER; break }
@@ -337,7 +355,7 @@ class RommLibrary @Inject constructor(
     }
 
     private fun fetchImage(url: String, out: File): Boolean = runCatching {
-        val conn = open(url, headers())
+        val conn = open(url, headersFor(url))
         try {
             if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return@runCatching false
             val tmp = File(out.path + ".part")
@@ -384,10 +402,12 @@ class RommLibrary @Inject constructor(
             } else file
             val rom = RomFile(main.path, system, main.length())
             roms.add(rom, root.path)
-            downloaded = downloaded + (game.id to main.path)
-            writeDownloaded(downloaded)
+            synchronized(downloadedFile) {   // two downloads can end together
+                downloaded = downloaded + (game.id to main.path)
+                writeDownloaded(downloaded)
+            }
             RommApi.coverUrl(origin, game.cover)?.let { url ->
-                scope.launch { art.useCoverFrom(rom.artKey, url, headers(), "RomM") }
+                scope.launch { art.useCoverFrom(rom.artKey, url, headersFor(url), "RomM") }
             }
             DownloadResult.Done(main)
         }

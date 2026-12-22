@@ -513,7 +513,8 @@ fun SwitchDock(
 ) {
     val layout = LocalWindowLayout.current
     val circle = SwitchMetrics.dockCircle(layout)
-    val slot = SwitchMetrics.dockSlot(layout)
+    // four slots always fit: a narrow window (or a large display size) closes them up rather than lose the last
+    val slot = minOf(SwitchMetrics.dockSlot(layout), (layout.width - 8.dp) / 4)
     val dark = mode == SwitchThemeMode.BLACK
     val view = LocalView.current
     val circles = listOf(

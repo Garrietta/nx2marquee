@@ -1324,4 +1324,7 @@
     <plurals name="set_ports_games">
         <item quantity="other">%1$d 个游戏</item>
     </plurals>
+    <string name="games_set_hidden">已从主屏移除</string>
+    <string name="games_set_hidden_hint">你从主屏移除了 %1$d 个游戏，它们仍在手机上。</string>
+    <string name="games_set_hidden_show">重新显示</string>
 </resources>

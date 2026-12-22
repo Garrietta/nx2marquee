@@ -25,6 +25,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +96,35 @@ class RomLibrary @Inject constructor(
     private var job: Job? = null
     @Volatile private var cancelled = false
 
+    /**
+     * One change of the list at a time, read and written whole: a download that lands while a scan ends must not be
+     * lost under the scan's own list, nor a removed folder come back with it.
+     */
+    private val edits = Mutex()
+
+    /** Changes the list by [change] (null: nothing to change) and keeps it. */
+    private suspend fun edit(why: String, change: (List<RomFile>) -> List<RomFile>?) {
+        loaded.await()
+        edits.withLock {
+            currentCoroutineContext().ensureActive()   // a reading called off changes nothing
+            val next = change(roms) ?: return
+            show(next)
+            write(next, why)
+        }
+    }
+
+    /** What a reading of folders makes of the list. */
+    private suspend fun join(read: Map<String, List<RomFile>>, why: String): String {
+        val volumes = roots().map { it.path.trimEnd('/') + "/" }
+        var line = ""
+        edit(why) { cached ->
+            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
+            line = "${cached.size} -> ${next.size} games"
+            next.takeIf { RomRefresh.worthWriting(cached, it, readAnything = read.isNotEmpty()) }
+        }
+        return line
+    }
+
     init {
         folders = prefs.array(FOLDERS).let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
         scannedAt = prefs.str(SCANNED_AT).toLongOrNull() ?: 0L
@@ -131,6 +165,7 @@ class RomLibrary @Inject constructor(
         if (!force && now - refreshedAt < 60_000) return
         if (job?.isActive == true) return
         refreshedAt = now
+        cancelled = false
         job = scope.launch(Dispatchers.IO) {
             loaded.await()
             if (!storageReady()) {
@@ -139,19 +174,14 @@ class RomLibrary @Inject constructor(
                 return@launch
             }
             val volumes = roots().map { it.path.trimEnd('/') + "/" }
-            val cached = roms
-            val targets = (folders + RomRefresh.folders(cached, volumes)).distinct()
+            val targets = (folders + RomRefresh.folders(roms, volumes)).distinct()
             val read = HashMap<String, List<RomFile>>()
             for (folder in targets) {
                 val dir = File(folder)
-                if (dir.isDirectory && dir.listFiles() != null) read[folder] = RomScan.walk(dir, false)
+                if (dir.isDirectory && dir.listFiles() != null) read[folder] = RomScan.walk(dir, false, { cancelled })
             }
-            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
-            if (RomRefresh.worthWriting(cached, next, readAnything = read.isNotEmpty())) {
-                show(next)
-                write(next, "refresh")
-            }
-            note("refresh: read ${read.size}/${targets.size} folders, ${cached.size} -> ${next.size} games")
+            val change = join(read, "refresh")
+            note("refresh: read ${read.size}/${targets.size} folders, $change")
             if (scannedAt > 0 && System.currentTimeMillis() - scannedAt > DAY) scan(whole = true, quiet = true)
         }
     }
@@ -186,9 +216,14 @@ class RomLibrary @Inject constructor(
         folders = folders - path
         prefs.putArray(FOLDERS, JSONArray(folders))
         val under = RomRefresh.under(path)
-        val left = roms.filterNot { it.path.startsWith(under) }
-        roms = left
-        scope.launch(Dispatchers.IO) { write(left, "folder removed") }
+        // a reading on its way still has the folder's games: it stops first
+        val reading = job
+        cancelled = true
+        scope.launch(Dispatchers.IO) {
+            reading?.cancelAndJoin()
+            scanning = null
+            edit("folder removed") { list -> list.filterNot { it.path.startsWith(under) } }
+        }
     }
 
     /**
@@ -202,16 +237,24 @@ class RomLibrary @Inject constructor(
             prefs.putArray(FOLDERS, JSONArray(folders))
         }
         scope.launch(Dispatchers.IO) {
-            loaded.await()
-            val list = (roms.filterNot { it.path == rom.path } + rom).sortedBy { it.title.lowercase() }
-            show(list)
-            write(list, "added ${rom.name}")
+            edit("added ${rom.name}") { list -> (list.filterNot { it.path == rom.path } + rom).sortedBy { it.title.lowercase() } }
         }
     }
 
+    /** The player's own scan: a quiet reading in the background makes way for it (another of theirs does not). */
     private fun run(whole: Boolean) {
-        if (job?.isActive == true) return
-        job = scope.launch(Dispatchers.IO) { scan(whole, quiet = false) }
+        if (scanning != null) return
+        val quiet = job
+        cancelled = true
+        scanning = ScanProgress(0, 0, whole)
+        job = scope.launch(Dispatchers.IO) {
+            try {
+                quiet?.cancelAndJoin()
+                scan(whole, quiet = false)
+            } finally {
+                scanning = null
+            }
+        }
     }
 
     /** A scan: the whole phone ([whole]) or the ROM folders. [quiet]: no progress on screen (the daily one). */
@@ -234,19 +277,13 @@ class RomLibrary @Inject constructor(
             read[root.path] = games
         }
         if (!cancelled && storageReady()) {
-            val volumes = roots().map { it.path.trimEnd('/') + "/" }
-            val cached = roms
-            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
-            if (RomRefresh.worthWriting(cached, next, readAnything = read.isNotEmpty())) {
-                show(next)
-                write(next, if (whole) "phone scan" else "folder scan")
-            }
+            val change = join(read, if (whole) "phone scan" else "folder scan")
             refreshedAt = System.currentTimeMillis()
             if (whole) {
                 scannedAt = System.currentTimeMillis()
                 prefs.put(SCANNED_AT, scannedAt.toString())
             }
-            note("${if (quiet) "daily " else ""}${if (whole) "phone" else "folder"} scan: $entered folders, $found games found, ${cached.size} -> ${next.size} games")
+            note("${if (quiet) "daily " else ""}${if (whole) "phone" else "folder"} scan: $entered folders, $found games found, $change")
         } else {
             note("scan stopped (${if (cancelled) "cancelled" else "storage not ready"}): the list stands (${roms.size} games)")
         }

@@ -181,9 +181,10 @@ private fun DiscoverScreen(
     // the art of the list in the background, the cards on screen first (once the scrolling rests)
     LaunchedEffect(gridState, shown, viewModel.artReady) {
         if (!viewModel.artReady) return@LaunchedEffect
-        snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest {
+        // again once the addresses of the Switch games' store art are in
+        snapshotFlow { gridState.firstVisibleItemIndex to viewModel.storeArtKnown }.collectLatest { (first, _) ->
             delay(600)
-            viewModel.artInBackground(it)
+            viewModel.artInBackground(first)
         }
     }
 
@@ -266,8 +267,8 @@ private fun DiscoverScreen(
 }
 
 /**
- * A game opened from its card, in the cards' place: the way back, its art with the system's band (not on a short
- * screen: the cover screen on its side), then what the page can do with it ([EntryDetail]).
+ * A game opened from its card, in the cards' place: the way back, then one page that scrolls whole - its art with the
+ * system's band (not on a short screen: the cover screen on its side) and what can be done with it ([EntryDetail]).
  */
 @Composable
 private fun StoreDetail(
@@ -291,17 +292,16 @@ private fun StoreDetail(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (banner) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val height = minOf(maxWidth * 9f / 16f, 220.dp)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
-                    SystemBand(viewModel, entry.platformId, height = 22.dp)
-                    StoreArtBox(viewModel, entry, Modifier.fillMaxWidth().height(height))
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            EntryDetail(viewModel, entry, onPort, onOpenSources, onOpenInLibrary) {
+                if (banner) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val height = minOf(maxWidth * 9f / 16f, 320.dp)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) {
+                        SystemBand(viewModel, entry.platformId, height = 22.dp)
+                        StoreArtBox(viewModel, entry, Modifier.fillMaxWidth().height(height))
+                    }
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            EntryDetail(viewModel, entry, onPort, onOpenSources, onOpenInLibrary)
         }
     }
 }
@@ -362,10 +362,11 @@ private fun EntryDetail(
     onPort: (File) -> Unit,
     onOpenSources: () -> Unit,
     onOpenInLibrary: (String) -> Unit,
+    header: @Composable () -> Unit,
 ) {
     when (entry) {
-        is DiscoverEntry.Switch -> GameDetail(viewModel, entry.game, onPort, onOpenSources, onOpenInLibrary)
-        is DiscoverEntry.Ported -> PortGameDetail(viewModel, entry.game, onOpenSources)
+        is DiscoverEntry.Switch -> GameDetail(viewModel, entry.game, onPort, onOpenSources, onOpenInLibrary, header)
+        is DiscoverEntry.Ported -> PortGameDetail(viewModel, entry.game, onOpenSources, header)
     }
 }
 
@@ -377,12 +378,14 @@ private fun GameDetail(
     onPort: (File) -> Unit,
     onOpenSources: () -> Unit,
     onOpenInLibrary: (String) -> Unit,
+    header: @Composable () -> Unit = {},
 ) {
     val links = viewModel.filesOf(game.titleId)
     val scroll = remember(game.titleId) { androidx.compose.foundation.ScrollState(0) }
     val inLibrary = viewModel.inLibrary(game.titleId)
     GlassPanel(modifier = Modifier.fillMaxSize(), contentPadding = 16.dp) {
         Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            header()
             Text(game.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(readinessColor(game.readiness), size = 8.dp)

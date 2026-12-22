@@ -41,6 +41,9 @@ class PadView(
         fun key(code: Int, down: Boolean)
         fun stick(source: Int, x: Float, y: Float)
         fun menu()
+
+        /** A finger on the game's touch screen while others hold the pad, in this view's pixels; lifted when not [down]. */
+        fun touch(x: Float, y: Float, down: Boolean)
     }
 
     private val kind: PadKind = system.pad
@@ -52,6 +55,8 @@ class PadView(
     /** The control each finger holds (sticks and the D-pad keep their finger until it lifts). */
     private val held = HashMap<Int, PadControl>()
     private val fingerAt = HashMap<Int, Pair<Float, Float>>()
+    /** The finger on the game's touch screen while the pad has the gesture (-1: none). */
+    private var gameFinger = -1
     private val keysDown = HashSet<Int>()
     private val stickValues = HashMap<Int, Pair<Float, Float>>()
 
@@ -68,6 +73,7 @@ class PadView(
 
     /** Lets go of everything (the pad is hidden, the game paused). */
     fun releaseAll() {
+        liftGameFinger()
         for (k in keysDown) out.key(k, false)
         keysDown.clear()
         for (s in stickValues.keys) out.stick(s, 0f, 0f)
@@ -109,6 +115,11 @@ class PadView(
                     val pic = skin?.let { it.second ?: it.screen }
                     val onPicture = pic != null && x >= pic.left && x <= pic.right && y >= pic.top && y <= pic.bottom
                     if (e.actionMasked == MotionEvent.ACTION_DOWN && onPicture) return false
+                    // a button is held already, so the gesture is this view's: the finger is handed on to the game
+                    if (onPicture && gameFinger < 0) {
+                        gameFinger = e.getPointerId(i)
+                        out.touch(e.getX(i), e.getY(i), true)
+                    }
                 } else {
                     if (c is PadControl.Menu) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -123,6 +134,10 @@ class PadView(
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until e.pointerCount) {
                     val id = e.getPointerId(i)
+                    if (id == gameFinger) {
+                        out.touch(e.getX(i), e.getY(i), true)
+                        continue
+                    }
                     val x = e.getX(i) / density
                     val y = e.getY(i) / density
                     val c = held[id] ?: continue
@@ -141,16 +156,24 @@ class PadView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val id = e.getPointerId(e.actionIndex)
+                if (id == gameFinger) liftGameFinger()
                 held.remove(id)
                 fingerAt.remove(id)
             }
             MotionEvent.ACTION_CANCEL -> {
+                liftGameFinger()
                 held.clear()
                 fingerAt.clear()
             }
         }
         sync()
         return true
+    }
+
+    private fun liftGameFinger() {
+        if (gameFinger < 0) return
+        gameFinger = -1
+        out.touch(0f, 0f, false)
     }
 
     /** Works out what is pressed from where the fingers are, and sends what changed. */

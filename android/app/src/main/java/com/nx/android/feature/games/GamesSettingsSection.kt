@@ -76,6 +76,15 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
             }
         }
 
+        // the games taken off the home ("Remove from Home"): the way back
+        val hidden = com.nx.android.feature.switch2.RecentPlays.rememberHiddenCount(viewModel.items)
+        if (hidden > 0) {
+            Title(stringResource(R.string.games_set_hidden))
+            Hint(stringResource(R.string.games_set_hidden_hint, hidden))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            QuietButton(stringResource(R.string.games_set_hidden_show), { com.nx.android.feature.switch2.RecentPlays.showAll(ctx) })
+        }
+
         Title(stringResource(R.string.games_set_android))
         Hint(stringResource(R.string.games_set_android_hint, viewModel.apps.games.size))
         QuietButton(stringResource(R.string.games_add_android), { pickerOpen = true })

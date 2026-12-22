@@ -17,7 +17,9 @@ import com.nx.android.data.discover.DownloadResult
 import com.nx.android.data.discover.GameDownloads
 import com.nx.android.data.catalog.ArtRequest
 import com.nx.android.data.catalog.GameArt
+import com.nx.android.data.ports.EshopCatalog
 import com.nx.android.data.ports.PortArt
+import com.nx.android.domain.discover.EshopArt
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.ports.CardArt
 import com.nx.android.domain.ports.PortSystems
@@ -96,6 +98,7 @@ class DiscoverViewModel @Inject constructor(
     val apps: PortApps,
     private val gameArt: GameArt,
     val portArt: PortArt,
+    private val eshop: EshopCatalog,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -159,6 +162,8 @@ class DiscoverViewModel @Inject constructor(
     /** Every game of the catalog, whatever systems the player chose: the porter's Switch games and the ports' games, by name. */
     val allEntries: List<DiscoverEntry> by derivedStateOf {
         (games.map { DiscoverEntry.Switch(it) } + portGames.map { DiscoverEntry.Ported(it) })
+            // two titles that differ only in their punctuation make one key, and a list may hold a key once
+            .distinctBy { it.key }
             .sortedWith(compareBy<DiscoverEntry> { it.name.lowercase() }.thenBy { it.platformId })
     }
 
@@ -180,8 +185,13 @@ class DiscoverViewModel @Inject constructor(
     /** The Ports page shows the system [id] (Settings > Ports: the player's choice, else the default). */
     fun systemShown(id: String): Boolean = PortSystems.shown(id, platformName(id), prefs.portSystems)
 
-    /** The games of the systems the page shows (Settings > Ports): everything the page lists, counts and shelves. */
-    val entries: List<DiscoverEntry> by derivedStateOf { allEntries.filter { systemShown(it.platformId) } }
+    /**
+     * The games of the systems the page shows (Settings > Ports): everything the page lists, counts and shelves. A
+     * system that is off but was asked for by name (the builds page's own list of Switch games) shows while it is.
+     */
+    val entries: List<DiscoverEntry> by derivedStateOf {
+        allEntries.filter { systemShown(it.platformId) || it.platformId == platform }
+    }
 
     /** Every system the catalog has, with its number of games: Nintendo, PlayStation, Xbox, then the rest. */
     val allPlatforms: List<PlatformChip> by derivedStateOf {
@@ -263,6 +273,15 @@ class DiscoverViewModel @Inject constructor(
     /** A port game's card art: the catalog's key art and logo (kept on the phone by [portArt]). */
     fun cardArt(game: PortGame): CardArt = cardArts.getOrPut(game.key) { StoreArt.forGame(game) }
 
+    /** A Switch game's store art (Nintendo's own wide picture for it, by its title ID); empty when it has none. */
+    fun switchWide(titleId: String): List<String> = eshop.urls[titleId.uppercase()]?.let(EshopArt::sizes).orEmpty()
+
+    /** The addresses of the Switch games' store art are in (the kept ones, then the store's answers). */
+    val storeArtKnown: Int get() = eshop.urls.size
+
+    /** The game's card has a picture on the way: it shows its plain ground until then, not the name in its place. */
+    fun artComing(entry: DiscoverEntry): Boolean = !artReady || (entry is DiscoverEntry.Switch && !eshop.ready)
+
     /** A Switch game's art on the phone (the home's, the same the library shows), or null. */
     fun switchArt(titleId: String): String? = gameArt.info[switchArtKey(titleId)]?.art
 
@@ -273,36 +292,47 @@ class DiscoverViewModel @Inject constructor(
 
     /** A card came on screen: its picture first. */
     fun wantArt(entry: DiscoverEntry) {
-        if (entry is DiscoverEntry.Ported) {
-            val art = cardArt(entry.game)
-            portArt.want(art.picture)
-            portArt.want(art.logo)
+        when (entry) {
+            is DiscoverEntry.Switch -> portArt.want(switchWide(entry.game.titleId))
+            is DiscoverEntry.Ported -> {
+                val art = cardArt(entry.game)
+                portArt.want(art.picture)
+                portArt.want(art.logo)
+            }
         }
     }
 
     /**
      * The art of every game the page shows, in the background: from the game at [from] of the list on (the ones
-     * on screen first), then the rest of the list, then the other games of the shown systems. Switch games go to
-     * the art services quietly (no progress bar; Wi-Fi only), the ports' pictures to [portArt] (Wi-Fi only).
+     * on screen first), then the rest of the list, then the other games of the shown systems; on Wi-Fi only. A
+     * Switch game the store has no art for is asked of the home's art services, quietly (no progress bar).
      */
     fun artInBackground(from: Int = 0) {
         val list = shown
         val at = from.coerceIn(0, list.size)
         val shownKeys = list.mapTo(HashSet()) { it.key }
         val order = list.drop(at) + list.take(at) + entries.filter { it.key !in shownKeys }
-        gameArt.fetchQuietly(
-            order.filterIsInstance<DiscoverEntry.Switch>().map { e ->
+        portArt.prefetch(
+            order.flatMap { e ->
+                when (e) {
+                    is DiscoverEntry.Switch -> listOf(switchWide(e.game.titleId))
+                    is DiscoverEntry.Ported -> cardArt(e.game).let { listOf(it.picture, it.logo) }
+                }
+            },
+        )
+        if (eshop.ready) gameArt.fetchQuietly(
+            order.filterIsInstance<DiscoverEntry.Switch>().filter { switchWide(it.game.titleId).isEmpty() }.map { e ->
                 ArtRequest(switchArtKey(e.game.titleId), "${e.game.name}.nsp", e.game.name, GameSystems.byId("switch"))
             },
         )
-        portArt.prefetch(
-            order.filterIsInstance<DiscoverEntry.Ported>().flatMap { e -> cardArt(e.game).let { listOf(it.picture, it.logo) } },
-        )
     }
 
-    /** The game on the detail side. */
+    /**
+     * The game that is open, or the card the gamepad is on. An open game is found in the whole catalog: a system
+     * turned off, a filter or a search never puts another game in its place.
+     */
     val selected: DiscoverEntry?
-        get() = shown.firstOrNull { it.key == selectedId } ?: shown.firstOrNull()
+        get() = (if (detailOpen) allEntries else shown).firstOrNull { it.key == selectedId } ?: shown.firstOrNull()
 
     /** A Switch game's files, in the order the page shows them. */
     fun filesOf(titleId: String): List<LinkedFile> = snapshot.links[titleId].orEmpty()
@@ -391,6 +421,7 @@ class DiscoverViewModel @Inject constructor(
             portGames = ports
             repo.cached()?.let { snapshot = it }
             loading = false
+            launch { eshop.load(games.map { it.titleId }) }
             refreshInstalled()
             refresh()
         }

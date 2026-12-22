@@ -129,13 +129,14 @@ internal fun PortGameRow(
  * and what is still missing - the same three things Marquee's game page shows, in nx2Arm's panel.
  */
 @Composable
-internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpenSources: () -> Unit) {
+internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpenSources: () -> Unit, header: @Composable () -> Unit = {}) {
     val files = viewModel.portFilesOf(game)
     val scroll = remember(game.key) { ScrollState(0) }
     val installed = viewModel.installedPort(game)
     val local = viewModel.localPortFile(game)
     GlassPanel(modifier = Modifier.fillMaxSize(), contentPadding = 16.dp) {
         Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            header()
             Text(game.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(portColor(local != null, files.isNotEmpty()), size = 8.dp)

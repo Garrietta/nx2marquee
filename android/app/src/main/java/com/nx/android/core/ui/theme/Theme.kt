@@ -69,6 +69,11 @@ fun android.content.Context.systemDark(): Boolean =
     (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
         android.content.res.Configuration.UI_MODE_NIGHT_YES
 
+private val BrandOnWhite = Color(0xFFB34D00)
+private val ReadyOnWhite = Color(0xFF157A36)
+private val BuildingOnWhite = Color(0xFF8F6000)
+private val DangerOnWhite = Color(0xFFC5221F)
+
 object NxPalette {
     // The Switch 2 red, and the cyan of its focus ring — the same in both themes.
     val SwitchRed = Color(0xFFE60012)
@@ -82,12 +87,18 @@ object NxPalette {
     /** The main action's ground (Basic White: red; Basic Black: the old cream). */
     var Cream by mutableStateOf(SwitchRed)
         private set
-    val Brand = Color(0xFFFF8A00)
-    val Ready = Color(0xFF40D678)
-    val Building = Color(0xFFFFC73D)
+    // The status colours are text as often as dots, so each theme has its own: bright on black, deep on white (the
+    // bright ones have a contrast of 1.6 to 2.8 there; these are 4.5 or more, on the page and on a card).
+    var Brand by mutableStateOf(BrandOnWhite)
+        private set
+    var Ready by mutableStateOf(ReadyOnWhite)
+        private set
+    var Building by mutableStateOf(BuildingOnWhite)
+        private set
     var Unbuilt by mutableStateOf(Color(0xFF8A8A8E))
         private set
-    val Danger = Color(0xFFFF6B66)
+    var Danger by mutableStateOf(DangerOnWhite)
+        private set
     /** The ink on the main action (Basic White: white on red; Basic Black: dark on cream). */
     var OnCream by mutableStateOf(Color(0xFFFFFFFF))
         private set
@@ -104,6 +115,10 @@ object NxPalette {
                 Unbuilt = Color(0xFF8A8A8E)
                 OnCream = Color(0xFFFFFFFF)
                 Accent = Color(0xFF1A73E8)
+                Brand = BrandOnWhite
+                Ready = ReadyOnWhite
+                Building = BuildingOnWhite
+                Danger = DangerOnWhite
             }
             SwitchThemeMode.BLACK -> {
                 Background = Color(0xFF1C1C1E)
@@ -112,6 +127,10 @@ object NxPalette {
                 Unbuilt = Color(0xFF91949B)
                 OnCream = Color(0xFF141416)
                 Accent = Color(0xFF45AEF5)
+                Brand = Color(0xFFFF8A00)
+                Ready = Color(0xFF40D678)
+                Building = Color(0xFFFFC73D)
+                Danger = Color(0xFFFF6B66)
             }
         }
     }

@@ -266,6 +266,8 @@ fun AppRoot(
     agentSetup: AgentSetup,
     agentState: AgentConversationState,
     pageState: PageStateStore,
+    // counts the notifications tapped while the app is open: each one goes to [startTab]
+    launchSeq: Int = 0,
     // the assistant's full chat page: the portrait room (the activity turns the screen portrait for it);
     // the quick surface — the ball and the side panel — lives inside MainScreen and needs no orientation
     agentFullOpen: Boolean = false,
@@ -327,6 +329,7 @@ fun AppRoot(
                         agentSetup = agentSetup,
                         agentState = agentState,
                         pageState = pageState,
+                        launchSeq = launchSeq,
                         agentFullOpen = agentFullOpen,
                         onAgentFull = onAgentFull,
                         outerOverlayOpen = outerOverlayOpen,
@@ -528,14 +531,11 @@ private fun OpenSourceNoticeDialog(onClose: () -> Unit, onRepo: () -> Unit) {
         text = { Text(stringResource(R.string.oss_notice_body)) },
         confirmButton = {
             TextButton(onClick = onClose) {
-                Text(
-                    stringResource(R.string.oss_notice_ok),
-                    color = NxPalette.Building
-                )
+                Text(stringResource(R.string.oss_notice_ok), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onRepo) { Text(stringResource(R.string.oss_notice_repo)) }
+            TextButton(onClick = onRepo) { Text(stringResource(R.string.oss_notice_repo), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
     )
 }
@@ -549,6 +549,7 @@ fun MainScreen(
     agentSetup: AgentSetup,
     agentState: AgentConversationState,
     pageState: PageStateStore,
+    launchSeq: Int = 0,
     agentFullOpen: Boolean = false,
     onAgentFull: (Boolean) -> Unit = {},
     outerOverlayOpen: Boolean = false,
@@ -629,7 +630,7 @@ fun MainScreen(
     // the home tab is on top and no sheet or options cover it — a sheet or a popup owns the keys
     // while it is open. The rail's own Confirm (launch the focused card) lives in the rail itself,
     // where the launch is; this handler moves the focus and opens the dock's circles.
-    val railLast = (RecentPlays.entries(padCtx, gamesViewModel.items).size - 1).coerceAtLeast(0)
+    val railLast = (RecentPlays.rememberEntries(gamesViewModel.items).size - 1).coerceAtLeast(0)
     // the rail runs down the cover screen held upright (the stack), across everywhere else (the shelf)
     val railDown = railVertical(layout)
     // the submenu whose sheet is up over the home (null: the home is all there is)
@@ -735,6 +736,10 @@ fun MainScreen(
     fun openOnDiscover(titleId: String) {
         discoverViewModel.openGame(titleId)
         tab = Tab.DISCOVER.ordinal
+    }
+    // a notification tapped while the app is open (a download, a port): its page, over whatever sheet is up
+    LaunchedEffect(launchSeq) {
+        if (launchSeq > 0) openTab(Tab.entries.getOrElse(startTab) { Tab.LIBRARY })
     }
     LaunchedEffect(launchBuildId) {
         if (launchBuildId.isNotBlank()) {

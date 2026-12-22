@@ -107,4 +107,14 @@ class RommTest {
         val other = RommApi.parsePage("""[{"id":3,"fs_name":"Super Mario World (USA).sfc","platform_slug":"gba"}]""")!!.games[0]
         assertNull(RommMatch.localOf(other, index)) // the same name on another system
     }
+
+    @Test
+    fun `the sign-in goes to the player's own server only`() {
+        val origin = "https://romm.home:8080"
+        assertTrue(RommApi.onServer(origin, "https://romm.home:8080/assets/romm/cover.png"))
+        assertFalse(RommApi.onServer(origin, "https://images.igdb.com/cover.png"))
+        assertFalse(RommApi.onServer(origin, "https://romm.home:80801/cover.png"))
+        assertFalse(RommApi.onServer(origin, "http://romm.home:8080/cover.png"))
+        assertFalse(RommApi.onServer("", "https://romm.home/cover.png"))
+    }
 }

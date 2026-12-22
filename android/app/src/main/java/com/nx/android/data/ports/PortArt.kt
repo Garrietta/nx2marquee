@@ -40,9 +40,12 @@ class PortArt @Inject constructor(
     private companion object {
         const val WORKERS = 3
         const val MAX_BYTES = 12L * 1024 * 1024
-        /** The widest a kept picture is (a card is at most about 600 dp across on the inner screen). */
-        const val MAX_WIDE = 1280
-        const val MAX_LOGO = 640
+        /** The widest a kept picture is (a card is a phone's width at most; hundreds of games are kept). */
+        const val MAX_WIDE = 1080
+        const val MAX_LOGO = 560
+        /** A picture no host has is asked for again after this long, one the network kept from coming after a minute. */
+        const val GONE = 6 * 60 * 60 * 1000L
+        const val RETRY = 60_000L
     }
 
     private val folder = File(paths.files, "catalog/port-art")
@@ -55,8 +58,8 @@ class PortArt @Inject constructor(
     var ready by mutableStateOf(false)
         private set
 
-    /** The addresses this run of the app asked for and got nothing from (asked again next time the app runs). */
-    private val missed = ConcurrentHashMap.newKeySet<String>()
+    /** The pictures that did not come, and when each may be asked for again. */
+    private val missed = ConcurrentHashMap<String, Long>()
     private val queued = ConcurrentHashMap<String, List<String>>()
     private val queue = LinkedBlockingDeque<String>()
     private val running = AtomicInteger(0)
@@ -64,7 +67,9 @@ class PortArt @Inject constructor(
     init {
         scope.launch(Dispatchers.IO) {
             folder.mkdirs()
-            val names = folder.list()?.filter { !it.endsWith(".part") }?.toSet().orEmpty()
+            // what an app closed half way through a picture left behind
+            folder.listFiles()?.forEach { if (!it.name.endsWith(".img")) it.delete() }
+            val names = folder.list()?.toSet().orEmpty()
             withContext(Dispatchers.Main.immediate) {
                 kept = kept + names
                 ready = true
@@ -90,7 +95,7 @@ class PortArt @Inject constructor(
 
     private fun enqueue(tries: List<String>, first: Boolean) {
         val key = tries.firstOrNull() ?: return
-        if (name(key) in kept || key in missed) return
+        if (name(key) in kept || (missed[key] ?: 0L) > System.currentTimeMillis()) return
         if (queued.putIfAbsent(key, tries) != null) {
             // already waiting: a card now on screen moves it to the front
             if (first && queue.remove(key)) queue.addFirst(key)
@@ -112,13 +117,18 @@ class PortArt @Inject constructor(
                 while (true) {
                     val next = queue.pollFirst() ?: break
                     val list = queued[next] ?: continue
-                    val got = list.any { fetch(it, File(folder, name(next))) }
+                    var answered = true
+                    val got = list.any { url ->
+                        val r = fetch(url, File(folder, name(next)))
+                        if (r == Fetched.NO_NETWORK) answered = false
+                        r == Fetched.YES
+                    }
                     queued.remove(next)
                     if (got) {
                         val n = name(next)
                         withContext(Dispatchers.Main.immediate) { kept = kept + n }
                     } else {
-                        missed += next
+                        missed[next] = System.currentTimeMillis() + if (answered) GONE else RETRY
                     }
                 }
             } finally {
@@ -129,8 +139,10 @@ class PortArt @Inject constructor(
         }
     }
 
-    /** One address into [out], made small; false when it gave no picture. */
-    private fun fetch(url: String, out: File): Boolean {
+    private enum class Fetched { YES, NO, NO_NETWORK }
+
+    /** One address into [out], made small: whether it gave a picture, or could not be asked at all. */
+    private fun fetch(url: String, out: File): Fetched {
         val tmp = File(out.path + ".part")
         val conn = runCatching {
             (URL(url).openConnection() as HttpURLConnection).apply {
@@ -138,16 +150,18 @@ class PortArt @Inject constructor(
                 readTimeout = 25_000
                 setRequestProperty("User-Agent", "nx2marquee")
             }
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: return Fetched.NO
         return try {
-            if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return false
-            if (conn.contentLengthLong > MAX_BYTES) return false
+            if (conn.responseCode !in 200..299 || !conn.contentType.orEmpty().startsWith("image/")) return Fetched.NO
+            if (conn.contentLengthLong > MAX_BYTES) return Fetched.NO
             folder.mkdirs()
             conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            if (tmp.length() <= 0) return false
-            shrink(tmp, out, logo = url.endsWith(".png", ignoreCase = true) && "logo" in url)
+            if (tmp.length() <= 0) return Fetched.NO
+            if (shrink(tmp, out, logo = url.endsWith(".png", ignoreCase = true) && "logo" in url)) Fetched.YES else Fetched.NO
+        } catch (e: java.io.IOException) {
+            Fetched.NO_NETWORK
         } catch (e: Exception) {
-            false
+            Fetched.NO
         } finally {
             conn.disconnect()
             tmp.delete()
@@ -171,7 +185,7 @@ class PortArt @Inject constructor(
         } else bitmap
         val part = File(out.path + ".part2")
         val ok = part.outputStream().use { o ->
-            if (logo) scaled.compress(Bitmap.CompressFormat.PNG, 100, o) else scaled.compress(Bitmap.CompressFormat.JPEG, 86, o)
+            if (logo) scaled.compress(Bitmap.CompressFormat.PNG, 100, o) else scaled.compress(Bitmap.CompressFormat.JPEG, 82, o)
         }
         if (scaled !== bitmap) scaled.recycle()
         bitmap.recycle()

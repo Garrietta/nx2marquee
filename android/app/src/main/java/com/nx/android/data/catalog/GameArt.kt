@@ -208,10 +208,10 @@ class GameArt @Inject constructor(
     }.getOrDefault(true)
 
     /**
-     * Asks the services about [requests] in the background: the games without a cover (with [force], every
-     * one, and a game every service missed less than a week ago too).
+     * Asks the services about [requests] in the background: the games without a cover, but not one every service
+     * missed less than a week ago.
      */
-    fun fetch(requests: List<ArtRequest>, force: Boolean = false) {
+    fun fetch(requests: List<ArtRequest>) {
         if (job?.isActive == true) return
         cancelled = false
         job = scope.launch(Dispatchers.IO) {
@@ -220,24 +220,68 @@ class GameArt @Inject constructor(
             val now = System.currentTimeMillis()
             val todo = requests.distinctBy { it.key }.filter { r ->
                 val known = info[r.key]
-                force || (known?.art == null && (known == null || now - known.missAt > WEEK))
+                known?.art == null && (known == null || now - known.missAt > WEEK)
             }
             if (todo.isEmpty()) return@launch
             // the bar shows for games never asked about; a week-old miss asked again goes quietly
-            val shown = todo.any { info[it.key] == null } || force
+            val shown = todo.any { info[it.key] == null }
             note("art fetch: ${todo.size} games (${todo.count { info[it.key] == null }} never asked)")
             var found = 0
+            var offline = false
             todo.forEachIndexed { i, r ->
-                if (cancelled) return@forEachIndexed
+                if (cancelled || offline) return@forEachIndexed
                 if (shown) progress = ArtProgress(i, todo.size, found, r.title)
                 val got = runCatching { ask(r) }.getOrNull()
                 if (got?.art != null) found++
-                // a poster the player picked while this ran stays
-                if (info[r.key]?.art == null || got?.art != null) put(r.key, got ?: GameInfo(missAt = System.currentTimeMillis()))
+                // nothing found because the network went is not a miss: the game is asked about again next time
+                if (got?.art == null && !online()) {
+                    offline = true
+                    return@forEachIndexed
+                }
+                keep(r.key, got)
                 // kept after every game: an app closed half way through keeps what was found (and what was not)
                 write(info)
             }
             progress = null
+        }
+    }
+
+    /** What the services said about a game: new art takes the place of the old, a miss never does (nor its text). */
+    private fun keep(key: String, got: GameInfo?) {
+        val old = info[key]
+        when {
+            got?.art != null -> put(key, got)
+            old?.art != null -> Unit
+            // the text alone is kept too, and the game waits its week like any other miss
+            else -> put(
+                key,
+                (got ?: old ?: GameInfo()).copy(
+                    missAt = if (old?.missAt == Long.MAX_VALUE) Long.MAX_VALUE else System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    /** The phone's network reaches the internet (not only a router, or a sign-in page). */
+    private fun online(): Boolean = runCatching {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(true)
+
+    /**
+     * One game asked about now, whatever else is being fetched ("Fetch art again", a rename): the art it has stays
+     * until there is another to put in its place.
+     */
+    fun fetchNow(r: ArtRequest) {
+        scope.launch(Dispatchers.IO) {
+            loaded.await()
+            val alone = job?.isActive != true
+            if (alone) progress = ArtProgress(0, 1, 0, r.title)
+            val got = runCatching { ask(r) }.getOrNull()
+            if (got?.art != null || online()) keep(r.key, got)
+            write(info)
+            if (alone) progress = null
         }
     }
 
@@ -263,9 +307,10 @@ class GameArt @Inject constructor(
                 val r = quietTodo.firstOrNull { r ->
                     r.key !in quietAsked && info[r.key].let { known -> known?.art == null && (known == null || now - known.missAt > WEEK) }
                 } ?: return@launch
-                quietAsked += r.key
                 val got = runCatching { ask(r) }.getOrNull()
-                if (info[r.key]?.art == null || got?.art != null) put(r.key, got ?: GameInfo(missAt = System.currentTimeMillis()))
+                if (got?.art == null && !online()) return@launch
+                quietAsked += r.key
+                keep(r.key, got)
                 write(info)
             }
         }
@@ -679,13 +724,6 @@ class GameArt @Inject constructor(
 
     private fun sha1(text: String): String =
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
-
-    /** Forgets a game's art and info (the detail's "Fetch again"). */
-    fun forget(key: String) {
-        info[key]?.art?.let { File(it).delete() }
-        put(key, null)
-        scope.launch(Dispatchers.IO) { write(info) }
-    }
 
     /**
      * The info file, else its last whole copy. A file that cannot be read is kept aside (info.json.broken)

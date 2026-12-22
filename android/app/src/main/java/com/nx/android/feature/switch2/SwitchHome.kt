@@ -67,7 +67,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -279,10 +281,9 @@ fun SwitchRail(
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
-    val entries = RecentPlays.entries(ctx, viewModel.items)
+    val entries = RecentPlays.rememberEntries(viewModel.items)
     val lastIndex = (entries.size - 1).coerceAtLeast(0)
     val focusIdx = focusedIndex.coerceIn(0, lastIndex)
     // a fresh scroll state per direction, opened at the focused card (an offset down the column means
@@ -1288,7 +1289,11 @@ fun SwitchOptionsPopup(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 alpha = 0.97f,
             ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // a short screen (the cover screen on its side) or large type: the options scroll
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(game.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(railGroupName(game), color = NxPalette.Brand, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))

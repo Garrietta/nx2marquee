@@ -188,7 +188,7 @@
     <string name="set_theme_note">Basic White or Basic Black — the whole app follows it.</string>
     <string name="home_all_ports">All Ports</string>
     <string name="home_remove_from_home">Remove from Home</string>
-    <string name="home_removed_toast">Removed from Home — it stays in Ports</string>
+    <string name="home_removed_toast">Removed from Home. Settings › Games can show it again.</string>
     <string name="home_launching">Launching…</string>
     <string name="home_go_home">Home</string>
     <string name="home_open">Open</string>
@@ -1328,4 +1328,7 @@
         <item quantity="one">%1$d game</item>
         <item quantity="other">%1$d games</item>
     </plurals>
+    <string name="games_set_hidden">Hidden from the home</string>
+    <string name="games_set_hidden_hint">Games you took off the home: %1$d. They are still on the phone.</string>
+    <string name="games_set_hidden_show">Show them again</string>
 </resources>

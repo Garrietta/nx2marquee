@@ -237,6 +237,8 @@ class RetroActivity : ComponentActivity() {
             File(logs, "player-session.txt").writeText(
                 "app $version, core ${system.core.id} (${system.core.library}), system ${system.systemId}, game $path"
             )
+            // one game after another in the same process: the last one's log reader goes first
+            logcat?.destroy()
             val log = File(logs, "player.log")
             log.delete()
             // this process's own lines, the runner's and the core's included (the runner logs in full for the
@@ -274,6 +276,7 @@ class RetroActivity : ComponentActivity() {
                 view.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0)
             override fun stick(source: Int, x: Float, y: Float) = view.sendMotionEvent(source, x, y, 0)
             override fun menu() = openMenu()
+            override fun touch(x: Float, y: Float, down: Boolean) = view.hostTouch(x, y, down)
         }) { screen, second ->
             skinScreen = screen
             skinSecond = second

@@ -27,15 +27,18 @@ The page (the *Ports* circle of the dock) is a storefront after the Switch 2's e
   (has an `android.tsv`); one system or all.
 - **The art**: a port game's card shows the catalog's SteamGridDB key art with the game's logo laid
   over it, else an IGDB screenshot, else its cover; SteamGridDB's small copies are asked for first and
-  every picture is kept at no more than 1280 px across (`data/ports/PortArt.kt`,
-  `files/catalog/port-art/`). A Switch game's card shows the library's art for it (the same
-  `switch:<title ID>` entry the home uses, so a poster picked there shows here), its box standing on a
-  blurred copy of itself. Cards on screen are fetched first on any network; the rest of the list in
-  the background on Wi-Fi only, the Switch games through the art services one at a time with no
-  progress bar and only while the home's own fetch is not running (`GameArt.fetchQuietly`). A game
-  with no art shows its name on its maker's colour.
+  every picture is kept at no more than 1080 px across (`data/ports/PortArt.kt`,
+  `files/catalog/port-art/`). A Switch game's card shows Nintendo's own wide store art, found by its
+  title ID through Nintendo of Europe's public game search (`domain/discover/EshopArt.kt`,
+  `data/ports/EshopCatalog.kt`: forty games a question, the answers kept, a game without one asked about
+  again after a month). A game the store has none for shows the library's art (the home's
+  `switch:<title ID>` entry), its box standing on a soft copy of itself, asked of the art services one at
+  a time with no progress bar and only while the home's own fetch is not running
+  (`GameArt.fetchQuietly`). Cards on screen are fetched first on any network; the rest of the list in
+  the background on Wi-Fi only. A picture the network kept from coming is asked for again after a
+  minute, one no host has after six hours. A game with no art shows its name on its maker's colour.
 - **The layout**: on a tablet-size screen (the shorter side at least 600 dp: the unfolded phone or a
-  tablet, either way up) a side bar with the store's red head, *Search*, the lists, the systems with
+  tablet, either way up) a side bar with the store's head (red, or the chosen system's maker's colour), *Search*, the lists, the systems with
   their counts, and at its foot *Choose systems*, the sources and refresh; on the folded phone a red
   top bar (search, refresh, systems, sources) with the lists and the systems as chips under it.
 - **Systems** (Settings > Ports, `PortSystemsSection.kt`): every system the catalog has, by maker,
@@ -48,8 +51,8 @@ The page (the *Ports* circle of the dock) is a storefront after the Switch 2's e
   each is; matched by title ID or by name), and the three things a port needs — the base game's dump
   on the phone, `prod.keys`, and the port on the Builds tab. A game already in the library has
   *Open in library*.
-- A card opens the game in the cards' place (its art and band on top, except on a short screen),
-  closed by its back arrow, the system back or the gamepad's back.
+- A card opens the game in the cards' place, as one page that scrolls whole (its art and band on top,
+  except on a short screen), closed by its back arrow, the system back or the gamepad's back.
 - **The actions**: *Download* fetches a file from a server or the cloud; *Unpack* takes the dumps out
   of a `.zip`; *Port* hands a dump on the phone to the Builds page as its target (the same door the
   library's build button uses). The gamepad works too: the arrows walk the cards (up and down a row;

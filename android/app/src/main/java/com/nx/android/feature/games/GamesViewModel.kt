@@ -172,7 +172,7 @@ class GamesViewModel @Inject constructor(
         val name = to?.trim()?.takeIf { it.isNotEmpty() && it != own }
         names = if (name == null) names - item.key else names + (item.key to name)
         prefs.putJson(NAMES, JSONObject(names))
-        if (infoOf(item)?.art == null) art.fetch(listOf(artRequest(item.renamed(name))), force = true)
+        if (infoOf(item)?.art == null) art.fetchNow(artRequest(item.renamed(name)))
     }
     /** The game whose launch splash is up (null when none is). */
     var splash by mutableStateOf<GameItem?>(null)
@@ -274,10 +274,7 @@ class GamesViewModel @Inject constructor(
     fun clearPoster(item: GameItem) = art.clearPoster(item.artKey)
 
     /** One game's cover and info, asked again. */
-    fun fetchAgain(item: GameItem) {
-        art.forget(item.artKey)
-        art.fetch(listOf(artRequest(item)), force = true)
-    }
+    fun fetchAgain(item: GameItem) = art.fetchNow(artRequest(item))
 
     /** Play: a ROM to its emulator, an app or a port opened. */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {

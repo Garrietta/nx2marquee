@@ -95,7 +95,7 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         private set
 
     /** The Switch home's theme: "white" or "black" (Settings > About); the whole app follows it. */
-    var themeMode by mutableStateOf(prefs.getString(THEME, "white") ?: "white")
+    var themeMode by mutableStateOf(prefs.getString(THEME, "auto") ?: "auto")
         private set
 
     fun writeThemeMode(mode: String) {

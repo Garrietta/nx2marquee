@@ -139,7 +139,10 @@ class MainActivity : ComponentActivity() {
 
     /** 界面语言：toast 与分享面板的标题从这里取词 */
     /** Which tab the screen opens on (the notification's tap says the builds page) */
-    var launchTab = 0
+    var launchTab by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Counts the notifications tapped while the app was open: each takes it to its tab, the same one twice too. */
+    private var launchSeq by androidx.compose.runtime.mutableIntStateOf(0)
     private var launchBuildId by mutableStateOf("")
 
     /** The assistant's full chat page is open (the portrait one)? The one copy: AppRoot's entry writes it,
@@ -185,6 +188,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppRoot(prefs, locale, port, library, onboarding, drivers, environmentSetup, actions,
                 launchTab, launchBuildId, agentSetup, agentConversation, pageState,
+                launchSeq = launchSeq,
                 agentFullOpen = agentFullOpen, onAgentFull = { agentFullOpen = it },
                 crash = crash, onCrashHandled = { crash = null },
                 onExportBuildCore = { titleId, config -> exportBuildCore(titleId, config) })
@@ -541,8 +545,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getStringExtra(EXTRA_BUILD_ID).orEmpty().isNotEmpty()) {
+        if (intent.hasExtra(EXTRA_TAB)) {
             launchTab = intent.getIntExtra(EXTRA_TAB, 0)
+            launchSeq++
+        }
+        if (intent.getStringExtra(EXTRA_BUILD_ID).orEmpty().isNotEmpty()) {
             launchBuildId = intent.getStringExtra(EXTRA_BUILD_ID).orEmpty()
         }
         if (isLauncherEntry(intent) && player.processAlive(this)) GameActivity.resume(this)

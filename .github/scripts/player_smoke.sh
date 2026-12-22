@@ -89,7 +89,7 @@ starts=$(grep -c "start: " "$out/library.log")
 kept=$(grep "start: " "$out/library.log" | tail -2 | grep -cE "start: [1-9][0-9]* games")
 echo "LIBRARY: $starts starts, $kept of the last 2 opened on the kept list"
 echo "ART: $(grep -E "art: [0-9]+ games known" "$out/library.log" | sed -E 's/.*art: ([0-9]+) games known.*/\1/' | tr '\n' ' ')(games known at each start)"
-# The Ports store: the phone's top bar (light), then a tablet-size screen (the side bar) in the dark theme. Each
+# The app's pages on a folding phone's cover and inner screens, light and dark. Each
 # screen goes into the log as a small JPEG (base64; the job's artifacts cannot be downloaded everywhere).
 echo "== ports store"
 shot() {
@@ -103,34 +103,73 @@ im.resize((w, round(im.height * w / im.width))).save(sys.argv[2], quality=70)
 PY
     echo "-- $1.jpg base64 begin"; base64 -w 0 "$out/$1.jpg"; echo; echo "-- $1.jpg base64 end"; }
 }
+# taps what carries the words $1 (its text or its description) on the screen; $2 $3: where, when it is not found
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1
+  at=$(python3 - "$out/ui.xml" "$1" <<'PY'
+import re, sys
+try: t = open(sys.argv[1], encoding="utf-8").read()
+except OSError: t = ""
+for node in re.findall(r"<node [^>]*>", t):
+    if any(re.search(k + '="' + re.escape(sys.argv[2]) + '"', node) for k in ("text", "content-desc")):
+        a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        print((a + c) // 2, (b + d) // 2); break
+PY
+)
+  echo "tap '$1': ${at:-not found, at $2 $3}"
+  adb shell input tap ${at:-$2 $3}
+}
 adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do onboarded
 sleep 2
 adb shell am force-stop $pkg
 adb logcat -c
+# a folding phone's cover screen, upright (475 x 750 dp)
+adb shell wm size 1248x1972; adb shell wm density 420
 adb shell am start -W -n $pkg/com.nx.android.MainActivity
-sleep 30
-shot home-phone
-# the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt)
-adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3
-sleep 45
-shot ports-phone
-echo "-- crashes so far:"; adb logcat -d -b crash | tail -80
-adb shell pidof $pkg || echo "the app is not running"
-adb shell input swipe 500 1500 500 700 300
-sleep 15
-shot ports-phone-scrolled
-adb shell wm size 1812x2176
-adb shell wm density 420
-adb shell cmd uimode night yes
 sleep 25
-shot ports-tablet-dark
+shot home-cover
+# the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt); the app is open already, as when a
+# notification is tapped
+adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3
+sleep 50
+shot ports-cover
+adb shell input swipe 600 1500 600 600 300
+sleep 12
+shot ports-cover-scrolled
+adb shell input tap 620 900
+sleep 6
+shot ports-cover-game
+adb shell input keyevent BACK; sleep 2
+adb shell input swipe 600 600 600 1700 200; sleep 2
+tap "Choose systems" 1017 312
+sleep 5
+shot settings-cover-systems
+adb shell cmd uimode night yes
+sleep 5
+shot settings-cover-dark
+adb shell input keyevent BACK; sleep 3
+# its inner screen, upright then on its side
+adb shell wm size 1812x2176
+sleep 15
+shot ports-inner-dark
+adb shell input tap 1100 900
+sleep 6
+shot ports-inner-game-dark
+adb shell input keyevent BACK; sleep 2
+adb shell cmd uimode night no
 adb shell wm size 2176x1812
-sleep 20
-shot ports-tablet-landscape
-echo "-- crashes at the end:"; adb logcat -d -b crash | tail -60
+sleep 15
+shot ports-inner-side
+tap "PlayStation" 300 900
+sleep 4
+shot ports-inner-side-system
+adb shell input keyevent BACK; sleep 5
+shot home-inner-side
+echo "-- crashes:"; adb logcat -d -b crash | tail -80
+adb shell pidof $pkg || echo "the app is not running"
+echo "-- the catalog's own notes:"; adb shell cat /sdcard/Marquee/Logs/library.log | grep -E "ports:|store art|art fetch" | tail -8
 adb shell wm size reset
 adb shell wm density reset
-adb shell cmd uimode night no
 adb shell ls -la /data/user/0/$pkg/files/catalog/port-art 2>/dev/null | head -3
 adb shell ls -la /sdcard/Marquee/Logs > "$out/marquee-logs.txt" 2>&1
 adb pull /sdcard/Marquee/Logs "$out/Logs" > /dev/null 2>&1 || true

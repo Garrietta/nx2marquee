@@ -329,7 +329,13 @@ class GameDownloads @Inject constructor(
                 try {
                     val code = conn.responseCode
                     // the part file is already whole (a transfer that ended right after its last byte)
-                    if (code == 416 && have > 0) break
+                    if (code == 416 && have > 0) {
+                        if (sizeHint <= 0L || have == sizeHint) break
+                        // it is longer or shorter than the file there now: another version's bytes, begun again
+                        part.delete()
+                        if (++attempt > RETRIES) throw IOException("HTTP 416")
+                        continue
+                    }
                     if (code == 401 || code == 403) throw IOException("HTTP $code: the server refused the credentials")
                     if (code !in 200..299) throw IOException("HTTP $code")
                     val append = code == 206 && have > 0

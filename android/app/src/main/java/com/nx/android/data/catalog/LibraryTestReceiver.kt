@@ -31,7 +31,8 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "onboarded" -> {
                 // written at once (commit, not apply): the shell stops the app right after
                 val ok = context.getSharedPreferences(com.nx.android.data.PrefsStore.NAME, Context.MODE_PRIVATE).edit()
-                    .putBoolean(com.nx.android.data.PrefsStore.OB_COMPLETED, true).commit()
+                    .putBoolean(com.nx.android.data.PrefsStore.OB_COMPLETED, true)
+                    .putBoolean(com.nx.android.data.PrefsStore.OSS_NOTICE_SHOWN, true).commit()
                 entry.prefs().put(com.nx.android.data.PrefsStore.OB_COMPLETED, true)
                 resultCode = if (ok) 1 else 0
                 resultData = "onboarded=$ok"

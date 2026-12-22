@@ -60,8 +60,14 @@ class PortCatalog @Inject constructor(
 
     /** The kept index (or the curated ports alone). */
     suspend fun cached(): PortCatalogState = withContext(Dispatchers.Default) {
+        val from = System.currentTimeMillis()
         val text = withContext(Dispatchers.IO) { runCatching { if (indexFile.isFile) indexFile.readText() else null }.getOrNull() }
-        build(text)
+        build(text).also {
+            com.nx.android.core.storage.MarqueeLog.note(
+                ctx, "library.log",
+                "ports: ${it.games.size} games from ${if (text != null) "the kept index" else "the curated list"} in ${System.currentTimeMillis() - from} ms",
+            )
+        }
     }
 
     /**

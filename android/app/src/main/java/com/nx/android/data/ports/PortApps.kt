@@ -34,15 +34,17 @@ class PortApps @Inject constructor(@ApplicationContext private val ctx: Context)
     /** Looks for every port's packages again (the page calls this when it comes back to the front). */
     suspend fun refresh(ports: List<Port>) {
         val found = withContext(Dispatchers.IO) {
-            val pm = ctx.packageManager
-            val seen = HashMap<String, Boolean>()
-            fun launchable(pkg: String) = seen.getOrPut(pkg) {
-                runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
-            }
+            // every app with a launcher icon in one question: asking for each of the catalog's packages in turn was a
+            // call to the system per port, thousands of them each time the app came to the front
+            val launchable = runCatching {
+                @Suppress("DEPRECATION")
+                ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .mapTo(HashSet()) { it.activityInfo.packageName }
+            }.getOrDefault(HashSet())
             buildMap {
                 for (port in ports) {
                     val packages = (port.packageNames + port.forks.mapNotNull { it.packageName }).distinct()
-                    packages.firstOrNull(::launchable)?.let { put(port.id, it) }
+                    packages.firstOrNull { it in launchable }?.let { put(port.id, it) }
                 }
             }
         }

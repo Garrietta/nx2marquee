@@ -1,5 +1,8 @@
 package com.nx.android.feature.discover
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,19 +47,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,6 +103,9 @@ internal fun familyColor(family: SystemFamily): Color = when (family) {
 internal fun DiscoverViewModel.bandColor(platformId: String): Color =
     familyColor(PortSystems.family(platformId, platformName(platformId)))
 
+/** A filled tag's ground: white text on it is readable in both themes. */
+private val TagGreen = Color(0xFF188038)
+
 /** The Switch 2's focus ring: blue to violet to pink, all the way round. */
 private val FocusRing = Brush.sweepGradient(
     listOf(Color(0xFF2D8CF0), Color(0xFF8E6CF5), Color(0xFFF06BB0), Color(0xFF45C7F0), Color(0xFF2D8CF0)),
@@ -119,7 +129,7 @@ internal fun StoreCard(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(10.dp)
-    LaunchedEffect(entry.key) { viewModel.wantArt(entry) }
+    LaunchedEffect(entry.key, viewModel.storeArtKnown) { viewModel.wantArt(entry) }
     Column(
         modifier
             .fillMaxWidth()
@@ -182,8 +192,8 @@ private fun storeTag(viewModel: DiscoverViewModel, entry: DiscoverEntry): StoreT
         when {
             viewModel.inLibrary(id) -> StoreTagSpec(stringResource(R.string.store_tag_library), NxPalette.Ready, filled = false)
             entry.game.ported && DiscoverMatcher.hasBase(viewModel.filesOf(id)) ->
-                StoreTagSpec(stringResource(R.string.discover_filter_ready), Color(0xFF2EA84F), filled = true)
-            viewModel.filesOf(id).isNotEmpty() -> StoreTagSpec(stringResource(R.string.discover_filter_files), Color(0xFFE08A00), filled = false)
+                StoreTagSpec(stringResource(R.string.discover_filter_ready), TagGreen, filled = true)
+            viewModel.filesOf(id).isNotEmpty() -> StoreTagSpec(stringResource(R.string.discover_filter_files), NxPalette.Brand, filled = false)
             viewModel.magnetsOf(id).isNotEmpty() -> StoreTagSpec(stringResource(R.string.store_tag_magnet), NxPalette.Brand, filled = false)
             else -> null
         }
@@ -194,8 +204,8 @@ private fun storeTag(viewModel: DiscoverViewModel, entry: DiscoverEntry): StoreT
         val files = viewModel.portFilesOf(game).isNotEmpty()
         when {
             installed && viewModel.localPortFile(game) != null ->
-                StoreTagSpec(stringResource(R.string.store_tag_play), Color(0xFF2EA84F), filled = true)
-            files -> StoreTagSpec(stringResource(R.string.discover_filter_files), Color(0xFFE08A00), filled = false)
+                StoreTagSpec(stringResource(R.string.store_tag_play), TagGreen, filled = true)
+            files -> StoreTagSpec(stringResource(R.string.discover_filter_files), NxPalette.Brand, filled = false)
             viewModel.portMagnetsOf(game).isNotEmpty() -> StoreTagSpec(stringResource(R.string.store_tag_magnet), NxPalette.Brand, filled = false)
             installed -> StoreTagSpec(stringResource(R.string.port_app_installed), NxPalette.Accent, filled = false)
             else -> null
@@ -249,36 +259,41 @@ private fun MetaLine(viewModel: DiscoverViewModel, entry: DiscoverEntry) {
 }
 
 /**
- * A card's picture. Wide art fills the card (the catalog's logo laid over it, bottom left); box art (a Switch game's
- * poster, a port's cover) stands in the middle on a blurred copy of itself. A game with no art yet shows its name on
- * its maker's colour; a picture that is on the phone but still decoding shows nothing (no name flashing first).
+ * A card's picture. Wide art fills the card (Nintendo's own for a Switch game; a port's key art with its logo laid
+ * over it, bottom left); box art (a poster, a port's cover) stands in the middle on a soft copy of itself. A game with
+ * no art yet shows its name on its maker's colour; a picture still decoding shows nothing (no name flashing first).
  */
 @Composable
 internal fun StoreArtBox(viewModel: DiscoverViewModel, entry: DiscoverEntry, modifier: Modifier) {
-    val picture: String?
-    val logo: String?
-    when (entry) {
-        is DiscoverEntry.Switch -> {
-            picture = viewModel.switchArt(entry.game.titleId)
-            logo = null
-        }
-        is DiscoverEntry.Ported -> {
-            val art = viewModel.cardArt(entry.game)
-            picture = viewModel.portArt.path(art.picture)
-            logo = viewModel.portArt.path(art.logo)
+    // worked out from the art stores but read as one value: a picture landing for another card does not draw this one
+    val picture by remember(entry) {
+        derivedStateOf {
+            when (entry) {
+                is DiscoverEntry.Switch -> viewModel.portArt.path(viewModel.switchWide(entry.game.titleId))
+                    ?: viewModel.switchArt(entry.game.titleId)
+                is DiscoverEntry.Ported -> viewModel.portArt.path(viewModel.cardArt(entry.game).picture)
+            }
         }
     }
-    val image by produceState(picture?.let { cachedCover(it) }, picture) { value = picture?.let { loadCover(it, 960) } }
-    val band = viewModel.bandColor(entry.platformId)
+    val logo by remember(entry) {
+        derivedStateOf { (entry as? DiscoverEntry.Ported)?.let { viewModel.portArt.path(viewModel.cardArt(it.game).logo) } }
+    }
+    val image by produceState(picture?.let { cachedCover(it) }, picture) {
+        val path = picture
+        if (path == null) value = null else loadCover(path, 960)?.let { value = it }
+    }
+    // a picture already decoded is there on the first frame; one that lands while the card is on screen fades in
+    val shown by animateFloatAsState(if (image != null) 1f else 0f, tween(260), label = "storeArt")
     Box(modifier.background(if (dark) Color(0xFF1E1E21) else Color(0xFFE4E4E7))) {
         val bmp = image
-        when {
-            bmp != null && bmp.width >= bmp.height * 1.3f -> {
-                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (logo != null) LogoOver(logo)
-            }
-            bmp != null -> BoxArt(bmp)
-            picture == null && viewModel.artReady -> NameCard(entry.name, band)
+        if (bmp == null || shown < 1f) {
+            if (picture == null && !viewModel.artComing(entry)) NameCard(entry.name, viewModel.bandColor(entry.platformId))
+        }
+        if (bmp != null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
+            if (bmp.width >= bmp.height * 1.3f) {
+                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
+                logo?.let { LogoOver(it) }
+            } else BoxArt(bmp)
         }
     }
 }
@@ -299,9 +314,18 @@ private fun androidx.compose.foundation.layout.BoxScope.LogoOver(path: String) {
 
 @Composable
 private fun BoxArt(bmp: ImageBitmap) {
+    // the ground: the picture shrunk to a few pixels and drawn large, which is a blur for the price of none (a real one
+    // on every card of the list is work for each frame of a scroll)
+    val ground = remember(bmp) {
+        runCatching {
+            val soft = bmp.asAndroidBitmap()
+            val tiny = android.graphics.Bitmap.createScaledBitmap(soft, 6, 8, true)
+            android.graphics.Bitmap.createScaledBitmap(tiny, 48, 64, true).asImageBitmap()
+        }.getOrNull()
+    }
     Box(Modifier.fillMaxSize()) {
-        Image(bmp, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop, alpha = 0.9f)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+        if (ground != null) Image(ground, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
         Image(
             bmp, null,
             Modifier.fillMaxHeight().padding(vertical = 10.dp).align(Alignment.Center)
@@ -348,7 +372,7 @@ internal fun StoreRail(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.width(240.dp).fillMaxHeight().background(NxPalette.Surface)) {
-        StoreHead(Modifier.fillMaxWidth())
+        StoreHead(viewModel, Modifier.fillMaxWidth())
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -386,11 +410,16 @@ internal fun StoreRail(
     }
 }
 
-/** The store's red head: the store's mark and its name. */
+/** The store's head colour: the chosen system's maker's, else the store's own red. */
 @Composable
-internal fun StoreHead(modifier: Modifier = Modifier) {
+private fun headColor(viewModel: DiscoverViewModel): Color =
+    animateColorAsState(viewModel.platform?.let { viewModel.bandColor(it) } ?: NxPalette.SwitchRed, tween(240), label = "storeHead").value
+
+/** The store's head: the store's mark and its name, on [headColor]. */
+@Composable
+private fun StoreHead(viewModel: DiscoverViewModel, modifier: Modifier = Modifier) {
     Row(
-        modifier.background(NxPalette.SwitchRed).padding(horizontal = 18.dp, vertical = 13.dp),
+        modifier.background(headColor(viewModel)).padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Storefront, null, Modifier.size(22.dp), tint = Color.White)
@@ -507,7 +536,7 @@ internal fun StoreTopBar(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(NxPalette.SwitchRed)
+            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(headColor(viewModel))
                 .padding(start = 14.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

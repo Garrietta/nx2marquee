@@ -1,6 +1,12 @@
 package com.nx.android.feature.switch2
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.nx.android.feature.games.GameItem
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +31,31 @@ object RecentPlays {
     sealed interface RailEntry {
         data class Game(val item: GameItem) : RailEntry
         data object AllPorts : RailEntry
+    }
+
+    /** Counts the changes to the lists here, so the home reads them again after one and not on every frame. */
+    private var changes by mutableIntStateOf(0)
+
+    /** The rail's entries, worked out again only when the games or these lists change. */
+    @Composable
+    fun rememberEntries(items: List<GameItem>): List<RailEntry> {
+        val ctx = LocalContext.current
+        val seen = changes
+        return remember(items, seen) { entries(ctx, items) }
+    }
+
+    /** How many of [items] were taken off the home. */
+    @Composable
+    fun rememberHiddenCount(items: List<GameItem>): Int {
+        val ctx = LocalContext.current
+        val seen = changes
+        return remember(items, seen) { readHidden(ctx).let { h -> items.count { it.key in h } } }
+    }
+
+    /** Puts every game taken off the home back on it. */
+    fun showAll(context: Context) {
+        writeHidden(context, emptyList())
+        changes++
     }
 
     /** The rail's order for [items]: recent first, the rest alphabetical, hidden dropped, All Ports last. */
@@ -52,6 +83,7 @@ object RecentPlays {
             else if (played.has(k)) next.put(k, played.optLong(k))
         }
         prefs(context).edit().putString(PLAYED_KEY, next.toString()).apply()
+        changes++
     }
 
     /** When the game was last launched from the app (epoch milliseconds), or null if never. */
@@ -69,10 +101,13 @@ object RecentPlays {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Take a game off the home screen (it stays in Ports). */
+    /** Takes a game off the home (Settings > Games puts it back: [showAll]). */
     fun hide(context: Context, key: String) {
         val hidden = readHidden(context).toMutableSet()
-        if (hidden.add(key)) writeHidden(context, hidden.toList())
+        if (hidden.add(key)) {
+            writeHidden(context, hidden.toList())
+            changes++
+        }
     }
 
     private fun readOrder(context: Context): List<String> =

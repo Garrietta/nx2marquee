@@ -80,6 +80,12 @@ object RommApi {
         else -> "$origin/$path"
     }
 
+    /** Whether [url] is on the server at [origin] (the same scheme, host and port): only there does the sign-in go. */
+    fun onServer(origin: String, url: String): Boolean {
+        val base = origin.trimEnd('/')
+        return base.isNotEmpty() && (url.equals(base, ignoreCase = true) || url.startsWith("$base/", ignoreCase = true))
+    }
+
     /** One page of the list: its games and how many there are in all (-1 when the server does not say). */
     data class Page(val games: List<RommGame>, val total: Int)
 
