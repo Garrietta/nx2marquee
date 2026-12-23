@@ -45,6 +45,11 @@ drag() {
   adb shell "input motionevent DOWN $1 $2; for i in 1 2 3 4 5 6; do input motionevent MOVE $1 \$(( $2 + ($3 - $2) * i / 6 )); done; input motionevent UP $1 $3"
   sleep 3
 }
+# the same to the side, at the height $1
+across() {
+  adb shell "input motionevent DOWN $2 $1; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(( $2 + ($3 - $2) * i / 8 )) $1; done; input motionevent UP $3 $1"
+  sleep 3
+}
 echo "== $as"
 python3 .github/scripts/looks_games.py looks-games real
 folded 2
@@ -64,6 +69,9 @@ adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainA
 
 echo "== shelf"
 look shelf 10; shot sh1-home
+# the first shelf goes a game for every 44 dp: three on, one back, and a flick
+across 420 780 490; shot sh1-three-on; across 420 400 500; shot sh1-one-back
+adb shell input swipe 800 420 420 420 90; sleep 4; shot sh1-flick; across 420 100 900; across 420 100 900
 adb shell input tap 620 520; sleep 4; shot sh2-picked
 up; shot sh3-down
 adb shell input swipe 475 500 475 1300 200; sleep 2

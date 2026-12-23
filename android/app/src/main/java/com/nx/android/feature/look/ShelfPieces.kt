@@ -66,7 +66,6 @@ import com.nx.android.data.look.BoxLooks
 import com.nx.android.domain.look.BoxFit
 import com.nx.android.domain.look.BoxLook
 import com.nx.android.domain.look.BoxPaint
-import com.nx.android.domain.look.BoxSize
 import com.nx.android.domain.look.BoxSource
 import com.nx.android.domain.look.BoxWrap
 import com.nx.android.domain.look.ShelfForm
@@ -80,8 +79,9 @@ import com.nx.android.feature.switch2.rememberFace
 
 /*
  * What stands on the Shelf look's planks (ShelfWood.kt): the games' boxes, front out or spine out, each at its real size
- * (domain/look/BoxSize.kt) times the shelf's scale (dp a millimetre). They are drawn flat, with the light a lamp over
- * them would give: brighter at the top, rounded on a spine, a gleam across a front.
+ * (domain/look/BoxSize.kt) times the shelf's scale (dp a millimetre). Every box is seen straight on, as on a shelf one stands
+ * before: its spine or its front, never both. The light is a lamp's over them: brighter at the top, rounded on a spine, a gleam
+ * across a front.
  */
 
 private val Warm = Color(0xFFFFECC8)
@@ -124,8 +124,8 @@ private fun Modifier.frontLight(gloss: Float): Modifier = drawWithCache {
 }
 
 /**
- * What a box throws on its surroundings: a soft shade on the wall to its right that reaches [far] beyond it (none: there is
- * no wall), and a dark line where it stands.
+ * What a box throws on its surroundings: a soft shade on the wall round it, for the lamp runs over the whole shelf, that reaches
+ * [far] beyond its sides (none: there is no wall), and a dark line where it stands.
  */
 private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
     val soft = 7.dp.toPx()
@@ -138,7 +138,7 @@ private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
     val foot = 3.5.dp.toPx()
     val contact = Brush.verticalGradient(listOf(ShelfRoom.Umber.copy(alpha = 0.55f), ShelfRoom.Umber.copy(alpha = 0f)), startY = size.height, endY = size.height + foot)
     onDrawBehind {
-        if (wall != null) drawIntoCanvas { it.nativeCanvas.drawRect(size.width * 0.2f, 13.dp.toPx(), size.width + reach - soft, size.height - soft * 0.4f, wall) }
+        if (wall != null) drawIntoCanvas { it.nativeCanvas.drawRect(soft - reach, 13.dp.toPx(), size.width + reach - soft, size.height - soft * 0.4f, wall) }
         drawRect(contact, Offset(0f, size.height - 0.5f), Size(size.width, foot))
     }
 }
@@ -245,8 +245,8 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
 }
 
 /**
- * A box with its front out, turned a little so that its depth shows on the left, in the colours of its cover. A picture
- * that is a whole printed front covers it as the real sheet does; any other goes beside the system's own strip.
+ * A box with its front out, seen straight on as the spines are: its front, and nothing of its side. A picture that is a whole
+ * printed front covers it as the real sheet does; any other goes beside the system's own strip.
  *
  * @param look what the [picture] makes of the box; null while that is not known yet: the picture waits for it
  * @param onWall it stands before a wall, which takes its shade
@@ -259,8 +259,6 @@ internal fun GameBox(
 ) {
     val box = media.box
     val wrap = media.sheet
-    val paint = look?.paint
-    val side = (box.depth * BoxSize.TURN * scale).dp
     val width = (box.width * scale).dp
     val height = (box.height * scale).dp
     val hinge = (box.hinge * scale).dp
@@ -269,70 +267,38 @@ internal fun GameBox(
     val plastic = wrap.shell != null
     val shell = Color(wrap.shell ?: media.color)
     val frame = if (plastic && !front) (2.2f * scale).dp.coerceAtLeast(2.dp) else 0.dp
+    // a case's corners are round, and less so where its spine is
     val round = if (plastic) 4.dp else 1.dp
-    val ground = remember(media, paint) { sideBrush(media, paint) }
     Box(
         modifier
-            .size(side + width, height)
-            // a thick box throws a longer shade
-            .standing(if (onWall) (14f + box.depth * 0.42f).dp else 0.dp),
+            .size(width, height)
+            // a thick box stands further off the wall
+            .standing(if (onWall) (9f + box.depth * 0.3f).dp else 0.dp)
+            .clip(RoundedCornerShape(topStart = round / 2, topEnd = round, bottomEnd = 1.dp, bottomStart = 1.dp))
+            .frontLight(if (plastic) 1f else 0.5f)
+            .background(shell),
     ) {
-        // its side: the spine, seen from the front
-        val cap = height * capOf(media)
+        // a jewel case's hinge: ridges down its left
+        if (box.hinge > 0f) Box(
+            Modifier.size(hinge, height).background(Color(0xFF14161B)).drawBehind {
+                for (i in 1..3) drawRect(Color.White.copy(alpha = 0.10f), Offset(size.width * i / 4f, 0f), Size(1.dp.toPx(), size.height))
+            },
+        )
+        // the plastic over the sheet, where a case has some (PlayStation 3)
+        if (top >= 13.dp) Text(
+            label, color = Color(media.sheet.color), fontSize = printed((top * 0.62f).coerceAtMost(14.dp)), lineHeight = printed(top * 0.9f),
+            fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+            modifier = Modifier.fillMaxWidth().padding(start = hinge).height(top).wrapContentHeight(Alignment.CenterVertically),
+        )
+        val above = maxOf(top, frame)
+        val w = width - hinge - frame * 2
+        val h = height - above - frame
         Box(
-            Modifier.size(side + 1.dp, height).clip(RoundedCornerShape(topStart = round / 2)).background(ground)
-                .drawWithContent {
-                    if (cap > 0.dp) drawRect(Color(wrap.color), size = Size(size.width, cap.toPx()))
-                    if (plastic) {
-                        val rim = 1.5.dp.toPx()
-                        drawRect(shell, size = Size(size.width, rim))
-                        drawRect(shell, Offset(0f, size.height - rim), Size(size.width, rim))
-                    }
-                    drawContent()
-                    // turned from the light
-                    drawRect(
-                        Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = 0.48f), 0.62f to Color.Black.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.12f), endX = size.width,
-                        ),
-                    )
-                }
-                .clearAndSetSemantics { },
+            Modifier.padding(start = hinge + frame, top = above).size(w, h).clip(RoundedCornerShape(if (frame > 0.dp) 2.dp else 0.dp)).background(ShelfRoom.Well),
         ) {
-            if (side >= 8.dp && name.isNotEmpty()) {
-                val letters = fitted(name, (side * 0.62f).coerceAtMost(15.dp), height - cap - 13.dp)
-                Box(Modifier.fillMaxSize().padding(top = cap + 7.dp, bottom = 6.dp, end = 1.dp), contentAlignment = Alignment.TopCenter) {
-                    Text(
-                        name, color = sideInk(media, paint), fontSize = printed(letters), lineHeight = printed(letters * 1.16f), fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sideways(),
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier.align(Alignment.TopEnd).size(width, height).clip(RoundedCornerShape(topStart = 1.dp, topEnd = round, bottomEnd = 1.dp)).frontLight(if (plastic) 1f else 0.5f).background(shell),
-        ) {
-            // a jewel case's hinge: ridges down its left
-            if (box.hinge > 0f) Box(
-                Modifier.size(hinge, height).background(Color(0xFF14161B)).drawBehind {
-                    for (i in 1..3) drawRect(Color.White.copy(alpha = 0.10f), Offset(size.width * i / 4f, 0f), Size(1.dp.toPx(), size.height))
-                },
-            )
-            // the plastic over the sheet, where a case has some (PlayStation 3)
-            if (top >= 13.dp) Text(
-                label, color = Color(media.sheet.color), fontSize = printed((top * 0.62f).coerceAtMost(14.dp)), lineHeight = printed(top * 0.9f),
-                fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-                modifier = Modifier.fillMaxWidth().padding(start = hinge).height(top).wrapContentHeight(Alignment.CenterVertically),
-            )
-            val above = maxOf(top, frame)
-            val w = width - hinge - frame * 2
-            val h = height - above - frame
-            Box(
-                Modifier.padding(start = hinge + frame, top = above).size(w, h).clip(RoundedCornerShape(if (frame > 0.dp) 2.dp else 0.dp)).background(ShelfRoom.Well),
-            ) {
-                if (front && picture != null) Image(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-                else Sheet(wrap, label, w, h) { aw, ah ->
-                    if (picture == null) empty(aw, ah) else if (look != null) PictureOnBox(picture, name, aw, ah)
-                }
+            if (front && picture != null) Image(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+            else Sheet(wrap, label, w, h) { aw, ah ->
+                if (picture == null) empty(aw, ah) else if (look != null) PictureOnBox(picture, name, aw, ah)
             }
         }
     }

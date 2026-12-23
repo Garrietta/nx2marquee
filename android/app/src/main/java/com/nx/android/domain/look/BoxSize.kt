@@ -7,18 +7,10 @@ package com.nx.android.domain.look
  * @property top the strip at the front's top it does not cover (the clear band of a PlayStation 3 case)
  */
 data class BoxSize(val width: Float, val height: Float, val depth: Float, val hinge: Float = 0f, val top: Float = 0f) {
-    /** How wide it stands with its front out: the front, and what is seen of its spine ([TURN]). */
-    val across: Float get() = width + depth * TURN
-
     /** Whether a picture of this shape (its width over its height) is a scan of this box's own front. */
     fun isFront(ratio: Float, within: Float = 0.08f): Boolean {
         val printed = (width - hinge) / (height - top)
         return ratio > printed * (1 - within) && ratio < printed * (1 + within)
-    }
-
-    companion object {
-        /** A box with its front out is turned a little: this much of its depth is seen beside the front. */
-        const val TURN = 0.42f
     }
 }
 

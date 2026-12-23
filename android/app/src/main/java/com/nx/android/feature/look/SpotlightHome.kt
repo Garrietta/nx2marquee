@@ -641,7 +641,7 @@ private fun OnStage(
         BoxWithConstraints(Modifier.fillMaxWidth().height(tall.coerceAtLeast(90.dp)), contentAlignment = Alignment.BottomCenter) {
             if (game == null) return@BoxWithConstraints
             val box = mediaOf(game).box
-            val scale = minOf(1.95f, (maxHeight - 14.dp).value / box.height, maxWidth.value * 0.94f / box.across)
+            val scale = minOf(1.95f, (maxHeight - 14.dp).value / box.height, maxWidth.value * 0.94f / box.width)
             ItemBox(
                 viewModel, game, scale,
                 Modifier

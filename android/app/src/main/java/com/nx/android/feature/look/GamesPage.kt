@@ -186,7 +186,7 @@ private fun Shelved(viewModel: GamesViewModel, shown: List<GameItem>, state: Laz
     SideEffect { count.intValue = columns }
     val cell = across / columns
     val boxes = remember(shown) { shown.map { mediaOf(it).box }.distinct() }
-    val scale = ((cell.value - 18f) / (boxes.maxOfOrNull { it.across } ?: 1f)).coerceAtMost(1.05f)
+    val scale = ((cell.value - 18f) / (boxes.maxOfOrNull { it.width } ?: 1f)).coerceAtMost(1.05f)
     val tall = ((boxes.maxOfOrNull { it.height } ?: 0f) * scale).dp
     val stand = LampRoom + tall - StandIn
     LazyVerticalGrid(columns = GridCells.Fixed(columns), state = state, contentPadding = PaddingValues(bottom = foot), modifier = Modifier.fillMaxSize()) {

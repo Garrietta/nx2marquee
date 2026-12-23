@@ -333,7 +333,7 @@ private fun ArtCard(viewModel: DiscoverViewModel, entry: DiscoverEntry, focused:
  */
 private class ShopSizes(val scale: Float, val room: Dp, private val cell: Float) {
     /** A box that lies on its side (Super Nintendo, Nintendo 64) takes half as much again. */
-    fun wide(box: BoxSize): Boolean = box.across * scale > cell - 4f
+    fun wide(box: BoxSize): Boolean = box.width * scale > cell - 4f
 
     companion object {
         /** An ordinary place holds a jewel case, the widest box that stands upright. */

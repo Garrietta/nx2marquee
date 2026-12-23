@@ -144,7 +144,7 @@ data class ShelfRow(val runs: List<ShelfRun>) {
 
 /** What the plan counts with: every box at one [scale] (dp a millimetre), and the room between them in dp. */
 data class ShelfSizes(val scale: Float = 0.96f, val spineGap: Float = 2.5f, val frontGap: Float = 12f, val groupGap: Float = 26f) {
-    fun item(pose: ShelfPose, box: BoxSize): Float = scale * if (pose == ShelfPose.SPINE) box.depth else box.across
+    fun item(pose: ShelfPose, box: BoxSize): Float = scale * if (pose == ShelfPose.SPINE) box.depth else box.width
 
     /** The room kept after a box: more after one that shows its front. */
     fun gap(pose: ShelfPose): Float = if (pose == ShelfPose.SPINE) spineGap else frontGap

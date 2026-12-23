@@ -81,7 +81,7 @@ fun SwitchLaunchSplash(viewModel: GamesViewModel, item: GameItem, onDone: () -> 
         val box = mediaOf(item).box
         val tall = minOf(maxHeight * 0.46f, 380.dp)
         // at one scale for every game, as on its shelf
-        val scale = minOf(tall.value / 190f, maxWidth.value * 0.8f / box.across)
+        val scale = minOf(tall.value / 190f, maxWidth.value * 0.8f / box.width)
         val room = maxWidth
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
             if (NxLook.shelf) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {

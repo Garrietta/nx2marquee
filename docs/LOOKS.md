@@ -23,8 +23,11 @@ screens read.
 - **Shelf's plan** (`domain/look/ShelfPlan.kt`): a console stands together, the last game played with its front out and the
   others spine out; the room left over on a shelf turns more of its games to their fronts; small consoles share a shelf, a
   long one runs on to the next. By console, by last play or by name: one menu in the header. On the folded phone the first
-  shelf holds every game with the picked one turned to its front, over the drawer with its name, Play and options; unfolded,
+  shelf holds every game with the picked one at its left, front out, over the drawer with its name, Play and options; unfolded,
   the picked game stands in the niche at the right, over the same drawer.
+- **Shelf's first shelf** (`PickedShelf.kt`, `domain/look/Ratchet.kt`): it moves as a ratchet does. A finger goes 44 dp for a game,
+  each game ticks and turns from its spine to its front as it comes to the left end, and a flick runs on for up to 16, slower
+  and slower. The shelf has no scroll place of its own: the turned boxes pull it to where it stands.
 - **Shelf's materials** (`ShelfWood.kt`): the wall, the lamps, the planks, the drawer, the brass and the lacquer are gradients
   worked out once for a size (`drawWithCache`) and one picture of a board, `res/drawable-nodpi/maple.webp`. The board was
   drawn for this app from sums of waves; it meets itself at every edge, and each plank is cut from another part of it.
@@ -46,7 +49,7 @@ screens read.
 
 Every box on a shelf has the width, height and depth of the game's real retail box (`domain/look/BoxSize.kt`, in millimetres), all at one
 scale: a Switch case is thinner and shorter than a Wii one, a Super Nintendo box lies on its side, a Game Boy one is square. A spine is as wide
-as the box is deep; a box with its front out is turned a little, so that part of its depth shows on its left. The sizes are the North American
+as the box is deep. Every box is seen straight on, as on a shelf one stands before: its spine or its front, never both. The sizes are the North American
 boxes'. An app never had a box: it gets a DVD case's.
 
 | Measured | Source |
