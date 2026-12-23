@@ -64,7 +64,13 @@ class ForkBuildTest {
         assertEquals(listOf("nx2marquee-build"), ForkBuilds.tagsOf("nx2marquee"))
         assertEquals(listOf("nx2marquee-next-build", "nx2marquee-build"), ForkBuilds.tagsOf("nx2marquee-next"))
         val html = """<a href="/Garrietta/nx2marquee/releases/download/nx2marquee-next-build/nx2marquee-next-build-58.apk">"""
-        assertEquals(58, ForkBuilds.parseAssetsPage(html, "nx2marquee-next-build")!!.build)
+        val tried = ForkBuilds.parseAssetsPage(html, "nx2marquee-next-build")!!
+        assertEquals(58, tried.build)
         assertNull(ForkBuilds.parseAssetsPage(html))
+        // whichever is newer: the branch's while it is tried out, the fork's once it was merged and built there
+        assertEquals(58, ForkBuilds.newest(listOf(tried, tried.copy(build = 55)))!!.build)
+        assertEquals(61, ForkBuilds.newest(listOf(tried, tried.copy(build = 61)))!!.build)
+        assertEquals(58, ForkBuilds.newest(listOf(null, tried))!!.build)
+        assertNull(ForkBuilds.newest(listOf(null, null)))
     }
 }

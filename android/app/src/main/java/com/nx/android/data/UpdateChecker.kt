@@ -41,13 +41,11 @@ object UpdateChecker {
         }
     }
 
-    /** The newest build of the branch this app was built from; when that branch has none any more, the fork's own. */
+    /** The newest build for an app built from the branch [line]: that branch's or the fork's own ([ForkBuilds.newest]). */
     suspend fun forkBuild(line: String): Result<ForkBuild?> {
-        for (tag in ForkBuilds.tagsOf(line)) {
-            val found = buildOf(tag)
-            if (found.isFailure || found.getOrNull() != null) return found
-        }
-        return Result.success(null)
+        val found = ForkBuilds.tagsOf(line).map { buildOf(it) }
+        val newest = ForkBuilds.newest(found.map { it.getOrNull() })
+        return if (newest != null) Result.success(newest) else found.firstOrNull { it.isFailure } ?: Result.success(null)
     }
 
     /**
