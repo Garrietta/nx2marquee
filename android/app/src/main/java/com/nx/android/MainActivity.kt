@@ -39,12 +39,10 @@ import androidx.compose.runtime.setValue
 import com.nx.android.R
 import com.nx.android.agent.runtime.AgentEngineStore
 import com.nx.android.agent.runtime.AgentSetup
-import com.nx.android.agent.ui.AgentConversationState
 import com.nx.android.appstate.LibraryState
 import com.nx.android.appstate.EnvBuildState
 import com.nx.android.appstate.EnvCheckState
 import com.nx.android.appstate.OnboardingState
-import com.nx.android.appstate.PageStateStore
 import com.nx.android.appstate.PlayerState
 import com.nx.android.appstate.PortState
 import com.nx.android.data.AppLocale
@@ -65,7 +63,10 @@ import com.nx.android.domain.Ported
 import androidx.compose.runtime.snapshotFlow
 import com.nx.android.app.AppActions
 import com.nx.android.app.AppRoot
+import com.nx.android.app.AppParts
 import com.nx.android.app.CrashReport
+import com.nx.android.app.Launch
+import com.nx.android.app.nav.Route
 import com.nx.android.input.GamepadScan
 import com.nx.android.core.ui.nav.NavEdge
 import com.nx.android.core.ui.nav.NavKey
@@ -74,7 +75,7 @@ import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.systemDark
 import com.nx.android.core.ui.theme.SwitchThemeMode
-import com.nx.android.domain.look.AppLook
+import com.nx.android.core.ui.theme.darkDrawn
 import com.nx.android.feature.switch2.applySwitchSystemBars
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -136,22 +137,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var agentSetup: AgentSetup
     /** 攻关档案的导出：打包器在环境里跑 */
     @Inject lateinit var exporter: GamespecExporter
-    /** 助手的会话：整个 App 一份——首页的抽屉、竖屏的聊天页与游戏里的抽屉看的都是它 */
-    @Inject lateinit var agentConversation: AgentConversationState
-    /** 页面状态快照：助手想知道玩家此刻在哪一局，就读它 */
-    @Inject lateinit var pageState: PageStateStore
-
     /** 界面语言：toast 与分享面板的标题从这里取词 */
-    /** Which tab the screen opens on (the notification's tap says the builds page) */
-    var launchTab by androidx.compose.runtime.mutableIntStateOf(0)
-
-    /** Counts the notifications tapped while the app was open: each takes it to its tab, the same one twice too. */
-    private var launchSeq by androidx.compose.runtime.mutableIntStateOf(0)
-    private var launchBuildId by mutableStateOf("")
-
-    /** The assistant's full chat page is open (the portrait one)? The one copy: AppRoot's entry writes it,
-     *  the orientation collector in onCreate reads it. The side panel does not count — it is landscape. */
-    private var agentFullOpen by mutableStateOf(false)
+    /** Where the app opens, and where a notification tapped later leads. */
+    private var launch by mutableStateOf(Launch())
 
     /** 摇杆与十字键帽各自的边沿状态：推到底发一次，回中才复位。 */
     private val hatEdge = NavEdge(HAT_THRESHOLD)
@@ -166,12 +154,11 @@ class MainActivity : ComponentActivity() {
         // bar and navigation bar, whose icons follow the theme (dark on Basic White, light on Basic
         // Black; AppRoot keeps them in step when the theme changes). The catalog has no reason to hide
         // the bars - the game page (GameActivity) still goes immersive on its own.
-        applySwitchSystemBars(dark = prefs.look != AppLook.SWITCH2 || SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()) == SwitchThemeMode.BLACK)
+        applySwitchSystemBars(dark = darkDrawn(prefs.look, SwitchThemeMode.fromString(prefs.themeMode), systemDark()))
         onboarding.storageOk = storageGranted()
         onboarding.batteryOk = batteryUnrestricted()
         GamepadScan.start(this)   // 顶栏的手柄入口要知道有几只手柄接着
-        launchTab = if (intent?.hasExtra(ENGINE_BUILDS) == true) com.nx.android.app.Tab.BUILDS.ordinal else intent?.getIntExtra(EXTRA_TAB, 0) ?: 0
-        launchBuildId = intent?.getStringExtra(EXTRA_BUILD_ID).orEmpty()
+        launch = launchOf(intent, 0) ?: Launch()
         if (!prefs.bool(PrefsStore.OB_COMPLETED)) onboarding.open()
         AppLog.init(this)
         port.attach()   // a port the system killed shows up as interrupted
@@ -190,22 +177,18 @@ class MainActivity : ComponentActivity() {
         // so the first frame already draws the player's White or Black (NxTheme re-applies on change)
         NxPalette.apply(SwitchThemeMode.fromString(prefs.themeMode).resolve(systemDark()), prefs.look)
         setContent {
-            AppRoot(prefs, locale, port, library, onboarding, drivers, environmentSetup, actions,
-                launchTab, launchBuildId, agentSetup, agentConversation, pageState,
-                launchSeq = launchSeq,
-                agentFullOpen = agentFullOpen, onAgentFull = { agentFullOpen = it },
-                crash = crash, onCrashHandled = { crash = null },
-                onExportBuildCore = { titleId, config -> exportBuildCore(titleId, config) })
+            AppRoot(parts, launch, crash, onCrashHandled = { crash = null })
         }
         // The app turns with the phone (the manifest's fullUser: the player's auto-rotate setting decides),
         // so a foldable's cover screen can be held upright and its inner screen either way; every page lays
         // itself out for the window it gets (core/ui/layout/WindowLayout.kt). orientation and the screen's
         // size sit in the manifest's configChanges: turning, folding and unfolding only re-lay the tree
         // out, no page is rebuilt. The chat page used to force portrait; it now fits whatever window it has.
-        // the assistant's own facts (the engine that is installed, the models that are configured)
-        Thread {
-            agentSetup.refresh()
-        }.start()
+        // the assistant's own facts (the engine that is installed, the models that are configured), read again when the
+        // environment has been made anew
+        lifecycleScope.launch {
+            snapshotFlow { envCheck.preparing }.collect { preparing -> if (!preparing) withContext(Dispatchers.IO) { agentSetup.refresh() } }
+        }
         // The app brought another environment: it is built again, with a progress the player can see.
         // It happens here, at the app's start, before any port: a port that is running is never interrupted.
         envBuild.startIfNeeded()
@@ -217,6 +200,24 @@ class MainActivity : ComponentActivity() {
         // 它自己开线程（协程），所以不跟上面那条工具刷新挤在一起：那边出了岔子（未捕获的异常会
         // 杀掉整个进程），也不能把这一查一起带走。
         if (prefs.bool(PrefsStore.OB_COMPLETED)) update.checkQuietly()
+    }
+
+    /** What a notification's intent asks for: a page, a build of the builds page; null when it asks for nothing. */
+    private fun launchOf(intent: Intent?, seq: Int): Launch? {
+        if (intent == null) return null
+        val build = intent.getStringExtra(EXTRA_BUILD_ID).orEmpty()
+        val to = when {
+            // the Switch engine's own notification, or a build's
+            intent.hasExtra(ENGINE_BUILDS) || build.isNotEmpty() -> Route.Builds
+            intent.hasExtra(EXTRA_TAB) -> Route.ofNotification(intent.getIntExtra(EXTRA_TAB, 0))
+            else -> return null
+        }
+        return Launch(to, build, seq)
+    }
+
+    /** What the screens are given (never this activity itself). */
+    private val parts by lazy {
+        AppParts(prefs, locale, port, library, onboarding, envBuild, drivers, environmentSetup, actions) { titleId, config -> exportBuildCore(titleId, config) }
     }
 
     /** The screens' way back to the activity's own privileges: the actions they may ask for, nothing else */
@@ -549,16 +550,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasExtra(ENGINE_BUILDS)) {
-            launchTab = com.nx.android.app.Tab.BUILDS.ordinal
-            launchSeq++
-        } else if (intent.hasExtra(EXTRA_TAB)) {
-            launchTab = intent.getIntExtra(EXTRA_TAB, 0)
-            launchSeq++
-        }
-        if (intent.getStringExtra(EXTRA_BUILD_ID).orEmpty().isNotEmpty()) {
-            launchBuildId = intent.getStringExtra(EXTRA_BUILD_ID).orEmpty()
-        }
+        launchOf(intent, launch.seq + 1)?.let { launch = it }
         if (isLauncherEntry(intent) && player.processAlive(this)) GameActivity.resume(this)
         // 桌面快捷方式的点击（热启动这一条）
         if (intent.action == GameShortcuts.ACTION) {

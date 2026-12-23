@@ -49,6 +49,8 @@ data class GroupChip(val id: String, val name: String, val count: Int)
 @HiltViewModel
 class GamesViewModel @Inject constructor(
     private val games: PlayerGames,
+    /** Every game on the Handheld home's one line. */
+    val line: com.nx.android.appstate.GameLine,
     val history: PlayHistory,
     val roms: RomLibrary,
     val apps: AndroidGames,
@@ -87,16 +89,16 @@ class GamesViewModel @Inject constructor(
     /** The game whose rename dialog is open (null when none is). */
     var renameKey by mutableStateOf<String?>(null)
 
-    /**
-     * Gives [item] the name [to] (blank, or its own name: back to its own). The name shows on the home, in
-     * the library and on the launch, and the art services are asked by it; a game with no cover yet is
-     * asked again under it.
-     */
     /** The home shows its games as squircle icons rather than upright game boxes (Settings > About). */
     val iconTiles: Boolean get() = prefs.tileStyle == "icon"
     /** The focus ring: the Switch 2's colour sweep, unless the player chose the red halo. */
     val sweepFocus: Boolean get() = prefs.focusStyle != "red"
 
+    /**
+     * Gives [item] the name [to] (blank, or its own name: back to its own). The name shows on the home, in
+     * the library and on the launch, and the art services are asked by it; a game with no cover yet is
+     * asked again under it.
+     */
     fun rename(item: GameItem, to: String?) {
         val own = item.renamed(null).title
         val name = to?.trim()?.takeIf { it.isNotEmpty() && it != own }
@@ -107,6 +109,9 @@ class GamesViewModel @Inject constructor(
     var splash by mutableStateOf<GameItem?>(null)
     /** The Android-games picker is open (the home's empty state opens it). */
     var pickerOpen by mutableStateOf(false)
+
+    /** One of the home's overlays is up (feature/games/GamesScreen.kt, GamesOverlays): the gamepad is its, not the home's. */
+    val overlayUp: Boolean get() = selectedKey != null || optionsKey != null || posterKey != null || renameKey != null || rommOpen || splash != null || pickerOpen
 
     /** A one-shot word for the screen (Play's outcome); [noticeSeq] counts them. */
     var notice by mutableStateOf<String?>(null)
@@ -187,6 +192,10 @@ class GamesViewModel @Inject constructor(
         item is GameItem.Ported -> scans.url(item.game.platformId, item.game.title)
         else -> null
     }
+
+    /** The same for a game on the player's server. */
+    fun boxScanUrl(game: com.nx.android.domain.catalog.RommGame): String? =
+        game.systemId?.let { scans.url(it, java.io.File(game.fileName).nameWithoutExtension, game.name) }
 
     fun boxScan(url: String): String? = scans.path(url)
 

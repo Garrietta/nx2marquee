@@ -69,6 +69,7 @@ import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.domain.discover.DiscoverFilter
+import com.nx.android.domain.look.BoxPaint
 import com.nx.android.domain.look.BoxSize
 import com.nx.android.domain.look.BoxSizes
 import com.nx.android.domain.look.LookColors
@@ -380,20 +381,23 @@ private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, sizes: 
     }
 }
 
-/** The game's box: the scan of the real one, else the art the store has, else its name. */
+/** The game's box: the scan of the real one, else the art the store has, else its name. [px] and [onPaint] as in ItemBox. */
 @Composable
-private fun ShopBox(viewModel: DiscoverViewModel, entry: DiscoverEntry, scale: Float, modifier: Modifier) {
+internal fun ShopBox(
+    viewModel: DiscoverViewModel, entry: DiscoverEntry, scale: Float, modifier: Modifier, px: Int = 512, onPaint: ((BoxPaint) -> Unit)? = null,
+) {
     val media = ShelfMedias.of(entry.platformId, viewModel.platformName(entry.platformId))
     val url = viewModel.boxScanUrl(entry)
     LaunchedEffect(url) { if (url != null) viewModel.wantBoxScan(url) }
     val scan = url?.let { viewModel.boxScan(it) }
     val art by remember(entry) { derivedStateOf { viewModel.boxPicture(entry) } }
-    val scanned by produceState(scan?.let { cachedCover(it) }, scan) { value = scan?.let { loadCover(it, 512) } }
-    val image by produceState(art?.let { cachedCover(it) }, art) { value = art?.let { loadCover(it, 512) } }
+    val scanned by produceState(scan?.let { cachedCover(it) }, scan, px) { value = scan?.let { loadCover(it, px) } }
+    val image by produceState(art?.let { cachedCover(it) }, art, px) { value = art?.let { loadCover(it, px) } }
     // a scan of another shape than the box (a download's square icon) is no better than the store's art
     val front = scanned?.takeIf { media.box.isFront(it.width.toFloat() / it.height) }
     val picture = front ?: image ?: scanned
     val look = rememberBoxLook(viewModel.looks, if (front == null && image != null) art else scan, media, if (front != null) BoxSource.SCAN else BoxSource.ART)
+    if (onPaint != null) LaunchedEffect(look) { look?.paint?.let(onPaint) }
     GameBox(media, viewModel.platformShort(entry.platformId), scale, entry.name, picture, look, modifier) { w, h ->
         if (art == null && scan == null && !viewModel.artComing(entry)) NameOnBox(entry.name, w, h)
     }

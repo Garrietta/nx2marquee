@@ -1,7 +1,9 @@
 package com.nx.android.core.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.design.Inks
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.LookTint
@@ -69,7 +72,7 @@ private val Rubik = family(R.font.rubik)
 
 /** The look's own type; null: the phone's (the Switch 2 look). */
 fun lookFont(look: AppLook): FontFamily? = when (look) {
-    AppLook.SPOTLIGHT -> Figtree
+    AppLook.HANDHELD, AppLook.SPOTLIGHT -> Figtree
     AppLook.SHELF -> Rubik
     AppLook.SWITCH2 -> null
 }
@@ -102,6 +105,24 @@ internal class LookPalette(val background: Color, val surface: Color, val action
 internal fun lookPalette(look: AppLook, tint: LookTint): LookPalette = when (look) {
     AppLook.SHELF -> LookPalette(ShelfRoom.Wall, ShelfRoom.Panel, ShelfRoom.Yellow, ShelfRoom.Ink, ShelfRoom.Yellow)
     else -> LookPalette(Color(tint.ground), Color(tint.raised), Color.White, Color(tint.ground), Color(tint.glow))
+}
+
+/**
+ * The Material scheme of the Handheld look, for the pages that are Material's (the settings, the builds, dialogs, menus): the shell
+ * is the ground, a card is a key, and what is chosen or pressed is in the print's own ink.
+ */
+internal fun handheldScheme(inks: Inks): ColorScheme {
+    val base = if (inks.dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = inks.print, onPrimary = inks.onPrint, primaryContainer = inks.print, onPrimaryContainer = inks.onPrint,
+        secondary = inks.print.copy(alpha = 0.14f), onSecondary = inks.print, secondaryContainer = inks.key, onSecondaryContainer = inks.print,
+        tertiary = inks.print, onTertiary = inks.onPrint,
+        background = inks.shell, onBackground = inks.print, surface = inks.key, onSurface = inks.print,
+        surfaceVariant = inks.key, onSurfaceVariant = inks.soft, error = inks.bad, onError = inks.onPrint,
+        outline = inks.soft.copy(alpha = 0.7f), outlineVariant = inks.faint, surfaceTint = Color.Transparent,
+        surfaceBright = inks.key, surfaceDim = inks.shell, surfaceContainerLowest = inks.shell, surfaceContainerLow = inks.key,
+        surfaceContainer = inks.key, surfaceContainerHigh = inks.key, surfaceContainerHighest = inks.shellLight,
+    )
 }
 
 /** The Material scheme of a look: dark, on its own ground, so menus, dialogs and forms are the look's too. */

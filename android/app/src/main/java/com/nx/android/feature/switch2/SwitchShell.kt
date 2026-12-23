@@ -384,7 +384,7 @@ fun Modifier.sheetBackdrop(progress: () -> Float, dim: Float): Modifier = this
  */
 @Composable
 fun SwitchHeader(
-    downloads: List<DownloadProgress>,
+    downloads: () -> List<DownloadProgress>,
     onDownloads: () -> Unit,
     chip: EnvCheck.Chip,
     onChip: () -> Unit,
@@ -412,10 +412,7 @@ fun SwitchHeader(
             Text("G", color = Color.White, fontSize = if (portrait) 19.sp else 21.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.weight(1f))
-        if (downloads.isNotEmpty()) {
-            SwitchDownloadsChip(downloads, onDownloads)
-            Spacer(Modifier.width(6.dp))
-        }
+        SwitchDownloadsChip(downloads, onDownloads)
         // the RomM library, once a server is set up: the player's games to download
         if (rommReady) {
             val rommLabel = stringResource(R.string.romm_library)
@@ -471,6 +468,7 @@ fun HomeMenu(open: Boolean, onDismiss: () -> Unit, actions: HomeMenuActions) {
         // the looks first: switching between them is one tap from any page
         for (look in AppLook.entries) if (look != actions.look) {
             val icon = when (look) {
+                AppLook.HANDHELD -> Icons.Filled.SportsEsports
                 AppLook.SPOTLIGHT -> Icons.Filled.Wallpaper
                 AppLook.SHELF -> Icons.Filled.CollectionsBookmark
                 AppLook.SWITCH2 -> Icons.Filled.ViewCarousel
@@ -492,7 +490,10 @@ fun HomeMenu(open: Boolean, onDismiss: () -> Unit, actions: HomeMenuActions) {
 
 /** The downloads in the header: how many, and how far along they are together. */
 @Composable
-private fun SwitchDownloadsChip(downloads: List<DownloadProgress>, onClick: () -> Unit) {
+private fun SwitchDownloadsChip(read: () -> List<DownloadProgress>, onClick: () -> Unit) {
+    // (read here: a transfer reports four times a second, and only this chip is drawn again for it)
+    val downloads = read()
+    if (downloads.isEmpty()) return
     val totals = downloads.filter { it.total > 0 }
     val percent = if (totals.isEmpty()) null
     else ((totals.sumOf { it.done } * 100) / totals.sumOf { it.total }.coerceAtLeast(1)).toInt().coerceIn(0, 100)
@@ -510,6 +511,7 @@ private fun SwitchDownloadsChip(downloads: List<DownloadProgress>, onClick: () -
             maxLines = 1,
         )
     }
+    Spacer(Modifier.width(6.dp))
 }
 
 // ---- the dock -------------------------------------------------------------------------------------------

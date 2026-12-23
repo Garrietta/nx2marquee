@@ -70,6 +70,7 @@ import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.Readiness
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.domain.look.AppLook
+import com.nx.android.domain.look.plain
 import com.nx.android.feature.switch2.LocalShellInsets
 import java.io.File
 
@@ -137,7 +138,7 @@ private fun DiscoverScreen(
     val tablet = layout.tablet
     // the Spotlight and Shelf looks lay the page out their own way (LookPorts.kt); the rest is the same page
     val look = NxLook.look
-    val classic = look == AppLook.SWITCH2
+    val classic = look.plain
     LaunchedEffect(classic) { if (classic) viewModel.family = null }
     val shown = viewModel.shown
     val selected = viewModel.selected

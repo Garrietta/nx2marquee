@@ -66,6 +66,7 @@ fun LookPicker(look: AppLook, onLook: (AppLook) -> Unit) {
                             Box(
                                 Modifier.fillMaxSize().drawBehind {
                                     when (l) {
+                                        AppLook.HANDHELD -> handheld()
                                         AppLook.SPOTLIGHT -> spotlight()
                                         AppLook.SHELF -> shelf()
                                         AppLook.SWITCH2 -> rail()
@@ -80,6 +81,7 @@ fun LookPicker(look: AppLook, onLook: (AppLook) -> Unit) {
                         Text(
                             stringResource(
                                 when (l) {
+                                    AppLook.HANDHELD -> R.string.look_handheld_note
                                     AppLook.SPOTLIGHT -> R.string.look_spotlight_note
                                     AppLook.SHELF -> R.string.look_shelf_note
                                     AppLook.SWITCH2 -> R.string.look_switch2_note
@@ -97,6 +99,22 @@ fun LookPicker(look: AppLook, onLook: (AppLook) -> Unit) {
 
 private fun DrawScope.block(color: Color, x: Float, y: Float, w: Float, h: Float, r: Float) =
     drawRoundRect(color, Offset(size.width * x, size.height * y), Size(size.width * w, size.height * h), CornerRadius(size.width * r))
+
+private fun DrawScope.handheld() {
+    val inks = com.nx.android.core.design.Inks.Day
+    drawRect(inks.shell)
+    block(inks.print, 0f, 0f, 0.1f, 0.6f, 0f)
+    block(Color(0xFF0F5E78), 0f, 0f, 0.1f, 0.2f, 0f)
+    for (y in listOf(0.07f, 0.35f)) block(inks.well, 0.1f, y, 0.9f, 0.24f, 0f)
+    listOf(0xFF0F5E78, 0xFFC8391F, 0xFF3A1E78).forEachIndexed { i, c -> block(Color(c), 0.15f + i * 0.29f, 0.1f, 0.24f, 0.2f, 0.01f) }
+    listOf(0xFF2E86AB, 0xFFEE5D8F, 0xFF3E5B2E, 0xFFD08C3A).forEachIndexed { i, c -> block(Color(c), 0.15f + i * 0.23f, 0.41f, 0.18f, 0.17f, 0.01f) }
+    block(Color(0xFF0F5E78), 0f, 0.6f, 1f, 0.1f, 0f)
+    block(Color.White, 0.06f, 0.63f, 0.5f, 0.04f, 0.01f)
+    drawCircle(inks.wellShade, size.width * 0.15f, Offset(size.width * 0.5f, size.height * 0.85f))
+    drawCircle(Color(0xFF0F5E78), size.width * 0.095f, Offset(size.width * 0.5f, size.height * 0.85f))
+    block(inks.key, 0.1f, 0.8f, 0.17f, 0.1f, 0.04f)
+    block(inks.key, 0.73f, 0.8f, 0.17f, 0.1f, 0.04f)
+}
 
 private fun DrawScope.spotlight() {
     val ground = Color(0xFF17263F)

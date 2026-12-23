@@ -11,7 +11,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import com.nx.android.app.Tab
+import com.nx.android.app.nav.Route
 import com.nx.android.data.AppLocale
 import com.nx.android.data.discover.GameDownloads
 import dagger.hilt.android.AndroidEntryPoint
@@ -90,7 +90,7 @@ class DownloadService : Service() {
     private fun notification(): Notification {
         val tap = PendingIntent.getActivity(
             this, 2,
-            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, Tab.DISCOVER.ordinal)
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, Route.PORTS_NUMBER)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

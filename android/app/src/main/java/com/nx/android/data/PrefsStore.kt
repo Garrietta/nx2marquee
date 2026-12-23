@@ -38,6 +38,9 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
         const val THEME = "theme"
         const val TILES = "home.tiles"
         const val LOOK = "look"
+        /** The look since the Handheld one came: a word of its own, so that [LOOK] still says what an older build shows. */
+        const val LOOK_NEXT = "look.next"
+        const val LEFT_HANDED = "hand.left"
         const val SHELF_SORT = "shelf.sort"
         const val FOCUS = "home.focus"
         /** The Ports page's systems: a JSON object, a system's id → shown or not (the player's own choices only). */
@@ -144,13 +147,26 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
 
-    /** The app's look (Settings > Look): "spotlight", "shelf" or "switch2" (domain/look/AppLook.kt). */
-    var look by mutableStateOf(AppLook.fromString(prefs.getString(LOOK, null)))
+    /** The app's look (Settings > Look, domain/look/AppLook.kt): Handheld until the player picks another. */
+    var look by mutableStateOf(prefs.getString(LOOK_NEXT, null)?.let(AppLook::fromString) ?: AppLook.HANDHELD)
         private set
 
     fun writeLook(next: AppLook) {
         look = next
-        prefs.edit().putString(LOOK, next.key).apply()
+        prefs.edit().apply {
+            putString(LOOK_NEXT, next.key)
+            // (a build from before the Handheld look does not know its word)
+            if (next != AppLook.HANDHELD) putString(LOOK, next.key)
+        }.apply()
+    }
+
+    /** The Handheld look's controls are laid out for the left hand. */
+    var leftHanded by mutableStateOf(prefs.getBoolean(LEFT_HANDED, false))
+        private set
+
+    fun writeLeftHanded(left: Boolean) {
+        leftHanded = left
+        prefs.edit().putBoolean(LEFT_HANDED, left).apply()
     }
 
     /** How the Shelf look puts the games on its shelves: by console, by last play, by name. */

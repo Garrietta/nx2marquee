@@ -35,6 +35,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "scan" -> entry.roms().scanPhone()
             // `--es look shelf`: the look, as Settings > Look sets it
             "look" -> entry.prefs().writeLook(com.nx.android.domain.look.AppLook.fromString(intent.getStringExtra("look")))
+            "light" -> entry.prefs().writeThemeMode(if (intent.getStringExtra("light") == "night") "black" else "white")
             // `--es dir <folder>`: each game's cover from the folder's "<title>.jpg", and the first few marked as played
             "art" -> {
                 val dir = java.io.File(intent.getStringExtra("dir").orEmpty())

@@ -66,4 +66,27 @@ class RomRefreshTest {
             RomRefresh.folders(games, listOf("/s/", "/card")),
         )
     }
+
+    @Test
+    fun `a file under a folder nothing left is not asked for`() {
+        val asked = ArrayList<String>()
+        val volumes = mapOf("/storage/emulated/0/" to true, "/storage/CARD/" to false)
+        fun there(path: String) = RomRefresh.there(path, listOf("/storage/emulated/0/ROMs/gba/"), volumes) { asked += it; it.endsWith("here.gba") }
+        assertEquals(true, there("/storage/emulated/0/ROMs/gba/a.gba"))
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(true, there("/storage/emulated/0/ROMs/snes/here.gba"))
+        assertEquals(false, there("/storage/emulated/0/ROMs/snes/gone.gba"))
+        // a card that cannot be read, or is not there: not known, so the game stays
+        assertEquals(null, there("/storage/CARD/ROMs/x.gba"))
+        assertEquals(null, there("/storage/OTHER/x.gba"))
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun `the home puts the games played lately first and leaves out the ones put away`() {
+        val items = listOf("a", "b", "c", "d")
+        assertEquals(listOf("c", "a", "b"), arranged(items, { it }, listOf("c", "gone", "a"), setOf("d")))
+        assertEquals(items, arranged(items, { it }, emptyList(), emptySet()))
+        assertEquals(listOf("alpha", "Beta", "gamma"), listOf("gamma", "Beta", "alpha").byTitle { it })
+    }
 }

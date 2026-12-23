@@ -15,7 +15,7 @@ middle() { sort -n | awk '{a[NR]=$1} END {print (NR%2 ? a[(NR+1)/2] : (a[NR/2]+a
 pss() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/TOTAL PSS:/ {print $3; exit}'; }
 measure() {
   local which=$1; shift
-  echo "== $which"
+  echo "== $which, $1"
   adb uninstall $pkg > /dev/null 2>&1
   adb install -r -g "$which.apk" | tail -1
   adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
@@ -30,16 +30,30 @@ measure() {
   adb shell cmd package compile -f -m speed-profile $pkg | tail -1
   local all=()
   for i in $(seq 1 12); do all+=("$(start)"); sleep 5; adb shell am force-stop $pkg; sleep 2; done
-  echo "$which cold starts, ms: ${all[*]}"
-  echo "$which cold start, middle of ${#all[@]}: $(printf '%s\n' "${all[@]}" | middle) ms"
+  echo "$which $1 cold starts, ms: ${all[*]}"
+  echo "$which $1 cold start, middle of ${#all[@]}: $(printf '%s\n' "${all[@]}" | middle) ms"
   start > /dev/null; sleep 12
   adb shell dumpsys gfxinfo $pkg reset > /dev/null
   for i in 1 2 3 4 5 6; do adb shell input swipe 620 1300 620 500 180; sleep 1; done
   for i in 1 2 3 4 5 6; do adb shell input swipe 620 500 620 1300 180; sleep 1; done
-  adb shell dumpsys gfxinfo $pkg | tr -d '\r' | grep -E "Total frames|Janky frames|percentile" | sed "s/^/$which scroll: /" | head -8
-  echo "$which on screen, KB: $(pss)"
+  adb shell dumpsys gfxinfo $pkg framestats | tr -d '\r' > frames.txt
+  python3 - "$which $1" <<'PY'
+# what the main thread spends on a frame, from the input to the moment the frame is handed to the renderer (ms)
+import sys
+rows, head = [], None
+for line in open("frames.txt"):
+    cells = line.strip().split(",")
+    if line.startswith("Flags,"): head = cells
+    elif head and len(cells) >= len(head) - 1 and cells[0].isdigit(): rows.append(dict(zip(head, cells)))
+ms = sorted((int(r["SyncQueued"]) - int(r["HandleInputStart"])) / 1e6 for r in rows if r.get("Flags") == "0" and int(r["SyncQueued"]) > int(r["HandleInputStart"]) > 0)
+if ms:
+    at = lambda q: ms[min(len(ms) - 1, int(len(ms) * q))]
+    print(f"{sys.argv[1]} main thread per frame: {len(ms)} frames, middle {at(.5):.1f} ms, 90% {at(.9):.1f} ms, 99% {at(.99):.1f} ms, over 8.3 ms {100 * sum(m > 8.3 for m in ms) // len(ms)}%")
+else: print(f"{sys.argv[1]} main thread per frame: no frames read")
+PY
+  echo "$which $1 on screen, KB: $(pss)"
   adb shell input keyevent HOME; sleep 6
-  echo "$which left the screen, KB: $(pss)"
+  echo "$which $1 left the screen, KB: $(pss)"
   # back to the app, as after a game: how long the main thread was held
   adb logcat -c; start > /dev/null; sleep 4
   adb logcat -d | grep -E "Choreographer.*Skipped|Davey" | grep -v ":play\|:retro" | tail -5 | sed "s/^/$which return: /"
@@ -47,6 +61,7 @@ measure() {
   adb logcat -d -b crash | tail -20
 }
 measure base shelf
+measure next shelf
 measure next handheld
 measure base shelf
 measure next handheld

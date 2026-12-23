@@ -57,7 +57,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,8 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.nx.android.R
 import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.components.CoverImage
@@ -133,18 +130,8 @@ fun GamesRoute(
     shelfNav: ShelfNav = ShelfNav(),
     classicLibrary: @Composable () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshApps() }
-    LaunchedEffect(viewModel.noticeSeq) {
-        viewModel.notice?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
-    }
     // the rail shows every game, so a chip or a search left over from the old tab must not filter it
     LaunchedEffect(Unit) { viewModel.group = GamesViewModel.ALL; viewModel.query = "" }
-    // posters for the games that have none: a moment after the list settles, on Wi-Fi only
-    LaunchedEffect(viewModel.items) {
-        delay(2_000)
-        viewModel.fetchMissingArtQuietly()
-    }
     val layout = LocalWindowLayout.current
     val shell = LocalShellInsets.current
     val launch = gameLauncher(viewModel, onLaunched = { onRailFocus(0) })
@@ -341,7 +328,7 @@ private fun ProgressLines(viewModel: GamesViewModel) {
 }
 
 /** A game's short platform name for its tile. */
-private fun groupName(item: GameItem): String = when (item) {
+internal fun groupName(item: GameItem): String = when (item) {
     is GameItem.Built -> "nx2arm"
     is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
     is GameItem.App -> "Android"
@@ -389,7 +376,7 @@ private fun EmptyGames(onScan: () -> Unit, onAddApps: () -> Unit, onOpenSettings
 
 /** What Play's outcome says. */
 @Composable
-private fun launchWords(): (LaunchResult, String) -> String? {
+internal fun launchWords(): (LaunchResult, String) -> String? {
     val ctx = LocalContext.current
     return { r, system ->
         when (r) {

@@ -243,7 +243,7 @@ class PortService : Service() {
         // 点它回到 app，落在显示移植的那一页
         val tap = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, 1)
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, com.nx.android.app.nav.Route.BUILDS_NUMBER)
                 .putExtra(MainActivity.EXTRA_BUILD_ID, port.buildId)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

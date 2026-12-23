@@ -114,6 +114,7 @@ fun lookInsets(layout: WindowLayout, activityBar: Dp): ShellInsets {
 @Composable
 fun lookName(look: AppLook): String = stringResource(
     when (look) {
+        AppLook.HANDHELD -> R.string.look_handheld
         AppLook.SPOTLIGHT -> R.string.look_spotlight
         AppLook.SHELF -> R.string.look_shelf
         AppLook.SWITCH2 -> R.string.look_switch2
@@ -167,7 +168,7 @@ fun LookHeader(
     page: SwitchSheet?,
     navFocus: Int?,
     onPlace: (LookPlace) -> Unit,
-    downloads: List<DownloadProgress>,
+    downloads: () -> List<DownloadProgress>,
     onDownloads: () -> Unit,
     chip: EnvCheck.Chip,
     onChip: () -> Unit,
@@ -212,7 +213,7 @@ fun LookHeader(
             Spacer(Modifier.width(8.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (downloads.isNotEmpty()) DownloadsPill(look, downloads, onDownloads)
+            DownloadsPill(look, downloads, onDownloads)
             if (chip == EnvCheck.Chip.NOT_READY || chip == EnvCheck.Chip.HINT) {
                 HeaderButton(look, Icons.Filled.PriorityHigh, stringResource(R.string.env_chip_not_ready), NxPalette.Building, onChip)
             }
@@ -245,7 +246,9 @@ private fun HeaderButton(look: AppLook, icon: ImageVector, label: String, tint: 
 }
 
 @Composable
-private fun DownloadsPill(look: AppLook, downloads: List<DownloadProgress>, onClick: () -> Unit) {
+private fun DownloadsPill(look: AppLook, read: () -> List<DownloadProgress>, onClick: () -> Unit) {
+    val downloads = read()
+    if (downloads.isEmpty()) return
     val known = downloads.filter { it.total > 0 }
     val percent = if (known.isEmpty()) null
     else (known.sumOf { it.done } * 100 / known.sumOf { it.total }.coerceAtLeast(1)).toInt().coerceIn(0, 100)

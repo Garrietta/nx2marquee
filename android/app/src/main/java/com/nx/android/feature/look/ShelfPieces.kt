@@ -385,9 +385,16 @@ private fun BoxScope.PictureOnBox(image: ImageBitmap, name: String, w: Dp, h: Dp
     }
 }
 
-/** A game of the home as its box: the scan of the real one, the player's own cover, the art that was found, or its name. */
+/**
+ * A game of the home as its box: the scan of the real one, the player's own cover, the art that was found, or its name.
+ *
+ * @param px the long side its picture is read at
+ * @param onPaint told the colours the cover gives the box, once they are known
+ */
 @Composable
-internal fun ItemBox(viewModel: GamesViewModel, item: GameItem, scale: Float, modifier: Modifier = Modifier) {
+internal fun ItemBox(
+    viewModel: GamesViewModel, item: GameItem, scale: Float, modifier: Modifier = Modifier, px: Int = BOX_PX, onPaint: ((BoxPaint) -> Unit)? = null,
+) {
     val media = mediaOf(item)
     val url = viewModel.boxScanUrl(item)
     LaunchedEffect(url) { if (url != null) viewModel.wantBoxScan(url) }
@@ -396,8 +403,8 @@ internal fun ItemBox(viewModel: GamesViewModel, item: GameItem, scale: Float, mo
     val info = viewModel.infoOf(item)
     val whole = info?.takeIf { it.picked }?.art?.let { it + GameArt.WHOLE }
     val path = scan ?: whole
-    val image by produceState(path?.let { cachedCover(it) }, path) { value = path?.let { loadCover(it, BOX_PX) } }
-    val face = rememberFace(viewModel, item)
+    val image by produceState(path?.let { cachedCover(it) }, path, px) { value = path?.let { loadCover(it, px) } }
+    val face = rememberFace(viewModel, item, px)
     val own = image?.takeIf { scan == null || media.box.isFront(it.width.toFloat() / it.height) }
     val picture = own ?: (face as? Face.Art)?.image
     val source = if (own == null) BoxSource.ART else if (scan != null) BoxSource.SCAN else BoxSource.PICKED
@@ -405,6 +412,7 @@ internal fun ItemBox(viewModel: GamesViewModel, item: GameItem, scale: Float, mo
     val icon = (face as? Face.AppIcon)?.image
     val look = if (picture == null) rememberBoxLook(viewModel.looks, item.packageName?.takeIf { icon != null }?.let(BoxLooks::icon), media, BoxSource.ART, icon)
     else rememberBoxLook(viewModel.looks, if (own != null) path else info?.art, media, source)
+    if (onPaint != null) LaunchedEffect(look) { look?.paint?.let(onPaint) }
     GameBox(media, shortSystem(item), scale, item.title, picture, look, modifier) { w, h ->
         when (face) {
             is Face.AppIcon -> Column(

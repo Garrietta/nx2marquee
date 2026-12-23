@@ -50,7 +50,7 @@ class NxApp : Application() {
         fun art(): com.nx.android.data.catalog.GameArt
         fun romm(): com.nx.android.data.catalog.RommLibrary
         fun looks(): com.nx.android.data.look.BoxLooks
-        fun games(): com.nx.android.appstate.PlayerGames
+        fun line(): com.nx.android.appstate.GameLine
     }
 
     /**
@@ -65,7 +65,7 @@ class NxApp : Application() {
             c.art()
             c.romm()
             c.looks()
-            c.games().start()
+            c.line().start()
         }
     }
 }

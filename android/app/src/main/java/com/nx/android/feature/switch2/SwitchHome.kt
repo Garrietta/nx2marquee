@@ -145,7 +145,6 @@ import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.components.CoverImage
 import com.nx.android.core.image.Pictures
-import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
@@ -1021,8 +1020,8 @@ private val banners = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 private val tones = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Color>>()
 
 /** The face a game had last, while its picture is still decoded: a card that scrolls back in draws at once. */
-private fun keptFace(art: String?): Face? {
-    val image = art?.let { cachedCover(it) } ?: return null
+private fun keptFace(art: String?, px: Int = 0): Face? {
+    val image = art?.let { com.nx.android.core.image.Pictures.cached(it, px) } ?: return null
     return banners[art]?.let { Face.Art(image, it) }
 }
 
@@ -1045,7 +1044,7 @@ private fun BoxScope.GameFace(viewModel: GamesViewModel, item: GameItem, cardW: 
 
 /** A game's face: its cover, else its app's icon, else its name — from the session's cache when it is there. */
 @Composable
-internal fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
+internal fun rememberFace(viewModel: GamesViewModel, item: GameItem, px: Int = ART_PX): Face {
     val art = viewModel.infoOf(item)?.art
     val pkg = when (item) {
         is GameItem.App -> item.game.packageName
@@ -1055,16 +1054,17 @@ internal fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
     val key = art ?: pkg?.let { "icon:$it" }
     // until the kept art is read, a game without art may only be unknown yet: a blank face, not its name
     val known = viewModel.artReady
-    val face by produceState<Face>(keptFace(art) ?: if (key == null && known) Face.Words else Face.Blank, key, known) {
-        value = if (key == null) { if (known) Face.Words else Face.Blank } else keptFace(art) ?: loadFace(viewModel, art, pkg)
+    val face by produceState<Face>(keptFace(art) ?: if (key == null && known) Face.Words else Face.Blank, key, known, px) {
+        // one decoded for a smaller card serves the first frame, not the box it would be stretched over
+        value = if (key == null) { if (known) Face.Words else Face.Blank } else keptFace(art, px) ?: loadFace(viewModel, art, pkg, px)
     }
     return face
 }
 
 /** The cover first, then the app's icon, then nothing to draw. */
-private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: String?): Face {
+private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: String?, px: Int = ART_PX): Face {
     if (art != null) {
-        val image = loadCover(art, ART_PX)
+        val image = loadCover(art, px)
         if (image != null) {
             val own = banners[art] ?: withContext(Dispatchers.Default) {
                 Pictures.small(art, 96)?.let { hasOwnBanner(it.asImageBitmap()) } ?: false

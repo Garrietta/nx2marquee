@@ -768,7 +768,7 @@ class DiscoverViewModel @Inject constructor(
 
     private companion object {
         /** The prefix of an APK download's key (the game files' keys are the files' own). */
-        const val APK_KEY = "apk|"
+        const val APK_KEY = com.nx.android.appstate.GameLine.APK_KEY
     }
 
     private fun say(n: Notice) {

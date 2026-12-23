@@ -118,7 +118,8 @@ class RommLibrary @Inject constructor(
         private set
 
     /** The games downloaded through the app, by RomM id: the file the library knows them by. */
-    private var downloaded by mutableStateOf<Map<Long, String>>(emptyMap())
+    var downloaded by mutableStateOf<Map<Long, String>>(emptyMap())
+        private set
 
     private var job: Job? = null
 
@@ -155,7 +156,7 @@ class RommLibrary @Inject constructor(
     private fun headersFor(url: String): Map<String, String> =
         if (RommApi.onServer(origin, url)) headers() else emptyMap()
 
-    /** The download key of a game (what [GameDownloads.active] knows it by). */
+    /** The download key of a game (what [GameDownloads] knows it by). */
     fun keyOf(game: RommGame): String = KEY_PREFIX + game.id
 
     /** The ROM a game is on the phone as (downloaded here, or found by a scan), else null. */

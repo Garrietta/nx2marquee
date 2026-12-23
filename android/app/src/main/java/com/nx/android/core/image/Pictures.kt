@@ -37,8 +37,8 @@ object Pictures {
         Offstage.whenHidden { kept.evictAll() }
     }
 
-    /** The picture already decoded, at whatever size: a card's first frame, before [load] answers. */
-    fun cached(path: String): ImageBitmap? = kept.get(path)?.image
+    /** The picture already decoded, at whatever size (or at least as [load] would give it for [px]): a card's first frame. */
+    fun cached(path: String, px: Int = 0): ImageBitmap? = kept.get(path)?.takeIf { it.serves(px) }?.image
 
     /**
      * The picture in a file on the phone, at least [px] on its long side (or all the file has). One already decoded is used

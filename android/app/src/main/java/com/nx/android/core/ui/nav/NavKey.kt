@@ -31,6 +31,12 @@ enum class NavKey {
 
     /** 右肩键：下一个页签 */
     TabRight,
+
+    /** The X button: the Handheld home's finder. */
+    Find,
+
+    /** The Y button: turns the picked game's box over (the Handheld home). */
+    Turn,
 }
 
 /**
@@ -54,6 +60,8 @@ object NavKeys {
     object Scan {
         const val SOUTH = 304   // 底下那颗面键
         const val EAST = 305    // 右边那颗面键
+        const val X = 307       // printed X on every make that reports these two (the kernel calls it NORTH)
+        const val Y = 308       // printed Y (the kernel's WEST)
         const val TL = 310      // 左肩键
         const val TR = 311      // 右肩键
         const val START = 315   // Start 键
@@ -69,6 +77,8 @@ object NavKeys {
         KeyEvent.KEYCODE_BUTTON_A -> NavKey.Confirm   // 底下的面键
         KeyEvent.KEYCODE_BUTTON_B -> NavKey.Back       // 右侧的面键
         KeyEvent.KEYCODE_BUTTON_START -> NavKey.Menu   // Start
+        KeyEvent.KEYCODE_BUTTON_X -> NavKey.Find
+        KeyEvent.KEYCODE_BUTTON_Y -> NavKey.Turn
         KeyEvent.KEYCODE_BUTTON_L1 -> NavKey.TabLeft   // 左肩键
         KeyEvent.KEYCODE_BUTTON_R1 -> NavKey.TabRight  // 右肩键
         KeyEvent.KEYCODE_BACK -> NavKey.Back           // 手柄自己的返回键（Home 键等）
@@ -87,6 +97,7 @@ object NavKeys {
         KeyEvent.KEYCODE_DPAD_CENTER,
         KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
         KeyEvent.KEYCODE_BUTTON_START,
+        KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> fromKeyCode(keyCode)
         else -> null
     }
@@ -105,6 +116,8 @@ object NavKeys {
         Scan.TL -> NavKey.TabLeft       // 左肩键
         Scan.TR -> NavKey.TabRight      // 右肩键
         Scan.START -> NavKey.Menu       // Start
+        Scan.X -> NavKey.Find
+        Scan.Y -> NavKey.Turn
         else -> null
     }
 
