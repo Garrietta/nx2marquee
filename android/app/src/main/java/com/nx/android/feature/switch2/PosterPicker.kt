@@ -288,7 +288,7 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
         }
         if (result?.steamGridReady == false) {
             Text(
-                stringResource(R.string.poster_steamgrid_hint), fontSize = 11.sp,
+                stringResource(R.string.poster_steamgrid_hint), fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
             )
@@ -361,7 +361,7 @@ private fun PosterTile(hit: PosterHit, thumb: String?, saving: Boolean, enabled:
             val source = if (hit.source == WebImages.SOURCE) stringResource(R.string.poster_source_web) else hit.source
             Text(
                 if (hit.width > 0 && hit.height > 0) "$source · ${hit.width}×${hit.height}" else source,
-                color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(6.dp)

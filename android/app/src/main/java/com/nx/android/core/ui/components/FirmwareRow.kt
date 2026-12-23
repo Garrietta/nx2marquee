@@ -54,6 +54,6 @@ fun FirmwareHint() {
         stringResource(R.string.fw_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
     )
 }

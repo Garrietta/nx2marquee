@@ -33,10 +33,7 @@ object ForkBuilds {
     /** The rolling pre-release every build replaces. */
     const val TAG = "nx2marquee-build"
 
-    /**
-     * The pre-releases a build of the branch [line] follows, the first that is there: its own branch's, and once that one is
-     * gone (the branch was merged and its pre-release deleted) the fork's.
-     */
+    /** The pre-releases a build of the branch [line] follows: its own branch's and the fork's. */
     fun tagsOf(line: String): List<String> = listOf(if (line.isBlank()) TAG else "$line-build", TAG).distinct()
 
     fun apiUrl(tag: String) = "https://api.github.com/repos/$REPO/releases/tags/$tag"
@@ -79,6 +76,12 @@ object ForkBuilds {
         val build = match.groupValues[2].toIntOrNull() ?: return null
         return ForkBuild(build, "Build $build", "", "https://github.com" + match.value, 0L, "", pageUrl(tag))
     }
+
+    /**
+     * The build to follow of those found, one a pre-release: the one with the highest number, as one count runs through all
+     * branches. A build of a branch that was tried out goes on to the fork's builds once the branch is merged and built there.
+     */
+    fun newest(builds: List<ForkBuild?>): ForkBuild? = builds.filterNotNull().maxByOrNull { it.build }
 
     /** The build is newer than the one installed. */
     fun isNewer(build: ForkBuild, installed: Int): Boolean = build.build > installed

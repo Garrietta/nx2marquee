@@ -46,13 +46,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.ui.theme.PanelFace
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.feature.switch2.switchTap
 import kotlinx.coroutines.CoroutineScope
@@ -327,6 +332,55 @@ internal fun Drawer(modifier: Modifier = Modifier, content: @Composable BoxScope
         },
         content = content,
     )
+}
+
+/** How wide the frame of a [slate] is. */
+private val SlateFrame = 9.dp
+
+/** The Shelf look's panels, on the workshop's page and the others: slates in maple frames. */
+internal val SlateFace = PanelFace(SlateFrame) { Modifier.slate(Maple.board()) }
+
+/** A slate in a maple frame hung on the wall: four mitred pieces, the uprights with their grain upright. */
+private fun Modifier.slate(board: Bitmap?): Modifier = drawWithCache {
+    val f = SlateFrame.toPx()
+    val w = size.width
+    val h = size.height
+    val line = 1.dp.toPx()
+    val across = Maple.cut(board, density, 30f, 210f)
+    val upright = Maple.cut(board, density, 210f, 30f, upright = true)
+    val outer = CornerRadius(8.dp.toPx())
+    val inner = CornerRadius(2.dp.toPx())
+    val whole = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), outer)) }
+    val sides = Path().apply {
+        moveTo(0f, 0f); lineTo(f, f); lineTo(f, h - f); lineTo(0f, h); close()
+        moveTo(w, 0f); lineTo(w - f, f); lineTo(w - f, h - f); lineTo(w, h); close()
+    }
+    val at = Offset(f, f)
+    val field = Size((w - f * 2).coerceAtLeast(0f), (h - f * 2).coerceAtLeast(0f))
+    val ground = Brush.verticalGradient(listOf(ShelfRoom.Well, ShelfRoom.Panel), startY = f, endY = (h - f).coerceAtLeast(f + 1f))
+    val fall = 12.dp.toPx().coerceAtMost(field.height)
+    val shade = Brush.verticalGradient(listOf(ShelfRoom.Night.at(0.46f), ShelfRoom.Night.at(0f)), startY = f, endY = f + fall.coerceAtLeast(1f))
+    onDrawBehind {
+        // the shade it throws on the wall
+        for (i in 1..4) {
+            val out = i * 1.6.dp.toPx()
+            drawRoundRect(ShelfRoom.Night.at(0.11f), Offset(-out * 0.6f, out * 0.5f), Size(w + out * 1.2f, h + out), CornerRadius(outer.x + out))
+        }
+        clipPath(whole) {
+            drawRect(across)
+            clipPath(sides) { drawRect(upright) }
+            // the lower piece and the right one are out of the lamp's light
+            drawRect(ShelfRoom.Umber.at(0.20f), Offset(0f, h - f), Size(w, f))
+            drawRect(ShelfRoom.Umber.at(0.10f), Offset(w - f, 0f), Size(f, h - f))
+            drawRect(Color.White.at(0.45f), size = Size(w, line))
+            for ((x, y, dx, dy) in listOf(floatArrayOf(0f, 0f, f, f), floatArrayOf(w, 0f, -f, f), floatArrayOf(0f, h, f, -f), floatArrayOf(w, h, -f, -f))) {
+                drawLine(ShelfRoom.Umber.at(0.42f), Offset(x, y), Offset(x + dx, y + dy), line)
+            }
+        }
+        drawRoundRect(ground, at, field, inner)
+        drawRect(shade, at, Size(field.width, fall))
+        drawRoundRect(ShelfRoom.Umber.at(0.62f), at, field, inner, Stroke(line * 1.4f))
+    }
 }
 
 /** A paper card in a brass frame. */

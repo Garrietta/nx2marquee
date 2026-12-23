@@ -177,7 +177,7 @@ private fun HeroTile(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusDot(statusColor(status), 6.dp)
                 if (status == GameStatus.PORTING) {
-                    Text("${(portProgress * 100).toInt()}%", fontSize = 10.sp, color = statusColor(status))
+                    Text("${(portProgress * 100).toInt()}%", fontSize = 11.5.sp, color = statusColor(status))
                 }
             }
         }
@@ -185,7 +185,7 @@ private fun HeroTile(
         if (entry.isImported) {
             Surface(shape = RoundedCornerShape(50), color = NxPalette.Background.copy(alpha = 0.6f),
                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
-                Text(stringResource(R.string.lib_pack_imported_badge), fontSize = 10.sp,
+                Text(stringResource(R.string.lib_pack_imported_badge), fontSize = 11.5.sp,
                      color = Color.White.copy(alpha = 0.85f),
                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }

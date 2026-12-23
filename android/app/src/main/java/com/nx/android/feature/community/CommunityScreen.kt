@@ -247,7 +247,7 @@ private fun CommunityScreen(viewModel: CommunityViewModel, onGoBuilds: () -> Uni
                                     routeCaption(route),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -318,7 +318,7 @@ private fun GameCard(
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                 )
                 val source = if (game.source.kind == "pr" && game.source.label.isNotEmpty()) {
                     game.source.label
@@ -329,7 +329,7 @@ private fun GameCard(
                     source,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -354,7 +354,7 @@ private fun GameCard(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (fits) MaterialTheme.colorScheme.onSurfaceVariant else NxPalette.Building,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -435,5 +435,5 @@ private fun StatusBadge(status: String) {
         else ->
             stringResource(R.string.community_status_pending) to NxPalette.Unbuilt
     }
-    Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontSize = 11.sp)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontSize = 12.5.sp)
 }

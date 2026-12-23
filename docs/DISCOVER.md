@@ -204,10 +204,10 @@ tagged `nx2marquee-build`, with the APK (`nx2marquee-build-<run number>.apk`) an
 number>` line in its notes — the in-app updater's source (the same scheme as the owner's Haven app).
 
 A branch that is tried out before it is merged (`nx2marquee-next`, when a commit's message has `[preview]`) is built the same way
-into a pre-release of its own,
-`nx2marquee-next-build`, and an app built from it follows that one (`BuildConfig.FORK_LINE`). Same app, same key, same
-version code: either build installs over the other and keeps everything. When the branch is merged, delete its
-pre-release: the apps built from it then find the fork's own builds again.
+into a pre-release of its own, `nx2marquee-next-build`. Same app, same key, same version code: either build installs over
+the other and keeps everything. An app built from the branch (`BuildConfig.FORK_LINE`) looks at both pre-releases and
+follows the one with the higher number: the branch's while it is tried out, the fork's as soon as it was merged and built.
+
 The run number is stamped into the app (`BuildConfig.FORK_BUILD`, from `NX2A_FORK_BUILD`; 0 for a
 build made anywhere else), and *Check for updates* in Settings — and a quiet check at every cold
 start — offers a build with a higher number: **Update** downloads it (checked against the digest

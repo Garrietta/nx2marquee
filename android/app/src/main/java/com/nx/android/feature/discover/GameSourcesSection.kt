@@ -322,7 +322,7 @@ private fun StatusText(status: SourceStatus?) {
             stringResource(errorLabel(error)) + if (status.detail.isNotEmpty()) " (${status.detail})" else "",
             style = MaterialTheme.typography.bodySmall,
             color = NxPalette.Danger,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(bottom = 4.dp),

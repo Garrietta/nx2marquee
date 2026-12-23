@@ -467,9 +467,17 @@ private fun NameCard(entry: RecentPlays.RailEntry?, modifier: Modifier) {
                     item?.title ?: stringResource(R.string.home_all_ports), color = ShelfRoom.Ink, fontSize = 18.5.sp, lineHeight = 21.sp,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    item?.let { gameLine(it) } ?: stringResource(R.string.home_all_ports_note), color = ShelfRoom.InkSoft, fontSize = 13.sp, lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium, maxLines = if (item == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                val lines = if (item == null) listOf(stringResource(R.string.home_all_ports_note)) else gameLines(item)
+                FirstFit(
+                    lines.map<String, @Composable () -> Unit> { line ->
+                        {
+                            Text(
+                                line, color = ShelfRoom.InkSoft, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
+                                maxLines = if (item == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    Modifier.padding(top = 2.dp),
                 )
             }
         }

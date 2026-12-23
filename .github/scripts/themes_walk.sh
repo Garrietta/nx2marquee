@@ -14,7 +14,24 @@ unfolded() { adb shell wm density 320; adb shell wm size 1864x1408; sleep "${1:-
 upright() { adb shell wm density 320; adb shell wm size 1408x1864; sleep "${1:-6}"; }
 sideways() { adb shell wm density 320; adb shell wm size 1502x950; sleep "${1:-6}"; }
 back() { adb shell input keyevent BACK; sleep "${1:-2}"; }
-look() { $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
+# the look, with the app in front (one Back too many leaves it)
+look() { adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
+# a gamepad of its own, for as long as its keys take: the app takes its directions from real ones only
+pad() {
+  python3 - "$@" > pad.json <<'PY'
+import json, sys
+keys = dict(up=544, down=545, left=546, right=547, a=304, b=305, x=307, y=308, l=310, r=311, start=315)
+def say(command, **more): print(json.dumps({"id": 1, "command": command, **more}))
+say("register", name="Walk Pad", vid=0x2dc8, pid=0x3106, bus="usb", configuration=[{"type": 100, "data": [1]}, {"type": 101, "data": list(keys.values())}])
+say("delay", duration=2500)
+for key in sys.argv[1:]:
+    for down in (1, 0):
+        say("inject", events=[1, keys[key], down, 0, 0, 0])
+        say("delay", duration=90 if down else 800)
+say("delay", duration=400)
+PY
+  adb push pad.json /data/local/tmp/pad.json > /dev/null; adb shell uinput /data/local/tmp/pad.json; sleep 1
+}
 up() { adb shell input swipe 475 1050 475 $((1050 - ${1:-560})) 260; sleep 3; }
 # a drag in steps, from $2 to $3 at $1: a swipe loses its middle when the phone is slow to take the first touch
 drag() {
@@ -49,7 +66,7 @@ tap "Recently played"; sleep 2; tap "By console"; sleep 1
 tap Shop; sleep 12; shot sh6-shop
 up; shot sh7-shop-down
 tap Workshop; sleep 4; shot sh8-workshop
-tap Settings; sleep 4; shot sh9-settings; tap Shelf; sleep 3
+tap Settings; sleep 4; shot sh9-settings; back 3
 unfolded; shot sh10-inner
 adb shell input swipe 700 1000 700 500 260; sleep 3; shot sh11-inner-down
 tap Shop; sleep 8; shot sh12-inner-shop; tap Shelf; sleep 2
@@ -61,8 +78,6 @@ tap Search; sleep 5; shot sh15-library; back; sleep 1; tap Shelf; sleep 2
 echo "== switch 2"
 look switch2 10; shot sw1-home
 drag 475 1050 630; shot sw2-next
-adb shell input keyevent DPAD_DOWN; sleep 2; adb shell input keyevent DPAD_DOWN; sleep 3; shot sw2-pad
-for i in 1 2 3; do adb shell input keyevent DPAD_UP; sleep 1; done
 tap Options; sleep 3; shot sw3-options; back
 tap Ports; sleep 10; shot sw4-ports; back
 tap Builds; sleep 4; shot sw5-builds; back
@@ -91,6 +106,24 @@ tap Library; sleep 4; shot sp12-inner-library; tap Home; sleep 2
 upright; shot sp13-inner-upright
 sideways; shot sp14-sideways
 folded
+
+echo "== with a gamepad"
+look switch2 8; pad down down down; shot pad1-switch2; pad start; shot pad2-switch2-options; pad b right down; shot pad3-switch2-dock
+look shelf 8; pad right right; shot pad4-shelf; pad down right a; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
+unfolded; pad right down down; shot pad6-shelf-inner; folded
+look spotlight 8; pad right right right; shot pad7-spotlight; pad x; sleep 2; shot pad8-spotlight-search; pad b b; sleep 1
+
+echo "== the other pages"
+for l in shelf switch2; do
+  look $l 8
+  tap Options; sleep 3; tap Details; sleep 4; shot "pg1-$l-details"; back 3
+  tap Settings; sleep 4; tap Environment; sleep 5; shot "pg2-$l-environment"; tap Games; sleep 4; shot "pg3-$l-games"
+  tap "Game sources"; sleep 4; shot "pg4-$l-sources"; back 3
+  [ $l = shelf ] && { tap More; sleep 3; shot "pg5-$l-menu"; }
+  tap Community; sleep 8; shot "pg6-$l-community"; back 3
+  tap More; sleep 3; tap FAQ; sleep 4; shot "pg7-$l-faq"; back 3
+done
+look shelf 6; tap Shop; sleep 6; adb shell input tap 160 640; sleep 6; shot pg8-shelf-port; back 3
 
 echo "== the launch, in each look"
 for l in spotlight shelf switch2; do

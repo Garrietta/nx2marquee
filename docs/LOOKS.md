@@ -28,11 +28,14 @@ screens read.
 - **Shelf's materials** (`ShelfWood.kt`): the wall, the lamps, the planks, the drawer, the brass and the lacquer are gradients
   worked out once for a size (`drawWithCache`) and one picture of a board, `res/drawable-nodpi/maple.webp`. The board was
   drawn for this app from sums of waves; it meets itself at every edge, and each plank is cut from another part of it.
+  The other pages' panels (`GlassPanel`) are slates in maple frames here: a look gives them a face with `LocalPanelFace`.
+- **Type**: one scale for every page (`NxTypography`): titles 16 and 20 sp, text 14, notes 12.5, tags 11.5, and nothing to be
+  read under that. A line that may not fit says itself shorter instead of being cut (`FirstFit`).
 - **Switch 2's list**: every row is laid out as tall as a small tile. The one at the top grows out of its row and the rows
   under it move down by as much, both read from the scroll while drawing: a scroll lays nothing out again. The ring turns
   three times after a change of game and rests, so a phone left on the home draws nothing.
-- **Gamepad**: the arrows walk the games, on to the places (down; up on a short window), A opens or plays, Start opens the
-  options, X the search.
+- **Gamepad**: the arrows walk the games, on to the places (down; up on a short window), A opens or plays, B goes back, Start
+  opens the options, X the search, L and R go through the places. Only a real gamepad's arrows do: a keyboard's are for text.
 - **Checked** by `.github/workflows/fork-next.yml` (`themes_walk.sh`): the three looks walked through on an emulator, folded,
   unfolded both ways up and on their side, with made-up games, before and after a change. The fonts are under the SIL Open
   Font License (`assets/licenses/`).

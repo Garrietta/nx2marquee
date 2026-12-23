@@ -99,7 +99,7 @@ internal fun PortGameRow(
                     game.platform,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                 )
                 Text(
@@ -107,7 +107,7 @@ internal fun PortGameRow(
                     else stringResource(portTypeLabel(game.type)),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (installed) NxPalette.Ready else NxPalette.Brand,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

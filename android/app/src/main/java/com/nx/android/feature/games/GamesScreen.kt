@@ -351,7 +351,7 @@ private fun Placeholder(viewModel: GamesViewModel, item: GameItem) {
         }
     }
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(groupName(item), color = NxPalette.Brand, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+        Text(groupName(item), color = NxPalette.Brand, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
         Spacer(Modifier.height(6.dp))
         Text(item.title, color = NxPalette.Cream, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }

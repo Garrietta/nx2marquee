@@ -174,7 +174,7 @@ internal fun SystemBand(viewModel: DiscoverViewModel, platformId: String, height
         Text(
             viewModel.platformShort(platformId),
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.2.sp,
             maxLines = 1,
@@ -219,7 +219,7 @@ private fun StoreTag(tag: StoreTagSpec) {
     Text(
         tag.text,
         color = if (tag.filled) Color.White else tag.color,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier

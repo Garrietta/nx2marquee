@@ -199,7 +199,7 @@ fun EnvChecklistDialog(
                     }
                     if (why.isNotEmpty()) {
                         Text(why, style = MaterialTheme.typography.labelSmall,
-                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp,
+                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp,
                              textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 10.dp))
                     }
                 }
@@ -306,7 +306,7 @@ private fun ProfilesOption(title: String, hint: String, enabled: Boolean, onClic
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp)
+                fontSize = 12.5.sp)
         }
     }
 }
@@ -391,7 +391,7 @@ private fun CheckLine(
             Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (fix.isNotEmpty()) {
-                Text(fix, style = MaterialTheme.typography.bodySmall, color = NxPalette.Building, fontSize = 11.sp)
+                Text(fix, style = MaterialTheme.typography.bodySmall, color = NxPalette.Building, fontSize = 12.5.sp)
             }
         }
         if (action != null && onAction != null) {

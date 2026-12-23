@@ -46,6 +46,7 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
+import com.nx.android.core.ui.theme.LocalPanelFace
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.domain.catalog.GameItem
@@ -64,6 +65,7 @@ import com.nx.android.feature.look.LookBottomNav
 import com.nx.android.feature.look.LookHeader
 import com.nx.android.feature.look.LookPageHost
 import com.nx.android.feature.look.ShelfNav
+import com.nx.android.feature.look.SlateFace
 import com.nx.android.feature.look.lookInsets
 import com.nx.android.feature.look.lookTopNav
 import com.nx.android.feature.look.placesFloor
@@ -224,7 +226,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     )
     if (look == AppLook.SPOTLIGHT) WidePictures(shell, focus.game)
 
-    CompositionLocalProvider(LocalShellInsets provides insets) {
+    CompositionLocalProvider(LocalShellInsets provides insets, LocalPanelFace provides SlateFace.takeIf { look == AppLook.SHELF }) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (classic) Modifier.sheetBackdrop(progress = { covered.value }, dim = if (dark) 0.45f else 0.28f) else Modifier)) {
                 if (classic) Box(Modifier.fillMaxSize().background(NxPalette.Background))

@@ -3,6 +3,7 @@ package com.nx.android.core.image
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 
 /** The side of the small copy a picture's colours are read from. */
 const val SAMPLE = 48
@@ -17,6 +18,15 @@ fun samplePixels(bitmap: Bitmap): IntArray? = runCatching {
 }.getOrNull()
 
 fun samplePixels(image: ImageBitmap): IntArray? = samplePixels(image.asAndroidBitmap())
+
+/**
+ * A picture shrunk to a few pixels and drawn large again: a soft wash of its colours, for the price of none (a real blur is
+ * work on every frame, and Android 11 has none).
+ */
+fun washOf(bitmap: Bitmap): ImageBitmap? = runCatching {
+    val tiny = Bitmap.createScaledBitmap(readable(bitmap), 7, 9, true)
+    Bitmap.createScaledBitmap(tiny, 70, 90, true).asImageBitmap()
+}.getOrNull()
 
 /** The bitmap, or a copy the app can read when it lives in the graphics memory ([Pictures]): that copy is slow, never on the main thread. */
 fun readable(bitmap: Bitmap): Bitmap =

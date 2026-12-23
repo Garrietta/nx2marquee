@@ -202,7 +202,7 @@ private fun DetailTabStrip(current: DetailTab, labels: List<String>, shoulderHin
                 )
             }
         }
-        Text(shoulderHint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(shoulderHint, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

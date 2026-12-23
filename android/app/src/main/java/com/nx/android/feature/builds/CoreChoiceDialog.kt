@@ -86,7 +86,7 @@ fun CoreChoiceDialog(
                             stringResource(R.string.build_core_deleted) + ": " + recordedMissing,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                         )
                     }
                     // 全局 edge：所有游戏共用的那一份配置（configs/edge 存在才列）；描述用静态文案，
@@ -157,7 +157,7 @@ private fun CoreRow(
                         stringResource(R.string.build_core_global),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         modifier = Modifier
                             .padding(start = 6.dp)
@@ -178,7 +178,7 @@ private fun CoreRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (drift) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

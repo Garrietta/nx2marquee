@@ -376,7 +376,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                 Text(
                     stringResource(R.string.builds_source, shortPath(source)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).clickable { actions.onToast(f.absolutePath) },
                 )
                 QuietButton(stringResource(R.string.builds_change), onClick = {
@@ -441,7 +441,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                     readError != null -> {
                         Text(stringResource(R.string.builds_inspect_failed),
                             style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                            color = NxPalette.Danger, fontSize = 11.sp)
+                            color = NxPalette.Danger, fontSize = 12.5.sp)
                         Text(
                             when {
                                 readError.message.isNotEmpty() -> readError.message
@@ -450,14 +450,14 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                                 else -> stringResource(R.string.builds_inspect_no_answer)
                             },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                         )
                         // 这类失败配上（或修好）prod.keys 就能读：给指引与设置入口
                         if (readError.mentionsKeys) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(stringResource(R.string.builds_keys_for_error), style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 11.sp, color = NxPalette.Building)
+                                    fontSize = 12.5.sp, color = NxPalette.Building)
                                 TextButton(
                                     onClick = onOpenSettings,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -479,14 +479,14 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                         if (info.packVersion.isNotEmpty()) {
                             Text(stringResource(R.string.builds_info_pack, info.packVersion),
                                 style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                                color = MaterialTheme.colorScheme.onSurface, fontSize = 12.5.sp)
                         }
                         Hint(stringResource(R.string.builds_files_hint), size = 11.sp)
                         // 档案包：这一版有、玩家那一份没有（提示去导入，不拦着构建）
                         if (viewModel.packStale) Text(
                             stringResource(R.string.builds_profiles_pack_stale),
                             style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.sp, color = NxPalette.Building,
+                            fontSize = 12.5.sp, color = NxPalette.Building,
                         )
                     }
                 }
@@ -572,13 +572,13 @@ private fun FileLine(label: String, name: String, folder: String = "", onClick: 
         modifier = Modifier.fillMaxWidth().let { if (onClick == null) it else it.clickable { onClick() } },
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp, modifier = Modifier.width(32.dp))
+            fontSize = 12.5.sp, modifier = Modifier.widthIn(min = 48.dp))
         Text(name, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, maxLines = 1,
+            color = MaterialTheme.colorScheme.onSurface, fontSize = 12.5.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (folder.isNotEmpty()) {
             Text(stringResource(R.string.builds_files_folder, folder),
-                style = MaterialTheme.typography.bodySmall, color = NxPalette.Brand, fontSize = 11.sp)
+                style = MaterialTheme.typography.bodySmall, color = NxPalette.Brand, fontSize = 12.5.sp)
         }
     }
 }
@@ -593,9 +593,9 @@ private fun FileList(label: String, files: List<GameFile>, actions: AppActions) 
     }
     if (files.size > shown.size) {
         Text(stringResource(R.string.builds_files_more, files.size - shown.size),
-            style = MaterialTheme.typography.bodySmall, color = NxPalette.Brand, fontSize = 11.sp,
+            style = MaterialTheme.typography.bodySmall, color = NxPalette.Brand, fontSize = 12.5.sp,
             modifier = Modifier
-                .padding(start = 40.dp)
+                .padding(start = 56.dp)
                 .clickable { actions.onToast(files.joinToString("\n") { it.detail() }) })
     }
 }
@@ -627,14 +627,14 @@ private fun TargetIdentity(f: File, info: GameInfo?, status: GameStatus, ported:
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (titleId != null) {
                     Text(titleId, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp)
                 }
                 // 库的状态：只有非常态才出现（"未移植" 是默认态，不占位）
                 if (status != GameStatus.NOT_PORTED) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         StatusDot(statusColor(status), 8.dp)
                         Text(statusLabel(status), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp)
                     }
                 }
             }
@@ -737,7 +737,7 @@ fun LogTail(log: List<String>, height: Dp = 160.dp, lines: Int = 30) {
                             line,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = if (line.startsWith("[RED]")) NxPalette.Danger else MaterialTheme.colorScheme.onSurface,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                         )
                     }
                 }
@@ -816,7 +816,7 @@ private fun PathOptionRow(label: String, value: String, empty: String, onPick: (
         Text(
             if (value.isBlank()) empty else shortPath(value),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         QuietButton(stringResource(R.string.builds_change), onClick = onPick)
         if (value.isNotBlank()) QuietButton(stringResource(R.string.builds_clear), onClick = onClear)
@@ -852,15 +852,15 @@ private fun History(port: BuildsUiState, viewModel: BuildsViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         stringResource(R.string.builds_history_seconds, r.seconds / 60, r.seconds % 60),
-                        style = MaterialTheme.typography.bodySmall, fontSize = 11.sp,
+                        style = MaterialTheme.typography.bodySmall, fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text("·", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp,
+                    Text("·", style = MaterialTheme.typography.bodySmall, fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     StatusDot(phaseColor(r.phase), 6.dp)
                     Text(
                         phaseLabel(r.phase),
-                        style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodySmall, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
                         color = phaseColor(r.phase),
                     )
                 }
@@ -919,7 +919,7 @@ private fun BuildCoreCard(
                     if (!sub.isNullOrEmpty()) {
                         Text(
                             sub,
-                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -954,14 +954,14 @@ private fun BuildCoreCard(
             stringResource(R.string.build_core_card_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
         )
         if (drift) {
             Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.build_core_drift),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error, fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp,
             )
         }
         // 删除不在这张卡上：去 设置 → 构建包（删除永不触发重建，那里写明白了）
@@ -969,7 +969,7 @@ private fun BuildCoreCard(
             stringResource(R.string.build_core_manage),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             modifier = Modifier
                 .clickable { onManage() }
                 .padding(vertical = 4.dp),

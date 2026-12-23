@@ -119,7 +119,7 @@ private fun AppRow(apps: AndroidGames, app: PhoneApp, on: Boolean, onToggle: () 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (app.game) Text(stringResource(R.string.games_says_game), color = NxPalette.Brand, fontSize = 10.sp)
+            if (app.game) Text(stringResource(R.string.games_says_game), color = NxPalette.Brand, fontSize = 11.5.sp)
         }
         Checkbox(checked = on, onCheckedChange = { onToggle() })
     }

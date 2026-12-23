@@ -421,7 +421,7 @@ private fun RommTile(
         val size = if (game.size > 0) " · " + Formatter.formatShortFileSize(ctx, game.size) else ""
         Text(
             if (supported) system + size else stringResource(R.string.romm_unsupported),
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
