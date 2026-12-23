@@ -7,23 +7,35 @@ screens read.
 
 | Look | Home | Ports | Colours | Type |
 |---|---|---|---|---|
-| **Spotlight** (the default) | `SpotlightHome`: the focused game's art behind everything, its name large, every game in a strip of square tiles | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
-| **Shelf** | `ShelfHome`: the games' boxes on wooden shelves, at their real sizes | the shop: every game's box on a plank with a paper tag | fixed (`ShelfRoom`) | Rubik |
-| **Switch 2** | the rail and the dock ([GAMES.md](GAMES.md)) | the store ([DISCOVER.md](DISCOVER.md)) | Basic White or Basic Black | the phone's |
+| **Spotlight** (the default) | `SpotlightHome`: the focused game on a lit stage, every game in one strip of covers | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
+| **Shelf** | `ShelfHome`: a bookcase with its lamps on, the games in it as their boxes at their real sizes | the shop: every game's box on a lit shelf with a paper tag | fixed (`ShelfRoom`) | Rubik |
+| **Switch 2** | `SwitchRail`: a list of tiles folded, a row of squares unfolded, the picked one in the console's ring | the store ([DISCOVER.md](DISCOVER.md)) | Basic White or Basic Black | the phone's |
 
-- **Navigation** (Spotlight and Shelf, `LookShell`): the four places are in the header from 600 dp of width, at the foot
-  on a narrower window. Spotlight: Home, Ports, Library (`GamesPage`: every game, with a search), Builds; Shelf: Shelf,
-  Shop, Workshop, Settings. Community, RomM and the FAQ are in the ⋮ menu.
-- **Spotlight's art**: a port's key art or a Switch game's store art fills the window; a cover is tall, so on a wide
-  window it stands at the right and melts into a wash of its own colours. A swipe over the art goes to the next game.
-- **Shelf's plan** (`domain/look/ShelfPlan.kt`): a console with a few games shows their fronts or cartridges, one with many
-  shows spines; small consoles share a shelf, a long one runs on to the next. By console, by last play or by name.
-  On the folded phone the first shelf holds every game with the picked one turned to its front; unfolded, the picked
-  game stands in the panel at the right.
-- **Gamepad**: the arrows walk the games, on to the places (up on a wide window, down on a narrow one), A opens or plays,
-  Start opens the options.
-- **Checked** by `.github/workflows/fork-looks.yml` (`looks_smoke.sh`): both looks walked through on an emulator, folded and
-  unfolded, with made-up games. The fonts are under the SIL Open Font License (`assets/licenses/`).
+- **Navigation** (`LookShell`): the four places are at the foot, under the thumb, folded and unfolded; only a window under
+  480 dp tall has them in its header. Spotlight: Home, Ports, Library (`GamesPage`: every game, with a search), Builds;
+  Shelf: Shelf, Shop, Workshop, Settings; Switch 2 has its dock. The search in every look's header opens `GamesPage`.
+  Community, RomM and the FAQ are in the menu.
+- **Spotlight's stage** (`Stage`): folded, a cover stands whole across the width, its edges melting into a wash of its own
+  colours; unfolded, the game's own box (the Shelf's `ItemBox`, one scale for all) stands in a beam of light, beside the
+  words or over them; key art, which has no name or frame of its own, fills the stage in both. Nothing dims the art above
+  the words. The strip's covers are as tall as each other and as wide as their boxes: no name is cut. A swipe over the art
+  goes to the next game.
+- **Shelf's plan** (`domain/look/ShelfPlan.kt`): a console stands together, the last game played with its front out and the
+  others spine out; the room left over on a shelf turns more of its games to their fronts; small consoles share a shelf, a
+  long one runs on to the next. By console, by last play or by name: one menu in the header. On the folded phone the first
+  shelf holds every game with the picked one turned to its front, over the drawer with its name, Play and options; unfolded,
+  the picked game stands in the niche at the right, over the same drawer.
+- **Shelf's materials** (`ShelfWood.kt`): the wall, the lamps, the planks, the drawer, the brass and the lacquer are gradients
+  worked out once for a size (`drawWithCache`) and one picture of a board, `res/drawable-nodpi/maple.webp`. The board was
+  drawn for this app from sums of waves; it meets itself at every edge, and each plank is cut from another part of it.
+- **Switch 2's list**: every row is laid out as tall as a small tile. The one at the top grows out of its row and the rows
+  under it move down by as much, both read from the scroll while drawing: a scroll lays nothing out again. The ring turns
+  three times after a change of game and rests, so a phone left on the home draws nothing.
+- **Gamepad**: the arrows walk the games, on to the places (down; up on a short window), A opens or plays, Start opens the
+  options, X the search.
+- **Checked** by `.github/workflows/fork-next.yml` (`themes_walk.sh`): the three looks walked through on an emulator, folded,
+  unfolded both ways up and on their side, with made-up games, before and after a change. The fonts are under the SIL Open
+  Font License (`assets/licenses/`).
 
 ## The Shelf's boxes
 

@@ -465,13 +465,14 @@ private fun GameRow(
         val block = TitleRoom + tall + RowPad * 2 + ButtonRoom
         // over the tile's upper left corner; a long name runs on over the next tiles
         val titleRoom = minOf(maxWidth - lead - 24.dp, 760.dp)
+        // room after the last tile, so it too can come to the leading edge
+        val trail = maxOf(maxWidth - lead - wide, lead)
         FocusFollower(state, focusIdx, entries.size, with(density) { (wide + gap).toPx() }, byHand)
         Column(Modifier.fillMaxSize().padding(top = ((maxHeight - block) / 2 - 8.dp).coerceAtLeast(0.dp))) {
             LazyRow(
                 state = state,
                 modifier = Modifier.fillMaxWidth().height(TitleRoom + tall + RowPad * 2),
-                // room after the last tile, so it too can come to the leading edge
-                contentPadding = PaddingValues(start = lead, end = maxOf(maxWidth - lead - wide, lead), top = TitleRoom + RowPad, bottom = RowPad),
+                contentPadding = PaddingValues(start = lead, end = trail, top = TitleRoom + RowPad, bottom = RowPad),
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.Top,
                 flingBehavior = fling,

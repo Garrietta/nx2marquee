@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +81,7 @@ import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.data.catalog.EmulatorChoice
 import com.nx.android.data.catalog.LaunchResult
 import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
@@ -98,6 +100,8 @@ import com.nx.android.feature.switch2.RenameDialog
 import com.nx.android.feature.switch2.RommPage
 import com.nx.android.feature.switch2.SwitchOptionsPopup
 import com.nx.android.feature.switch2.SwitchRail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import java.io.File
 
 /**
@@ -459,8 +463,11 @@ private fun GameSheet(
 @Composable
 private fun EmulatorLine(viewModel: GamesViewModel, item: GameItem.Rom) {
     val system = GameSystems.byId(item.rom.systemId) ?: return
-    val current = viewModel.emulators.choiceFor(system)
-    val options = viewModel.emulators.candidates(system)
+    // asked away from the main thread (the package manager and the app's own cores are), and again when a choice changes
+    val found by produceState<Pair<EmulatorChoice?, List<EmulatorChoice>>?>(null, system.id) {
+        snapshotFlow { viewModel.emulators.choiceFor(system) to viewModel.emulators.candidates(system) }.flowOn(Dispatchers.IO).collect { value = it }
+    }
+    val (current, options) = found ?: return
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Hint(
