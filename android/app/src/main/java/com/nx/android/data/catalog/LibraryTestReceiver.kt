@@ -27,6 +27,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
         fun prefs(): com.nx.android.data.PrefsStore
         fun art(): GameArt
         fun recomp(): com.nx.android.data.recomp.RecompBuilds
+        fun romm(): RommLibrary
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,6 +51,8 @@ class LibraryTestReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // `--es url <address>`: a RomM server, signed in to as Settings does it (the walk brings a stand-in of its own)
+            "server" -> CoroutineScope(Dispatchers.Default).launch { entry.romm().signIn(intent.getStringExtra("url").orEmpty(), "walk", "walk") }
             // `--es path <file>`: prod.keys, as Settings sets it
             "keys" -> entry.prefs().writeKeys(intent.getStringExtra("path").orEmpty())
             // a build of each kind on the pages, for a screenshot (the engine's own queue takes their place when it next moves)

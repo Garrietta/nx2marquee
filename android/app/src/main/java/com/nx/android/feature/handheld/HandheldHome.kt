@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,13 +63,8 @@ import com.nx.android.core.design.GameTint
 import com.nx.android.core.design.HandKey
 import com.nx.android.core.design.LocalInks
 import com.nx.android.core.design.Wide
-import com.nx.android.core.design.detentTick
-import com.nx.android.core.design.endStop
-import com.nx.android.core.design.pushThud
-import com.nx.android.core.design.shelfTick
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
-import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.data.recomp.RecompBuilds
 import com.nx.android.domain.catalog.GameItem
@@ -122,20 +118,13 @@ fun HandheldHome(
     val density = LocalDensity.current
     val layout = LocalWindowLayout.current
     val beside = deckBeside(layout)
-    LaunchedEffect(Unit) { line.start(); line.openShop() }
 
     val made = line.line
     val empty = line.ready && games.items.isEmpty()
     val plan = remember(made, beside, density, empty) { RackPlan(made, beside, density, hand, welcome = empty) }
     // the stick keeps its place when the line changes under it, or goes on with a game that has just become playable
-    val before = remember { arrayOf(Line.EMPTY) }
-    val spot = remember(made, hand.spot) {
-        hand.spot?.takeIf { made.game(it) != null } ?: made.after(before[0], hand.spot, before[0].game(hand.spot)?.let(line::readyKeys).orEmpty())
-    }
-    LaunchedEffect(made, spot) {
-        before[0] = made
-        if (hand.spot != spot && !made.isEmpty) hand.spot = spot
-    }
+    val spot = remember(made, hand.spot, hand.moving) { hand.on(made, line::readyKeys) }
+    LaunchedEffect(made) { hand.settle(made, line::readyKeys) }
 
     val finding = hand.over == Over.FIND
     val found = if (finding) rememberFound(made, hand) else Found()
@@ -143,82 +132,26 @@ fun HandheldHome(
     val tint = game?.let { hand.tints[it.key] ?: plainTint(it) } ?: GameTint(inks.print, inks.onPrint)
     val progress: (LineGame) -> Float? = remember(line) { line::progress }
 
-    // ---- starting a game ----
+    // ---- what the player does ----
+    val serverAway by rememberUpdatedState(stringResource(R.string.romm_offline_download))
+    val moves = remember(line, hand, view, shop, games, recomp, doors) {
+        Moves(line, hand, view, shop, games, recomp, doors, onAway = { android.widget.Toast.makeText(ctx, serverAway, android.widget.Toast.LENGTH_LONG).show() })
+    }
+    SideEffect {
+        moves.plan = plan
+        moves.found = found
+        moves.beside = beside
+    }
     val words = launchWords()
     var pushedAt by remember { mutableStateOf(Offset.Zero) }
-    val play: (GameItem) -> Unit = { item ->
-        val at = made.game(spot)?.takeIf { (it.item as? LineItem.Mine)?.game == item } ?: game
-        if (at != null) hand.starting = at
-    }
     val start: (LineGame) -> Unit = { g ->
         (g.item as? LineItem.Mine)?.game?.let { item ->
             games.history.record(item.key)
             if (item is GameItem.Built) doors.onRunBuilt(item.titleId) else games.play(item) { words(it, groupName(item)) }
         }
     }
-    val actions = LineActions(line, shop, games, recomp, onPlay = play, onPort = doors.onPort, onBuilds = doors.onBuilds, onTurn = { hand.over = Over.BACK })
-
-    // ---- the stick ----
-    fun pick(to: Spot, click: Click? = null) {
-        // the game that was held in its place goes where it belongs once the stick is off it
-        if (line.hold?.key != to.key) line.hold = null
-        if (click != null) hand.clicked(click.dx, click.dy)
-        hand.spot = to
-    }
-    fun step(click: Click) {
-        if (finding) {
-            val to = hand.hit + click.dx + click.dy
-            if (to in found.games.indices) { hand.hit = to; view.detentTick() } else view.endStop()
-            return
-        }
-        // the controls stay in reach of a turned box: on the folded phone the next game turns it back
-        if (hand.over == Over.BACK && !beside) hand.close()
-        val to = spot?.let { plan.click(it, click.dx, click.dy) }
-        when {
-            to == null -> view.endStop()
-            else -> { if (click.dy != 0) view.shelfTick() else view.detentTick(); pick(to, click) }
-        }
-    }
-    fun push() {
-        val g = game ?: return
-        view.pushThud()
-        if (finding) {
-            // found: the finder has done its work, and the stick is on the game
-            made.find(g.key, g.stop)?.let { pick(it) }
-            hand.close()
-            actions.push(g, null)
-            if (g.verb == Verb.LOOK) hand.over = Over.BACK
-        } else actions.push(g, spot)
-    }
-    fun go(stop: Stop) {
-        if (hand.over != Over.NOTHING) hand.close()
-        made.first(stop)?.let { pick(it, Click(0, 1)) }
-    }
-    fun turn() {
-        if (game == null) return
-        if (finding) { made.find(game.key, game.stop)?.let { pick(it) }; hand.over = Over.BACK } else hand.over = if (hand.over == Over.BACK) Over.NOTHING else Over.BACK
-    }
-
     BackHandler(enabled = active && hand.over != Over.NOTHING) { hand.close() }
-    var pad by remember { mutableStateOf(false) }
-    OnNavKey(enabled = active && hand.starting == null) { key ->
-        pad = true
-        when (key) {
-            NavKey.Left -> step(Click(-1, 0))
-            NavKey.Right -> step(Click(1, 0))
-            NavKey.Up -> step(Click(0, -1))
-            NavKey.Down -> step(Click(0, 1))
-            NavKey.Confirm -> push()
-            NavKey.Back -> if (hand.over != Over.NOTHING) hand.close()
-            NavKey.Find -> if (finding) hand.close() else hand.find()
-            NavKey.Turn -> turn()
-            NavKey.Menu -> doors.onBench()
-            NavKey.TabLeft, NavKey.TabRight -> {
-                val at = made.stops.indexOfFirst { it.stop == spot?.stop }
-                made.stops.getOrNull(at + if (key == NavKey.TabLeft) -1 else 1)?.let { view.shelfTick(); go(it.stop) }
-            }
-        }
-    }
+    OnNavKey(enabled = active && hand.starting == null) { moves.key(it) }
 
     // ---- what the line of facts and the box's back say ----
     val coming = remember(shop, recomp, port) { Coming(shop.downloads::progressOf, recomp::of) { port.progress } }
@@ -233,11 +166,11 @@ fun HandheldHome(
     val atStop by remember(plan, hand) { derivedStateOf { hand.spot?.takeIf { plan.inSight(it) }?.stop ?: plan.stopInSight() ?: hand.spot?.stop } }
 
     // the shelves are drawn again when they change, not when the stick moves: what they are given stays the same
-    val onPick = steady<Spot> { view.detentTick(); if (hand.over == Over.BACK) hand.close(); pick(it) }
-    val onPush = steady<LineGame> { push() }
-    val onHold = steady<LineGame> { g -> made.find(g.key, hand.spot?.stop)?.let { pick(it) }; hand.over = Over.BACK }
-    val onGo = steady<Stop> { go(it) }
-    val onClick = steady<Click> { step(it) }
+    val onPick = remember(moves) { { to: Spot -> moves.touch(to) } }
+    val onPush = remember(moves) { { _: LineGame -> moves.push() } }
+    val onHold = remember(moves) { { g: LineGame -> moves.turn(g) } }
+    val onGo = remember(moves) { { stop: Stop -> moves.go(stop) } }
+    val onClick = remember(moves) { { click: Click -> moves.step(click) } }
     val shelves = @Composable { modifier: Modifier ->
         Box(modifier) {
             RevealPicked(plan, hand)
@@ -253,12 +186,12 @@ fun HandheldHome(
         if (finding) FindPad(
             found, hand, game, tint, key = 50.dp,
             onKey = { c -> hand.typed = hand.typed + c; hand.hit = 0 }, onDelete = { hand.typed = hand.typed.dropLast(1); hand.hit = 0 }, onClose = { hand.close() },
-            onStep = { step(Click(it, 0)) }, onPush = { push() }, modifier = modifier,
+            onStep = { moves.step(Click(it, 0)) }, onPush = { moves.push() }, modifier = modifier,
         )
-        else if (pad && !beside) PadHints(game?.let { verbWord(it.verb) }.orEmpty(), hand.over == Over.BACK, modifier.padding(vertical = 6.dp))
+        else if (moves.pad && !beside) PadHints(game?.let { verbWord(it.verb) }.orEmpty(), hand.over == Over.BACK, modifier.padding(vertical = 6.dp))
         else Controls(
             game, tint, if (game != null && game.busy.isNotEmpty()) ({ line.progress(game) ?: 0f }) else null, hand.over == Over.BACK, stick, key,
-            onClick = onClick, onPush = { push() }, onFind = { hand.find() }, onTurn = { turn() },
+            onClick = onClick, onPush = { moves.push() }, onFind = { hand.find() }, onTurn = { moves.turn() },
             modifier = modifier.onGloballyPositioned { pushedAt = it.boundsInRoot().center },
         )
     }
@@ -266,7 +199,7 @@ fun HandheldHome(
     Box(
         Modifier.fillMaxSize().background(inks.shell)
             // a touch: the gamepad is down, and the stick is on the screen again
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); if (pad) pad = false } } },
+            .pointerInput(moves) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); if (moves.pad) moves.pad = false } } },
     ) {
         val foot = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
         if (beside) Row(Modifier.fillMaxSize().windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -301,22 +234,15 @@ fun HandheldHome(
         }
         hand.starting?.let { g ->
             Flood(
-                g, hand.tints[g.key] ?: plainTint(g), pushedAt, onStart = { start(g) },
+                g, hand.tints[g.key] ?: plainTint(g), pushedAt, refused = games.noticeSeq, onStart = { start(g) },
                 onDone = {
                     hand.starting = null
                     // it is the first game on the first shelf now
-                    line.line.find(g.key, Stop.NOW)?.let { hand.spot = it }
+                    line.line.find(g.key, Stop.NOW)?.let { hand.goTo(it) }
                 },
             )
         }
     }
-}
-
-/** [block] as one lambda for as long as the screen is there, whatever it closes over now: what takes it is not drawn again for it. */
-@Composable
-private fun <T> steady(block: (T) -> Unit): (T) -> Unit {
-    val now by rememberUpdatedState(block)
-    return remember { { now(it) } }
 }
 
 @Composable
@@ -377,11 +303,11 @@ private fun TurnedOver(
 private fun Welcome(games: GamesViewModel, doors: HandheldDoors) {
     val inks = LocalInks.current
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-        Text(stringResource(R.string.hand_empty), color = inks.print, style = Wide.style(24.sp, 800, 116))
+        Text(stringResource(R.string.hand_empty), color = inks.print, style = Wide.name(23.sp))
         Text(stringResource(R.string.hand_empty_says), color = inks.soft, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
         for ((word, go) in listOf<Pair<Int, () -> Unit>>(R.string.hand_empty_scan to { games.roms.scanPhone() }, R.string.hand_empty_folder to doors.onFolder, R.string.hand_empty_server to doors.onServer)) {
             val label = stringResource(word)
-            HandKey(label, go, Modifier.fillMaxWidth().height(52.dp)) { Text(label, color = inks.print, style = Wide.style(15.sp, 700, 106), maxLines = 1) }
+            HandKey(label, go, Modifier.fillMaxWidth().height(52.dp)) { Text(label, color = inks.print, style = Wide.label(15.sp), maxLines = 1) }
         }
     }
 }

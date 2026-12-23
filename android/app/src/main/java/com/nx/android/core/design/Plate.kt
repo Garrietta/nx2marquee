@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Spotlight look brought, carries the sentences.
  */
 object Wide {
-    private const val STEP = 10
+    internal const val STEP = 10
     private val families = ConcurrentHashMap<Int, FontFamily>()
 
     /** Anybody at [weight] and [width] (50 to 150, to the nearest ten: each is a typeface of its own, made once). */
@@ -48,12 +48,24 @@ object Wide {
         }
     }
 
+    /** A name: a stop's, a page's. */
+    fun name(size: TextUnit): TextStyle = style(size, 800, 130)
+
+    /** A label on a key, a shelf or the spine; [close] for a long word on a small key. */
+    fun label(size: TextUnit, close: Boolean = false): TextStyle = style(size, 700, if (close) 80 else 110)
+
+    /** What stands beside a label and matters less: a count. */
+    fun count(size: TextUnit): TextStyle = style(size, 500, 110)
+
+    /** Any other setting: each weight and width is a typeface of its own, some milliseconds the first time. Three are enough beside the titles'. */
     fun style(size: TextUnit, weight: Int = 700, width: Int = 110): TextStyle =
         TextStyle(fontFamily = family(weight, width), fontWeight = FontWeight(weight), fontSize = size, lineHeight = size * 1.08f)
 
     const val MIN = 50
     const val MAX = 150
-    internal val widths = (MAX downTo MIN step STEP).toList()
+
+    /** Neither closed up nor stretched. */
+    internal const val EVEN = 100
 }
 
 /** How a title was fitted to its plate. */
@@ -62,6 +74,9 @@ private data class Fitted(val width: Int, val size: Dp)
 /** The titles fitted lately: the same few come round as the stick moves back and forth. */
 private object Fits {
     private const val KEPT = 160
+
+    /** A size that is reckoned, not measured: a hair less, for the letters are rounded to whole pixels each. */
+    private const val SAFE = 0.975f
     private val kept = object : LinkedHashMap<String, Fitted>(KEPT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Fitted>?): Boolean = size > KEPT
     }
@@ -73,20 +88,18 @@ private object Fits {
         fun across(width: Int): Float = with(density) {
             measurer.measure(text, Wide.style(size.toSp(), weight, width), softWrap = false, maxLines = 1).size.width.toFloat()
         }
+        /** The widest setting between two that were measured: a letter's width goes evenly with the dial, and the one chosen is measured. */
+        fun between(low: Int, narrow: Float, high: Int, wide: Float): Int {
+            var width = low + ((high - low) * (room - narrow) / (wide - narrow)).toInt() / Wide.STEP * Wide.STEP
+            while (width > low && across(width) > room) width -= Wide.STEP
+            return width
+        }
         val widest = across(Wide.MAX)
-        val fit = if (widest <= room) Fitted(Wide.MAX, size * (room / widest).coerceAtMost(1.22f)) else {
-            val steps = Wide.widths
-            var lo = 1
-            var hi = steps.lastIndex
-            var narrowest = across(Wide.MIN)
-            if (narrowest > room) Fitted(Wide.MIN, size * (room / narrowest).coerceAtLeast(0.6f))
-            else {
-                while (lo < hi) {
-                    val mid = (lo + hi) / 2
-                    narrowest = across(steps[mid])
-                    if (narrowest <= room) hi = mid else lo = mid + 1
-                }
-                Fitted(steps[hi], size)
+        val fit = if (widest <= room) Fitted(Wide.MAX, size * (room / widest * SAFE).coerceIn(1f, 1.22f)) else {
+            val even = across(Wide.EVEN)
+            if (even <= room) Fitted(between(Wide.EVEN, even, Wide.MAX, widest), size) else {
+                val narrowest = across(Wide.MIN)
+                if (narrowest <= room) Fitted(between(Wide.MIN, narrowest, Wide.EVEN, even), size) else Fitted(Wide.MIN, size * (room / narrowest * SAFE).coerceAtLeast(0.6f))
             }
         }
         kept[key] = fit

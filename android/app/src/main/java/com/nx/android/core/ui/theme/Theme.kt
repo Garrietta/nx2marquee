@@ -114,6 +114,10 @@ object NxPalette {
     var Accent by mutableStateOf(Color(0xFF1A73E8))
         private set
 
+    /** What is chosen in the shop: the shop's red, or the print on the Handheld look, which keeps colour for the games. */
+    val Shop: Color get() = if (NxLook.look == AppLook.HANDHELD) Cream else SwitchRed
+    val OnShop: Color get() = if (NxLook.look == AppLook.HANDHELD) OnCream else Color.White
+
     /** The palette of [look]; the Switch 2 and the Handheld looks' are [mode]'s, the others have colours of their own. */
     fun apply(mode: SwitchThemeMode, look: AppLook) {
         NxLook.look = look

@@ -70,4 +70,15 @@ val LocalInks = staticCompositionLocalOf { Inks.Day }
 
 /** A game's own colour and the ink that is readable on it (its box's: domain/look/BoxPaint). */
 @Immutable
-data class GameTint(val color: Color, val ink: Color)
+data class GameTint(val color: Color, val ink: Color) {
+    companion object {
+        /** Between the two inks, and seen on either: for a cover that is black, white or grey, and would leave the controls without a colour. */
+        val Slate = GameTint(Color(0xFF5E6690), Color.White)
+
+        fun of(color: Color, ink: Color): GameTint {
+            val most = maxOf(color.red, color.green, color.blue)
+            val least = minOf(color.red, color.green, color.blue)
+            return if (most - least < 0.1f) Slate else GameTint(color, ink)
+        }
+    }
+}

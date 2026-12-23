@@ -91,6 +91,9 @@ import com.nx.android.core.ui.elapsedSecs
 import com.nx.android.core.ui.theme.GlassPanel
 import com.nx.android.core.ui.theme.NxPalette
 import java.io.File
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A filename that includes a title ID must agree with the card being rebuilt. Renamed files are allowed. */
 private fun sourceMatchesTarget(target: File, candidate: File): Boolean {
@@ -259,7 +262,11 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
 private fun TaskDetail(lib: LibraryState, record: PortState.Record, viewModel: BuildsViewModel,
                        actions: AppActions, onLog: (String) -> Unit, active: Boolean,
                        onBack: () -> Unit) {
-    val lines = viewModel.logTail(record.id)
+    // a running build's lines as they come; a finished one's from its file, read once and not while drawing
+    val kept by produceState(emptyList<String>(), record.id, active) {
+        if (!active) value = withContext(Dispatchers.IO) { viewModel.logTail(record.id) }
+    }
+    val lines = if (active) viewModel.port.log else kept
     // 取消移植要先问一句：这会掐掉正在跑的构建，误点了就没了
     var confirmCancel by remember { mutableStateOf(false) }
     // 进行中的这一轮：秒表从它的起点算（record.seconds 是结束时才写下的时长，进行中永远是 0）

@@ -76,6 +76,7 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.systemDark
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.core.ui.theme.darkDrawn
+import com.nx.android.core.common.StartClock
 import com.nx.android.feature.switch2.applySwitchSystemBars
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -149,6 +150,7 @@ class MainActivity : ComponentActivity() {
     private var crash by mutableStateOf<CrashReport?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartClock.mark("page")
         super.onCreate(savedInstanceState)
         // Edge to edge, with the real system bars showing: the content runs under a transparent status
         // bar and navigation bar, whose icons follow the theme (dark on Basic White, light on Basic
@@ -161,11 +163,13 @@ class MainActivity : ComponentActivity() {
         launch = launchOf(intent, 0) ?: Launch()
         if (!prefs.bool(PrefsStore.OB_COMPLETED)) onboarding.open()
         AppLog.init(this)
-        port.attach()   // a port the system killed shows up as interrupted
-        port.history.filter { !it.legacy && it.phase in setOf(PortPhase.DONE, PortPhase.FAILED, PortPhase.CANCELLED, PortPhase.INTERRUPTED) }
-            .forEach(portCompletionCoordinator::complete)
-        if (port.phase == PortPhase.INTERRUPTED)
-            port.history.firstOrNull { it.phase == PortPhase.INTERRUPTED }?.let(portCompletionCoordinator::complete)
+        lifecycleScope.launch {
+            port.attach()   // a port the system killed shows up as interrupted
+            port.history.filter { !it.legacy && it.phase in setOf(PortPhase.DONE, PortPhase.FAILED, PortPhase.CANCELLED, PortPhase.INTERRUPTED) }
+                .forEach(portCompletionCoordinator::complete)
+            if (port.phase == PortPhase.INTERRUPTED)
+                port.history.firstOrNull { it.phase == PortPhase.INTERRUPTED }?.let(portCompletionCoordinator::complete)
+        }
         // 游戏在跑：游戏页是这个任务里压在库页上面的那一页——先把它顶到前面，再画库页（库页画在它下面，
         // 玩家看不见，但游戏结束后它就在那儿）。冷启动问一次进程：`:play` 活着就把游戏页顶回去。
         if (isLauncherEntry(intent) && player.processAlive(this)) GameActivity.resume(this)
@@ -179,6 +183,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppRoot(parts, launch, crash, onCrashHandled = { crash = null })
         }
+        StartClock.mark("page ready")
+        StartClock.watch(this)
         // The app turns with the phone (the manifest's fullUser: the player's auto-rotate setting decides),
         // so a foldable's cover screen can be held upright and its inner screen either way; every page lays
         // itself out for the window it gets (core/ui/layout/WindowLayout.kt). orientation and the screen's

@@ -57,6 +57,7 @@ PY
   # back to the app, as after a game: how long the main thread was held
   adb logcat -c; start > /dev/null; sleep 4
   adb logcat -d | grep -E "Choreographer.*Skipped|Davey" | grep -v ":play\|:retro" | tail -5 | sed "s/^/$which return: /"
+  adb shell cat /sdcard/Marquee/Logs/library.log | grep "cold start" | tail -5 | sed "s/^/$which $1: /"
   adb shell cat /sdcard/Marquee/Logs/library.log | tail -4 | sed "s/^/$which log: /"
   adb logcat -d -b crash | tail -20
 }

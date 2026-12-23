@@ -94,7 +94,7 @@ class UpdateState @Inject constructor(
 
     private suspend fun run(manual: Boolean) {
         phase = UpdatePhase.CHECKING
-        val build = UpdateChecker.forkBuild().getOrElse {
+        val build = UpdateChecker.forkBuild(BuildConfig.FORK_LINE).getOrElse {
             // 自动的那一次安静地过去；玩家自己问的那一次告诉他查不成
             phase = if (manual) UpdatePhase.FAILED else UpdatePhase.IDLE
             return

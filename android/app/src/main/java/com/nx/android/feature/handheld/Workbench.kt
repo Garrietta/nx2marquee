@@ -152,7 +152,7 @@ private fun DrawerKey(drawer: Drawer, modifier: Modifier) {
             Icon(drawer.icon, null, Modifier.size(25.dp), tint = drawer.mark ?: inks.print)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(drawer.name, color = inks.print, style = Wide.style(16.sp, 700, 108), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(drawer.name, color = inks.print, style = Wide.label(16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (drawer.says.isNotEmpty()) Text(
                     drawer.says, color = drawer.mark ?: inks.soft, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = if (drawer.mark != null) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -167,7 +167,7 @@ private fun DrawerKey(drawer: Drawer, modifier: Modifier) {
 private fun <T> Choice(name: String, options: List<Pair<T, Int>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier) {
     val inks = LocalInks.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, color = inks.print, style = Wide.style(15.sp, 700, 112), modifier = Modifier.padding(start = 4.dp))
+        Text(name, color = inks.print, style = Wide.label(15.sp), modifier = Modifier.padding(start = 4.dp))
         Row(Modifier.fillMaxWidth().well(inks, 18.dp).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((value, word) in options) {
                 val on = value == chosen
@@ -175,7 +175,7 @@ private fun <T> Choice(name: String, options: List<Pair<T, Int>>, chosen: T, onC
                 HandKey(
                     label, { onChoose(value) }, Modifier.weight(1f).height(50.dp).semantics { selected = on }, corner = 13.dp,
                     face = if (on) inks.key else Color.Transparent, side = if (on) inks.keySide else Color.Transparent,
-                ) { Text(label, color = inks.print, style = Wide.style(14.sp, 700, 96), maxLines = 1, softWrap = false) }
+                ) { Text(label, color = inks.print, style = Wide.label(13.sp), maxLines = 1, softWrap = false) }
             }
         }
     }

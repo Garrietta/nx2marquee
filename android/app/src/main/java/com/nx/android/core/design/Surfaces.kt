@@ -106,6 +106,6 @@ fun HandKey(
 fun KeyLabel(icon: ImageVector, word: String, color: Color = LocalInks.current.print) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(icon, null, Modifier.size(23.dp), tint = color)
-        Text(word, color = color, style = Wide.style(12.5.sp, 700, 100), maxLines = 1, softWrap = false)
+        Text(word, color = color, style = Wide.label(12.5.sp), maxLines = 1, softWrap = false)
     }
 }

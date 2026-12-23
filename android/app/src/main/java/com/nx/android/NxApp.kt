@@ -5,6 +5,7 @@ import com.nx.android.data.AppLocale
 import com.nx.android.data.AdbPairing
 import com.nx.android.app.AppProcess
 import com.nx.android.core.common.Offstage
+import com.nx.android.core.common.StartClock
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -25,6 +26,7 @@ class NxApp : Application() {
             com.nx.android.feature.player.PlayerCrashes.startSteps(this)
             com.nx.android.feature.player.PlayerCrashes.installHandler(this) { "the player's process" }
         }
+        StartClock.mark("app")
         super.onCreate()
         if (Application.getProcessName()?.endsWith(":retro") == true) com.nx.android.feature.player.PlayerCrashes.step(this, "application ready")
         AppProcess.markStarted()
@@ -33,6 +35,7 @@ class NxApp : Application() {
         if (isMainProcess) {
             AdbPairing.attach(this, locale)
             warmCatalog()
+            StartClock.mark("app ready")
         }
     }
 

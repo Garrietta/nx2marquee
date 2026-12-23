@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.nx.android.app.nav.Route
+import com.nx.android.core.common.StayAwake
 import com.nx.android.data.AppLocale
 import com.nx.android.data.discover.GameDownloads
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,6 +46,7 @@ class DownloadService : Service() {
     @Inject lateinit var locale: AppLocale
 
     private lateinit var nm: NotificationManager
+    private val awake by lazy { StayAwake(this, "download", 60_000) }
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -52,6 +54,7 @@ class DownloadService : Service() {
                 stopNow()
             } else {
                 nm.notify(NOTIFICATION_ID, notification())
+                awake.on()
                 handler.postDelayed(this, REFRESH_MS)
             }
         }
@@ -69,18 +72,23 @@ class DownloadService : Service() {
         // A started foreground service has to show its notification even when it is about to stop
         startForeground(NOTIFICATION_ID, notification())
         handler.removeCallbacks(tick)
-        if (downloads.keys.isEmpty()) stopNow() else handler.postDelayed(tick, REFRESH_MS)
+        if (downloads.keys.isEmpty()) stopNow() else {
+            awake.on()
+            handler.postDelayed(tick, REFRESH_MS)
+        }
         return START_NOT_STICKY
     }
 
     private fun stopNow() {
         handler.removeCallbacks(tick)
+        awake.off()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        awake.off()
         super.onDestroy()
     }
 

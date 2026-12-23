@@ -1,0 +1,37 @@
+# What Android compiles ahead of the first start (androidx.profileinstaller writes it when the app is installed from an
+# APK): the way from the icon to the shelves, and the first moves of a thumb. Everything else is compiled as it is used.
+# The libraries (Compose, Hilt's generated code aside) bring profiles of their own.
+HSPLcom/nx/android/NxApp;->**(**)**
+HSPLcom/nx/android/NxApp$*;->**(**)**
+HSPLcom/nx/android/MainActivity;->**(**)**
+HSPLcom/nx/android/MainActivity$*;->**(**)**
+HSPLcom/nx/android/Hilt_MainActivity;->**(**)**
+HSPLcom/nx/android/app/**->**(**)**
+HSPLcom/nx/android/core/design/**->**(**)**
+HSPLcom/nx/android/core/image/**->**(**)**
+HSPLcom/nx/android/core/common/**->**(**)**
+HSPLcom/nx/android/core/store/**->**(**)**
+HSPLcom/nx/android/core/ui/layout/**->**(**)**
+HSPLcom/nx/android/core/ui/nav/**->**(**)**
+HSPLcom/nx/android/core/ui/theme/**->**(**)**
+HSPLcom/nx/android/appstate/GameLine**->**(**)**
+HSPLcom/nx/android/appstate/PlayerGames**->**(**)**
+HSPLcom/nx/android/appstate/EnvCheckState**->**(**)**
+HSPLcom/nx/android/appstate/LibraryState**->**(**)**
+HSPLcom/nx/android/appstate/OnboardingState**->**(**)**
+HSPLcom/nx/android/data/PrefsStore**->**(**)**
+HSPLcom/nx/android/data/catalog/**->**(**)**
+HSPLcom/nx/android/data/ports/**->**(**)**
+HSPLcom/nx/android/domain/line/**->**(**)**
+HSPLcom/nx/android/domain/look/**->**(**)**
+HSPLcom/nx/android/domain/catalog/**->**(**)**
+HSPLcom/nx/android/domain/emulation/**->**(**)**
+HSPLcom/nx/android/feature/games/GamesViewModel**->**(**)**
+HSPLcom/nx/android/feature/handheld/**->**(**)**
+HSPLcom/nx/android/feature/look/ShelfPieces**->**(**)**
+HSPLcom/nx/android/feature/onboarding/OnboardingViewModel**->**(**)**
+HSPLcom/nx/android/feature/updates/UpdateViewModel**->**(**)**
+Lcom/nx/android/app/**;
+Lcom/nx/android/core/**;
+Lcom/nx/android/domain/line/**;
+Lcom/nx/android/feature/handheld/**;

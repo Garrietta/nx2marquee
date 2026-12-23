@@ -22,6 +22,7 @@ import java.io.File
  * @param onPort hands a dump to nx2arm's porter, on the builds page
  * @param onBuilds opens the builds page
  * @param onTurn turns the box over: its back says what the game needs
+ * @param onAway says that the player's server is out of reach (it is looked for again at once)
  */
 internal class LineActions(
     private val line: GameLine,
@@ -32,6 +33,7 @@ internal class LineActions(
     private val onPort: (File) -> Unit,
     private val onBuilds: () -> Unit,
     private val onTurn: () -> Unit,
+    private val onAway: () -> Unit,
 ) {
     /** The next thing for [game], picked at [spot] (null: from the finder). */
     fun push(game: LineGame, spot: Spot?) {
@@ -42,6 +44,11 @@ internal class LineActions(
             Verb.STOP -> stop(game)
             Verb.AGAIN -> buildOf(game)?.let(recomp::again)
             Verb.GET, Verb.BUILD, Verb.INSTALL -> {
+                if (game.item is LineItem.Server && games.romm.reachable == false) {
+                    games.romm.check()
+                    onAway()
+                    return
+                }
                 // it fills where it stands, and moves on when the stick leaves it
                 if (spot != null) line.hold = Hold(game.key, spot.stop, spot.shelf)
                 start(game)

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.nx.android.appstate.ExportState
+import com.nx.android.core.common.StayAwake
 import com.nx.android.data.AppLocale
 import com.nx.android.domain.ApkMeta
 import com.nx.android.domain.GameApkExport
@@ -30,7 +31,7 @@ class ExportService : Service() {
 
     companion object {
         const val CHANNEL = "nx2a_export"
-        const val NOTIFY_ID = 2
+        const val NOTIFY_ID = 3   // (the build's is 1, the downloads' 2: they can all be up at once)
         private const val ACTION_START = "com.nx.android.export.START"
         private const val ACTION_MOVE = "com.nx.android.export.MOVE"
         private const val TITLE_ID = "titleId"
@@ -66,6 +67,7 @@ class ExportService : Service() {
     @Inject lateinit var locale: AppLocale
 
     private lateinit var nm: NotificationManager
+    private val awake by lazy { StayAwake(this, "export", 10L * 60_000) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -120,6 +122,7 @@ class ExportService : Service() {
     /** 前台通知先挂上，状态先起来（界面立刻转向），活儿在后头线程里跑 */
     private fun begin(game: GameRef, stage: String) {
         state.begin(game.label)
+        awake.on()
         startForeground(NOTIFY_ID, notification(game.label, stage, null).build())
     }
 
@@ -130,6 +133,7 @@ class ExportService : Service() {
         val now = System.currentTimeMillis()
         if (now - lastNotify < 500) return
         lastNotify = now
+        awake.on()
         nm.notify(NOTIFY_ID, notification(state.game, stageText(p), p.fraction).build())
     }
 
@@ -143,6 +147,7 @@ class ExportService : Service() {
     /** 活儿结束了：结果交给状态口（界面出框），通知收尾，服务退场 */
     private fun done(r: com.nx.android.domain.GameApkExport.Result) {
         state.finish(r)
+        awake.off()
         val text = if (r.ok) locale.str(R.string.lib_apk_export_done)
         else locale.str(R.string.export_notification_failed, locale.str(
             when (r.failure) {
@@ -157,7 +162,8 @@ class ExportService : Service() {
 
     private fun notification(game: String, what: String, fraction: Float?): Notification.Builder {
         val tap = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java)
+            // (a number of its own: with the build's, one's tap would carry the other's extras)
+            this, NOTIFY_ID, Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -169,6 +175,11 @@ class ExportService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(tap)
+    }
+
+    override fun onDestroy() {
+        awake.off()
+        super.onDestroy()
     }
 
     private fun stop(startId: Int): Int {

@@ -107,7 +107,7 @@ private fun Back(game: LineGame, tint: GameTint, games: GamesViewModel, keys: Li
         value = rom?.let { r -> withContext(Dispatchers.IO) { GameSystems.byId(r.systemId)?.let { games.emulators.choiceFor(it)?.name } } }
     }
     val says = when {
-        !info?.synopsis.isNullOrBlank() -> info?.synopsis.orEmpty()
+        !info?.synopsis.isNullOrBlank() -> info.synopsis.orEmpty()
         game.item is LineItem.Server -> game.item.game.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.hand_step_get)
         game.item is LineItem.Ported && game.item.game.description.isNotBlank() -> game.item.game.description
         else -> ""

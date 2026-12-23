@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The stick for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <group android:translateX="-22" android:translateY="-22">
+        <path
+            android:pathData="M44.80,32.60 L54.00,22.80 L63.20,32.60 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeLineJoin="round"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M75.40,44.80 L85.20,54.00 L75.40,63.20 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeLineJoin="round"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M63.20,75.40 L54.00,85.20 L44.80,75.40 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeLineJoin="round"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M32.60,63.20 L22.80,54.00 L32.60,44.80 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="2.4"
+            android:strokeLineJoin="round"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M54,38.4 a15.6,15.6 0 1 0 0.001,0 Z M49.6,46.4 L62,54 L49.6,61.6 Z"
+            android:fillType="evenOdd"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

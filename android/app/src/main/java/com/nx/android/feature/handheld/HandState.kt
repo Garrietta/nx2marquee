@@ -30,6 +30,17 @@ data class Moved(val seq: Int = 0, val dx: Int = 0, val dy: Int = 0)
 class HandState(spot: Spot? = null, over: Over = Over.NOTHING, typed: String = "") {
     /** The game under the stick. */
     var spot by mutableStateOf(spot)
+        private set
+
+    /** The player has moved the stick: until then it stays on the line's first game, whatever comes in before it. */
+    var moving by mutableStateOf(spot != null)
+        private set
+
+    /** A finger has scrolled the shelves away from the picked game: the stick goes on from what is on the screen. */
+    var away = false
+
+    /** The line that was on the screen before: where a game stood that is gone from its shelf. */
+    private var before = Line.EMPTY
 
     var over by mutableStateOf(over)
 
@@ -56,6 +67,26 @@ class HandState(spot: Spot? = null, over: Over = Over.NOTHING, typed: String = "
 
     /** The shelf's own scroll place. */
     fun row(stop: Stop, shelf: String): LazyListState = rows.getOrPut(stop to shelf) { LazyListState() }
+
+    fun goTo(to: Spot) {
+        moving = true
+        away = false
+        spot = to
+    }
+
+    /** Where the stick is on [line]: on its game, or on what came of it ([Line.after]); [ready] gives the keys a game may go by once it plays. */
+    fun on(line: Line, ready: (LineGame) -> List<String>): Spot? = when {
+        !moving -> line.first()
+        line.game(spot) != null -> spot
+        else -> line.after(before, spot, before.game(spot)?.let(ready).orEmpty())
+    }
+
+    /** [line] is on the screen now: the stick is where it says, asked again, for the stick may have moved since it was drawn. */
+    fun settle(line: Line, ready: (LineGame) -> List<String>) {
+        if (line.isEmpty) return
+        spot = on(line, ready)
+        before = line
+    }
 
     fun clicked(dx: Int, dy: Int) {
         moved = Moved(moved.seq + 1, dx, dy)

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import com.nx.android.BuildConfig
 import com.nx.android.R
 import com.nx.android.domain.UpdatePhase
 import com.nx.android.feature.updates.UpdateViewModel
@@ -50,7 +51,7 @@ import com.nx.android.core.ui.theme.NxPalette
 fun openReleases(context: Context) {
     try {
         // nx2marquee: the fork's rolling build (the updater installs it in the app; this is its page)
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ForkBuilds.PAGE_URL)))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ForkBuilds.pageUrl(ForkBuilds.tagsOf(BuildConfig.FORK_LINE).first()))))
     } catch (e: Exception) {
         // 没有浏览器：App 里没有别的路可以走到那里，安静地过去
     }

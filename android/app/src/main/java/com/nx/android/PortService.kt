@@ -9,11 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.nx.android.appstate.LibraryOperationCoordinator
 import com.nx.android.appstate.PortState
 import com.nx.android.appstate.porting.PortCompletionCoordinator
+import com.nx.android.core.common.StayAwake
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.data.AppLocale
 import com.nx.android.data.AppLog
@@ -59,6 +62,16 @@ class PortService : Service() {
         const val LOW_MEM = "lowmem"
         const val BUILD_CORE = "buildcore"
         const val PACK_DIR = "packDir"
+
+        /** The porter's lines are taken over this often: it says hundreds in a second at times. */
+        private const val LINES_MS = 100L
+
+        /** The notification is drawn again this often at most: Android drops what comes faster than five a second, the last one with it. */
+        private const val SHOW_MS = 1_000L
+
+        /** How long a silent porter keeps the processor running: its longest quiet stage is minutes. */
+        private const val AWAKE_MS = 30L * 60_000
+
         // The Intent's extras: the port's parameters, handed over from the UI to the service
         // Intent 的 extra：移植的参数，从界面交到服务手里
 
@@ -101,6 +114,11 @@ class PortService : Service() {
 
     private var runner: PortRunner? = null
     private lateinit var nm: NotificationManager
+    private val handler = Handler(Looper.getMainLooper())
+    private val awake by lazy { StayAwake(this, "build", AWAKE_MS) }
+
+    /** When the notification was last drawn ([show]). */
+    private var shownAt = 0L
     @Inject
     lateinit var port: PortState
     @Inject
@@ -142,14 +160,16 @@ class PortService : Service() {
             cancelled?.cancel()
             port.history.firstOrNull { it.id == cancelledId }?.let(completionCoordinator::complete)
             // 通知也要跟着状态走：停止前的通知是「进行中」（不可划掉），停掉后还留着一条假的在进行
-            nm.notify(1, notification())
+            show(now = true)
             stopShown()
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val game = intent?.getStringExtra(GAME) ?: return stop()
+        // Android closes an app whose foreground service ends without having shown its notification, whatever the reason: first of all, that
+        startForeground(1, notification())
         if (port.running) return START_NOT_STICKY
-        val keys = intent.getStringExtra(KEYS) ?: return stop()
+        val game = intent?.getStringExtra(GAME) ?: return drop()
+        val keys = intent.getStringExtra(KEYS) ?: return drop()
         // The state goes up before the foreground notification: the UI turns at once
         // 状态先起来，再挂前台通知：界面立刻转向
         val cfg = GameConfig(
@@ -164,26 +184,16 @@ class PortService : Service() {
         val began = try { operations.beginBuild(game, cfg) } catch (e: Exception) {
             AppLog.line("[RED] Build history could not be saved: ${e.message}")
             Toast.makeText(this, locale.str(R.string.build_history_unavailable), Toast.LENGTH_LONG).show()
-            return stop()
+            return drop()
         }
-        if (!began) {
-            startForeground(1, notification())
-            stopShown()
-            nm.cancel(1)   // no build began: nothing to report, and the detached notification would never go by itself
-            return stop()
-        }
+        if (!began) return drop()   // no build began: nothing to report
         val taskId = port.buildId
-        startForeground(1, notification())
-        val handler = Handler(mainLooper)
+        show(now = true)
+        awake.on()
         lateinit var taskRunner: PortRunner
-        taskRunner = PortRunner(environmentSetup, guestLauncher, locale::str, File(paths.files, "nx2a/port_exit.txt")) { line ->
-            handler.post {
-                if (runner === taskRunner && port.running && port.buildId == taskId) {
-                    port.onLine(line)
-                    nm.notify(1, notification())
-                }
-            }
-        }   // the log bundle takes the exit status: a port the system killed says so
+        val lines = Lines { runner === taskRunner && port.running && port.buildId == taskId }
+        // the log bundle takes the exit status: a port the system killed says so
+        taskRunner = PortRunner(environmentSetup, guestLauncher, locale::str, File(paths.files, "nx2a/port_exit.txt"), lines::add)
         runner = taskRunner
         try {
             taskRunner.port(
@@ -195,10 +205,11 @@ class PortService : Service() {
                 intent.getBooleanExtra(LOW_MEM, false), intent.getStringExtra(BUILD_CORE) ?: "",
             ) {
                 handler.post {
+                    lines.take()
                     if (runner === taskRunner) {
                         port.finish()
                         port.history.firstOrNull { it.id == taskId }?.let(completionCoordinator::complete)
-                        nm.notify(1, notification())
+                        show(now = true)
                         stopShown()
                         stopSelf()
                     }
@@ -207,23 +218,55 @@ class PortService : Service() {
         } catch (error: Exception) {
             runner = null
             taskRunner.cancel()
-            port.onLine("[RED] Build executor could not start: ${error.message}")
+            port.onLines(listOf("[RED] Build executor could not start: ${error.message}"))
             port.finish()
             port.history.firstOrNull { it.id == taskId }?.let(completionCoordinator::complete)
             Toast.makeText(this, locale.str(R.string.build_executor_unavailable), Toast.LENGTH_LONG).show()
-            stopShown()
-            nm.cancel(1)   // the build is over before it began: the detached notification would stay as it was
-            stopSelf(startId)
+            return drop()   // the build is over before it began
         }
         return START_NOT_STICKY
     }
 
-    /** The extras are missing: there is nothing to start, so the service ends at once. 参数缺失：没什么可启动的，服务直接结束 */
-    private fun stop(): Int {
-        stopSelf(); return START_NOT_STICKY
+    /**
+     * The porter's lines on their way from the thread that reads them to the main thread, in batches. Each one on its own used to open and
+     * write the log's file, copy the list on screen and send a notification.
+     */
+    private inner class Lines(private val mine: () -> Boolean) {
+        private val waiting = ArrayList<String>()
+        private var due = false
+
+        fun add(line: String) = synchronized(waiting) {
+            waiting += line
+            if (!due) { due = true; handler.postDelayed({ take() }, LINES_MS) }
+        }
+
+        fun take() {
+            val lines = synchronized(waiting) { due = false; waiting.toList().also { waiting.clear() } }
+            if (lines.isEmpty() || !mine()) return
+            port.onLines(lines)
+            show()
+        }
+    }
+
+    /** Draws the notification as things stand; [now] when it is the last word, which must not be held back. */
+    private fun show(now: Boolean = false) {
+        val at = SystemClock.uptimeMillis()
+        if (!now && at - shownAt < SHOW_MS) return
+        shownAt = at
+        if (port.running) awake.on()
+        nm.notify(1, notification())
+    }
+
+    /** Nothing was started: the service goes, and its notification with it. 没什么可启动的：服务连同它的通知一起结束 */
+    private fun drop(): Int {
+        awake.off()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+        return START_NOT_STICKY
     }
 
     private fun stopShown() {
+        awake.off()
         try {
             stopForeground(STOP_FOREGROUND_DETACH)
         } catch (e: Exception) {
@@ -231,9 +274,9 @@ class PortService : Service() {
     }
 
     override fun onDestroy() {
+        awake.off()
         super.onDestroy()
     }
-
 
     /**
      * The notification: the game's name, where the port is now, and (once it ended) the result

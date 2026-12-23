@@ -89,11 +89,11 @@ class BuildSessionRepository @Inject constructor(
     }
 
     @Synchronized
-    fun append(id: String, line: String): Boolean {
+    fun append(id: String, lines: List<String>): Boolean {
         val s = mutableSessions.value.firstOrNull { it.id == id } ?: return false
         if (s.terminal || !s.logAvailable) return false
         return try {
-            File(dir(id), LOG).appendText(line + "\n", Charsets.UTF_8)
+            File(dir(id), LOG).appendText(lines.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
             true
         } catch (_: Exception) {
             val failed = s.copy(logAvailable = false)

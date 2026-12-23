@@ -15,6 +15,9 @@
     <!-- The port runs in a foreground service (the notification keeps the process alive while the app is
          in the background or the screen is off). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- A build, a download and an export go on with the screen off: the service keeps the process, this keeps the
+         processor (core/common/StayAwake.kt) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The battery exemption: the unpack and a port are long background jobs, and the power saving kills
          them halfway unless the app is exempt. The prompt is Android's own dialog (the onboarding's
          battery check opens it). -->

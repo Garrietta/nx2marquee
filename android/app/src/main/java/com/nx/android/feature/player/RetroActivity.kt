@@ -44,6 +44,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import com.nx.android.domain.emulation.SaveWatch
 
 /**
  * The built-in player: one game on a libretro core NX Redux builds (see emulation/README.md), in a process of its
@@ -63,6 +67,9 @@ class RetroActivity : ComponentActivity() {
         private const val PREFS = "retro"
         private const val PREF_PAD = "pad.visible"
         private const val LOG = "MarqueePlayer"
+
+        /** The battery save is looked at this often while the game is played ([SaveWatch]). */
+        private const val SAVE_LOOK_MS = 10_000L
 
         fun intent(ctx: Context, path: String, systemId: String, title: String): Intent =
             Intent(ctx, RetroActivity::class.java)
@@ -90,6 +97,7 @@ class RetroActivity : ComponentActivity() {
     /** The game has drawn its first frame: saving and states are safe from here on. */
     private var loaded = false
     private var quitting = false
+    private var saves = SaveWatch(null)
 
     // what the overlay shows
     private var menuOpen by mutableStateOf(false)
@@ -251,6 +259,7 @@ class RetroActivity : ComponentActivity() {
 
 
     private fun attach(coreFile: File, game: File, sram: ByteArray?, resume: ByteArray?) {
+        saves = SaveWatch(sram)
         val data = GLRetroViewData(this).apply {
             coreFilePath = coreFile.absolutePath
             gameFilePath = game.absolutePath
@@ -307,13 +316,21 @@ class RetroActivity : ComponentActivity() {
             NxLog.i(LOG, "first frame")
             PlayerCrashes.step(this@RetroActivity, "playing")
             // the start is what a report needs; the rest of the session logs errors only
-            lifecycleScope.launch { kotlinx.coroutines.delay(20_000); NxLog.enabled = false }
+            lifecycleScope.launch { delay(20_000); NxLog.enabled = false }
             if (resume != null) {
                 val ok = withContext(Dispatchers.IO) { runCatching { view.unserializeState(resume) }.getOrDefault(false) }
                 if (ok) toast(getString(R.string.player_resumed))
             }
         }
         lifecycleScope.launch { view.getShutdownRequests().first(); quit() }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(SAVE_LOOK_MS)
+                    if (loaded && !menuOpen && !quitting) withContext(Dispatchers.IO) { keepSave(view, onEmulationThread = true, last = false) }
+                }
+            }
+        }
     }
 
     // ---- the picture and the pad ----
@@ -513,12 +530,16 @@ class RetroActivity : ComponentActivity() {
         }
     }
 
+    /** The battery save, written when it is new ([SaveWatch]); from any thread. */
+    private fun keepSave(view: GLRetroView, onEmulationThread: Boolean, last: Boolean) {
+        val number = saves.begin()
+        val save = runCatching { view.serializeSRAM(onEmulationThread) }.getOrNull() ?: return
+        if (saves.look(number, save, last)) runCatching { writeAtomically(files.sramFile(stem), save) }.onFailure { saves.failed() }
+    }
+
     /** The battery save, and the resume state for a core that keeps one. */
     private fun saveAll(view: GLRetroView, onEmulationThread: Boolean) {
-        runCatching {
-            val sram = view.serializeSRAM(onEmulationThread)
-            if (sram.isNotEmpty()) writeAtomically(files.sramFile(stem), sram)
-        }
+        keepSave(view, onEmulationThread, last = true)
         if (system.core.resume) runCatching {
             val state = view.serializeState(onEmulationThread)
             if (state.isNotEmpty()) writeAtomically(files.resumeFile(stem), state)
@@ -530,12 +551,7 @@ class RetroActivity : ComponentActivity() {
         // The runner paused its emulation thread just before this (the lifecycle's ON_PAUSE): the core is still,
         // so its save is read on this thread. A phone call or the home screen never loses progress.
         val view = retroView
-        if (view != null && loaded && !quitting) {
-            runCatching {
-                val sram = view.serializeSRAM(useEmulationThread = false)
-                if (sram.isNotEmpty()) writeAtomically(files.sramFile(stem), sram)
-            }
-        }
+        if (view != null && loaded && !quitting) keepSave(view, onEmulationThread = false, last = true)
         padView?.releaseAll()
     }
 

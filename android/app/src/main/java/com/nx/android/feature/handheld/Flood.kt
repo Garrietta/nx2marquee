@@ -12,7 +12,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -25,25 +27,30 @@ import com.nx.android.core.design.PlateText
 import com.nx.android.domain.line.LineGame
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A game starting: its colour runs out from under the thumb over the whole screen, and its title stands on it until the game's own
  * screen covers it. The game is started while the colour runs ([onStart]), so the drawing costs the player no time.
  *
  * @param from where the push was given, on the screen
+ * @param refused counts what the app had to say instead of starting a game: one more, and there is nothing to wait for
  * @param onDone nothing came to cover it (the emulator said no, or the player came back)
  */
 @Composable
-internal fun Flood(game: LineGame, tint: GameTint, from: Offset, onStart: () -> Unit, onDone: () -> Unit) {
+internal fun Flood(game: LineGame, tint: GameTint, from: Offset, refused: Int, onStart: () -> Unit, onDone: () -> Unit) {
     val run = remember(game.key) { Animatable(0f) }
     val title = remember(game.key) { Animatable(0f) }
     var gone by remember(game.key) { mutableStateOf(false) }
+    val said by rememberUpdatedState(refused)
+    val before = remember(game.key) { refused }
     LaunchedEffect(game.key) { run.animateTo(1f, tween(400, easing = CubicBezierEasing(0.5f, 0f, 0.2f, 1f))) }
     LaunchedEffect(game.key) {
         delay(140)
         onStart()
         title.animateTo(1f, tween(240))
-        delay(2_600)
+        withTimeoutOrNull(2_600) { snapshotFlow { said }.first { it != before } }
         gone = true
         title.animateTo(0f, tween(180))
         onDone()

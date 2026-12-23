@@ -32,7 +32,8 @@ on:
     tags: ['v*']      # a tag: the release's APK
     # This fork (nx2marquee): a push of its own branch builds the APK too, kept as the run's artifact
     # (nx2arm-android-apk) - the fork's builds are installed from there, not from a release
-    branches: ['nx2marquee']
+    # A branch that is tried out before it is merged (nx2marquee-next) is built the same way, into a pre-release of its own
+    branches: ['nx2marquee', 'nx2marquee-next']
 
 concurrency:
   group: apk-${{ github.ref }}
@@ -220,6 +221,8 @@ jobs:
           NX2A_KEYSTORE_PASSWORD: ${{ secrets.NX2A_KEYSTORE_PASSWORD }}   # the fork's signing key (above)
           # the fork's build number (BuildConfig.FORK_BUILD): the in-app updater compares it with the newest build's
           NX2A_FORK_BUILD: ${{ github.repository == 'Garrietta/nx2marquee' && github.run_number || 0 }}
+          # ... and the branch, whose own pre-release the updater follows (BuildConfig.FORK_LINE)
+          NX2A_FORK_LINE: ${{ github.ref_type == 'branch' && github.ref_name || '' }}
           # a ScreenScraper developer identity for the Games tab's art (optional repository secrets)
           NX2A_SS_DEVID: ${{ secrets.SCREENSCRAPER_DEVID }}
           NX2A_SS_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEVPASSWORD }}
@@ -254,10 +257,10 @@ jobs:
           name: nx2arm-android-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
-      - if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref == 'refs/heads/nx2marquee'
-        name: the fork's rolling build (the in-app updater's source)
-        # nx2marquee: every build of the branch replaces one pre-release, tagged nx2marquee-build, with its APK
-        # (nx2marquee-build-<run number>.apk) and a "Build: <run number>" line in its notes. The app's updater
+      - if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref_type == 'branch'
+        name: the branch's rolling build (the in-app updater's source)
+        # Every build of a branch replaces one pre-release, tagged <branch>-build, with its APK
+        # (<branch>-build-<run number>.apk) and a "Build: <run number>" line in its notes. The app's updater
         # (domain/ForkBuild.kt) compares that number with its own BuildConfig.FORK_BUILD and installs a newer
         # one. The tag is not a version tag (v*), so it starts no release build of its own.
         env:
@@ -265,15 +268,17 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_number }}
           SHA: ${{ github.sha }}
+          LINE: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          apk="nx2marquee-build-$RUN.apk"
+          tag="$LINE-build"
+          apk="$tag-$RUN.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           subject=$(git log -1 --format=%s "$SHA" 2>/dev/null || true)
-          notes=$(printf 'Build: %s\nCommit: %s %s\n\nThe newest build of the nx2marquee branch, replaced by each new one. The app installs it from Settings (Check for updates).\n' "$RUN" "${SHA:0:7}" "$subject")
-          gh release delete nx2marquee-build --repo "$REPO" --cleanup-tag --yes || true
-          gh release create nx2marquee-build "$apk" --repo "$REPO" --prerelease \
-            --target "$SHA" --title "nx2marquee build $RUN" --notes "$notes"
+          notes=$(printf 'Build: %s\nCommit: %s %s\n\nThe newest build of the %s branch, replaced by each new one. The app installs it from Settings (Check for updates).\n' "$RUN" "${SHA:0:7}" "$subject" "$LINE")
+          gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes || true
+          gh release create "$tag" "$apk" --repo "$REPO" --prerelease \
+            --target "$SHA" --title "$LINE build $RUN" --notes "$notes"
       - if: startsWith(github.ref, 'refs/tags/')
         run: |
           # The release is made right after the tag is pushed, so it may not be there yet: wait for it, then
@@ -313,7 +318,7 @@ jobs:
   # through Android's ARM translation. It informs, it does not gate: the build stands whatever it finds.
   smoke:
     needs: apk
-    if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref == 'refs/heads/nx2marquee'
+    if: github.repository == 'Garrietta/nx2marquee' && github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     continue-on-error: true

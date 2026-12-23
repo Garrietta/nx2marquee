@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The cabinet for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <group android:translateX="-22" android:translateY="-22">
+        <path
+            android:pathData="M33.5,29.5 h41 a2,2 0 0 1 2,2.3 l-1.6,10.4 a2,2 0 0 1 -2,1.7 h-37.800000000000004 a2,2 0 0 1 -2,-1.7 l-1.6,-10.4 a2,2 0 0 1 2,-2.3 Z"
+            android:fillType="evenOdd"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M36.4,46.4 h35.2 a1.6,1.6 0 0 1 1.6,1.6 v13.2 l4.6,12.7 a2.6,2.6 0 0 1 -2.4,3.5 h-42.8 a2.6,2.6 0 0 1 -2.4,-3.5 l4.6,-12.7 v-13.2 a1.6,1.6 0 0 1 1.6,-1.6 Z M40.4,50.4 v9 h27.2 v-9 Z M60.6,69.6 a3.6,3.6 0 1 0 7.2,0 a3.6,3.6 0 1 0 -7.2,0 Z M41,68 h9 v3.4 h-9 Z"
+            android:fillType="evenOdd"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

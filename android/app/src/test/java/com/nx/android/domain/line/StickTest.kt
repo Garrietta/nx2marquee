@@ -63,7 +63,8 @@ class StickTest {
         val gaps = ArrayList<Long>()
         repeat(20) {
             val from = now
-            while (s.tick(++now) == null) Unit
+            while (s.tick(++now) == null) { // not yet
+            }
             gaps += now - from
         }
         assertTrue(gaps.first() > gaps.last())

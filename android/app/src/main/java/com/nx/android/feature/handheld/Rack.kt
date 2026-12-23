@@ -1,6 +1,7 @@
 package com.nx.android.feature.handheld
 
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -82,7 +83,7 @@ private sealed interface RackRow {
  * and the stick finds the box nearest to the one it leaves.
  */
 @Stable
-internal class RackPlan(val line: Line, val wide: Boolean, private val density: Density, private val hand: HandState, welcome: Boolean = false) {
+internal class RackPlan(val line: Line, val wide: Boolean, private val density: Density, private val hand: HandState, val welcome: Boolean = false) {
     private val rows: List<RackRow> = (if (welcome) listOf(RackRow.Welcome) else emptyList<RackRow>()) + line.stops.flatMap { s -> listOf(RackRow.Name(s)) + s.shelves.mapIndexed { i, shelf -> RackRow.Shelf(s.stop, shelf, i == 0) } }
     internal val list: List<Any> get() = rows
 
@@ -166,7 +167,7 @@ internal class RackPlan(val line: Line, val wide: Boolean, private val density: 
 
     /** The spot one click away, or null where the shelf or the line ends. */
     fun click(spot: Spot, dx: Int, dy: Int): Spot? {
-        if (!inSight(spot)) return middle()
+        if (hand.away && !inSight(spot)) return middle()
         if (dx != 0) return line.along(spot, dx)
         val x = across(spot)
         return line.down(spot, dy) { stop, shelf -> nearestAt(stop, shelf, x) }
@@ -230,7 +231,7 @@ internal fun Rack(
 private fun StopName(stop: LineStop, height: Dp) {
     val inks = LocalInks.current
     Row(Modifier.fillMaxWidth().height(height).padding(start = RowStart, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-        Text(stopName(stop.stop), color = inks.print, style = Wide.style(26.sp, 800, 130), maxLines = 1, modifier = Modifier.semantics { heading() })
+        Text(stopName(stop.stop), color = inks.print, style = Wide.name(26.sp), maxLines = 1, modifier = Modifier.semantics { heading() })
         Text(
             stopSays(stop.stop), color = inks.soft, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 10.dp, bottom = 3.dp),
@@ -311,8 +312,8 @@ private fun BoxScope.ShelfLabel(name: String, count: Int, height: Dp) {
     val inks = LocalInks.current
     Column(Modifier.align(Alignment.TopStart).height(height).padding(start = RowStart, end = 16.dp, bottom = 11.dp), verticalArrangement = Arrangement.Bottom) {
         Row {
-            Text(name, color = inks.print, style = Wide.style(14.sp, 700, 110), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text("$count", color = inks.soft, style = Wide.style(14.sp, 500, 110), maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+            Text(name, color = inks.print, style = Wide.label(14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text("$count", color = inks.soft, style = Wide.count(14.sp), maxLines = 1, modifier = Modifier.padding(start = 7.dp))
         }
     }
 }
@@ -339,12 +340,14 @@ internal fun RevealPicked(plan: RackPlan, hand: HandState) {
     val drawn by remember(hand) { derivedStateOf { hand.rack.layoutInfo.viewportSize.height > 0 } }
     val settled = remember(plan.wide) { booleanArrayOf(false) }
     val spot = hand.spot
+    LaunchedEffect(hand) { hand.rack.interactionSource.interactions.collect { if (it is DragInteraction.Start) hand.away = true } }
     LaunchedEffect(spot, plan, drawn) {
         if (spot == null || !drawn) return@LaunchedEffect
         plan.reveal(spot, along = true, atOnce = !settled[0])
     }
-    LaunchedEffect(spot?.stop, spot?.shelf, plan.wide, drawn) {
-        if (spot == null || !drawn) return@LaunchedEffect
+    LaunchedEffect(spot?.stop, spot?.shelf, plan.wide, plan.welcome, drawn) {
+        // (a home without games shows what it says about that, not the first of the shop's)
+        if (spot == null || !drawn || plan.welcome && !hand.moving) return@LaunchedEffect
         plan.reveal(spot, along = false, atOnce = !settled[0])
         settled[0] = true
     }

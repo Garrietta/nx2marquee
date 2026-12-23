@@ -83,7 +83,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [walk, bench]
+        # the numbers take half an hour: when asked for ([bench] in the commit's message, or by hand)
+        what: ${{ fromJSON((github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')) && '["walk","bench"]' || '["walk"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7

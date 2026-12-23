@@ -30,6 +30,11 @@ if len(sys.argv) > 2 and sys.argv[2] == "real":
              "wii/wbfs": ["Super Mario Galaxy (USA)", "Super Smash Bros. Brawl (USA)"], "n64/z64": ["Super Mario 64 (USA)"],
              "switch/nsp": ["Harbor Lights", "Sky Ferry", "Frostline"], "nds/nds": ["Comet Courier", "New Super Mario Bros. (USA)", "Pokemon - Platinum Version (USA)"], "nes/nes": ["Super Mario Bros. 3 (USA)"]}
     BARE = {n for v in GAMES.values() for n in v if "(" in n}
+# the games of the walk's stand-in server (fake_romm.py): only their covers are used
+if len(sys.argv) > 2 and sys.argv[2] == "server":
+    GAMES = {"gba/gba": ["Kite Season", "Harvest Relay", "Copper Canyon", "Night Ferry"], "snes/sfc": ["Glacier Run", "Tin Soldier Saga", "Paper Kingdom"],
+             "n64/z64": ["Cloudline", "Rocket Orchard"], "nds/nds": ["Pocket Harbor", "Signal Garden"], "psx/chd": ["Asphalt Letters"]}
+    BARE = set()
 # a library of a few hundred, for the measurements: two dozen drawn covers go round
 MANY = len(sys.argv) > 2 and sys.argv[2] == "many"
 if MANY:

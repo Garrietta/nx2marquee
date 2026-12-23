@@ -431,10 +431,9 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
         cardDirs.firstOrNull { it.second.absolutePath == p.absolutePath }
     }
     // 数据包里的存档（packs 的 saves/）：删包时它们会一起消失
-    val packHasSaves = ported?.let {
-        val s = File(it.pack, "saves")
-        s.isDirectory && s.listFiles()?.isNotEmpty() == true
-    } == true
+    val packHasSaves = remember(ported?.pack) {
+        ported?.let { File(it.pack, "saves").list()?.isNotEmpty() } == true
+    }
     // 数据包读的是工作区里的 RomFS：工作区是游戏的一部分，清构建缓存会让它跑不起来——那种卡不摆这个按钮
     val cacheLocked = e.romfsSharedWithWorkspace
 

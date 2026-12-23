@@ -27,6 +27,7 @@ class PortCompletionCoordinator @Inject constructor(
 
     @Synchronized
     fun complete(record: PortState.Record) {
+        val before = completed.snapshot()
         processor.complete(PortCompletion(record.game, record.phase, record.out, record.startedAt,
             record.id.takeUnless { record.legacy }.orEmpty())) {
             when (record.phase) {
@@ -37,8 +38,10 @@ class PortCompletionCoordinator @Inject constructor(
                 else -> Unit
             }
         }
+        val now = completed.snapshot()
+        if (now == before) return   // known already: every start goes through the whole history, and most of it is
         val json = JSONObject()
-        completed.snapshot().forEachIndexed { index, value -> json.put(index.toString(), value) }
+        now.forEachIndexed { index, value -> json.put(index.toString(), value) }
         prefs.putJson(PrefsStore.PORT_COMPLETED, json)
     }
 }

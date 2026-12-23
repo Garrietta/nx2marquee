@@ -53,9 +53,13 @@ class NavKeyTest {
     }
 
     @Test
+    fun `X finds a game and Y turns its box over`() {
+        assertEquals(NavKey.Find, NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(NavKey.Turn, NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y))
+    }
+
+    @Test
     fun `keys that are not navigation do nothing`() {
-        assertNull(NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X))
-        assertNull(NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y))
         assertNull(NavKeys.fromKeyCode(KeyEvent.KEYCODE_A))
         assertNull(NavKeys.fromKeyCode(KeyEvent.KEYCODE_VOLUME_UP))
         // Select（−）还没有动作

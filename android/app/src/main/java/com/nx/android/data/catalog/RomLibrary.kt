@@ -153,6 +153,8 @@ class RomLibrary @Inject constructor(
             }
             note("start: ${list.size} games from $from (folders ${folders.size}, phone scanned ${stamp(scannedAt)})")
             loaded.complete(Unit)
+            // read from a spare copy (after a reinstall, the one in the Marquee folder): the app's own is made again
+            if (list.isNotEmpty() && !index.isFile) edit("from the copy") { it }
             // then a quiet look at the folders, once the app has settled (unless the app's coming to the front has
             // asked for one already)
             delay(1_500)

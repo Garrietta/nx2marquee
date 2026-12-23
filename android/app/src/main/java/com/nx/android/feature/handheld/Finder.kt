@@ -124,7 +124,7 @@ internal fun FoundGames(
                     found.games.isEmpty() -> stringResource(R.string.hand_find_none)
                     else -> androidx.compose.ui.res.pluralStringResource(R.plurals.hand_found, found.count, found.count)
                 },
-                color = inks.print, style = Wide.style(24.sp, 800, 116), maxLines = 1, modifier = Modifier.semantics { heading() },
+                color = inks.print, style = Wide.name(23.sp), maxLines = 1, modifier = Modifier.semantics { heading() },
             )
             Text(
                 if (hand.typed.isEmpty() || hand.words != null) stringResource(R.string.hand_find_hint)
@@ -205,7 +205,7 @@ internal fun FindPad(
         HandKey(word, onPush, m, enabled = picked != null, face = tint.color, side = lerp(tint.color, androidx.compose.ui.graphics.Color.Black, 0.34f)) {
             if (picked != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(verbIcon(picked.verb), null, Modifier.size(28.dp), tint = tint.ink)
-                Text(word, color = tint.ink, style = Wide.style(13.5.sp, 800, 100), maxLines = 1, softWrap = false)
+                Text(word, color = tint.ink, style = Wide.label(13.5.sp), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -234,7 +234,7 @@ internal fun FindPad(
                     val letters = Keypad.letters(c).uppercase().ifEmpty { "01" }
                     val leads = c in found.keys
                     HandKey(letters, { onKey(c) }, Modifier.weight(1f).height(key), corner = 15.dp, enabled = leads) {
-                        Text(letters, color = inks.print.copy(alpha = if (leads) 1f else 0.34f), style = Wide.style(if (letters.length > 3) 15.5.sp else 17.sp, 700, 110), maxLines = 1, softWrap = false)
+                        Text(letters, color = inks.print.copy(alpha = if (leads) 1f else 0.34f), style = Wide.label(if (letters.length > 3) 15.5.sp else 17.sp), maxLines = 1, softWrap = false)
                     }
                 }
             }

@@ -51,7 +51,7 @@ import com.nx.android.feature.look.rememberBoxLook
 internal fun mediaOf(game: LineGame): ShelfMedia = ShelfMedias.tinted(ShelfMedias.of(game.systemId, game.system), game.title)
 
 /** A game's colour while its cover is not known: its console's own. */
-internal fun plainTint(game: LineGame): GameTint = mediaOf(game).let { GameTint(Color(it.color), Color(it.ink)) }
+internal fun plainTint(game: LineGame): GameTint = mediaOf(game).let { GameTint.of(Color(it.color), Color(it.ink)) }
 
 /** The long side a box's picture is read at, for a box drawn this large: in steps, so that near sizes share one. */
 internal fun pictureFor(px: Float): Int = ((px / 240f).toInt() + 1).coerceIn(1, 5) * 240
@@ -63,7 +63,7 @@ internal fun LineBox(game: LineGame, scale: Float, games: GamesViewModel, shop: 
     val px = remember(game.systemId, scale, density) { mediaOf(game).box.let { pictureFor(maxOf(it.width, it.height) * scale * density) } }
     val paint: (BoxPaint) -> Unit = remember(game.key) {
         { p ->
-            val tint = GameTint(Color(p.color), Color(p.ink))
+            val tint = GameTint.of(Color(p.color), Color(p.ink))
             if (hand.tints[game.key] != tint) hand.tints[game.key] = tint
         }
     }

@@ -202,6 +202,11 @@ A push of the `nx2marquee` branch (or *Run workflow* on the *Android app* workfl
 it is the run's artifact `nx2arm-android-apk`. A push also replaces one pre-release of the fork,
 tagged `nx2marquee-build`, with the APK (`nx2marquee-build-<run number>.apk`) and a `Build: <run
 number>` line in its notes — the in-app updater's source (the same scheme as the owner's Haven app).
+
+A branch that is tried out before it is merged (`nx2marquee-next`) is built the same way into a pre-release of its own,
+`nx2marquee-next-build`, and an app built from it follows that one (`BuildConfig.FORK_LINE`). Same app, same key, same
+version code: either build installs over the other and keeps everything. When the branch is merged, delete its
+pre-release: the apps built from it then find the fork's own builds again.
 The run number is stamped into the app (`BuildConfig.FORK_BUILD`, from `NX2A_FORK_BUILD`; 0 for a
 build made anywhere else), and *Check for updates* in Settings — and a quiet check at every cold
 start — offers a build with a higher number: **Update** downloads it (checked against the digest
@@ -210,8 +215,8 @@ reads the release; when GitHub's API limit for the network is used up it reads t
 page instead. The tag is not a version tag (`v*`), so it starts no release build; issues and case
 files still go to the upstream project.
 
-The assistant's floating button (and its intro popup) is off in this fork: `agentButton` in
-`app/AppRoot.kt`. The fork's app keeps the upstream's version name, so it
+The assistant's floating button and its intro popup are not in this fork's own pages (the button inside a running Switch
+game is, by its setting). The fork's app keeps the upstream's version name, so it
 takes its game profiles package from the upstream release of that version.
 
 ## What is verified, and what is not

@@ -41,14 +41,23 @@ object UpdateChecker {
         }
     }
 
+    /** The newest build of the branch this app was built from; when that branch has none any more, the fork's own. */
+    suspend fun forkBuild(line: String): Result<ForkBuild?> {
+        for (tag in ForkBuilds.tagsOf(line)) {
+            val found = buildOf(tag)
+            if (found.isFailure || found.getOrNull() != null) return found
+        }
+        return Result.success(null)
+    }
+
     /**
-     * This fork's newest build ([ForkBuilds]): the API first; when its hourly allowance for this network
+     * The newest build of one pre-release ([ForkBuilds]): the API first; when its hourly allowance for this network
      * is used up (403, 429), the release's asset page on github.com, which is not counted against it.
-     * Null when the repository has no build yet.
+     * Null when the repository has no such release.
      */
-    suspend fun forkBuild(): Result<ForkBuild?> = withContext(Dispatchers.IO) {
+    private suspend fun buildOf(tag: String): Result<ForkBuild?> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(ForkBuilds.API_URL).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(ForkBuilds.apiUrl(tag)).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = 15000
                 setRequestProperty("User-Agent", UA)
@@ -61,7 +70,7 @@ object UpdateChecker {
                         ForkBuilds.parseRelease(JSONObject(text)) ?: throw IOException("the build does not say which build it is")
                     }
                     HttpURLConnection.HTTP_NOT_FOUND -> null
-                    403, 429 -> body(ForkBuilds.ASSETS_PAGE_URL)?.let(ForkBuilds::parseAssetsPage)
+                    403, 429 -> body(ForkBuilds.assetsPageUrl(tag))?.let { ForkBuilds.parseAssetsPage(it, tag) }
                         ?: throw IOException("GitHub is limiting requests from this network")
                     else -> throw IOException("HTTP ${conn.responseCode}")
                 }

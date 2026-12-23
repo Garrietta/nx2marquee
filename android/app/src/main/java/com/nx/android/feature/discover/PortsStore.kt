@@ -78,7 +78,9 @@ import com.nx.android.R
 import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.DiscoverMatcher
 import com.nx.android.domain.ports.PortSystems
@@ -475,7 +477,7 @@ private fun RailEntry(icon: ImageVector, label: String, selected: Boolean, onCli
     ) {
         Box(
             Modifier.padding(start = 6.dp).width(4.dp).height(26.dp).clip(RoundedCornerShape(2.dp))
-                .background(if (selected) NxPalette.SwitchRed else Color.Transparent),
+                .background(if (selected) NxPalette.Shop else Color.Transparent),
         )
         Spacer(Modifier.width(10.dp))
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -498,7 +500,7 @@ private fun RailSystem(name: String, count: Int, color: Color?, selected: Boolea
             .fillMaxWidth()
             .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) (color ?: NxPalette.SwitchRed).copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (selected) (color ?: NxPalette.Shop).copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -528,7 +530,7 @@ internal fun StoreListChips(viewModel: DiscoverViewModel, onFilter: (DiscoverFil
             StoreChip(
                 stringResource(if (f == DiscoverFilter.ALL) R.string.store_all_games else filterLabel(f)),
                 selected = viewModel.filter == f,
-                color = NxPalette.SwitchRed,
+                color = NxPalette.Shop, ink = NxPalette.OnShop,
             ) { onFilter(f) }
         }
     }
@@ -538,7 +540,8 @@ internal fun StoreListChips(viewModel: DiscoverViewModel, onFilter: (DiscoverFil
 @Composable
 internal fun StoreSystemChips(viewModel: DiscoverViewModel) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StoreChip(stringResource(R.string.discover_all_systems), viewModel.platform == null, Color(0xFF5F6368)) { viewModel.platform = null }
+        val plain = NxLook.look == AppLook.HANDHELD
+        StoreChip(stringResource(R.string.discover_all_systems), viewModel.platform == null, if (plain) NxPalette.Shop else Color(0xFF5F6368), if (plain) NxPalette.OnShop else Color.White) { viewModel.platform = null }
         for (chip in viewModel.platforms) {
             StoreChip("${chip.name} ${chip.count}", viewModel.platform == chip.id, viewModel.bandColor(chip.id)) {
                 viewModel.platform = if (viewModel.platform == chip.id) null else chip.id
@@ -549,13 +552,13 @@ internal fun StoreSystemChips(viewModel: DiscoverViewModel) {
 
 /** A chip of the top bar: the chosen one filled with its colour (a system's maker's), the rest outlined. */
 @Composable
-private fun StoreChip(text: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+private fun StoreChip(text: String, selected: Boolean, color: Color, ink: Color = Color.White, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
         text,
         fontSize = 13.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        color = if (selected) ink else MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         modifier = Modifier
             .clip(shape)
@@ -571,28 +574,32 @@ private fun StoreChip(text: String, selected: Boolean, color: Color, onClick: ()
 internal fun StoreSearchField(viewModel: DiscoverViewModel, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // white paper, but for the Handheld look: its own key, day or night
+    val hand = NxLook.look == AppLook.HANDHELD
+    val ink = if (hand) MaterialTheme.colorScheme.onSurface else Color(0xFF111111)
+    val hint = if (hand) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF6B6B70)
     Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(50)).background(Color.White).padding(start = 12.dp, end = 4.dp),
+        modifier.height(if (hand) 46.dp else 38.dp).clip(RoundedCornerShape(50)).background(if (hand) NxPalette.Surface else Color.White).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = Color(0xFF6B6B70))
+        Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = hint)
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (viewModel.query.isEmpty()) {
-                Text(stringResource(R.string.discover_search_hint), fontSize = 15.sp, color = Color(0xFF8A8A8E), maxLines = 1)
+                Text(stringResource(R.string.discover_search_hint), fontSize = 15.sp, color = if (hand) hint else Color(0xFF8A8A8E), maxLines = 1)
             }
             BasicTextField(
                 value = viewModel.query,
                 onValueChange = { viewModel.query = it },
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 15.sp, color = Color(0xFF111111)),
-                cursorBrush = SolidColor(NxPalette.SwitchRed),
+                textStyle = TextStyle(fontSize = 15.sp, color = ink),
+                cursorBrush = SolidColor(NxPalette.Shop),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
         if (onClose != null) {
             IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Close, stringResource(R.string.common_close), Modifier.size(18.dp), tint = Color(0xFF6B6B70))
+                Icon(Icons.Filled.Close, stringResource(R.string.common_close), Modifier.size(18.dp), tint = hint)
             }
         }
     }

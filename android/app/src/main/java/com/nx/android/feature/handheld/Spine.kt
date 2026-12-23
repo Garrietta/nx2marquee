@@ -106,8 +106,8 @@ internal fun Spine(line: Line, at: Stop?, tint: GameTint, width: Dp, mark: Boole
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(Modifier.sideways(up = true), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(name, color = ink, style = if (on) Wide.style(15.5.sp, 800, 130) else Wide.style(12.5.sp, 700, 100), maxLines = 1, softWrap = false)
-                        if (stop.stop != Stop.NOW) Text("${stop.count}", color = ink.copy(alpha = 0.78f), style = Wide.style(11.sp, 600, 90), maxLines = 1, softWrap = false)
+                        Text(name, color = ink, style = if (on) Wide.name(15.sp) else Wide.label(12.5.sp), maxLines = 1, softWrap = false)
+                        if (stop.stop != Stop.NOW) Text("${stop.count}", color = ink.copy(alpha = 0.78f), style = Wide.count(10.5.sp), maxLines = 1, softWrap = false)
                     }
                 }
             }

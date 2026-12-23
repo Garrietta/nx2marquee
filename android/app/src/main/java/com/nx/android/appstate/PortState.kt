@@ -18,6 +18,8 @@ import com.nx.android.domain.porting.BuildSession
 import com.nx.android.data.porting.BuildSessionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The port that runs now and the ones that ran before: the one source the activity bar, the notification, the
@@ -68,9 +70,11 @@ class PortState @Inject constructor(
     /** The port's artifact (the pack in the app's mode, the APK on the PC flow); '' while it runs */
     val outPath: String get() = apkPath.ifEmpty { dataPath }
 
-    /** Loads the history and answers the question "was a port interrupted?": the marker is still set */
-    fun attach() {
-        history = sessions.load().map(::toRecord)
+    /** Loads the history (some twenty small files, off the main thread) and answers the question "was a port interrupted?": the marker is still set */
+    suspend fun attach() {
+        withContext(Dispatchers.IO) { sessions.load() }
+        // (what it holds by now: a build may have begun meanwhile)
+        history = sessions.sessions.value.map(::toRecord)
         if (phase != PortPhase.RUNNING &&
             (prefs.str(PORT_RUNNING).isNotEmpty() || sessions.sessions.value.any { !it.terminal })) markInterrupted()
     }
@@ -95,8 +99,14 @@ class PortState @Inject constructor(
         say(locale.str(R.string.port_begin, game))
     }
 
-    /** One line of the porter's output: an event moves the state, plain text goes into the log */
-    fun onLine(line: String) {
+    /** Lines of the porter's output: an event moves the state, plain text goes into the log (once for all of them). */
+    fun onLines(lines: List<String>) {
+        val said = ArrayList<String>(lines.size)
+        for (line in lines) onLine(line) { said += it }
+        say(said)
+    }
+
+    private fun onLine(line: String, say: (String) -> Unit) {
         val ev = PortEvents.parse(line)
         if (ev == null) { say(line); return }
         when (ev.kind) {
@@ -209,9 +219,12 @@ class PortState @Inject constructor(
      * the app's own line - the app's log keeps the app's own things, and a line said before the record
      * existed is one of them.
      */
-    fun say(s: String) {
-        log = (log + s).takeLast(400)
-        if (buildId.isNotEmpty()) sessions.append(buildId, s) else AppLog.line(s)
+    fun say(s: String) = say(listOf(s))
+
+    private fun say(lines: List<String>) {
+        if (lines.isEmpty()) return
+        log = (log + lines).takeLast(400)
+        if (buildId.isNotEmpty()) sessions.append(buildId, lines) else lines.forEach(AppLog::line)
     }
 
     /** The player cleared the log: the tail goes too, so the page shows what the file has (nothing) */

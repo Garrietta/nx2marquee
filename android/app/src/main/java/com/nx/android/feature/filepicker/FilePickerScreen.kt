@@ -49,6 +49,9 @@ import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.theme.NxPalette
 import java.io.File
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 选择模式：选一个文件，或选一个目录 */
 enum class PickerMode { FILE, DIR }
@@ -64,6 +67,9 @@ data class PickerRequest(
 
 /** One tile of the grid: a folder the user may enter, or a file the user may pick. */
 private data class PickerEntry(val file: File, val isDirectory: Boolean, val actionable: Boolean)
+
+/** A folder as it was read: what of it is shown, and whether there was anything in it at all. */
+private class Listing(val empty: Boolean, val entries: List<PickerEntry>)
 
 /**
  * 内置文件管理器（移植自 nixport 的 FilePickerScreen）：自绘的文件浏览界面，不依赖
@@ -82,8 +88,14 @@ fun FilePickerScreen(req: PickerRequest, volumes: List<Pair<String, File>>,
     val browsed = remember(current, currentIsDir) {
         if (currentIsDir) current else current.parentFile ?: current
     }
-    val children = remember(browsed) { browsed.listFiles()?.toList().orEmpty() }
-    val entries = remember(children, req.mode, req.extensions) { buildEntries(children, req.mode, req.extensions) }
+    // read off the main thread: a folder full of games on a card takes its time. The folder shown stays until the next one is read
+    val listing by produceState<Listing?>(null, browsed, req) {
+        value = withContext(Dispatchers.IO) {
+            val children = browsed.listFiles()?.toList().orEmpty()
+            Listing(children.isEmpty(), buildEntries(children, req.mode, req.extensions))
+        }
+    }
+    val entries = listing?.entries.orEmpty()
     // 当前所在的卷；在卷根时上一级不可用（卷切换走顶栏）
     val currentVolume = volumes.firstOrNull {
         current.path == it.second.path || current.path.startsWith(it.second.path + "/")
@@ -100,7 +112,8 @@ fun FilePickerScreen(req: PickerRequest, volumes: List<Pair<String, File>>,
         }, onVolume = { current = it })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                children.isEmpty() -> PickerEmpty(stringResource(R.string.picker_no_files))
+                listing == null -> Unit
+                listing?.empty == true -> PickerEmpty(stringResource(R.string.picker_no_files))
                 entries.isEmpty() -> PickerEmpty(stringResource(R.string.picker_no_game_files))
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(160.dp),

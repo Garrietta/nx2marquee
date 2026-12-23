@@ -88,7 +88,7 @@ internal fun TitlePlate(game: LineGame?, tint: GameTint, moved: Moved, height: D
             modifier = Modifier.weight(1f).fillMaxHeight(),
             contentAlignment = Alignment.CenterStart,
         ) { shown -> Box(Modifier.fillMaxHeight().fillMaxWidth(), contentAlignment = Alignment.CenterStart) { if (shown != null) PlateText(shown.second, tint.ink, 24.dp, Modifier.fillMaxWidth()) } }
-        if (game != null) Text(mediaOf(game).code, color = tint.ink.copy(alpha = 0.86f), style = Wide.style(12.sp, 800, 120), maxLines = 1, softWrap = false)
+        if (game != null) Text(mediaOf(game).code, color = tint.ink.copy(alpha = 0.86f), style = Wide.label(12.sp), maxLines = 1, softWrap = false)
     }
 }
 
@@ -142,7 +142,7 @@ internal fun PadHints(verb: String, turned: Boolean, modifier: Modifier = Modifi
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         for ((caps, word) in hints) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             for (cap in caps) Box(Modifier.size(23.dp).clip(CircleShape).background(inks.print), contentAlignment = Alignment.Center) {
-                Text(cap, color = inks.onPrint, style = Wide.style(12.sp, 800, 100), maxLines = 1)
+                Text(cap, color = inks.onPrint, style = Wide.label(12.sp), maxLines = 1)
             }
             Text(word, color = inks.print, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }

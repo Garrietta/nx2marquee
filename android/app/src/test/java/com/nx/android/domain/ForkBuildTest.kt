@@ -57,4 +57,14 @@ class ForkBuildTest {
         assertFalse(ForkBuilds.isNewer(b, 10))
         assertTrue(ForkBuilds.isNewer(b, 0))
     }
+
+    @Test
+    fun `a branch follows its own builds, then the fork's`() {
+        assertEquals(listOf("nx2marquee-build"), ForkBuilds.tagsOf(""))
+        assertEquals(listOf("nx2marquee-build"), ForkBuilds.tagsOf("nx2marquee"))
+        assertEquals(listOf("nx2marquee-next-build", "nx2marquee-build"), ForkBuilds.tagsOf("nx2marquee-next"))
+        val html = """<a href="/Garrietta/nx2marquee/releases/download/nx2marquee-next-build/nx2marquee-next-build-58.apk">"""
+        assertEquals(58, ForkBuilds.parseAssetsPage(html, "nx2marquee-next-build")!!.build)
+        assertNull(ForkBuilds.parseAssetsPage(html))
+    }
 }

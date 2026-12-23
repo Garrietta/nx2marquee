@@ -137,15 +137,15 @@ class RommLibrary @Inject constructor(
 
     private fun note(line: String) = com.nx.android.core.storage.MarqueeLog.note(ctx, "library.log", line)
 
-    /** Asks the server whether it is there (quickly), for [reachable]; a list older than a day is synced when it is. */
-    fun check() {
+    /** Asks the server whether it is there (quickly), for [reachable]; a list older than a day is synced when it is, and with [covers] the ones not kept yet are fetched. */
+    fun check(covers: Boolean = true) {
         if (!ready) return
         scope.launch(Dispatchers.IO) {
             val answer = request(RommApi.checkUrl(origin), "GET", null, headers(), timeout = 5_000)
             val there = answered(answer)
             reachable = there
             if (there && System.currentTimeMillis() - syncedAt > 24 * 60 * 60 * 1000L) sync()
-            else if (there) prefetchCovers(games)
+            else if (there && covers) prefetchCovers(games)
         }
     }
 

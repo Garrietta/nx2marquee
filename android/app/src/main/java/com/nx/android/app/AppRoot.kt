@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -16,6 +19,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nx.android.app.nav.Route
 import com.nx.android.app.nav.rememberNavigator
+import com.nx.android.core.common.StartClock
 import com.nx.android.core.ui.ProvideAppLocale
 import com.nx.android.core.ui.layout.ProvideWindowLayout
 import com.nx.android.core.ui.theme.NxPalette
@@ -141,10 +145,40 @@ private fun Main(parts: AppParts, covers: Covers, look: AppLook, themeMode: Swit
 @Composable
 private fun LibraryEvents(games: GamesViewModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { games.refreshApps() }
+    var asked by remember { mutableLongStateOf(0L) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        games.refreshApps()
+        // the server again as well, when the last look was a while ago: the phone may have come home, or left it
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (asked != 0L && now - asked > 10 * 60_000L) {
+            asked = now
+            games.romm.check(covers = !games.art.metered())
+        }
+    }
+    val known = games.line.ready
+    LaunchedEffect(known) {
+        if (!known) return@LaunchedEffect
+        // the picture that has them, then the clock
+        withFrameNanos { }
+        withFrameNanos { }
+        StartClock.games(activityOf(ctx), games.items.size)
+        // the player's server is looked for as the app opens: what stands on it can be had, or it is said that it cannot
+        games.romm.check(covers = !games.art.metered())
+        asked = android.os.SystemClock.elapsedRealtime()
+        // the shop's shelves join the player's own when those are on the screen: the start is for the games
+        delay(400)
+        games.line.openShop()
+    }
     LaunchedEffect(games.noticeSeq) { games.notice?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() } }
     LaunchedEffect(games.items) {
         delay(2_000)
         games.fetchMissingArtQuietly()
     }
+}
+
+/** The activity a page is on: the context may be wrapped (the app's own language is). */
+private tailrec fun activityOf(ctx: android.content.Context): android.app.Activity? = when (ctx) {
+    is android.app.Activity -> ctx
+    is android.content.ContextWrapper -> activityOf(ctx.baseContext)
+    else -> null
 }

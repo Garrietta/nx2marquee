@@ -95,11 +95,12 @@ internal fun StickKnob(
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id } ?: break
                         change.consume()
+                        // (the lift counts as well: the last of a quick slide comes with it)
+                        stick.move(change.position.x.toDp().value, change.position.y.toDp().value).forEach(click)
                         if (!change.pressed) {
                             pushed = stick.up()
                             break
                         }
-                        stick.move(change.position.x.toDp().value, change.position.y.toDp().value).forEach(click)
                         lean = stick.lean
                         if (stick.moved) {
                             // the knob goes with the thumb as far as its ring lets it, and mostly along the way it is counting
@@ -178,7 +179,7 @@ internal fun StickKnob(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(icon, null, Modifier.size(30.dp), tint = tint.ink)
-                Text(verb, color = tint.ink, style = Wide.style(14.sp, 800, if (verb.length > 7) 80 else 110), maxLines = 1, softWrap = false)
+                Text(verb, color = tint.ink, style = Wide.label(14.sp, close = verb.length > 7), maxLines = 1, softWrap = false)
             }
         }
     }
