@@ -12,27 +12,24 @@ the other chips opens it there.
 
 This is the *Switch 2* look; the *Spotlight* and *Shelf* looks have homes of their own ([LOOKS.md](LOOKS.md)).
 
-The tab opens as a Switch-style home (`feature/switch2/`): a header under the real status bar, one
-rail of game-case cards (the Switch 2 case's 104 × 170 mm face), and a dock of four circles (Builds,
-Ports, Community, Settings) floating over the bottom. The submenus open as sheets over the home.
+The tab opens as a Switch-style home (`feature/switch2/`): a header under the real status bar, the
+player's games as tiles, and a dock of four circles (Builds, Ports, Community, Settings) at the foot. The
+submenus open as sheets over the home, and the header's search as one with every game in it. The tiles are
+square icons, a cover whole on a wash of its own colours; Settings → Look has them as upright game cases
+(the Switch case's 104 × 170 mm face, a band in the system's colour along the top) instead.
 
-- **The shelf** (`SwitchRail`, the unfolded screen): one row of upright cases, recent games first,
-  *All Ports* last. The row is sized to the window: about 2.6 cards across held upright, 3.9 on its
-  side. Under it, the focused game's panel: **Play**, **Options** (what the long press opens), its
-  system and when it was last played (`RecentPlays.playedAt`).
-- **The stack** (the Galaxy Z Fold8's cover screen held upright, `railVertical`): the same upright
-  cases as the shelf's — the banner across the top, each only as wide as the box — in a column down the
-  left side, the focused one at the top and the next peeking below. The focused game's name, system,
-  last play, Play and Options float on the background to the right of its case and fade in as it
-  comes up to the top. It moves a case at a time like the shelf; the gamepad's Up and Down move it,
-  Down past the last case reaches the dock.
-- **Moving**: the rail moves a card at a time and snaps the nearest card to its leading edge; that
-  card is the focused one (zoomed, a cyan ring traced around the case). Each card change gives a
-  haptic tick and the system's navigation sound (which follows the phone's touch-sound setting).
-  A tap on the focused card launches it, a tap on another card focuses it, a long press opens its
-  options. The gamepad: the arrows, A to launch, Start for the options.
-- **Covers**: a game's poster or scraped cover fills the card under its banner; a game without one
-  gets a made cover — its icon and name on a ground tinted with the icon's colour. **Change poster**
+- **The list** (`GameList`; the Galaxy Z Fold8's cover screen held upright, `railVertical`): one game a
+  row, recent games first, *All Ports* last: the tile, the system on its own colour, the name, the last
+  play. The row at the top is the picked one: its tile is nearly twice as large, in the console's ring,
+  with **Play** and **Options** beside it. Up and Down move it; Down past the last game reaches the dock.
+- **The row** (`GameRow`, every wider window): the same tiles side by side, about 2.4 across held upright,
+  3.3 on its side, the picked one's name over it and its buttons and its line under it.
+- **Moving**: the games move one at a time and the nearest snaps to the leading edge; that one is the
+  picked one. Each change gives a haptic tick and the system's navigation sound (which follows the phone's
+  touch-sound setting). A tap on the picked tile launches it, a tap on another picks it, a long press opens
+  its options. The gamepad: the arrows, A to launch, Start for the options, X for the search.
+- **Covers**: a game's poster or scraped cover is on its tile; an app without one shows its icon, any
+  other game its name on its system's colour. **Change poster**
   (the options, or the game's details) opens the poster picker (`PosterPicker`): a search field that
   starts with the game's name and takes any other, and the Steam store's and SteamGridDB's posters
   for it, then the web's (`WebImages`: Bing's image results, DuckDuckGo's as a second source, kept
