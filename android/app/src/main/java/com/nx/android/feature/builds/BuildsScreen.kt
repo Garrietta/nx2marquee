@@ -201,13 +201,13 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                         Hint(
                             if (ported > 0) stringResource(R.string.builds_profiles_ready_ported, profiles, ported)
                             else stringResource(R.string.builds_profiles_ready, profiles),
-                            size = 11.sp,
+                            size = 12.5.sp,
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(R.string.builds_profiles_missing), style = MaterialTheme.typography.bodySmall,
-                                color = NxPalette.Building)
+                                color = NxPalette.Building, modifier = Modifier.weight(1f, fill = false))
                             TextButton(
                                 onClick = onImportProfiles,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -223,7 +223,7 @@ private fun BuildsScreen(lib: LibraryState, viewModel: BuildsViewModel, uiState:
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(R.string.builds_keys_missing), style = MaterialTheme.typography.bodySmall,
-                                color = NxPalette.Building)
+                                color = NxPalette.Building, modifier = Modifier.weight(1f, fill = false))
                             TextButton(
                                 onClick = onOpenSettings,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -457,7 +457,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(stringResource(R.string.builds_keys_for_error), style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 12.5.sp, color = NxPalette.Building)
+                                    fontSize = 12.5.sp, color = NxPalette.Building, modifier = Modifier.weight(1f, fill = false))
                                 TextButton(
                                     onClick = onOpenSettings,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -481,7 +481,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                                 style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface, fontSize = 12.5.sp)
                         }
-                        Hint(stringResource(R.string.builds_files_hint), size = 11.sp)
+                        Hint(stringResource(R.string.builds_files_hint), size = 12.5.sp)
                         // 档案包：这一版有、玩家那一份没有（提示去导入，不拦着构建）
                         if (viewModel.packStale) Text(
                             stringResource(R.string.builds_profiles_pack_stale),
@@ -500,7 +500,7 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                 ConfigRow(stringResource(R.string.builds_60fps), cfg.fps60) { cfg = cfg.copy(fps60 = it); lib.setConfig(f, cfg) }
                 ConfigRow(stringResource(R.string.builds_experimental), cfg.experimental) { cfg = cfg.copy(experimental = it); lib.setConfig(f, cfg) }
                 AliasRow(cfg.aliasHeadroom) { cfg = cfg.copy(aliasHeadroom = it); lib.setConfig(f, cfg) }
-                Hint(stringResource(R.string.builds_alias_hint), size = 11.sp)
+                Hint(stringResource(R.string.builds_alias_hint), size = 12.5.sp)
                 // 玩家自己的覆盖：系统字体、固件 dump、多线程回放
                 PathOptionRow(
                     label = stringResource(R.string.builds_shared_font),
@@ -514,11 +514,11 @@ private fun TargetCard(lib: LibraryState, port: BuildsUiState, viewModel: Builds
                     },
                     onClear = { cfg = cfg.copy(sharedFont = ""); lib.setConfig(f, cfg) },
                 )
-                Hint(stringResource(R.string.builds_shared_font_hint), size = 11.sp)
+                Hint(stringResource(R.string.builds_shared_font_hint), size = 12.5.sp)
                 // 固件是整机级的一份，设置页管：这里只管这一轮游戏的事
                 // 内存紧张的机器：着色器翻译少开几个进程，慢一些，但不被系统杀
                 ConfigRow(stringResource(R.string.builds_low_mem), cfg.lowMem) { cfg = cfg.copy(lowMem = it); lib.setConfig(f, cfg) }
-                Hint(stringResource(R.string.builds_low_mem_hint), size = 11.sp)
+                Hint(stringResource(R.string.builds_low_mem_hint), size = 12.5.sp)
             }
 
             if (!canStart) {

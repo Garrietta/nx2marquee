@@ -85,6 +85,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -130,6 +131,7 @@ import com.nx.android.R
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.data.discover.DownloadProgress
 import com.nx.android.domain.EnvCheck
@@ -306,9 +308,10 @@ fun View.switchLaunch() {
 }
 
 /**
- * The panel under the dock. On the folded phone ([whole]) the games run on behind it, so it is a pane of nearly opaque
- * glass with a line along its top; on a wider window there is nothing behind it, and a line inset from the sides is
- * enough. [alpha] is how much of it shows (none while a sheet is up: the sheet's page fades out by itself).
+ * The panel under the dock. On the folded phone ([whole]) the games run on behind it, so it is a solid pane with a line
+ * along its top (their names would read through anything thinner); on a wider window there is nothing behind it, and a
+ * line inset from the sides is enough. [alpha] is how much of it shows (none while a sheet is up: the sheet's page fades
+ * out by itself).
  */
 fun Modifier.dockPanel(whole: Boolean, alpha: () -> Float): Modifier = drawBehind {
     val a = alpha()
@@ -317,7 +320,7 @@ fun Modifier.dockPanel(whole: Boolean, alpha: () -> Float): Modifier = drawBehin
     val line = 1.dp.toPx()
     val rule = (if (dark) Color.White else Color.Black).copy(alpha = 0.13f * a)
     if (whole) {
-        drawRect((if (dark) Color(0xFF2E2E32) else Color(0xFFFAFAFB)).copy(alpha = 0.965f * a))
+        drawRect((if (dark) Color(0xFF2E2E32) else Color(0xFFFAFAFB)).copy(alpha = a))
         drawRect(rule, size = Size(size.width, line))
     } else {
         val inset = 44.dp.toPx()
@@ -464,11 +467,17 @@ class HomeMenuActions(
 @Composable
 fun HomeMenu(open: Boolean, onDismiss: () -> Unit, actions: HomeMenuActions) {
     val ctx = LocalContext.current
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+    // paper on the shelf, as the menu of its order is
+    val paper = actions.look == AppLook.SHELF
+    val ink = if (paper) ShelfRoom.Ink else MaterialTheme.colorScheme.onSurface
+    DropdownMenu(
+        expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(12.dp),
+        containerColor = if (paper) ShelfRoom.Paper else MenuDefaults.containerColor,
+    ) {
         @Composable
         fun item(icon: ImageVector, label: String, onClick: () -> Unit) = DropdownMenuItem(
-            text = { Text(label) },
-            leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
+            text = { Text(label, color = ink) },
+            leadingIcon = { Icon(icon, null, Modifier.size(20.dp), tint = ink) },
             onClick = { onDismiss(); onClick() },
         )
         // the looks first: switching between them is one tap from any page
@@ -744,8 +753,10 @@ fun SwitchSheetHost(
                         SwitchSheet.BUILDS -> stringResource(R.string.app_tab_builds)
                         SwitchSheet.COMMUNITY -> stringResource(R.string.app_tab_community)
                         SwitchSheet.GAMES -> stringResource(R.string.look_every_game)
-                        // Settings, the FAQ and the Ports store carry their own title bar
-                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS -> null
+                        SwitchSheet.SETTINGS -> stringResource(R.string.app_tab_settings)
+                        SwitchSheet.FAQ -> stringResource(R.string.app_faq)
+                        // the Ports store has a bar of its own
+                        SwitchSheet.PORTS -> null
                     },
                     onHome = { view.switchTap(); onHome() },
                     bar = bar(page),

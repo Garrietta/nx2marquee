@@ -53,7 +53,7 @@ internal fun ModRows(state: ModsState, onSelect: (String?) -> Unit, onImport: ()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Hint(locale.str(R.string.lib_mods_hint), size = 11.sp)
+        Hint(locale.str(R.string.lib_mods_hint), size = 12.5.sp)
         if (state.conflict) {
             WarningLine(locale.str(R.string.lib_mods_conflict))
         }
@@ -82,7 +82,7 @@ internal fun ModRows(state: ModsState, onSelect: (String?) -> Unit, onImport: ()
                 deleteEnabled = !state.importing,
             )
         }
-        if (state.mods.isEmpty()) Hint(locale.str(R.string.lib_mods_empty), size = 11.sp)
+        if (state.mods.isEmpty()) Hint(locale.str(R.string.lib_mods_empty), size = 12.5.sp)
 
         if (state.importing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

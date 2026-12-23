@@ -56,10 +56,10 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
         Hint(
             if (scanned != null) stringResource(R.string.games_set_scanned, roms.roms.size, scanned)
             else stringResource(R.string.games_set_never_scanned),
-            size = 11.sp,
+            size = 12.5.sp,
         )
         roms.scanning?.let {
-            Hint(stringResource(R.string.games_scanning, it.folders, it.found), size = 11.sp)
+            Hint(stringResource(R.string.games_scanning, it.folders, it.found), size = 12.5.sp)
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = NxPalette.Brand)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -92,7 +92,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
         Title(stringResource(R.string.games_set_emulators))
         Hint(stringResource(R.string.games_set_emulators_hint))
         val systems = roms.roms.map { it.systemId }.distinct().mapNotNull { GameSystems.byId(it) }.sortedBy { it.name }
-        if (systems.isEmpty()) Hint(stringResource(R.string.games_set_no_roms), size = 11.sp)
+        if (systems.isEmpty()) Hint(stringResource(R.string.games_set_no_roms), size = 12.5.sp)
         for (system in systems) {
             val current = viewModel.emulators.choiceFor(system)
             val options = viewModel.emulators.candidates(system)
@@ -100,7 +100,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(system.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Hint(current?.name ?: stringResource(R.string.games_no_emulator_line), size = 11.sp)
+                    Hint(current?.name ?: stringResource(R.string.games_no_emulator_line), size = 12.5.sp)
                 }
                 if (options.isNotEmpty()) {
                     Box {
@@ -118,7 +118,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
         if (viewModel.emulators.installed[NxRedux.ID] != null) {
             Spacer(Modifier.height(6.dp))
             Text("NX Redux", fontWeight = FontWeight.SemiBold)
-            Hint(stringResource(R.string.games_nxredux_hint), size = 11.sp)
+            Hint(stringResource(R.string.games_nxredux_hint), size = 12.5.sp)
             var folder by remember { mutableStateOf(viewModel.emulators.nxReduxFolder) }
             OutlinedTextField(
                 value = folder,
@@ -139,7 +139,7 @@ fun GamesSettingsSection(viewModel: GamesViewModel, onRequest: (PickerRequest) -
         Hint(stringResource(R.string.games_posters_note))
         AccountsForm(viewModel)
         viewModel.art.progress?.let { p ->
-            Hint(stringResource(R.string.games_fetching_art, p.done, p.total, p.current), size = 11.sp)
+            Hint(stringResource(R.string.games_fetching_art, p.done, p.total, p.current), size = 12.5.sp)
             LinearProgressIndicator(progress = { if (p.total > 0) p.done.toFloat() / p.total else 0f }, modifier = Modifier.fillMaxWidth(), color = NxPalette.Cream)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,7 +165,7 @@ private fun AccountsForm(viewModel: GamesViewModel) {
     Text("ScreenScraper", fontWeight = FontWeight.SemiBold)
     Hint(
         if (viewModel.art.builtInDeveloper) stringResource(R.string.games_ss_builtin_dev) else stringResource(R.string.games_ss_dev_hint),
-        size = 11.sp,
+        size = 12.5.sp,
     )
     Field(stringResource(R.string.games_ss_user), a.ssUser) { a = a.copy(ssUser = it) }
     Field(stringResource(R.string.games_ss_password), a.ssPassword, secret) { a = a.copy(ssPassword = it) }
@@ -174,12 +174,12 @@ private fun AccountsForm(viewModel: GamesViewModel) {
     Text("TheGamesDB", fontWeight = FontWeight.SemiBold)
     Field(stringResource(R.string.games_api_key), a.tgdbKey, secret) { a = a.copy(tgdbKey = it) }
     Text("SteamGridDB", fontWeight = FontWeight.SemiBold)
-    if (viewModel.art.builtInSteamGrid) Hint(stringResource(R.string.games_sgdb_builtin), size = 11.sp)
+    if (viewModel.art.builtInSteamGrid) Hint(stringResource(R.string.games_sgdb_builtin), size = 12.5.sp)
     Field(stringResource(R.string.games_api_key), a.sgdbKey, secret) { a = a.copy(sgdbKey = it) }
-    Hint(stringResource(R.string.games_libretro_note), size = 11.sp)
+    Hint(stringResource(R.string.games_libretro_note), size = 12.5.sp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CapsuleButton(stringResource(R.string.games_save_accounts), { viewModel.art.saveAccounts(a) }, enabled = a != saved)
-        if (a == saved && saved != ArtAccounts()) Hint(stringResource(R.string.games_accounts_saved), size = 11.sp)
+        if (a == saved && saved != ArtAccounts()) Hint(stringResource(R.string.games_accounts_saved), size = 12.5.sp)
     }
 }
 

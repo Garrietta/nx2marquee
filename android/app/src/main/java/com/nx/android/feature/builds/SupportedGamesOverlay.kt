@@ -26,8 +26,6 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.nx.android.R
 import com.nx.android.core.ui.components.CloseIcon
 import com.nx.android.core.ui.components.Hint
-import com.nx.android.core.ui.nav.NavKey
-import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
 
 /**
@@ -45,7 +43,6 @@ import com.nx.android.core.ui.theme.NxPalette
 fun SupportedGamesOverlay(onClose: () -> Unit) {
     // The system back key and the pad's back key close it: the page below is not there while it is open
     BackHandler { onClose() }
-    OnNavKey { key -> if (key == NavKey.Back) onClose() }
 
     val ctx = LocalContext.current
     // The list is read once: it does not change while the page is open

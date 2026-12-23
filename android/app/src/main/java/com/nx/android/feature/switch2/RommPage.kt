@@ -148,7 +148,7 @@ fun RommPage(
                     .fillMaxHeight(if (narrow) 0.94f else 0.92f)
                     .padding(horizontal = if (narrow) 6.dp else 0.dp, vertical = 6.dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-                alpha = 0.98f,
+                alpha = 1f,
             ) {
                 RommBody(viewModel, narrow, onDismiss, onPlay, onOpenSources)
             }

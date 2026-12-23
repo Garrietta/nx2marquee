@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +65,6 @@ import com.nx.android.app.AppActions
 import com.nx.android.core.ui.LocalAppLocale
 import com.nx.android.core.ui.components.ActionRow
 import com.nx.android.core.ui.components.ChoiceRow
-import com.nx.android.core.ui.components.CloseIcon
 import com.nx.android.core.ui.components.FirmwareHint
 import com.nx.android.core.ui.components.FirmwareRow
 import com.nx.android.core.ui.components.Hint
@@ -81,8 +79,6 @@ import com.nx.android.core.ui.components.SwitchRow
 import com.nx.android.core.ui.components.rememberPageScroll
 import com.nx.android.core.ui.components.step
 import com.nx.android.core.ui.failureText
-import com.nx.android.core.ui.nav.NavKey
-import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.domain.look.AppLook
@@ -134,7 +130,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    actions: AppActions, onRequest: (PickerRequest) -> Unit,
                    onDrivers: () -> Unit,
                    section: SettingsSection, onSelectSection: (SettingsSection) -> Unit,
-                   onClose: () -> Unit, onOpenCommunity: () -> Unit = {}, navActive: Boolean = false,
+                   onClose: () -> Unit, onOpenCommunity: () -> Unit = {},
                    discover: DiscoverViewModel? = null,
                    games: GamesViewModel? = null,
                    themeMode: SwitchThemeMode = SwitchThemeMode.AUTO,
@@ -148,10 +144,6 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
     val scroll = rememberPageScroll()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     BackHandler { onClose() }
-    // 手柄的返回键：跟系统的返回键一条路（这一页只做「能关掉」）
-    OnNavKey(enabled = navActive) { key ->
-        if (key == NavKey.Back) onClose()
-    }
 
     val layout = LocalWindowLayout.current
     // 它是一页，不是一个浮在上面的东西：整块盖住，连边框圆角都不留
@@ -160,26 +152,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
             Modifier.fillMaxSize().padding(horizontal = if (layout.widthClass == WidthClass.COMPACT) 14.dp else 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // the page's head, as the Switch 2's System Settings has it: a gear, the name, a line under them
-            // (the other looks' header carries the name already, and their places are the way out)
-            if (look == AppLook.SWITCH2) Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Icon(
-                        androidx.compose.material.icons.Icons.Outlined.Settings, null,
-                        Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        stringResource(R.string.app_tab_settings),
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    CloseIcon(onClose)
-                }
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f))
-            }
+            // (the page's name and the way out are its sheet's, or the look's header's)
             // the sections the page has (Game sources only where the Discover page's state is at hand)
             val sections = SettingsSection.entries.filter {
                 (it != SettingsSection.SOURCES && it != SettingsSection.PORTS) || discover != null
@@ -363,7 +336,7 @@ private fun DriversSection(drivers: List<Driver>, repository: DriverRepository, 
             leading = { StatusDot(NxPalette.Ready) },
             trailing = {
                 if (d.shipped) {
-                    Hint(stringResource(R.string.driver_builtin), size = 11.sp)
+                    Hint(stringResource(R.string.driver_builtin), size = 12.5.sp)
                 } else {
                     QuietButton(stringResource(R.string.common_delete), {
                         scope.launch {

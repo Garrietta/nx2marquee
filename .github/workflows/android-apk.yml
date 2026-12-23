@@ -254,6 +254,8 @@ jobs:
           echo "name: nx2arm-${ver}.apk"
       - name: the APK
         run: ls -la android/app/build/outputs/apk/release/*.apk
+      - name: what native code looks up by name is still there after R8
+        run: python3 .github/scripts/native_names.py android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v7
         with:
           name: nx2arm-android-apk

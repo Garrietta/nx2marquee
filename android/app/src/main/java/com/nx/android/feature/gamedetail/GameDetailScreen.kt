@@ -374,10 +374,9 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
     // 正在搬移/删除时：返回键不做事（别把进行中的动作打断，面板也别关）
     BackHandler(enabled = moving || removing || exporting || exportState.running || apkPlan != null) { }
     BackHandler(enabled = !(moving || removing || exporting || exportState.running || apkPlan != null)) { onClose() }
-    // 手柄的返回键：跟系统的返回键一条路（正在搬移/删除时同样不做事）
+    // the shoulder buttons go through the tabs (not while something is moved or deleted)
     OnNavKey(enabled = navActive && !moving && !removing && !exporting && !exportState.running && apkPlan == null) { key ->
         when (key) {
-            NavKey.Back -> onClose()
             NavKey.TabLeft -> tab = (tab + DetailTab.values().size - 1) % DetailTab.values().size
             NavKey.TabRight -> tab = (tab + 1) % DetailTab.values().size
             else -> {}
@@ -922,10 +921,10 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                           ) {
                             e.sourcePath?.let {
-                                Hint(it, size = 11.sp)
-                                if (e.source == null) Hint(locale.str(R.string.lib_source_missing), size = 11.sp)
+                                Hint(it, size = 12.5.sp)
+                                if (e.source == null) Hint(locale.str(R.string.lib_source_missing), size = 12.5.sp)
                             }
-                            e.work?.let { Hint(locale.str(R.string.lib_work_dir, it.absolutePath), size = 11.sp) }
+                            e.work?.let { Hint(locale.str(R.string.lib_work_dir, it.absolutePath), size = 12.5.sp) }
                             when {
                                 status == GameStatus.PORTING -> {
                                     Hint(locale.str(R.string.lib_porting_see_builds))
@@ -937,16 +936,16 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                     }, modifier = Modifier.fillMaxWidth())
                                 }
                                 status == GameStatus.DONE -> {
-                                    if (e.isImported) Hint(locale.str(R.string.lib_pack_imported_hint), size = 11.sp)
+                                    if (e.isImported) Hint(locale.str(R.string.lib_pack_imported_hint), size = 12.5.sp)
                                     if (ported == null) {
                                         Hint(locale.str(R.string.lib_artifact_missing_state))
                                     } else {
-                                        Hint(locale.str(R.string.builds_artifact_path, ported.pack.absolutePath), size = 11.sp)
+                                        Hint(locale.str(R.string.builds_artifact_path, ported.pack.absolutePath), size = 12.5.sp)
                                     }
                                 }
                                 else -> {
                                     if (e.isImported && ported == null) {
-                                        Hint(locale.str(R.string.lib_pack_imported_unreachable), size = 11.sp)
+                                        Hint(locale.str(R.string.lib_pack_imported_unreachable), size = 12.5.sp)
                                     } else {
                                         Hint(if (e.work != null && e.pack == null) locale.str(R.string.lib_residual_hint)
                                              else locale.str(R.string.lib_needs_build_hint))
@@ -965,7 +964,7 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                     onSelectMenuButton, onSelectMovieFast,
                                     detailState.runOptions?.externalDisplay ?: false, onSelectExternalDisplay)
                             } else {
-                                Hint(locale.str(R.string.lib_run_options_unavailable), size = 11.sp)
+                                Hint(locale.str(R.string.lib_run_options_unavailable), size = 12.5.sp)
                             }
                         }
                         DetailTab.SAVES -> {
@@ -973,12 +972,12 @@ private fun GameDetailScreen(lib: LibraryState, port: PortState,
                                 SaveRows(ported, e.label, saveRepository, saveIo, actions.onToast,
                                     showHeading = false)
                             } else {
-                                Hint(locale.str(R.string.lib_saves_unavailable), size = 11.sp)
+                                Hint(locale.str(R.string.lib_saves_unavailable), size = 12.5.sp)
                             }
                         }
                         DetailTab.MODS -> {
                             if (titleId.isBlank()) {
-                                Hint(locale.str(R.string.lib_mods_unavailable), size = 11.sp)
+                                Hint(locale.str(R.string.lib_mods_unavailable), size = 12.5.sp)
                             } else {
                                 detailState.mods?.let { mods ->
                                     ModRows(mods,
@@ -1514,7 +1513,7 @@ private fun RunOptions(
     } else {
         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
     }
-    failure?.let { Hint(failureText(LocalAppLocale.current, it), size = 11.sp) }
+    failure?.let { Hint(failureText(LocalAppLocale.current, it), size = 12.5.sp) }
 }
 
     /**
@@ -1595,7 +1594,7 @@ private fun RunOptions(
                 importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
             }, modifier = Modifier.weight(1f), enabled = !busy)
         }
-        if (note.isNotEmpty()) Hint(note, size = 11.sp)
+        if (note.isNotEmpty()) Hint(note, size = 12.5.sp)
 
         // 换进去就是换掉现在的进度：没有备份可退，先问一遍
         pendingImport?.let { source ->

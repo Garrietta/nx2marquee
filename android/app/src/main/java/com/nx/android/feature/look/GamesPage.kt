@@ -3,6 +3,7 @@ package com.nx.android.feature.look
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -38,7 +39,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +68,9 @@ import androidx.compose.ui.unit.sp
 import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.R
 import com.nx.android.core.ui.layout.LocalWindowLayout
+import com.nx.android.core.ui.nav.NavKey
+import com.nx.android.core.ui.nav.OnNavKey
+import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.ShelfRoom
@@ -75,12 +82,14 @@ import kotlinx.coroutines.flow.drop
 
 /**
  * Every game on the phone, to search and pick from: the Spotlight look's Library, and where every look's search goes. A
- * tap opens the game's own sheet (Play, its cover, what is known about it), a long press its options.
+ * tap opens the game's own sheet (Play, its cover, what is known about it), a long press its options. A gamepad goes from
+ * game to game with the arrows; A or Start opens the options, Play first.
  *
+ * @param active the page is on top: the gamepad is its
  * @param typing the page was asked for with the search button: the cursor goes into the field, once ([onTyping] says it did)
  */
 @Composable
-fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) {
+fun GamesPage(viewModel: GamesViewModel, active: Boolean, typing: Boolean, onTyping: () -> Unit) {
     val shell = LocalShellInsets.current
     val layout = LocalWindowLayout.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -94,7 +103,29 @@ fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) 
         val q = query.trim()
         items.filter { (system == null || systemNameOf(it) == system) && (q.isEmpty() || SwitchTitles.found(it.title, q)) }
     }
-    LaunchedEffect(Unit) { snapshotFlow { query to system }.drop(1).collect { state.scrollToItem(0) } }
+    // the gamepad's place among the games shown, and how many stand side by side
+    var at by rememberSaveable { mutableIntStateOf(0) }
+    val across = remember { mutableIntStateOf(1) }
+    LaunchedEffect(Unit) { snapshotFlow { query to system }.drop(1).collect { at = 0; state.scrollToItem(0) } }
+    OnNavKey(enabled = active && !viewModel.overlayUp) { key ->
+        fun move(by: Int) { (at + by).takeIf { it in shown.indices }?.let { at = it } }
+        when (key) {
+            NavKey.Left -> move(-1)
+            NavKey.Right -> move(1)
+            NavKey.Up -> move(-across.intValue)
+            // (down from the row over a last one that is not full: to its end)
+            NavKey.Down -> if (at + across.intValue in shown.indices) move(across.intValue) else if (at / across.intValue < shown.lastIndex / across.intValue) at = shown.lastIndex
+            NavKey.Confirm, NavKey.Menu -> shown.getOrNull(at)?.let { viewModel.optionsKey = it.key }
+            else -> {}
+        }
+    }
+    // the game the gamepad is on stays in sight, whole
+    LaunchedEffect(at) {
+        val info = state.layoutInfo
+        val cell = info.visibleItemsInfo.firstOrNull { it.index == at }
+        val whole = cell != null && cell.offset.y >= info.viewportStartOffset && cell.offset.y + cell.size.height <= info.viewportEndOffset - info.afterContentPadding
+        if (!whole && UiInput.byPad) state.animateScrollToItem(at)
+    }
     BackHandler(enabled = query.isNotEmpty() || system != null) { query = ""; system = null }
     val gutter = if (layout.widthDp < 600f) 22.dp else 32.dp
     // the Switch 2 look has its pages in a sheet that keeps clear of the header and the dock itself
@@ -114,11 +145,12 @@ fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) 
                 stringResource(R.string.look_no_games), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
                 modifier = Modifier.padding(horizontal = gutter, vertical = 24.dp),
             )
-            if (NxLook.shelf) Shelved(viewModel, shown, state, maxWidth, foot)
+            if (NxLook.shelf) Shelved(viewModel, shown, state, maxWidth, foot, at, across)
             else {
                 val gap = 16.dp
                 val columns = (((maxWidth - gutter * 2 + gap) / (128.dp + gap)).toInt()).coerceIn(2, 8)
                 val cell = (maxWidth - gutter * 2 - gap * (columns - 1)) / columns
+                SideEffect { across.intValue = columns }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = state,
@@ -127,10 +159,12 @@ fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) 
                     contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp, bottom = foot),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(shown, key = { it.key }) { item ->
+                    itemsIndexed(shown, key = { _, item -> item.key }) { i, item ->
                         Column(Modifier.game(viewModel, item)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(cell * 0.09f)).background(NxPalette.Surface)) {
+                            val shape = RoundedCornerShape(cell * 0.09f)
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(NxPalette.Surface)) {
                                 CoverFace(viewModel, item, cell, cell)
+                                if (UiInput.byPad && i == at) Box(Modifier.matchParentSize().border(4.dp, NxPalette.Accent, shape))
                             }
                             Text(
                                 item.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
@@ -147,8 +181,9 @@ fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) 
 
 /** The Shelf look's own: every box front out on lit shelves, all at one scale (the widest of those shown fits its place), a paper label under each. */
 @Composable
-private fun Shelved(viewModel: GamesViewModel, shown: List<GameItem>, state: LazyGridState, across: Dp, foot: Dp) {
+private fun Shelved(viewModel: GamesViewModel, shown: List<GameItem>, state: LazyGridState, across: Dp, foot: Dp, at: Int, count: MutableIntState) {
     val columns = (across / 150.dp).toInt().coerceIn(2, 8)
+    SideEffect { count.intValue = columns }
     val cell = across / columns
     val boxes = remember(shown) { shown.map { mediaOf(it).box }.distinct() }
     val scale = ((cell.value - 18f) / (boxes.maxOfOrNull { it.across } ?: 1f)).coerceAtMost(1.05f)
@@ -159,8 +194,8 @@ private fun Shelved(viewModel: GamesViewModel, shown: List<GameItem>, state: Laz
             Column(Modifier.gridShelf(across, stand, i / columns).game(viewModel, item), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(LampRoom + tall), contentAlignment = Alignment.BottomCenter) { ItemBox(viewModel, item, scale) }
                 PaperTag(
-                    item.title, systemNameOf(item), ShelfRoom.InkSoft,
-                    Modifier.padding(start = 6.dp, end = 6.dp, top = Plank - StandIn + 11.dp, bottom = UnderPlank).fillMaxWidth(),
+                    item.title, systemNameOf(item), ShelfRoom.InkSoft, lit = UiInput.byPad && i == at,
+                    modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = Plank - StandIn + 11.dp, bottom = UnderPlank).fillMaxWidth(),
                 )
             }
         }

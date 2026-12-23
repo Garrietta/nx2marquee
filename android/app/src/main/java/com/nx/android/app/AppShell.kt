@@ -191,6 +191,9 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     if (classic) RailKeys(keysAreHomes, focus, last, down = railVertical(layout)) { go(routeOf(DockOrder[it])) }
     else LookKeys(keysAreHomes, look, focus, last, shelfNav, layout) { go(routeOf(look.places()[it])) }
 
+    // B on the places: back up to the games
+    BackHandler(enabled = keysAreHomes && focus.onPlaces) { focus.onPlaces = false }
+
     // the shop searches itself, every other page the games; a gamepad's X does the same
     val search: () -> Unit = {
         if (nav.top == Route.Ports) {
@@ -379,7 +382,7 @@ private fun RailKeys(enabled: Boolean, focus: HomeFocus, last: Int, down: Boolea
         if (focus.onPlaces) when (key) {
             NavKey.Left -> focus.movePlace(-1)
             NavKey.Right -> focus.movePlace(1)
-            NavKey.Up, NavKey.Back -> focus.onPlaces = false
+            NavKey.Up -> focus.onPlaces = false
             NavKey.Confirm -> onPlace(focus.place)
             else -> {}
         } else when (key) {
@@ -402,7 +405,7 @@ private fun LookKeys(enabled: Boolean, look: AppLook, focus: HomeFocus, last: In
         if (focus.onPlaces) when (key) {
             NavKey.Left -> focus.movePlace(-1)
             NavKey.Right -> focus.movePlace(1)
-            back, NavKey.Back -> focus.onPlaces = false
+            back -> focus.onPlaces = false
             NavKey.Confirm -> onPlace(focus.place)
             else -> {}
         } else if (key == NavKey.Left || key == NavKey.Right || key == NavKey.Up || key == NavKey.Down) {

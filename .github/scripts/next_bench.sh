@@ -12,8 +12,11 @@ adb push looks-games/ROMs /sdcard/ > /dev/null; adb push looks-games/covers /sdc
 adb shell wm size 1248x1972; adb shell wm density 420
 start() { adb shell am start -W -n $pkg/com.nx.android.MainActivity | tr -d '\r' | sed -n 's/^TotalTime: //p'; }
 middle() { sort -n | awk '{a[NR]=$1} END {print (NR%2 ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2)}'; }
-# the total, and what it is made of (the pictures are under Graphics)
-pss() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/App Summary/ {on=1} on && /(Java Heap|Native Heap|Code|Graphics|Private Other|System):/ {n=$0; sub(/:.*/, "", n); gsub(/^ +/, "", n); v=$0; sub(/^[^:]*: */, "", v); split(v, a, " "); parts=parts " " n " " a[1] ","} /TOTAL PSS:/ {print $3 " =" parts; exit}'; }
+# the total, and what it is made of; what counts is what the app still uses, so the garbage goes first (signal 10: collect), and
+# the middle of three readings is taken
+adb root > /dev/null; sleep 4; adb wait-for-device
+once() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/App Summary/ {on=1} on && /(Java Heap|Native Heap|Code|Graphics|Private Other|System):/ {n=$0; sub(/:.*/, "", n); gsub(/^ +/, "", n); v=$0; sub(/^[^:]*: */, "", v); split(v, a, " "); parts=parts " " n " " a[1] ","} /TOTAL PSS:/ {print $3 " =" parts; exit}'; }
+pss() { for i in 1 2 3; do adb shell "kill -10 \$(pidof $pkg)"; sleep 3; once; done | sort -n | sed -n 2p; }
 measure() {
   local which=$1; shift
   echo "== $which, $1"
@@ -52,6 +55,7 @@ if ms:
     print(f"{sys.argv[1]} main thread per frame: {len(ms)} frames, middle {at(.5):.1f} ms, 90% {at(.9):.1f} ms, 99% {at(.99):.1f} ms, over 8.3 ms {100 * sum(m > 8.3 for m in ms) // len(ms)}%")
 else: print(f"{sys.argv[1]} main thread per frame: no frames read")
 PY
+  echo "$which $1 on screen, as it stands, KB: $(once)"
   echo "$which $1 on screen, KB: $(pss)"
   adb shell input keyevent HOME; sleep 6
   echo "$which $1 left the screen, KB: $(pss)"

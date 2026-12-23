@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +61,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.ui.nav.NavKey
+import com.nx.android.core.ui.nav.OnNavKey
+import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.ShelfRoom
@@ -76,11 +83,15 @@ private fun sheetInk(): SheetInk =
     if (NxLook.shelf) SheetInk(ShelfRoom.Paper, ShelfRoom.Ink, ShelfRoom.InkSoft, 14.dp)
     else SheetInk(NxPalette.Surface, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, 26.dp)
 
+/** One row of the options. */
+private class Option(val icon: ImageVector, val label: String, val act: () -> Unit)
+
 /**
  * A game's options, in every look: Play, Details, Change poster, Rename, On Discover (a port), Remove from Home. Removing
  * takes the game off the home only: it stays in the library.
  *
- * The sheet comes up from the window's foot, with the game's cover, name and line at its top, and goes the same way.
+ * The sheet comes up from the window's foot, with the game's cover, name and line at its top, and goes the same way. A
+ * gamepad goes up and down it, A takes the lit row, B or Start closes it.
  * [item] is the game whose options are open, null when none are.
  */
 @Composable
@@ -100,6 +111,24 @@ fun SwitchOptionsPopup(
     AnimatedVisibility(visible = item != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
         val game = shown ?: return@AnimatedVisibility
         val tone = sheetInk()
+        val options = listOfNotNull(
+            if (game is GameItem.Built) null else Option(Icons.Filled.PlayArrow, stringResource(R.string.games_play)) { onPlay(game) },
+            Option(Icons.Filled.Info, stringResource(R.string.ui_nav_details)) { onDetails(game) },
+            Option(Icons.Filled.Wallpaper, stringResource(R.string.poster_change)) { onPoster(game) },
+            Option(Icons.Filled.Edit, stringResource(R.string.games_rename)) { onRename(game) },
+            if (game is GameItem.Ported) Option(Icons.Filled.TravelExplore, stringResource(R.string.games_on_discover)) { onOpenOnDiscover(game) } else null,
+            Option(Icons.Filled.RemoveCircleOutline, stringResource(R.string.home_remove_from_home)) { onRemoveFromHome(game) },
+        )
+        var at by remember(game.key) { mutableIntStateOf(0) }
+        OnNavKey(enabled = item != null) { key ->
+            when (key) {
+                NavKey.Up -> at = (at - 1).coerceAtLeast(0)
+                NavKey.Down -> at = (at + 1).coerceAtMost(options.lastIndex)
+                NavKey.Confirm -> options.getOrNull(at)?.act?.invoke()
+                NavKey.Menu -> onDismiss()
+                else -> {}
+            }
+        }
         Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
@@ -136,12 +165,7 @@ fun SwitchOptionsPopup(
                             Text(gameLine(game), color = tone.soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
-                    if (game !is GameItem.Built) OptionRow(Icons.Filled.PlayArrow, stringResource(R.string.games_play), tone) { onPlay(game) }
-                    OptionRow(Icons.Filled.Info, stringResource(R.string.ui_nav_details), tone) { onDetails(game) }
-                    OptionRow(Icons.Filled.Wallpaper, stringResource(R.string.poster_change), tone) { onPoster(game) }
-                    OptionRow(Icons.Filled.Edit, stringResource(R.string.games_rename), tone) { onRename(game) }
-                    if (game is GameItem.Ported) OptionRow(Icons.Filled.TravelExplore, stringResource(R.string.games_on_discover), tone) { onOpenOnDiscover(game) }
-                    OptionRow(Icons.Filled.RemoveCircleOutline, stringResource(R.string.home_remove_from_home), tone) { onRemoveFromHome(game) }
+                    options.forEachIndexed { i, option -> OptionRow(option, tone, lit = UiInput.byPad && i == at) }
                     Spacer(Modifier.height(4.dp))
                 }
             }
@@ -150,13 +174,20 @@ fun SwitchOptionsPopup(
 }
 
 @Composable
-private fun OptionRow(icon: ImageVector, label: String, tone: SheetInk, onClick: () -> Unit) {
+private fun OptionRow(option: Option, tone: SheetInk, lit: Boolean) {
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(if (lit) Modifier.background(tone.ink.copy(alpha = 0.1f)).border(2.5.dp, if (NxLook.shelf) ShelfRoom.Brass else NxPalette.Accent, shape) else Modifier)
+            .clickable(role = Role.Button, onClick = option.act)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = tone.ink)
-        Text(label, color = tone.ink, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(option.icon, null, Modifier.size(24.dp), tint = tone.ink)
+        Text(option.label, color = tone.ink, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

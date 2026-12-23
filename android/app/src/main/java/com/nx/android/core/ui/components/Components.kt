@@ -121,7 +121,7 @@ fun StatusDot(color: Color, size: Dp = 10.dp) {
 
 /** A small line of muted text */
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier, size: TextUnit = 12.sp) {
+fun Hint(text: String, modifier: Modifier = Modifier, size: TextUnit = 12.5.sp) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
@@ -200,7 +200,7 @@ fun PickRow(label: String, options: List<Pair<String, String>>, current: String?
                 }
             }
         }
-        if (hint != null && hintOpen) Hint(hint, size = 11.sp)
+        if (hint != null && hintOpen) Hint(hint, size = 12.5.sp)
     }
 }
 

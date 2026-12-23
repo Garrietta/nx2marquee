@@ -97,7 +97,7 @@ private fun RommBlock(romm: RommLibrary) {
             )
             QuietButton(stringResource(R.string.romm_sync), onClick = { romm.sync() })
         }
-        romm.error?.let { Hint(rommErrorText(it), size = 11.sp) }
+        romm.error?.let { Hint(rommErrorText(it), size = 12.5.sp) }
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,7 +135,7 @@ private fun RommBlock(romm: RommLibrary) {
                 enabled = !busy && address.isNotBlank() && (token || code.count { it.isDigit() } >= 6),
             )
         }
-        Hint(stringResource(R.string.romm_or), size = 11.sp)
+        Hint(stringResource(R.string.romm_or), size = 12.5.sp)
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -164,7 +164,7 @@ private fun RommBlock(romm: RommLibrary) {
             },
             enabled = !busy && address.isNotBlank() && name.isNotBlank() && password.isNotEmpty(),
         )
-        failed?.let { Hint(rommErrorText(it), size = 11.sp) }
+        failed?.let { Hint(rommErrorText(it), size = 12.5.sp) }
     }
 }
 
@@ -331,7 +331,7 @@ private fun StatusText(status: SourceStatus?) {
         val files = stringResource(R.string.discover_status_files, status.files)
         val magnets = if (status.magnets > 0) " · " + stringResource(R.string.discover_status_magnets, status.magnets) else ""
         Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Hint(files + magnets, size = 11.sp)
+            Hint(files + magnets, size = 12.5.sp)
         }
     }
 }

@@ -139,7 +139,7 @@ fun PosterPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Un
                     .fillMaxHeight(if (narrow) 0.9f else 0.88f)
                     .padding(horizontal = if (narrow) 8.dp else 0.dp, vertical = 8.dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-                alpha = 0.98f,
+                alpha = 1f,
             ) {
                 PickerBody(viewModel, game, narrow, onDismiss)
             }

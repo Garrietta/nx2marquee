@@ -20,7 +20,7 @@ enum class NavKey {
     /** 底下那颗面键：确认（当前这一层的主要动作） */
     Confirm,
 
-    /** 右边那颗面键：返回 */
+    /** 右边那颗面键：返回 (MainActivity hands it to the phone's own Back: a page takes it with a BackHandler, not from the bus) */
     Back,
 
     /** Start 键：打开当前选中东西的详情 */
@@ -62,6 +62,12 @@ object NavKeys {
         const val TL = 310      // 左肩键
         const val TR = 311      // 右肩键
         const val START = 315   // Start 键
+
+        // a D-pad of four plain buttons: Android has no key code for them (most pads report a hat instead, see NavSteer)
+        const val DPAD_UP = 544
+        const val DPAD_DOWN = 545
+        const val DPAD_LEFT = 546
+        const val DPAD_RIGHT = 547
     }
 
     /** 按键码 → 导航动作。不是导航用的键返回 null。 */
@@ -115,6 +121,19 @@ object NavKeys {
         Scan.START -> NavKey.Menu       // Start
         Scan.X -> NavKey.Find
         Scan.Y -> NavKey.Menu
+        Scan.DPAD_UP -> NavKey.Up
+        Scan.DPAD_DOWN -> NavKey.Down
+        Scan.DPAD_LEFT -> NavKey.Left
+        Scan.DPAD_RIGHT -> NavKey.Right
+        else -> null
+    }
+
+    /** The key code of a D-pad's button that Android has no name for; null for any other key. */
+    fun dpadKeyCode(scanCode: Int): Int? = when (scanCode) {
+        Scan.DPAD_UP -> KeyEvent.KEYCODE_DPAD_UP
+        Scan.DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+        Scan.DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+        Scan.DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
         else -> null
     }
 
@@ -149,26 +168,4 @@ object NavKeys {
     /** 按住不放时该不该发：首键立即，之后按 [every] 的节奏发。 */
     fun repeatAllowed(repeatCount: Int, every: Int = REPEAT_EVERY): Boolean =
         repeatCount == 0 || repeatCount % every == 0
-}
-
-/**
- * 摇杆的边沿触发：推到底发一次，回中才能再走一步。
- *
- * 不这样做的话，摇杆一推就一路走到头（它不会「按一下」，它一直偏着）。
- */
-class NavEdge(private val threshold: Float = NavKeys.STICK_THRESHOLD) {
-
-    private var last: NavKey? = null
-
-    /** 摇杆现在的位置给了哪个方向（该发的时候才给，回去了就给 null）。 */
-    fun onAxis(x: Float, y: Float): NavKey? {
-        val dir = NavKeys.fromAxis(x, y, threshold)
-        if (dir == null) {
-            last = null
-            return null
-        }
-        if (dir == last) return null
-        last = dir
-        return dir
-    }
 }

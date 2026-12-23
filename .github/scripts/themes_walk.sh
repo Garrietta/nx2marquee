@@ -16,18 +16,25 @@ sideways() { adb shell wm density 320; adb shell wm size 1502x950; sleep "${1:-6
 back() { adb shell input keyevent BACK; sleep "${1:-2}"; }
 # the look, with the app in front (one Back too many leaves it)
 look() { adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
-# a gamepad of its own, for as long as its keys take: the app takes its directions from real ones only
+# a gamepad of its own, for as long as its keys take: the app takes its directions from real ones only. Its arrows are a hat, as
+# most pads' are; in capitals they are plain buttons, which some pads have, and with a star they are held for a while
 pad() {
   python3 - "$@" > pad.json <<'PY'
 import json, sys
-keys = dict(up=544, down=545, left=546, right=547, a=304, b=305, x=307, y=308, l=310, r=311, start=315)
+keys = dict(UP=544, DOWN=545, LEFT=546, RIGHT=547, a=304, b=305, x=307, y=308, l=310, r=311, start=315)
+hat = dict(left=(16, -1), right=(16, 1), up=(17, -1), down=(17, 1))
 def say(command, **more): print(json.dumps({"id": 1, "command": command, **more}))
-say("register", name="Walk Pad", vid=0x2dc8, pid=0x3106, bus="usb", configuration=[{"type": 100, "data": [1]}, {"type": 101, "data": list(keys.values())}])
+def axis(code, side): return {"code": code, "info": dict(value=0, minimum=-side, maximum=side, fuzz=0, flat=0, resolution=0)}
+say("register", name="Walk Pad", vid=0x2dc8, pid=0x3106, bus="usb",
+    configuration=[{"type": 100, "data": [1, 3]}, {"type": 101, "data": list(keys.values())}, {"type": 103, "data": [0, 1, 16, 17]}],
+    abs_info=[axis(0, 127), axis(1, 127), axis(16, 1), axis(17, 1)])
 say("delay", duration=2500)
-for key in sys.argv[1:]:
-    for down in (1, 0):
-        say("inject", events=[1, keys[key], down, 0, 0, 0])
-        say("delay", duration=90 if down else 800)
+for word in sys.argv[1:]:
+    key, held = word.rstrip("*"), word.endswith("*")
+    kind, code, side = (3, *hat[key]) if key in hat else (1, keys[key], 1)
+    for value in (side, 0):
+        say("inject", events=[kind, code, value, 0, 0, 0])
+        say("delay", duration=(1600 if held else 90) if value else 800)
 say("delay", duration=400)
 PY
   adb push pad.json /data/local/tmp/pad.json > /dev/null; adb shell uinput /data/local/tmp/pad.json; sleep 1
@@ -66,7 +73,7 @@ tap "Recently played"; sleep 2; tap "By console"; sleep 1
 tap Shop; sleep 12; shot sh6-shop
 up; shot sh7-shop-down
 tap Workshop; sleep 4; shot sh8-workshop
-tap Settings; sleep 4; shot sh9-settings; back 3
+tap Settings; sleep 4; shot sh9-settings; back 3; tap Shelf; sleep 3
 unfolded; shot sh10-inner
 adb shell input swipe 700 1000 700 500 260; sleep 3; shot sh11-inner-down
 tap Shop; sleep 8; shot sh12-inner-shop; tap Shelf; sleep 2
@@ -108,10 +115,11 @@ sideways; shot sp14-sideways
 folded
 
 echo "== with a gamepad"
-look switch2 8; pad down down down; shot pad1-switch2; pad start; shot pad2-switch2-options; pad b right down; shot pad3-switch2-dock
-look shelf 8; pad right right; shot pad4-shelf; pad down right a; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
+look switch2 8; pad down DOWN; shot pad1-switch2; pad start down down; shot pad2-switch2-options; pad b down; shot pad3-switch2-closed
+look shelf 8; pad right right; shot pad4-shelf; pad r; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
 unfolded; pad right down down; shot pad6-shelf-inner; folded
-look spotlight 8; pad right right right; shot pad7-spotlight; pad x; sleep 2; shot pad8-spotlight-search; pad b b; sleep 1
+look spotlight 8; pad "right*"; shot pad7-spotlight-held; pad down right right a; sleep 3; pad right down; shot pad8-spotlight-library
+pad a; shot pad9-spotlight-library-options; pad b b; sleep 2; shot pad10-spotlight-back
 
 echo "== the other pages"
 for l in shelf switch2; do

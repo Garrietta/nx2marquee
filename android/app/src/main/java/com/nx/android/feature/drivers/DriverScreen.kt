@@ -81,16 +81,16 @@ fun DriverScreen(
                             StatusDot(if (installed) NxPalette.Ready else NxPalette.Unbuilt)
                             Column(Modifier.weight(1f)) {
                                 Text(release.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                Hint(stringResource(release.note.toResource()), size = 11.sp)
+                                Hint(stringResource(release.note.toResource()), size = 12.5.sp)
                             }
                             if (installed) {
                                 Hint(if (shipped) locale.str(R.string.driver_builtin)
-                                    else locale.str(R.string.driver_installed_short), size = 11.sp)
+                                    else locale.str(R.string.driver_installed_short), size = 12.5.sp)
                             } else if (working) {
-                                Hint("…", size = 11.sp)
+                                Hint("…", size = 12.5.sp)
                             } else if (shipped) {
                                 Hint(if (state.shippedFileAvailable) locale.str(R.string.driver_installed_next_start)
-                                    else locale.str(R.string.driver_not_in_package), size = 11.sp)
+                                    else locale.str(R.string.driver_not_in_package), size = 12.5.sp)
                             } else {
                                 QuietButton(locale.str(R.string.driver_download), onClick = { onDownload(release) })
                             }

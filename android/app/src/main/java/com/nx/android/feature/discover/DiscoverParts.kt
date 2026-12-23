@@ -93,9 +93,9 @@ internal fun GameFileRow(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SourceChip(sourceLabel(link.file), link.file.kind)
-            link.file.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 11.sp) }
-            if (link.by == MatchBy.NAME) Hint(stringResource(R.string.discover_by_name), size = 11.sp)
-            if (link.archive) Hint(stringResource(R.string.discover_zip), size = 11.sp)
+            link.file.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 12.5.sp) }
+            if (link.by == MatchBy.NAME) Hint(stringResource(R.string.discover_by_name), size = 12.5.sp)
+            if (link.archive) Hint(stringResource(R.string.discover_zip), size = 12.5.sp)
             Spacer(Modifier.weight(1f))
             when {
                 progress != null -> TextButton(onClick = onCancel) {
@@ -105,9 +105,9 @@ internal fun GameFileRow(
                     SmallCapsule(stringResource(R.string.discover_unpack), primary = false, onClick = onAct)
                 link.file.kind == SourceKind.LOCAL && link.content == ContentKind.BASE ->
                     if (act != null) SmallCapsule(stringResource(act), primary = true, onClick = onAct)
-                    else Hint(stringResource(R.string.port_on_phone), size = 11.sp)
+                    else Hint(stringResource(R.string.port_on_phone), size = 12.5.sp)
                 link.file.kind == SourceKind.LOCAL ->
-                    Hint(stringResource(R.string.discover_beside_base), size = 11.sp)
+                    Hint(stringResource(R.string.discover_beside_base), size = 12.5.sp)
                 else -> SmallCapsule(stringResource(R.string.common_download), primary = false, onClick = onAct)
             }
         }
@@ -132,7 +132,7 @@ internal fun TransferProgress(progress: DownloadProgress) {
     Hint(
         if (progress.unpacking) stringResource(R.string.discover_unpacking, amount)
         else stringResource(R.string.discover_downloading, amount),
-        size = 11.sp,
+        size = 12.5.sp,
     )
 }
 

@@ -2,7 +2,10 @@ package com.nx.android.core.ui.nav
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -18,8 +21,20 @@ object UiInput {
     private val _keys = MutableSharedFlow<NavKey>(extraBufferCapacity = 16)
     val keys: SharedFlow<NavKey> = _keys.asSharedFlow()
 
+    /** The last thing the player used was a gamepad: only then a list shows which of its rows the arrows are on. */
+    var byPad by mutableStateOf(false)
+        private set
+
     /** 发一个导航动作。 */
-    fun emit(key: NavKey): Boolean = _keys.tryEmit(key)
+    fun emit(key: NavKey): Boolean {
+        byPad = true
+        return _keys.tryEmit(key)
+    }
+
+    /** A finger on the screen. */
+    fun touched() {
+        byPad = false
+    }
 }
 
 /**
