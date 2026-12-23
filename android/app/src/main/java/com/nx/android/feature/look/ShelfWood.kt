@@ -202,16 +202,19 @@ internal fun Modifier.plank(board: Bitmap?, cut: Float = 0f): Modifier = drawWit
 
 /** The lamp under the plank above, [w] wide, and its light on the wall down to [foot]. */
 private fun CacheDrawScope.lampOver(w: Float, foot: Float): DrawScope.() -> Unit {
-    val wall = softLight(w / 2, 0f, w * 0.58f, foot, 0f to ShelfRoom.LampGlow.at(0.42f), 0.55f to ShelfRoom.LampGlow.at(0.13f), 0.84f to ShelfRoom.LampGlow.at(0f))
+    // each light and shade is painted as far as it reaches, not over the whole shelf
+    val pool = Size(w * 0.487f, foot * 0.84f)
+    val wall = softLight(w / 2, 0f, pool.width, pool.height, 0f to ShelfRoom.LampGlow.at(0.42f), 0.655f to ShelfRoom.LampGlow.at(0.13f), 1f to ShelfRoom.LampGlow.at(0f))
     val halo = softLight(w / 2, 2.dp.toPx(), w * 0.54f, 24.dp.toPx(), 0f to ShelfRoom.LampGlow.at(0.66f), 0.5f to ShelfRoom.LampGlow.at(0.30f), 1f to ShelfRoom.LampGlow.at(0f))
-    val sides = Brush.horizontalGradient(
-        0f to ShelfRoom.Night.at(0.44f), 0.09f to ShelfRoom.Night.at(0f), 0.91f to ShelfRoom.Night.at(0f), 1f to ShelfRoom.Night.at(0.44f), endX = w,
-    )
+    val side = Size(w * 0.09f, foot)
+    val left = Brush.horizontalGradient(listOf(ShelfRoom.Night.at(0.44f), ShelfRoom.Night.at(0f)), startX = 0f, endX = side.width)
+    val right = Brush.horizontalGradient(listOf(ShelfRoom.Night.at(0f), ShelfRoom.Night.at(0.44f)), startX = w - side.width, endX = w)
     val inset = 14.dp.toPx()
     val thick = 3.dp.toPx()
     return {
-        drawRect(sides, size = Size(w, foot))
-        drawRect(wall, size = Size(w, foot))
+        drawRect(left, size = side)
+        drawRect(right, Offset(w - side.width, 0f), side)
+        drawRect(wall, Offset(w / 2 - pool.width, 0f), Size(pool.width * 2, pool.height))
         drawRect(halo, size = Size(w, 26.dp.toPx()))
         drawRoundRect(ShelfRoom.Lamp, Offset(inset, 0f), Size(w - inset * 2, thick), CornerRadius(thick / 2))
     }

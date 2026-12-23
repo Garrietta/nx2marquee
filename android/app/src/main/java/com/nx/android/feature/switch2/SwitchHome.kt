@@ -223,8 +223,8 @@ fun SwitchRail(
     val flinging = remember { mutableStateOf(false) }
     val dragged = listState.interactionSource.collectIsDraggedAsState()
     val flickPx = with(density) { 400.dp.toPx() }
-    val fling = remember(listState, flickPx) { TileSnapFling(listState, flickPx, maxTiles = 5, flinging = flinging) }
     val onFocus by rememberUpdatedState(onFocusChange)
+    val fling = remember(listState, flickPx) { TileSnapFling(listState, flickPx, maxTiles = 5, flinging = flinging) { onFocus(it) } }
 
     // the game at the leading edge is the picked one while the finger (or its fling) moves them, and every change ticks:
     // the arrows' moves tick on the way too

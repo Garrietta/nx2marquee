@@ -16,6 +16,11 @@ sideways() { adb shell wm density 320; adb shell wm size 1502x950; sleep "${1:-6
 back() { adb shell input keyevent BACK; sleep "${1:-2}"; }
 look() { $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
 up() { adb shell input swipe 475 1050 475 $((1050 - ${1:-560})) 260; sleep 3; }
+# a drag in steps, from $2 to $3 at $1: a swipe loses its middle when the phone is slow to take the first touch
+drag() {
+  adb shell "input motionevent DOWN $1 $2; for i in 1 2 3 4 5 6; do input motionevent MOVE $1 \$(( $2 + ($3 - $2) * i / 6 )); done; input motionevent UP $1 $3"
+  sleep 3
+}
 echo "== $as"
 python3 .github/scripts/looks_games.py looks-games real
 folded 2
@@ -55,7 +60,9 @@ tap Search; sleep 5; shot sh15-library; back; sleep 1; tap Shelf; sleep 2
 
 echo "== switch 2"
 look switch2 10; shot sw1-home
-up 420; shot sw2-next
+drag 475 1050 630; shot sw2-next
+adb shell input keyevent DPAD_DOWN; sleep 2; adb shell input keyevent DPAD_DOWN; sleep 3; shot sw2-pad
+for i in 1 2 3; do adb shell input keyevent DPAD_UP; sleep 1; done
 tap Options; sleep 3; shot sw3-options; back
 tap Ports; sleep 10; shot sw4-ports; back
 tap Builds; sleep 4; shot sw5-builds; back

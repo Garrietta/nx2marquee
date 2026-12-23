@@ -106,6 +106,6 @@ jobs:
           target: google_apis
           disk-size: 8G
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: ${{ matrix.what != 'bench' }}
           script: ${{ matrix.what == 'bench' && 'bash .github/scripts/next_bench.sh' || matrix.what == 'before' && 'bash .github/scripts/themes_walk.sh base.apk before' || 'bash .github/scripts/themes_walk.sh next.apk after' }}

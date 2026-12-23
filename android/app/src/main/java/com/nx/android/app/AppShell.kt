@@ -152,7 +152,8 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     val dark = !classic || themeMode == SwitchThemeMode.BLACK
     val focus = rememberSaveable(saver = HomeFocus.Saver) { HomeFocus() }
     val shelfNav = remember { ShelfNav() }
-    var searchSeq by remember { mutableIntStateOf(0) }
+    // the search button was pressed, and the games' page has not put its cursor in the field yet
+    var typing by remember { mutableStateOf(false) }
     val builds = buildsViewModel()
     HandOver(shell, builds)
 
@@ -194,7 +195,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
             if (shop.searchOpen) shop.closeSearch() else { shop.closeDetail(); shop.searchOpen = true }
         } else {
             if (nav.top != Route.Games) nav.root(Route.Games)
-            searchSeq++
+            typing = true
         }
     }
     OnNavKey(enabled = !shell.covered && !games.overlayUp) { if (it == NavKey.Find) search() }
@@ -242,7 +243,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
             val page: @Composable (SwitchSheet) -> Unit = { shown ->
                 // the page that is sliding out is not the one on top any more: it keeps what it was
                 val route = nav.top.takeIf { sheetOf(it) == shown } ?: routeOfSheet(shown)
-                PageOf(route, shell, active = !shell.covered && shown == sheet, searchSeq = searchSeq)
+                PageOf(route, shell, active = !shell.covered && shown == sheet, typing = typing, onTyping = { typing = false })
             }
             if (classic) SwitchSheetHost(
                 sheet = sheet, onHome = { goHome() },

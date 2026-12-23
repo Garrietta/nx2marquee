@@ -68,13 +68,15 @@ internal fun LazyListState.anchorIndex(): Int {
 /**
  * The rail's fling: never a free glide. A slow release settles on the nearest card; a flick moves on
  * by a whole number of cards — one for a soft flick, up to [maxTiles] for a hard one — and lands with a
- * critically damped spring, so each card passes the edge once (and ticks once).
+ * critically damped spring, so each card passes the edge once (and ticks once). [onLanded] has the card it
+ * came to rest on: with the phone's animations off the last ones pass in a single frame.
  */
 internal class TileSnapFling(
     private val state: LazyListState,
     private val flickVelocity: Float,
     private val maxTiles: Int,
     private val flinging: MutableState<Boolean>,
+    private val onLanded: (Int) -> Unit,
 ) : FlingBehavior {
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
         val pos = state.anchorPosition() ?: return initialVelocity
@@ -88,7 +90,10 @@ internal class TileSnapFling(
             if (initialVelocity > 0f) floor(pos + 0.02f).toInt() + reach else ceil(pos - 0.02f).toInt() - reach
         }.coerceIn(0, last)
         val distance = (target - pos) * step
-        if (abs(distance) < 0.5f) return 0f
+        if (abs(distance) < 0.5f) {
+            onLanded(target)
+            return 0f
+        }
         // the release's speed carries into the landing, but never so much that it overshoots the card
         val omega = sqrt(STIFFNESS)
         val cap = abs(distance) * omega
@@ -106,6 +111,7 @@ internal class TileSnapFling(
         } finally {
             flinging.value = false
         }
+        onLanded(state.anchorIndex())
         return 0f
     }
 

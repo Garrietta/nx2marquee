@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -76,10 +77,10 @@ import kotlinx.coroutines.flow.drop
  * Every game on the phone, to search and pick from: the Spotlight look's Library, and where every look's search goes. A
  * tap opens the game's own sheet (Play, its cover, what is known about it), a long press its options.
  *
- * @param searchSeq counts the presses on the search button: each one puts the cursor in the field
+ * @param typing the page was asked for with the search button: the cursor goes into the field, once ([onTyping] says it did)
  */
 @Composable
-fun GamesPage(viewModel: GamesViewModel, searchSeq: Int) {
+fun GamesPage(viewModel: GamesViewModel, typing: Boolean, onTyping: () -> Unit) {
     val shell = LocalShellInsets.current
     val layout = LocalWindowLayout.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -99,7 +100,7 @@ fun GamesPage(viewModel: GamesViewModel, searchSeq: Int) {
     // the Switch 2 look has its pages in a sheet that keeps clear of the header and the dock itself
     val sheet = NxLook.look == AppLook.SWITCH2
     Column(Modifier.fillMaxSize().padding(top = if (sheet) 4.dp else shell.top)) {
-        SearchField(query, { query = it }, searchSeq, Modifier.padding(horizontal = gutter))
+        SearchField(query, { query = it }, typing, onTyping, Modifier.padding(horizontal = gutter))
         Row(
             Modifier.fillMaxWidth().padding(vertical = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,9 +201,16 @@ internal fun LookChip(label: String, chosen: Boolean, color: Color? = null, onCl
 }
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, seq: Int, modifier: Modifier) {
+private fun SearchField(query: String, onQuery: (String) -> Unit, typing: Boolean, onTyping: () -> Unit, modifier: Modifier) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(seq) { if (seq > 0) runCatching { focus.requestFocus() } }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(typing) {
+        if (!typing) return@LaunchedEffect
+        runCatching { focus.requestFocus() }
+        // (the cursor may be there already, with its keyboard put away)
+        keyboard?.show()
+        onTyping()
+    }
     val shape = if (NxLook.shelf) RoundedCornerShape(12.dp) else RoundedCornerShape(50)
     val ink = MaterialTheme.colorScheme.onSurface
     Row(

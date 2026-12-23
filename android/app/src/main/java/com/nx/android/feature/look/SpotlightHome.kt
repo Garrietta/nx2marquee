@@ -347,8 +347,8 @@ private fun Strip(
     val state = rememberSaveable(saver = LazyListState.Saver) { LazyListState(focusIdx) }
     val dragged = state.interactionSource.collectIsDraggedAsState()
     val snap = rememberSnapFlingBehavior(state, SnapPosition.Start)
-    val fling = remember(snap) { WatchedFling(snap) }
     val onFocus by rememberUpdatedState(onFocusChange)
+    val fling = remember(snap) { WatchedFling(snap) { onFocus(state.leading()) } }
     // while the hand (or its fling) moves the strip the focus follows it, not the other way
     val led = { dragged.value || fling.running }
     LaunchedEffect(state) {
@@ -430,18 +430,20 @@ private fun Strip(
     }
 }
 
-/** A fling that says whether it is still running. */
-private class WatchedFling(private val of: FlingBehavior) : FlingBehavior {
+/** A fling that says whether it is still running, and when it has [landed] (with the phone's animations off that is in one frame). */
+private class WatchedFling(private val of: FlingBehavior, private val landed: () -> Unit) : FlingBehavior {
     var running = false
         private set
 
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
         running = true
-        try {
-            return with(of) { performFling(initialVelocity) }
+        val left = try {
+            with(of) { performFling(initialVelocity) }
         } finally {
             running = false
         }
+        landed()
+        return left
     }
 }
 
