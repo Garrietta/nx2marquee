@@ -96,12 +96,15 @@ class GameArt @Inject constructor(
     private val sources: DiscoverSources,
     @ApplicationCoroutineScope private val scope: CoroutineScope,
 ) {
-    private companion object {
-        const val WEEK = 7L * 24 * 60 * 60 * 1000
-        const val UA = "nx2marquee"
-        const val MAX_IMAGE = 12L * 1024 * 1024
+    companion object {
+        /** After a poster file's name: the same picture, uncut. */
+        const val WHOLE = ".whole"
+
+        private const val WEEK = 7L * 24 * 60 * 60 * 1000
+        private const val UA = "nx2marquee"
+        private const val MAX_IMAGE = 12L * 1024 * 1024
         /** A web picture's crop must be about a card's height at least (the cover screen's is ~1000 px). */
-        const val WEB_MIN_HEIGHT = 800
+        private const val WEB_MIN_HEIGHT = 800
     }
 
     private val folder = File(paths.files, "catalog")
@@ -338,7 +341,7 @@ class GameArt @Inject constructor(
     @Synchronized
     private fun recover(requests: List<ArtRequest>): Int {
         val files = artFolder.listFiles()
-            ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".download") }
+            ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".download") && !it.name.endsWith(WHOLE) }
             .orEmpty()
         if (files.isEmpty()) return 0
         val newest = files.groupBy { it.name.take(40) }.mapValues { (_, same) -> same.maxBy { it.lastModified() } }
@@ -541,7 +544,7 @@ class GameArt @Inject constructor(
             // the host keeps its picture to its own pages: the small copy the search has of it
             ?: (if (web || hit.thumb.isEmpty()) null else savePoster(hit.thumb, key, whole = whole))
             ?: return@withContext false
-        put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L))
+        put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L, picked = true))
         write(info)
         true
     }
@@ -559,7 +562,7 @@ class GameArt @Inject constructor(
             try {
                 if (!fetchTo(url, raw, headers)) return@withContext false
                 val file = keepPoster(raw, key, 0) ?: return@withContext false
-                put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = source, missAt = 0L))
+                put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = source, missAt = 0L, picked = false))
                 write(info)
                 true
             } finally {
@@ -578,7 +581,7 @@ class GameArt @Inject constructor(
             }.getOrDefault(false)
             val file = if (copied) keepPoster(raw, key, 0) else null
             if (file == null) return@withContext false
-            put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L))
+            put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L, picked = true))
             write(info)
             true
         } finally {
@@ -592,8 +595,8 @@ class GameArt @Inject constructor(
      */
     fun clearPoster(key: String) {
         val old = info[key]
-        old?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder }?.delete() }
-        put(key, (old ?: GameInfo()).copy(art = null, source = null, missAt = Long.MAX_VALUE))
+        old?.art?.let(::drop)
+        put(key, (old ?: GameInfo()).copy(art = null, source = null, missAt = Long.MAX_VALUE, picked = false))
         scope.launch(Dispatchers.IO) { write(info) }
     }
 
@@ -617,8 +620,31 @@ class GameArt @Inject constructor(
     private fun keepPoster(raw: File, key: String, minHeight: Int, whole: Boolean = false): File? {
         val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
         if (!(if (whole) wholePoster(raw, out) else fitPoster(raw, out, minHeight))) return null
-        info[key]?.art?.let { path -> File(path).takeIf { it.parentFile == artFolder && it != out }?.delete() }
+        info[key]?.art?.takeIf { it != out.path }?.let(::drop)
+        // the picture as it was, beside it: the Shelf look's boxes are not all the card's shape
+        runCatching { keepWhole(raw, File(out.path + WHOLE)) }
         return out
+    }
+
+    private fun drop(path: String) {
+        val file = File(path).takeIf { it.parentFile == artFolder } ?: return
+        file.delete()
+        File(path + WHOLE).delete()
+    }
+
+    /** [src] uncut, no larger than a card needs. */
+    private fun keepWhole(src: File, out: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(src.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PosterShape.HEIGHT) sample *= 2
+        val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+        val flat = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(image, 0f, 0f, null) }
+        val part = File(out.path + ".part")
+        val ok = part.outputStream().use { flat.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        flat.recycle()
+        if (!ok || !part.renameTo(out)) part.delete()
     }
 
     /**
@@ -786,7 +812,9 @@ class GameArt @Inject constructor(
         for (k in o.keys()) {
             val g: JSONObject = o.optJSONObject(k) ?: continue
             val s = { n: String -> g.optString(n).takeIf { it.isNotEmpty() } }
-            map[k] = GameInfo(s("a")?.takeIf { File(it).isFile }, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m"))
+            map[k] = GameInfo(s("a")?.takeIf { File(it).isFile }, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m"),
+                // (lists from before the mark was kept: these sources are only ever a pick)
+                picked = g.optBoolean("u") || s("s") in setOf(WebImages.SOURCE, "Photos", "Link"))
         }
         map as Map<String, GameInfo>
     }.getOrNull()
@@ -801,7 +829,8 @@ class GameArt @Inject constructor(
             o.put(
                 k,
                 JSONObject().putOpt("a", g.art).putOpt("t", g.synopsis).putOpt("y", g.year).putOpt("g", g.genre)
-                    .putOpt("p", g.publisher).putOpt("s", g.source).put("m", g.missAt),
+                    .putOpt("p", g.publisher).putOpt("s", g.source).put("m", g.missAt)
+                    .put("u", g.picked),
             )
         }
         val tmp = File(infoFile.path + ".tmp")

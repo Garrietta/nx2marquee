@@ -105,6 +105,10 @@ fun GamesPage(viewModel: GamesViewModel, searchSeq: Int) {
             val gap = 16.dp
             val columns = (((maxWidth - gutter * 2 + gap) / (128.dp + gap)).toInt()).coerceIn(2, 8)
             val cell = (maxWidth - gutter * 2 - gap * (columns - 1)) / columns
+            // the Shelf look: every box at one scale, so that the widest of those shown fits
+            val boxes = if (NxLook.shelf) shown.map { mediaOf(it).box }.distinct() else emptyList()
+            val scale = cell.value / (boxes.maxOfOrNull { it.across } ?: 1f)
+            val tallest = ((boxes.maxOfOrNull { it.height } ?: 0f) * scale).dp
             if (shown.isEmpty()) Text(
                 stringResource(R.string.look_no_games), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
                 modifier = Modifier.padding(horizontal = gutter, vertical = 24.dp),
@@ -126,7 +130,7 @@ fun GamesPage(viewModel: GamesViewModel, searchSeq: Int) {
                             onClick = { viewModel.group = GamesViewModel.ALL; viewModel.query = ""; viewModel.selectedKey = item.key },
                         ),
                     ) {
-                        if (NxLook.shelf) CaseFront(mediaOf(item), mediaOf(item).code, cell) { ShelfFace(viewModel, item, cell) }
+                        if (NxLook.shelf) Box(Modifier.height(tallest), contentAlignment = Alignment.BottomStart) { ItemBox(viewModel, item, scale) }
                         else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(cell * 0.14f)).background(NxPalette.Surface)) {
                             TileFace(viewModel, item, cell)
                         }

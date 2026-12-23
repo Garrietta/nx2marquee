@@ -108,6 +108,7 @@ class DiscoverViewModel @Inject constructor(
     private val eshop: EshopCatalog,
     /** The Switch engine's builds (Peanuts Native, inside Marquee). */
     val recomp: RecompBuilds,
+    private val scans: com.nx.android.data.catalog.BoxScans,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -367,6 +368,13 @@ class DiscoverViewModel @Inject constructor(
 
     private val boxArts = HashMap<String, List<String>>()
     private fun boxArt(game: PortGame): List<String> = boxArts.getOrPut(game.key) { StoreArt.box(game) }
+
+    /** Where the scan of a game's real box is (the Shelf look's boxes); null when there is none. */
+    fun boxScanUrl(entry: DiscoverEntry): String? = (entry as? DiscoverEntry.Ported)?.let { scans.url(it.platformId, it.name) }
+
+    fun boxScan(url: String): String? = scans.path(url)
+
+    fun wantBoxScan(url: String) = scans.want(url)
 
     /** A game's box art on the phone (the Shelf look's cases), or its wide picture until there is one. */
     fun boxPicture(entry: DiscoverEntry): String? = when (entry) {

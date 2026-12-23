@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,12 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,21 +66,21 @@ import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.domain.discover.DiscoverFilter
+import com.nx.android.domain.look.BoxSize
+import com.nx.android.domain.look.BoxSizes
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.ShelfMedias
 import com.nx.android.domain.ports.SystemFamily
-import com.nx.android.feature.look.CASE_RATIO
-import com.nx.android.feature.look.CaseFront
-import com.nx.android.feature.look.FaceWords
 import com.nx.android.feature.look.FitTitle
 import com.nx.android.feature.look.LookChip
+import com.nx.android.feature.look.GameBox
 import com.nx.android.feature.look.MainButton
+import com.nx.android.feature.look.NameOnBox
 import com.nx.android.feature.look.PlankEdge
 import com.nx.android.feature.look.PlankFace
 import com.nx.android.feature.look.plank
 import com.nx.android.feature.look.samplePixels
 import com.nx.android.feature.look.shelfMark
-import com.nx.android.feature.look.washOf
 import com.nx.android.feature.switch2.LocalShellInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,10 +120,12 @@ internal fun LookPorts(
         val gap = 16.dp
         val fit = (if (shelf) (across / 156.dp).toInt() else ((across - gutter * 2 + gap) / (196.dp + gap)).toInt()).coerceIn(2, 7)
         LaunchedEffect(fit) { onColumns(fit) }
+        // the shop's boxes, all at one scale: three ordinary ones across the folded phone, or two that lie on their sides
+        val shop = remember(shown, across, fit) { ShopSizes.of(shown.map { ShelfMedias.of(it.platformId, viewModel.platformName(it.platformId)).box }.distinct(), across.value / fit) }
         val tall = if (layout.short) maxHeight * 0.86f else (maxHeight * 0.56f).coerceIn(300.dp, 520.dp)
         if (feature != null) FeatureArt(viewModel, feature, tall, state)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(fit),
+            columns = GridCells.Fixed(if (shelf) fit * 2 else fit),
             state = state,
             horizontalArrangement = if (shelf) Arrangement.Start else Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(if (shelf) 10.dp else 18.dp),
@@ -138,24 +141,29 @@ internal fun LookPorts(
             item(key = "chips", span = whole) { Chips(viewModel, onFilter, inset = if (shelf) gutter else 0.dp) }
             item(key = "summary", span = whole) { Box(Modifier.padding(horizontal = if (shelf) gutter else 0.dp)) { summary() } }
             if (shown.isEmpty()) item(key = "nothing", span = whole) { Hint(empty, Modifier.padding(horizontal = if (shelf) gutter else 0.dp, vertical = 24.dp)) }
-            items(shown, key = { it.key }, contentType = { "game" }) { entry ->
+            val place: (LazyGridItemSpanScope.(DiscoverEntry) -> GridItemSpan)? = if (!shelf) null else { entry ->
+                GridItemSpan(if (shop.wide(ShelfMedias.of(entry.platformId, viewModel.platformName(entry.platformId)).box)) 3 else 2)
+            }
+            items(shown, key = { it.key }, span = place, contentType = { "game" }) { entry ->
                 val focused = viewModel.padFocus && entry.key == viewModel.selected?.key
-                if (shelf) ShopCell(viewModel, entry, focused) { viewModel.select(entry.key) }
+                if (shelf) ShopCell(viewModel, entry, shop, across, focused) { viewModel.select(entry.key) }
                 else ArtCard(viewModel, entry, focused) { viewModel.select(entry.key) }
             }
-            // the last plank runs to the wall, whatever stands on it
-            if (shelf && shown.isNotEmpty()) {
-                val left = (fit - shown.size % fit) % fit
-                items(List(left) { it }, key = { "bare$it" }, contentType = { "bare" }) { BareCell() }
-            }
         }
-        // what scrolls away goes under the page's ground, not through the header's words
+        // what scrolls away goes under the page's ground, not through the header's words; the soft edge below the header is
+        // there only while something is under it (at rest it would lie over the chips)
         val ground = NxPalette.Background
         Box(
             Modifier.fillMaxWidth().height(shell.top + 14.dp).drawBehind {
-                val under = feature == null || state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > (tall.toPx() - size.height) * 0.4f
-                if (under && (feature == null || state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0)) {
-                    drawRect(Brush.verticalGradient(0f to ground, 0.84f to ground, 1f to ground.copy(alpha = 0f)))
+                val gone = if (state.firstVisibleItemIndex > 0) Float.MAX_VALUE else state.firstVisibleItemScrollOffset.toFloat()
+                val soft = 14.dp.toPx()
+                if (feature == null || gone > (tall.toPx() - size.height) * 0.4f) {
+                    drawRect(ground, size = Size(size.width, size.height - soft))
+                    val edge = if (feature == null) (gone / soft).coerceIn(0f, 1f) else 1f
+                    if (edge > 0f) drawRect(
+                        Brush.verticalGradient(listOf(ground.copy(alpha = edge), ground.copy(alpha = 0f)), startY = size.height - soft, endY = size.height),
+                        Offset(0f, size.height - soft), Size(size.width, soft),
+                    )
                 }
             },
         )
@@ -308,29 +316,54 @@ private fun ArtCard(viewModel: DiscoverViewModel, entry: DiscoverEntry, focused:
 
 // ---- Shelf --------------------------------------------------------------------------------------------------
 
-private val ShopCase = 114.dp
+/**
+ * How large the shop's boxes stand: [scale] dp a millimetre for all of them, [room] the height kept over a plank for the
+ * tallest, [cell] an ordinary place's width.
+ */
+private class ShopSizes(val scale: Float, val room: Dp, private val cell: Float) {
+    /** A box that lies on its side (Super Nintendo, Nintendo 64) takes half as much again. */
+    fun wide(box: BoxSize): Boolean = box.across * scale > cell - 4f
+
+    companion object {
+        /** An ordinary place holds a jewel case, the widest box that stands upright. */
+        fun of(boxes: List<BoxSize>, cell: Float): ShopSizes {
+            val scale = ((cell - 14f) / 147f).coerceAtMost(1.1f)
+            return ShopSizes(scale, ((boxes.maxOfOrNull { it.height } ?: BoxSizes.DVD.height) * scale).dp, cell)
+        }
+    }
+}
+
 private val TagGreen = Color(0xFF0D6B34)
 private val TagBlue = Color(0xFF0053A6)
 private val TagGrey = Color(0xFF4C5A68)
 
-/** A game of the shop: its case on the plank, and the paper tag hung from the plank's edge. */
+/** A game of the shop: its box on the plank, and the paper tag hung from the plank's edge. */
 @Composable
-private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, focused: Boolean, onClick: () -> Unit) {
+private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, sizes: ShopSizes, across: Dp, focused: Boolean, onClick: () -> Unit) {
     LaunchedEffect(entry.key, viewModel.storeArtKnown) { viewModel.wantBox(entry) }
     val tag = storeTag(viewModel, entry)
     Box(Modifier.fillMaxWidth().clickable(onClickLabel = entry.name, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().padding(top = ShopCase * CASE_RATIO + 8.dp).height(PlankFace + PlankEdge + 24.dp).plank())
+        // the plank runs on to the wall, under the games after this one (each draws its own part over it)
+        Box(
+            Modifier.fillMaxWidth().padding(top = sizes.room + 8.dp).height(PlankFace + PlankEdge + 24.dp)
+                .layout { measurable, constraints ->
+                    val p = measurable.measure(constraints.copy(minWidth = across.roundToPx(), maxWidth = across.roundToPx()))
+                    layout(constraints.maxWidth, p.height) { p.place(0, 0) }
+                }.plank(),
+        )
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CaseFront(
-                ShelfMedias.of(entry.platformId, viewModel.platformName(entry.platformId)), viewModel.platformShort(entry.platformId), ShopCase,
-                Modifier.shelfMark({ if (focused) 1f else 0f }, 5.dp),
-            ) { ShopFace(viewModel, entry) }
+            Box(Modifier.height(sizes.room), contentAlignment = Alignment.BottomCenter) {
+                ShopBox(viewModel, entry, sizes.scale, Modifier.shelfMark({ if (focused) 1f else 0f }, 3.dp))
+            }
             Column(
                 Modifier.padding(top = 13.dp, start = 6.dp, end = 6.dp).fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(ShelfRoom.Paper)
-                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(entry.name, color = ShelfRoom.Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    entry.name, color = ShelfRoom.Ink, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     stateWord(viewModel, entry), color = if (tag == null) TagGrey else if (tag.filled) TagGreen else TagBlue,
                     fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -340,29 +373,19 @@ private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, focused
     }
 }
 
+/** The game's box: the scan of the real one, else the art the store has, else its name. */
 @Composable
-private fun BareCell() {
-    Box(Modifier.fillMaxWidth().padding(top = ShopCase * CASE_RATIO + 8.dp).height(PlankFace + PlankEdge + 24.dp).plank())
-}
-
-/** The case's picture: the box art; wide art stands across it over its name, on a wash of its own colours. */
-@Composable
-private fun BoxScope.ShopFace(viewModel: DiscoverViewModel, entry: DiscoverEntry) {
-    val path by remember(entry) { derivedStateOf { viewModel.boxPicture(entry) } }
-    val image by produceState(path?.let { cachedCover(it) }, path) { value = path?.let { loadCover(it, 512) } }
-    val bmp = image
-    when {
-        bmp == null -> if (path == null && !viewModel.artComing(entry)) Box(
-            Modifier.matchParentSize().background(ShelfRoom.Button).padding(8.dp), contentAlignment = Alignment.Center,
-        ) { FaceWords(entry.name, ShopCase) }
-        bmp.width < bmp.height * 1.05f -> Image(bmp, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-        else -> {
-            val wash = remember(bmp) { washOf(bmp) }
-            if (wash != null) Image(wash, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-            Column(Modifier.matchParentSize().background(ShelfRoom.Ink.copy(alpha = 0.42f)), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(bmp, null, Modifier.fillMaxWidth().aspectRatio(1.4f), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-                Box(Modifier.padding(horizontal = 6.dp)) { FaceWords(entry.name, ShopCase, top = 8.dp) }
-            }
-        }
+private fun ShopBox(viewModel: DiscoverViewModel, entry: DiscoverEntry, scale: Float, modifier: Modifier) {
+    val media = ShelfMedias.of(entry.platformId, viewModel.platformName(entry.platformId))
+    val url = viewModel.boxScanUrl(entry)
+    LaunchedEffect(url) { if (url != null) viewModel.wantBoxScan(url) }
+    val scan = url?.let { viewModel.boxScan(it) }
+    val art by remember(entry) { derivedStateOf { viewModel.boxPicture(entry) } }
+    val scanned by produceState(scan?.let { cachedCover(it) }, scan) { value = scan?.let { loadCover(it, 512) } }
+    val image by produceState(art?.let { cachedCover(it) }, art) { value = art?.let { loadCover(it, 512) } }
+    // a scan of another shape than the box (a download's square icon) is no better than the store's art
+    val front = scanned?.takeIf { media.box.isFront(it.width.toFloat() / it.height) }
+    GameBox(media, viewModel.platformShort(entry.platformId), scale, entry.name, front ?: image ?: scanned, scan = front != null, modifier) { w, h ->
+        if (art == null && scan == null && !viewModel.artComing(entry)) NameOnBox(entry.name, w, h)
     }
 }

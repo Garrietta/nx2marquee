@@ -120,6 +120,7 @@ class GamesViewModel @Inject constructor(
     val downloads: GameDownloads,
     private val portApps: PortApps,
     val recomp: com.nx.android.data.recomp.RecompBuilds,
+    private val scans: com.nx.android.data.catalog.BoxScans,
     private val prefs: PrefsStore,
     @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
@@ -276,6 +277,21 @@ class GamesViewModel @Inject constructor(
     suspend fun searchPosters(item: GameItem, term: String): PosterSearch = art.searchPosters(term, rom = item is GameItem.Rom)
 
     /** The player's poster for [item]; false when it could not be fetched. */
+    /**
+     * Where the scan of a game's real box is, for the Shelf look; null when there is none, or when the player picked a
+     * cover of their own (that one is shown then).
+     */
+    fun boxScanUrl(item: GameItem): String? = when {
+        infoOf(item)?.picked == true -> null
+        item is GameItem.Rom -> scans.url(item.rom.systemId, java.io.File(item.rom.path).nameWithoutExtension, item.rom.title)
+        item is GameItem.Ported -> scans.url(item.game.platformId, item.game.title)
+        else -> null
+    }
+
+    fun boxScan(url: String): String? = scans.path(url)
+
+    fun wantBoxScan(url: String) = scans.want(url)
+
     suspend fun usePoster(item: GameItem, hit: PosterHit, whole: Boolean = false): Boolean = art.usePoster(item.artKey, hit, whole)
 
     /** A picture from the phone's photos as [item]'s poster; false when it could not be read. */

@@ -76,6 +76,8 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.ShelfRoom
+import com.nx.android.domain.look.BoxSize
+import com.nx.android.domain.look.BoxSizes
 import com.nx.android.domain.look.ShelfForm
 import com.nx.android.domain.look.ShelfGame
 import com.nx.android.domain.look.ShelfGroup
@@ -107,7 +109,7 @@ private val ButtonShape = RoundedCornerShape(12.dp)
 private val ShopMedia = ShelfMedia(ShelfForm.CASE, 0xFFFFCF4A.toInt(), 0xFF1C3045.toInt(), "")
 
 /**
- * The Shelf home: the games as cases and cartridges on wooden shelves.
+ * The Shelf home: the games as their boxes on wooden shelves, each at its real size (domain/look/BoxSize.kt).
  *
  * On the folded phone the first shelf holds every game, most recent first, spines out with the picked one turned to
  * show its front; its name, Play and its options are under it, and the shelves below hold the whole collection by
@@ -191,7 +193,7 @@ private fun Shelves(
         val groups = shelfGroups(entries, sort)
         val rows = remember(groups, width) {
             // a run's label needs about 6.4 dp a letter, and its count
-            ShelfPlan.rows(groups, width, Sizes) { g -> if (g.label.length <= 1) Sizes.spine else g.label.length * 6.4f + 30f }
+            ShelfPlan.rows(groups, width, Sizes) { g -> if (g.label.length <= 1) 18f else g.label.length * 6.4f + 30f }
         }
         SideEffect {
             nav.step = { from, key ->
@@ -220,9 +222,10 @@ private fun Shelves(
         }
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = shell.bottom + 20.dp)) {
             if (featured) item(key = "picked") {
-                val case = (whole * 0.375f).coerceIn(132.dp, 190.dp)
+                // a Wii case stands a little under two thirds of the phone's width
+                val scale = (whole.value * 0.003f).coerceIn(1.05f, 1.5f)
                 Column {
-                    PickedShelf(viewModel, entries, focusIdx, start, whole, case, onFocusChange, onLaunch, onOpenPorts)
+                    PickedShelf(viewModel, entries, focusIdx, start, whole, scale, onFocusChange, onLaunch, onOpenPorts)
                     PickedLine(viewModel, entries.getOrNull(focusIdx), start, end, onLaunch, onOpenPorts)
                 }
             }
@@ -252,7 +255,7 @@ private fun shelfGroups(entries: List<RecentPlays.RailEntry>, sort: ShelfSort): 
     val fresh = stringResource(R.string.look_not_played)
     return remember(entries, sort, recent, fresh) {
         val games = entries.mapIndexedNotNull { i, e -> (e as? RecentPlays.RailEntry.Game)?.let { i to it.item } }
-        fun game(p: Pair<Int, GameItem>) = ShelfGame(p.first, mediaOf(p.second).form)
+        fun game(p: Pair<Int, GameItem>) = ShelfGame(p.first, mediaOf(p.second).box)
         when (sort) {
             ShelfSort.CONSOLE -> games.groupBy { systemNameOf(it.second) }.entries
                 .sortedWith(compareByDescending<Map.Entry<String, List<Pair<Int, GameItem>>>> { it.value.size }.thenBy { it.key })
@@ -318,7 +321,7 @@ private fun ShelfRowView(
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(if (row.tall) 170.dp else 96.dp).padding(start = start),
+            Modifier.fillMaxWidth().height((row.tallest * Sizes.scale + 10f).dp).padding(start = start),
             horizontalArrangement = Arrangement.spacedBy(Sizes.groupGap.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -355,19 +358,13 @@ private fun OnShelf(viewModel: GamesViewModel, item: GameItem, pose: ShelfPose, 
     val on by animateFloatAsState(if (picked) 1f else 0f, tween(180, easing = FastOutSlowInEasing), label = "picked")
     val base = Modifier
         .graphicsLayer { translationY = -6.dp.toPx() * on }
-        .shelfMark({ on }, if (pose == ShelfPose.CART) 6.dp else 3.dp)
+        .shelfMark({ on }, 2.dp)
         .onShelf(item.title, onClick, onOptions)
     when (pose) {
-        ShelfPose.SPINE -> Spine(item.title, media, Sizes.spine.dp, spineHeight(item.title), base)
-        ShelfPose.FRONT -> CaseFront(media, shortSystem(item), Sizes.front.dp, base) { ShelfFace(viewModel, item, Sizes.front.dp) }
-        ShelfPose.CART -> Cartridge(media, Sizes.cart.dp, 80.dp, base) { ShelfFace(viewModel, item, Sizes.cart.dp, label = true) }
+        ShelfPose.SPINE -> Spine(item.title, media, Sizes.scale, base)
+        ShelfPose.FRONT -> ItemBox(viewModel, item, Sizes.scale, base)
     }
 }
-
-/** Real cases are not all one height: each game's spine keeps its own. */
-private fun spineHeight(title: String): Dp = (140 + ((title.hashCode() and 0x7FFFFFFF) % 5) * 5).dp
-
-private fun shortSystem(item: GameItem): String = PortSystems.shortName(systemIdOf(item), systemNameOf(item))
 
 /** The folded phone's first shelf: every game's spine, the picked one turned to its front. */
 @Composable
@@ -377,7 +374,7 @@ private fun PickedShelf(
     focusIdx: Int,
     start: Dp,
     whole: Dp,
-    case: Dp,
+    scale: Float,
     onFocusChange: (Int) -> Unit,
     onLaunch: (GameItem) -> Unit,
     onOpenPorts: () -> Unit,
@@ -390,16 +387,19 @@ private fun PickedShelf(
         if (before != focusIdx) view.switchStep(forward = focusIdx > before, vertical = false)
         before = focusIdx
         // the picked case comes to the middle of the shelf
-        val lead = with(density) { ((whole - case) / 2 - start).roundToPx() }
+        val across = (boxAt(entries, focusIdx).across * scale).dp
+        val lead = with(density) { ((whole - across) / 2 - start).roundToPx() }
         state.animateScrollToItem(focusIdx, -lead)
     }
-    val height = case * CASE_RATIO + 14.dp
+    // as tall as the player's tallest box
+    val tallest = remember(entries) { entries.indices.maxOfOrNull { boxAt(entries, it).height } ?: BoxSizes.DVD.height }
+    val height = (tallest * scale + 14f).dp
     Column(Modifier.fillMaxWidth()) {
         LazyRow(
             state = state,
             modifier = Modifier.fillMaxWidth().height(height),
             contentPadding = PaddingValues(start = start, end = start, top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(Sizes.spineGap.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             itemsIndexed(entries, key = { _, e -> keyOf(e) }) { index, entry ->
@@ -410,7 +410,7 @@ private fun PickedShelf(
                 val media = item?.let(::mediaOf) ?: ShopMedia
                 Box(
                     Modifier
-                        .width(lerp(Sizes.spine.dp, case + 22.dp, open))
+                        .width(lerp((media.box.depth * scale).dp, (media.box.across * scale).dp + 24.dp, open))
                         .onShelf(
                             title,
                             onClick = { if (!picked) onFocusChange(index) else if (item != null) onLaunch(item) else onOpenPorts() },
@@ -420,7 +420,7 @@ private fun PickedShelf(
                 ) {
                     if (open < 0.5f) {
                         Spine(
-                            title, media, Sizes.spine.dp, (case * CASE_RATIO * 0.72f) + ((title.hashCode() and 0x7FFFFFFF) % 5 * 5).dp,
+                            title, media, scale,
                             Modifier.graphicsLayer {
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                 cameraDistance = 14f * density.density
@@ -432,12 +432,9 @@ private fun PickedShelf(
                             transformOrigin = TransformOrigin(0.5f, 1f)
                             cameraDistance = 14f * density.density
                             rotationY = 150f * (1f - open)
-                            val s = 0.7f + 0.3f * open
-                            scaleX = s
-                            scaleY = s
                         }
-                        if (item != null) CaseFront(media, shortSystem(item), case, turn) { ShelfFace(viewModel, item, case) }
-                        else CaseFront(media, "", case, turn) { ShopFace(case) }
+                        if (item != null) ItemBox(viewModel, item, scale, turn)
+                        else GameBox(media, "", scale, title, null, scan = false, turn) { w, _ -> ShopFace(w) }
                     }
                 }
             }
@@ -445,6 +442,9 @@ private fun PickedShelf(
         Box(Modifier.fillMaxWidth().height(PlankFace + PlankEdge + 10.dp).plank())
     }
 }
+
+private fun boxAt(entries: List<RecentPlays.RailEntry>, index: Int): BoxSize =
+    (entries.getOrNull(index) as? RecentPlays.RailEntry.Game)?.let { mediaOf(it.item).box } ?: ShopMedia.box
 
 @Composable
 private fun BoxScope.ShopFace(width: Dp) {
@@ -500,9 +500,9 @@ private fun PickedPanel(
     val shell = LocalShellInsets.current
     BoxWithConstraints(modifier) {
         val inner = maxWidth - 52.dp
-        // the words and the buttons need about 250 dp; the case takes what is left
-        val room = (maxHeight - shell.bottom - 250.dp) / CASE_RATIO
-        val case = minOf(room, inner * 0.84f, 230.dp).coerceAtLeast(86.dp)
+        // the words and the buttons need about 250 dp; the box takes what is left, at one scale for every game
+        val room = (maxHeight - shell.bottom - 250.dp).coerceAtLeast(126.dp)
+        val scale = minOf(room.value / BoxSizes.DVD.height, inner.value / 193f, 1.7f)
         Crossfade(entry, animationSpec = tween(200), label = "pickedPanel") { shown ->
             val item = (shown as? RecentPlays.RailEntry.Game)?.item
             Column(
@@ -514,8 +514,10 @@ private fun PickedPanel(
                     onClick = { if (item != null) onLaunch(item) else onOpenPorts() },
                     onLongClick = item?.let { { viewModel.optionsKey = it.key } },
                 )
-                if (item != null) CaseFront(mediaOf(item), shortSystem(item), case, tap) { ShelfFace(viewModel, item, case) }
-                else CaseFront(ShopMedia, "", case, tap) { ShopFace(case) }
+                val box = item?.let { mediaOf(it).box } ?: ShopMedia.box
+                val own = minOf(scale, room.value / box.height, inner.value / box.across)
+                if (item != null) ItemBox(viewModel, item, own, tap)
+                else GameBox(ShopMedia, "", own, "", null, scan = false, tap) { w, _ -> ShopFace(w) }
                 Spacer(Modifier.height(22.dp))
                 Text(
                     item?.title ?: stringResource(R.string.home_all_ports), color = Color.White, fontSize = 26.sp, lineHeight = 29.sp,

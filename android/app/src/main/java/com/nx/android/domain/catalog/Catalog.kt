@@ -19,7 +19,7 @@ data class AndroidGame(val packageName: String, val label: String) {
 /**
  * What the catalog knows about a game beyond its file: the cover it found and the text facts, and which
  * service gave them. [missAt] is when every service was asked and none had it (not asked again for a
- * week, unless the player asks).
+ * week, unless the player asks). [picked]: the cover is the player's own pick, not one a service was asked for.
  */
 data class GameInfo(
     val art: String? = null,
@@ -29,6 +29,7 @@ data class GameInfo(
     val publisher: String? = null,
     val source: String? = null,
     val missAt: Long = 0L,
+    val picked: Boolean = false,
 )
 
 /**

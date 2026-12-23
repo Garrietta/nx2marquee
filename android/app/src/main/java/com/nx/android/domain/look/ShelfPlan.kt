@@ -3,22 +3,22 @@ package com.nx.android.domain.look
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.SystemFamily
 
-/** What a system's games came in: a case with a spine, or a bare cartridge. */
-enum class ShelfForm { CASE, CART }
+/** What a system's games came in: a plastic case, or a cardboard box. */
+enum class ShelfForm { CASE, CARTON }
 
 /**
- * How a system's games stand on the shelf: their [form], the case's (or the cartridge's) [color], the [ink] printed
+ * How a system's games stand on the shelf: their box ([form], and [box] its real size), its [color], the [ink] printed
  * on it (both ARGB), and the short [code] at a spine's foot.
  */
-data class ShelfMedia(val form: ShelfForm, val color: Int, val ink: Int, val code: String)
+data class ShelfMedia(val form: ShelfForm, val color: Int, val ink: Int, val code: String, val box: BoxSize = BoxSizes.DVD)
 
-/** The cases and cartridges, by system (the app's own simple shapes and colours). */
+/** The boxes, by system (the app's own simple shapes and colours). */
 object ShelfMedias {
     private const val WHITE = 0xFFFFFFFF.toInt()
     private const val NAVY = 0xFF1C3045.toInt()
 
     private fun case(color: Long, code: String, ink: Int = WHITE) = ShelfMedia(ShelfForm.CASE, color.toInt(), ink, code)
-    private fun cart(color: Long, code: String, ink: Int = WHITE) = ShelfMedia(ShelfForm.CART, color.toInt(), ink, code)
+    private fun carton(color: Long, code: String, ink: Int = WHITE) = ShelfMedia(ShelfForm.CARTON, color.toInt(), ink, code)
 
     private val KNOWN: Map<String, ShelfMedia> = mapOf(
         "switch" to case(0xFFD4000F, "SW"),
@@ -31,52 +31,75 @@ object ShelfMedias {
         "psx" to case(0xFF1D1F26, "PS1"),
         "ps2" to case(0xFF1B2A6B, "PS2"),
         "ps3" to case(0xFF2A2C33, "PS3"),
+        "ps4" to case(0xFF0055A8, "PS4"),
+        "ps5" to case(0xFFE9EDF1, "PS5", NAVY),
         "psp" to case(0xFF5A6270, "PSP"),
         "vita" to case(0xFF0064C8, "VITA"),
-        "nes" to cart(0xFFB4B9C0, "NES", NAVY),
-        "fds" to cart(0xFFE0B429, "FDS", NAVY),
-        "snes" to cart(0xFFC9CDD6, "SNES", NAVY),
-        "n64" to cart(0xFF5B6470, "N64"),
-        "gb" to cart(0xFFB9BEC6, "GB", NAVY),
-        "gbc" to cart(0xFF237A75, "GBC"),
-        "gba" to cart(0xFF6A4FA0, "GBA"),
-        "vb" to cart(0xFF2A2C33, "VB"),
-        "pokemini" to cart(0xFF237A75, "MINI"),
-        "md" to cart(0xFF1D1F26, "MD"),
-        "sms" to cart(0xFF1D1F26, "SMS"),
-        "gg" to cart(0xFF1D1F26, "GG"),
-        "32x" to cart(0xFF1D1F26, "32X"),
+        "xbox" to case(0xFF107C10, "XBOX"),
+        "xbox360" to case(0xFF107C10, "360"),
+        "xboxone" to case(0xFF107C10, "ONE"),
+        "xboxseries" to case(0xFF107C10, "XS"),
+        "nes" to carton(0xFF2A2C33, "NES"),
+        "fds" to carton(0xFFE0B429, "FDS", NAVY),
+        "snes" to carton(0xFF2A2C33, "SNES"),
+        "n64" to carton(0xFF9E1B22, "N64"),
+        "gb" to carton(0xFFB9BEC6, "GB", NAVY),
+        "gbc" to carton(0xFF237A75, "GBC"),
+        "gba" to carton(0xFF6A4FA0, "GBA"),
+        "vb" to carton(0xFF9E1B22, "VB"),
+        "pokemini" to carton(0xFF237A75, "MINI"),
+        "md" to case(0xFF1D1F26, "MD"),
+        "sms" to case(0xFFE9EDF1, "SMS", NAVY),
+        "gg" to carton(0xFF1D1F26, "GG"),
+        "32x" to carton(0xFF1D1F26, "32X"),
         "saturn" to case(0xFF5A6270, "SAT"),
+        "segacd" to case(0xFF1D1F26, "SCD"),
         "dc" to case(0xFFE9EDF1, "DC", NAVY),
+        "pce" to case(0xFF9A5A0C, "TG16"),
+        "pcecd" to case(0xFF9A5A0C, "TGCD"),
+        "a2600" to carton(0xFF9E1B22, "2600"),
+        "a7800" to carton(0xFF4C5A68, "7800"),
+        "lynx" to carton(0xFF1D1F26, "LYNX"),
+        "jaguar" to carton(0xFF9E1B22, "JAG"),
+        "3do" to carton(0xFF1D1F26, "3DO"),
+        "ngp" to carton(0xFF3569A8, "NGP"),
+        "ngpc" to carton(0xFF3569A8, "NGPC"),
+        "ws" to carton(0xFF4C5A68, "WS"),
+        "wsc" to carton(0xFF4C5A68, "WSC"),
         "android" to case(0xFF2C6E49, "APP"),
-    )
+    ).mapValues { (id, m) -> m.copy(box = BoxSizes.of(id) ?: BoxSizes.DVD) }
 
     /** The other names the catalogs give the same systems. */
     private val ALIAS = mapOf(
         "ds" to "nds", "n3ds" to "3ds", "gamecube" to "gc", "ngc" to "gc", "ps1" to "psx", "ps" to "psx", "psvita" to "vita",
         "famicom" to "nes", "sfc" to "snes", "genesis" to "md", "megadrive" to "md", "gamegear" to "gg", "dreamcast" to "dc",
+        "virtualboy" to "vb", "mastersystem" to "sms", "tg16" to "pce", "x360" to "xbox360", "xb360" to "xbox360", "xbox-360" to "xbox360",
+        "xone" to "xboxone", "xbox-one" to "xboxone", "xboxsx" to "xboxseries", "xbox-series" to "xboxseries",
     )
+
+    /** The app's own id for a system a catalog may call something else. */
+    fun idOf(systemId: String): String = systemId.lowercase().trim().let { ALIAS[it] ?: it }
 
     fun of(systemId: String, name: String = ""): ShelfMedia {
         val id = systemId.lowercase().trim()
-        KNOWN[ALIAS[id] ?: id]?.let { return it }
+        KNOWN[idOf(id)]?.let { return it }
         val code = PortSystems.shortName(id, name).replace(" ", "").take(5)
         return when (PortSystems.family(id, name)) {
             SystemFamily.NINTENDO -> case(0xFFD4000F, code)
-            SystemFamily.PLAYSTATION -> case(0xFF0064C8, code)
+            SystemFamily.PLAYSTATION -> case(0xFF0064C8, code).copy(box = BoxSizes.of("ps4") ?: BoxSizes.DVD)
             SystemFamily.XBOX -> case(0xFF107C10, code)
             SystemFamily.OTHER -> case(0xFF4C5A68, code)
         }
     }
 
-    /** The cartridge colours a coloured system's games come in: the same game always gets the same one. */
-    private val CARTS = intArrayOf(
+    /** The colours a coloured system's boxes come in: the same game always gets the same one. */
+    private val CARTONS = intArrayOf(
         0xFF6A4FA0.toInt(), 0xFF237A75.toInt(), 0xFFC23B3B.toInt(), 0xFF3569A8.toInt(), 0xFF9A5A0C.toInt(), 0xFF3D7D4C.toInt(),
     )
 
-    /** [media] in the colour this game's cartridge has (Game Boy Color and Advance games came in many). */
+    /** [media] in the colour this game's box has (Game Boy Color and Advance games came in many). */
     fun tinted(media: ShelfMedia, title: String): ShelfMedia =
-        if (media.code == "GBC" || media.code == "GBA") media.copy(color = CARTS[(title.hashCode() and 0x7FFFFFFF) % CARTS.size]) else media
+        if (media.code == "GBC" || media.code == "GBA") media.copy(color = CARTONS[(title.hashCode() and 0x7FFFFFFF) % CARTONS.size]) else media
 }
 
 /** How the player's games are put on the shelves. */
@@ -88,53 +111,64 @@ enum class ShelfSort(val key: String) {
     }
 }
 
-/** How one game stands: its spine out, its front out, or a cartridge. */
-enum class ShelfPose { SPINE, FRONT, CART }
+/** How one game stands: its spine out, or its front out. */
+enum class ShelfPose { SPINE, FRONT }
 
-/** A game on the plan: [index] is its place in the home's list. */
-data class ShelfGame(val index: Int, val form: ShelfForm)
+/** A game on the plan: [index] is its place in the home's list, [box] the real size of its box. */
+data class ShelfGame(val index: Int, val box: BoxSize)
 
 /** A run of games that belong together (a console, a letter), before they are put on shelves. */
 data class ShelfGroup(val label: String, val games: List<ShelfGame>, val spinesOnly: Boolean = false)
 
-/** A group's games on one shelf; [count] is the whole group's, 0 on the shelves it runs on to. */
-data class ShelfRun(val label: String, val count: Int, val pose: ShelfPose, val games: List<Int>, val width: Float)
+/** A group's games on one shelf, [width] dp wide together; [count] is the whole group's, 0 on the shelves it runs on to. */
+data class ShelfRun(val label: String, val count: Int, val pose: ShelfPose, val boxes: List<ShelfGame>, val width: Float) {
+    val games: List<Int> get() = boxes.map { it.index }
+}
 
 /** One shelf: the runs that stand on it, left to right. */
 data class ShelfRow(val runs: List<ShelfRun>) {
     val games: List<Int> get() = runs.flatMap { it.games }
-    val tall: Boolean get() = runs.any { it.pose != ShelfPose.CART }
+
+    /** The tallest box on it, in millimetres. */
+    val tallest: Float get() = runs.maxOf { r -> r.boxes.maxOf { it.box.height } }
 }
 
-/** The sizes the plan counts with, in dp. */
-data class ShelfSizes(
-    val spine: Float = 32f, val spineGap: Float = 3f,
-    val front: Float = 104f, val frontGap: Float = 16f,
-    val cart: Float = 92f, val cartGap: Float = 14f,
-    val groupGap: Float = 22f,
-) {
-    fun item(pose: ShelfPose): Float = when (pose) { ShelfPose.SPINE -> spine; ShelfPose.FRONT -> front; ShelfPose.CART -> cart }
-    fun gap(pose: ShelfPose): Float = when (pose) { ShelfPose.SPINE -> spineGap; ShelfPose.FRONT -> frontGap; ShelfPose.CART -> cartGap }
-    fun run(pose: ShelfPose, n: Int): Float = if (n <= 0) 0f else n * item(pose) + (n - 1) * gap(pose)
-    fun fit(pose: ShelfPose, width: Float): Int = ((width + gap(pose)) / (item(pose) + gap(pose))).toInt().coerceAtLeast(1)
+/** What the plan counts with: every box at one [scale] (dp a millimetre), and the room between them in dp. */
+data class ShelfSizes(val scale: Float = 1.15f, val spineGap: Float = 2f, val frontGap: Float = 14f, val groupGap: Float = 22f) {
+    fun item(pose: ShelfPose, box: BoxSize): Float = scale * if (pose == ShelfPose.SPINE) box.depth else box.across
+    fun gap(pose: ShelfPose): Float = if (pose == ShelfPose.SPINE) spineGap else frontGap
+    fun run(pose: ShelfPose, games: List<ShelfGame>): Float =
+        if (games.isEmpty()) 0f else games.sumOf { item(pose, it.box).toDouble() }.toFloat() + (games.size - 1) * gap(pose)
 }
 
 /**
- * Puts the groups on shelves as wide as the screen, in order. A small group shows its fronts (or its cartridges), a
- * large one its spines, so a hundred games take a few shelves and three take one. Small groups share a shelf; a
- * group too long for one runs on to the next.
+ * Puts the groups on shelves as wide as the screen, in order. A small group shows its fronts, a large one its spines,
+ * so a hundred games take a few shelves and three take one. Small groups share a shelf; a group too long for one runs
+ * on to the next.
  */
 object ShelfPlan {
 
-    fun poseOf(group: ShelfGroup, width: Float, sizes: ShelfSizes = ShelfSizes()): ShelfPose {
-        if (group.spinesOnly || group.games.isEmpty()) return ShelfPose.SPINE
-        val n = group.games.size
-        val carts = group.games.count { it.form == ShelfForm.CART } * 2 > n
-        return when {
-            carts && n <= sizes.fit(ShelfPose.CART, width) * 2 -> ShelfPose.CART
-            !carts && n <= sizes.fit(ShelfPose.FRONT, width) -> ShelfPose.FRONT
-            else -> ShelfPose.SPINE
+    /** Fronts out while they take two shelves at most. */
+    fun poseOf(group: ShelfGroup, width: Float, sizes: ShelfSizes = ShelfSizes()): ShelfPose =
+        if (group.spinesOnly || group.games.isEmpty() || shelves(ShelfPose.FRONT, group.games, width, sizes).size > 2) ShelfPose.SPINE else ShelfPose.FRONT
+
+    /** [games] in shelves of [width], each as full as it gets. */
+    private fun shelves(pose: ShelfPose, games: List<ShelfGame>, width: Float, sizes: ShelfSizes): List<List<ShelfGame>> {
+        val out = ArrayList<List<ShelfGame>>()
+        var now = ArrayList<ShelfGame>()
+        var used = 0f
+        for (g in games) {
+            val w = sizes.item(pose, g.box)
+            if (now.isNotEmpty() && used + sizes.gap(pose) + w > width) {
+                out += now
+                now = ArrayList()
+                used = 0f
+            }
+            used += w + if (now.isEmpty()) 0f else sizes.gap(pose)
+            now += g
         }
+        if (now.isNotEmpty()) out += now
+        return out
     }
 
     /** @param labelWidth how wide a run's label is, at least: a run of one spine still has room for its name */
@@ -155,21 +189,19 @@ object ShelfPlan {
         for (g in groups) {
             if (g.games.isEmpty()) continue
             val pose = poseOf(g, width, sizes)
-            val own = maxOf(sizes.run(pose, g.games.size), minOf(labelWidth(g), width))
-            val gap = if (row.isEmpty()) 0f else sizes.groupGap
-            if (own <= width) {
-                if (used + gap + own > width) close()
-                val lead = if (row.isEmpty()) 0f else sizes.groupGap
-                row += ShelfRun(g.label, g.games.size, pose, g.games.map { it.index }, own)
-                used += lead + own
+            val label = minOf(labelWidth(g), width)
+            val own = maxOf(sizes.run(pose, g.games), label)
+            if (own <= width || g.games.size == 1) {
+                if (row.isNotEmpty() && used + sizes.groupGap + own > width) close()
+                used += own + if (row.isEmpty()) 0f else sizes.groupGap
+                row += ShelfRun(g.label, g.games.size, pose, g.games, own)
             } else {
                 // longer than a shelf: it starts on a shelf of its own and runs on
                 close()
-                val per = sizes.fit(pose, width)
-                g.games.chunked(per).forEachIndexed { i, part ->
+                shelves(pose, g.games, width, sizes).forEachIndexed { i, part ->
                     if (i > 0) close()
-                    val w = sizes.run(pose, part.size)
-                    row += ShelfRun(g.label, if (i == 0) g.games.size else 0, pose, part.map { it.index }, w)
+                    val w = sizes.run(pose, part).let { if (i == 0) maxOf(it, label) else it }
+                    row += ShelfRun(g.label, if (i == 0) g.games.size else 0, pose, part, w)
                     used = w
                 }
             }
@@ -201,7 +233,12 @@ object ShelfPlan {
         val out = ArrayList<Pair<Int, Float>>()
         var x = 0f
         for (run in row.runs) {
-            run.games.forEachIndexed { i, g -> out += g to x + i * (sizes.item(run.pose) + sizes.gap(run.pose)) + sizes.item(run.pose) / 2f }
+            var at = x
+            for (g in run.boxes) {
+                val w = sizes.item(run.pose, g.box)
+                out += g.index to at + w / 2f
+                at += w + sizes.gap(run.pose)
+            }
             x += run.width + sizes.groupGap
         }
         return out

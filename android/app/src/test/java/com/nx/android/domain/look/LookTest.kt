@@ -40,16 +40,16 @@ class LookTest {
         assertTrue((t.ground and 0xFF) > ((t.ground shr 16) and 0xFF))
     }
 
-    private fun group(name: String, from: Int, n: Int, form: ShelfForm = ShelfForm.CASE) =
-        ShelfGroup(name, List(n) { ShelfGame(from + it, form) })
+    private fun group(name: String, from: Int, n: Int, system: String = "switch") =
+        ShelfGroup(name, List(n) { ShelfGame(from + it, ShelfMedias.of(system).box) })
 
     @Test
     fun everyGameStandsOnceAndNoShelfOverflows() {
-        val sizes = ShelfSizes()
-        for (width in listOf(300f, 427f, 545f, 900f)) {
+        for (scale in listOf(1f, 1.15f, 1.25f)) for (width in listOf(300f, 372f, 545f, 900f)) {
+            val sizes = ShelfSizes(scale)
             val groups = listOf(
-                group("Switch", 0, 40), group("DS", 40, 3), group("GBA", 43, 6, ShelfForm.CART),
-                group("NES", 49, 90, ShelfForm.CART), group("Wii", 139, 1), group("PS2", 140, 2),
+                group("Switch", 0, 40), group("DS", 40, 3, "nds"), group("GBA", 43, 6, "gba"),
+                group("NES", 49, 90, "nes"), group("Wii", 139, 1, "wii"), group("SNES", 140, 2, "snes"),
             )
             val rows = ShelfPlan.rows(groups, width, sizes) { 84f }
             assertEquals((0 until 142).toList(), rows.flatMap { it.games })
@@ -62,21 +62,58 @@ class LookTest {
 
     @Test
     fun aFewShowTheirFrontsAndManyTheirSpines() {
-        assertEquals(ShelfPose.FRONT, ShelfPlan.poseOf(group("a", 0, 3), 427f))
-        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 12), 427f))
-        assertEquals(ShelfPose.CART, ShelfPlan.poseOf(group("a", 0, 7, ShelfForm.CART), 427f))
-        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 30, ShelfForm.CART), 427f))
+        assertEquals(ShelfPose.FRONT, ShelfPlan.poseOf(group("a", 0, 3, "wii"), 372f))
+        assertEquals(ShelfPose.FRONT, ShelfPlan.poseOf(group("a", 0, 2, "snes"), 372f))
+        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 12), 372f))
+        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 30, "gba"), 372f))
+    }
+
+    @Test
+    fun theBoxesKeepTheirRealSizesBesideEachOther() {
+        fun box(id: String) = ShelfMedias.of(id).box
+        // a Switch case is narrower and thinner than a Wii one, a Super Nintendo box lies on its side, a Game Boy one is square
+        assertTrue(box("switch").width < box("wii").width && box("switch").height < box("wii").height && box("switch").depth < box("wii").depth)
+        assertTrue(box("snes").width > box("snes").height && box("n64").width > box("n64").height)
+        assertTrue(box("3ds").width > box("3ds").height && box("ds").width > box("ds").height)
+        assertEquals(box("gba").width, box("gba").height)
+        val sizes = ShelfSizes()
+        assertEquals(31f / 10f, sizes.item(ShelfPose.SPINE, box("snes")) / sizes.item(ShelfPose.SPINE, box("switch")), 0.001f)
+        // the shapes of real scans (the middle one of a dozen for each system)
+        val scans = mapOf(
+            "nes" to 0.731f, "snes" to 1.407f, "n64" to 1.369f, "nds" to 1.113f, "3ds" to 1.13f, "gb" to 0.997f, "gbc" to 1.002f, "gba" to 1f,
+            "vb" to 1.012f, "gc" to 0.703f, "wii" to 0.712f, "wiiu" to 0.714f, "psx" to 1f, "ps2" to 0.705f, "ps3" to 0.869f, "ps4" to 0.808f,
+            "psp" to 0.58f, "vita" to 0.756f, "md" to 0.704f, "sms" to 0.706f, "gg" to 0.71f, "dc" to 1f, "32x" to 0.725f, "saturn" to 0.65f,
+            "xbox" to 0.714f, "xbox360" to 0.708f, "a2600" to 0.735f, "a7800" to 0.725f, "3do" to 0.518f, "jaguar" to 0.711f, "lynx" to 0.815f,
+        )
+        for ((id, ratio) in scans) assertTrue("$id: $ratio", box(id).isFront(ratio))
+        // a poster is not a scan of a 3DS box
+        assertTrue(!box("3ds").isFront(0.667f))
+        assertEquals(BoxFit.UPRIGHT, BoxFit.of(0.64f / (133f / 109f)))
+        assertEquals(BoxFit.ACROSS, BoxFit.of(1.78f / (105f / 158f)))
+        assertEquals(BoxFit.FILL, BoxFit.of(0.64f / (105f / 158f)))
+    }
+
+    @Test
+    fun aScanIsFoundByTheGamesName() {
+        fun same(a: String, b: String) = assertEquals(BoxNames.key(a), BoxNames.key(b))
+        same("The Legend of Zelda: Ocarina of Time", "Legend of Zelda, The - Ocarina of Time (USA)")
+        same("Pok\u00E9mon Ultra Sun", "Pokemon Ultra Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)")
+        same("Pok\u00E9mon Emerald", "Pokemon - Emerald Version (USA, Europe)")
+        same("Mario & Luigi: Superstar Saga", "Mario _ Luigi - Superstar Saga (USA)")
+        same("Kirby's Dream Land", "Kirby\u2019s Dream Land (USA, Europe)")
+        assertTrue(BoxNames.key("Super Mario Galaxy") != BoxNames.key("Super Mario Galaxy 2"))
+        assertTrue(BoxNames.key("A") == "a")
     }
 
     @Test
     fun theArrowsWalkTheShelves() {
-        val rows = ShelfPlan.rows(listOf(group("a", 0, 40)), 427f)
+        val rows = ShelfPlan.rows(listOf(group("a", 0, 90)), 372f)
         val first = rows[0].games
         assertEquals(rows[1].games[3], ShelfPlan.step(rows, first[3], down = true))
         assertNull(ShelfPlan.step(rows, first[3], down = false))
         assertEquals(1, ShelfPlan.beside(rows, 0, forward = true))
         assertNull(ShelfPlan.beside(rows, 0, forward = false))
-        assertNull(ShelfPlan.beside(rows, 39, forward = true))
+        assertNull(ShelfPlan.beside(rows, 89, forward = true))
     }
 
     @Test
@@ -87,7 +124,7 @@ class LookTest {
         assertEquals(0xFF107C10.toInt(), ShelfMedias.of("xbox360", "Xbox 360").color)
         val gba = ShelfMedias.of("gba")
         assertEquals(ShelfMedias.tinted(gba, "Moss"), ShelfMedias.tinted(gba, "Moss"))
-        for (id in listOf("switch", "nds", "gc", "psx", "ps2", "nes", "fds", "snes", "n64", "gb", "gbc", "gba", "vb", "android", "pc", "wiiu")) {
+        for (id in listOf("switch", "nds", "gc", "psx", "ps2", "nes", "fds", "snes", "n64", "gb", "gbc", "gba", "vb", "android", "pc", "wiiu", "ps4", "ps5", "md", "sms", "segacd", "pce", "a2600", "a7800", "lynx", "jaguar", "3do", "ngp", "ws", "xbox", "xboxone")) {
             val m = ShelfMedias.of(id)
             assertTrue("$id is readable", LookColors.contrast(m.ink, m.color) >= 4.5)
         }
