@@ -126,7 +126,6 @@ fun GamesRoute(
     /** The Spotlight home gives the app its colours (the Ports page, while it is up, its own game's). */
     tinting: Boolean = true,
     shelfSort: ShelfSort = ShelfSort.CONSOLE,
-    onShelfSort: (ShelfSort) -> Unit = {},
     shelfNav: ShelfNav = ShelfNav(),
     classicLibrary: @Composable () -> Unit,
 ) {
@@ -144,7 +143,7 @@ fun GamesRoute(
                 viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts, wideArt = wideArt, tinting = tinting,
             ) else ShelfHome(
                 viewModel, railFocus, onRailFocus, railFocused, onLaunch = launch, onOpenPorts = onOpenPorts,
-                sort = shelfSort, onSort = onShelfSort, nav = shelfNav,
+                sort = shelfSort, nav = shelfNav,
             )
             // a scan or an art fetch says how far it is, over the home
             Column(Modifier.fillMaxWidth().padding(top = shell.top)) { ProgressLines(viewModel) }
@@ -220,6 +219,7 @@ fun GamesOverlays(
     }
 
     SwitchOptionsPopup(
+        viewModel = viewModel,
         item = viewModel.optionsKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
         onDismiss = { viewModel.optionsKey = null },
         onPlay = { item -> viewModel.optionsKey = null; launch(item) },
@@ -266,8 +266,8 @@ fun GamesOverlays(
     ) {
         lastSplash?.let { item ->
             SwitchLaunchSplash(
+                viewModel = viewModel,
                 item = item,
-                artPath = viewModel.infoOf(item)?.art,
                 onDone = { viewModel.splash = null },
                 onBack = { viewModel.splash = null },
             )

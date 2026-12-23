@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,30 +76,61 @@ import com.nx.android.feature.switch2.Face
 import com.nx.android.feature.switch2.rememberFace
 
 /*
- * What stands in the Shelf look's room: the planks, and the games' boxes, front out or spine out, each at its real size
- * (domain/look/BoxSize.kt) times the shelf's scale (dp a millimetre). All of it is drawn flat, with a shade where a real
- * one has an edge.
+ * What stands on the Shelf look's planks (ShelfWood.kt): the games' boxes, front out or spine out, each at its real size
+ * (domain/look/BoxSize.kt) times the shelf's scale (dp a millimetre). They are drawn flat, with the light a lamp over
+ * them would give: brighter at the top, rounded on a spine, a gleam across a front.
  */
 
-/** A plank's front, and the shade it throws on the wall under it. */
-internal val PlankFace = 20.dp
-internal val PlankEdge = 7.dp
-private val PlankShade = 22.dp
+private val Warm = Color(0xFFFFECC8)
 
-/** The plank under a row of games: the wood, its darker lower edge, and the soft shade under it. */
-internal fun Modifier.plank(): Modifier = drawBehind {
-    val face = PlankFace.toPx()
-    val edge = PlankEdge.toPx()
-    drawRect(ShelfRoom.Wood, size = Size(size.width, face))
-    // two lines of grain, barely there
-    drawRect(ShelfRoom.WoodEdge.copy(alpha = 0.22f), Offset(0f, face * 0.3f), Size(size.width, 1.dp.toPx()))
-    drawRect(ShelfRoom.WoodEdge.copy(alpha = 0.16f), Offset(0f, face * 0.72f), Size(size.width, 1.dp.toPx()))
-    drawRect(ShelfRoom.WoodEdge, Offset(0f, face), Size(size.width, edge))
-    val top = face + edge
-    drawRect(
-        Brush.verticalGradient(listOf(Color(0x660A1826), Color(0x000A1826)), startY = top, endY = top + PlankShade.toPx()),
-        Offset(0f, top), Size(size.width, PlankShade.toPx()),
+/** The light on a spine: it is a little round, and the lamp is over it. */
+private fun Modifier.spineLight(): Modifier = drawWithCache {
+    val round = Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = 0.40f), 0.22f to Color.White.copy(alpha = 0.20f), 0.46f to Color.White.copy(alpha = 0.04f), 1f to Color.Black.copy(alpha = 0.33f),
     )
+    val lamp = Brush.verticalGradient(
+        0f to Warm.copy(alpha = 0.36f), 0.22f to Warm.copy(alpha = 0f), 0.23f to Color.Black.copy(alpha = 0f), 1f to Color.Black.copy(alpha = 0.20f),
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(round)
+        drawRect(lamp)
+    }
+}
+
+/** The light on a front: warm from above, and a gleam across it ([gloss]: 1 for a plastic case, less for cardboard). */
+private fun Modifier.frontLight(gloss: Float): Modifier = drawWithCache {
+    // across at 22 degrees, as a window's light falls
+    val dx = 0.927f
+    val dy = 0.375f
+    val half = (size.width * dx + size.height * dy) / 2
+    val mid = Offset(size.width / 2, size.height / 2)
+    fun white(a: Float) = Color.White.copy(alpha = a * gloss)
+    val gleam = Brush.linearGradient(
+        0f to white(0.34f), 0.26f to white(0f), 0.62f to white(0f), 0.74f to white(0.12f), 0.82f to white(0f),
+        start = mid - Offset(dx * half, dy * half), end = mid + Offset(dx * half, dy * half),
+    )
+    val lamp = Brush.verticalGradient(0f to Warm.copy(alpha = 0.22f), 0.34f to Warm.copy(alpha = 0f))
+    val line = 1.dp.toPx()
+    onDrawWithContent {
+        drawContent()
+        drawRect(gleam)
+        drawRect(lamp)
+        drawRect(Color.White.copy(alpha = 0.17f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), style = Stroke(line))
+    }
+}
+
+/** What a box throws on its surroundings: a shade on the wall to its right, [far] wide, and a dark line where it stands. */
+private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
+    val reach = far.toPx()
+    val from = 10.dp.toPx()
+    val wall = Brush.horizontalGradient(listOf(ShelfRoom.Night.copy(alpha = 0.50f), ShelfRoom.Night.copy(alpha = 0f)), startX = size.width, endX = size.width + reach)
+    val foot = 3.5.dp.toPx()
+    val contact = Brush.verticalGradient(listOf(ShelfRoom.Umber.copy(alpha = 0.55f), ShelfRoom.Umber.copy(alpha = 0f)), startY = size.height, endY = size.height + foot)
+    onDrawBehind {
+        if (reach > 0f) drawRect(wall, Offset(size.width - 1f, from), Size(reach, size.height - from))
+        drawRect(contact, Offset(0f, size.height - 0.5f), Size(size.width, foot))
+    }
 }
 
 /** Turns what it holds a quarter to the right, as the words on a spine are ([up]: to the left), and takes the room it has then. */
@@ -161,13 +193,14 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
     val room = width >= 15.dp
     val cap = height * capOf(media)
     val foot = room && cap == 0.dp && media.code.isNotEmpty()
-    val edge = width * 0.13f
     val shell = media.sheet.shell?.let { Color(it) }
     val ground = remember(media, paint) { sideBrush(media, paint) }
     Box(
         modifier
             .size(width, height)
+            .standing(0.dp)
             .clip(RoundedCornerShape(topStart = round, topEnd = round))
+            .spineLight()
             .background(ground)
             .drawBehind {
                 if (cap > 0.dp) drawRect(Color(media.sheet.color), size = Size(size.width, cap.toPx()))
@@ -177,16 +210,12 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
                     drawRect(shell, size = Size(size.width, rim))
                     drawRect(shell, Offset(0f, size.height - rim), Size(size.width, rim))
                 }
-                // the light on its left edge, the shade on its right
-                drawRect(Color.White.copy(alpha = 0.26f), size = Size((size.width * 0.07f).coerceAtLeast(1.dp.toPx()), size.height))
-                val shade = edge.toPx()
-                drawRect(Color.Black.copy(alpha = if (ink == Color.White) 0.24f else 0.13f), Offset(size.width - shade, 0f), Size(shade, size.height))
             }
             .clearAndSetSemantics { },
     ) {
         val letters = fitted(title, (width * 0.7f).coerceAtMost(15.dp), height - (if (cap > 0.dp) cap + 6.dp else 9.dp) - if (foot) 24.dp else 6.dp)
         Box(
-            Modifier.fillMaxSize().padding(top = if (cap > 0.dp) cap + 6.dp else 9.dp, bottom = if (foot) 24.dp else 6.dp, end = edge),
+            Modifier.fillMaxSize().padding(top = if (cap > 0.dp) cap + 6.dp else 9.dp, bottom = if (foot) 24.dp else 6.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             Text(
@@ -200,8 +229,8 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
                 fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = modifier,
             )
         }
-        if (foot) code(ink, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = edge, bottom = 8.dp))
-        else if (room && cap >= 11.dp) code(Color(media.sheet.ink), Modifier.fillMaxWidth().padding(end = edge).height(cap).wrapContentHeight(Alignment.CenterVertically))
+        if (foot) code(ink, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp))
+        else if (room && cap >= 11.dp) code(Color(media.sheet.ink), Modifier.fillMaxWidth().height(cap).wrapContentHeight(Alignment.CenterVertically))
     }
 }
 
@@ -234,15 +263,8 @@ internal fun GameBox(
     Box(
         modifier
             .size(side + width, height)
-            // the shade it throws on the wall, to its right: a thick box throws a longer one
-            .drawBehind {
-                val far = (6f + box.depth * 0.4f).dp.toPx()
-                val from = 8.dp.toPx()
-                drawRect(
-                    Brush.horizontalGradient(listOf(Color(0x52061019), Color(0x00061019)), startX = size.width, endX = size.width + far),
-                    Offset(size.width - 1f, from), Size(far, size.height - from),
-                )
-            },
+            // a thick box throws a longer shade
+            .standing((8f + box.depth * 0.5f).dp),
     ) {
         // its side: the spine, seen from the front
         val cap = height * capOf(media)
@@ -257,7 +279,11 @@ internal fun GameBox(
                     }
                     drawContent()
                     // turned from the light
-                    drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.16f))))
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.48f), 0.62f to Color.Black.copy(alpha = 0.18f), 1f to Color.White.copy(alpha = 0.12f), endX = size.width,
+                        ),
+                    )
                 }
                 .clearAndSetSemantics { },
         ) {
@@ -272,7 +298,7 @@ internal fun GameBox(
             }
         }
         Box(
-            Modifier.align(Alignment.TopEnd).size(width, height).clip(RoundedCornerShape(topStart = 1.dp, topEnd = round, bottomEnd = 1.dp)).background(shell),
+            Modifier.align(Alignment.TopEnd).size(width, height).clip(RoundedCornerShape(topStart = 1.dp, topEnd = round, bottomEnd = 1.dp)).frontLight(if (plastic) 1f else 0.5f).background(shell),
         ) {
             // a jewel case's hinge: ridges down its left
             if (box.hinge > 0f) Box(
@@ -297,8 +323,6 @@ internal fun GameBox(
                     if (picture == null) empty(aw, ah) else if (look != null) PictureOnBox(picture, name, aw, ah)
                 }
             }
-            // the light along the edge where the front meets the side
-            Box(Modifier.size(1.dp, height).background(Color.White.copy(alpha = 0.22f)))
         }
     }
 }

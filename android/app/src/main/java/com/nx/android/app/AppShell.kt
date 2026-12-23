@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -65,11 +66,10 @@ import com.nx.android.feature.look.LookPageHost
 import com.nx.android.feature.look.ShelfNav
 import com.nx.android.feature.look.lookInsets
 import com.nx.android.feature.look.lookTopNav
-import com.nx.android.feature.look.placeOf
 import com.nx.android.feature.look.placesFloor
+import com.nx.android.feature.look.shelfWall
 import com.nx.android.feature.settings.SettingsSection
 import com.nx.android.feature.switch2.DockTarget
-import com.nx.android.feature.switch2.HomeBackdrop
 import com.nx.android.feature.switch2.HomeMenuActions
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
@@ -77,7 +77,7 @@ import com.nx.android.feature.switch2.SwitchDock
 import com.nx.android.feature.switch2.SwitchHeader
 import com.nx.android.feature.switch2.SwitchSheet
 import com.nx.android.feature.switch2.SwitchSheetHost
-import com.nx.android.feature.switch2.dockFloor
+import com.nx.android.feature.switch2.dockPanel
 import com.nx.android.feature.switch2.fadingEdges
 import com.nx.android.feature.switch2.railVertical
 import com.nx.android.feature.switch2.sheetBackdrop
@@ -136,7 +136,7 @@ private val ShoulderOrder = listOf(Route.Home, Route.Ports, Route.Builds, Route.
 
 /**
  * The shell of the app's three looks. The Switch 2 look has its rail under a header, a dock of circles and
- * sheets; Spotlight and Shelf have a header with their places in it (under the page on a narrow window) and full pages. Where the
+ * sheets; Spotlight and Shelf have a header, their places at the foot and full pages. Where the
  * player is comes from the same graph as everywhere; this file is only how these looks draw it.
  */
 @Composable
@@ -156,8 +156,6 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     val builds = buildsViewModel()
     HandOver(shell, builds)
 
-    // the games' page, which the Switch 2 look does not have
-    LaunchedEffect(nav.top, classic) { if (classic && nav.top == Route.Games) nav.home() }
     // a built game opened from the games' page: its library page is under the home
     LaunchedEffect(games.group) { if (games.group == GamesViewModel.NX2ARM && nav.top == Route.Games) nav.home() }
 
@@ -199,7 +197,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
             searchSeq++
         }
     }
-    OnNavKey(enabled = !classic && !shell.covered && !games.overlayUp) { if (it == NavKey.Find) search() }
+    OnNavKey(enabled = !shell.covered && !games.overlayUp) { if (it == NavKey.Find) search() }
 
     val checks: EnvironmentCheckViewModel = hiltViewModel()
     val environment by checks.uiState.collectAsStateWithLifecycle()
@@ -209,7 +207,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     val busy = parts.port.running || builds.gameInfo.reading || downloads.keys.isNotEmpty() ||
         recomp.running != null && sheet != SwitchSheet.BUILDS   // the builds page has the build itself
     val room = if (busy) barHeight else 0.dp
-    val insets = if (classic) shellInsets(layout, room) else lookInsets(layout, room)
+    val insets = if (classic) shellInsets(layout, room) else lookInsets(look, layout, room)
     val covered = animateFloatAsState(if (sheet != null) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "sheetBackdrop")
     // the server's downloads are on its page; the others in the shop
     val openDownloads = { if (downloads.keys.all { it.startsWith("romm:") }) games.rommOpen = true else nav.root(Route.Ports) }
@@ -228,11 +226,11 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     CompositionLocalProvider(LocalShellInsets provides insets) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (classic) Modifier.sheetBackdrop(progress = { covered.value }, dim = if (dark) 0.45f else 0.28f) else Modifier)) {
-                if (classic) HomeBackdrop(dark)
+                if (classic) Box(Modifier.fillMaxSize().background(NxPalette.Background))
                 LookHome(shell, look, focus, shelfNav, homeOnTop, keysAreHomes && !focus.onPlaces, tinting = sheet != SwitchSheet.PORTS)
                 if (classic) SwitchHeader(
                     downloads = { downloads.all() }, onDownloads = openDownloads, onRomm = { games.rommOpen = true }, rommReady = games.romm.ready,
-                    chip = environment.chip, onChip = { shell.covers.show(Cover.Environment) }, menu = menu,
+                    chip = environment.chip, onChip = { shell.covers.show(Cover.Environment) }, menu = menu, onSearch = search,
                 )
                 // a tap on the dimmed home above an open sheet goes home
                 if (sheet != null && classic) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { goHome() } })
@@ -257,7 +255,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
                 underlay = { if (dark) HeroBackground(parts.library.visible().getOrNull(parts.library.heroIndex)) },
             ) { page(it) }
             else {
-                LookPageHost(sheet, NxPalette.Background) { shown ->
+                LookPageHost(sheet, if (look == AppLook.SHELF) Modifier.shelfWall() else Modifier.background(NxPalette.Background)) { shown ->
                     // the shop and the games lay themselves out under the header; the others start below it
                     if (shown == SwitchSheet.PORTS || shown == SwitchSheet.GAMES) page(shown)
                     else Box(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom).fadingEdges(bottom = 18.dp)) { page(shown) }
@@ -267,6 +265,9 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
                     downloads = { downloads.all() }, onDownloads = openDownloads, chip = environment.chip, onChip = { shell.covers.show(Cover.Environment) },
                     onSearch = search,
                     onSystems = if (sheet != SwitchSheet.PORTS) null else ({ shell.settings(SettingsSection.PORTS) }),
+                    // the shelves' order is the home's own
+                    sort = parts.prefs.shelfSort.takeIf { look == AppLook.SHELF && sheet == null && games.items.isNotEmpty() && games.group != GamesViewModel.NX2ARM },
+                    onSort = { parts.prefs.writeShelfSort(it) },
                     menu = menu,
                 )
             }
@@ -274,9 +275,9 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(
                     when {
-                        classic -> Modifier.dockFloor { 1f - covered.value }
-                        // the Spotlight home has its own ground at its foot
-                        sheet == null && look == AppLook.SPOTLIGHT -> Modifier
+                        classic -> Modifier.dockPanel(whole = railVertical(layout)) { 1f - covered.value }
+                        // the Spotlight home has its own ground at its foot, the bookcase its plinth
+                        sheet == null || look == AppLook.SHELF -> Modifier
                         else -> Modifier.placesFloor()
                     },
                 ),
@@ -329,7 +330,7 @@ private fun BoxScope.LookHome(shell: Shell, look: AppLook, focus: HomeFocus, she
         // the rail runs down the cover screen held upright, across everywhere else
         railVertical = railVertical(layout), active = active, look = look,
         wideArt = { item: GameItem -> shell.shop.wideFor(item) }, tinting = tinting,
-        shelfSort = parts.prefs.shelfSort, onShelfSort = { parts.prefs.writeShelfSort(it) }, shelfNav = shelfNav,
+        shelfSort = parts.prefs.shelfSort, shelfNav = shelfNav,
     ) {
         LibraryRoute(
             library, parts.port, parts.actions,
@@ -388,7 +389,7 @@ private fun RailKeys(enabled: Boolean, focus: HomeFocus, last: Int, down: Boolea
     }
 }
 
-/** Spotlight's and Shelf's arrows: the places stand over the home on a wide window and under it on a narrow one, and the shelves say themselves where an arrow leads. */
+/** Spotlight's and Shelf's arrows: the places are under the home (over it on a short window), and the shelves say themselves where an arrow leads. */
 @Composable
 private fun LookKeys(enabled: Boolean, look: AppLook, focus: HomeFocus, last: Int, shelves: ShelfNav, layout: WindowLayout, onPlace: (Int) -> Unit) {
     val above = lookTopNav(layout)

@@ -27,6 +27,8 @@ HSPLcom/nx/android/feature/games/GamesViewModel**->**(**)**
 HSPLcom/nx/android/feature/look/**->**(**)**
 HSPLcom/nx/android/feature/switch2/SwitchHome**->**(**)**
 HSPLcom/nx/android/feature/switch2/SwitchShell**->**(**)**
+HSPLcom/nx/android/feature/switch2/Faces**->**(**)**
+HSPLcom/nx/android/feature/switch2/RailScroll**->**(**)**
 HSPLcom/nx/android/feature/switch2/RecentPlays**->**(**)**
 HSPLcom/nx/android/feature/onboarding/OnboardingViewModel**->**(**)**
 HSPLcom/nx/android/feature/updates/UpdateViewModel**->**(**)**

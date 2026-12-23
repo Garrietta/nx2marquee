@@ -108,7 +108,7 @@ class PrefsStore @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
     /** The home's game tiles (Settings > About): "box", the upright game case, or "icon", a squircle icon. */
-    var tileStyle by mutableStateOf(prefs.getString(TILES, "box") ?: "box")
+    var tileStyle by mutableStateOf(prefs.getString(TILES, "icon") ?: "icon")
         private set
 
     fun writeTileStyle(style: String) {

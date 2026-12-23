@@ -40,19 +40,42 @@ object NxLook {
     }
 }
 
-/** The Shelf look's room: the wall, the panel beside the shelves, the wood, the paper and the ink on them. */
+/**
+ * The Shelf look's room: painted walls with lamps on them, maple shelves, brass, paper labels, and the ink on them.
+ * How they are drawn is in feature/look/ShelfWood.kt.
+ */
 object ShelfRoom {
+    /** The ground of every page of the look; the home's wall goes from [WallLight] to [WallDeep] around it. */
     val Wall = Color(0xFF2B4A66)
+    val WallLight = Color(0xFF31536F)
+    val WallDeep = Color(0xFF264560)
+    /** The wall of the niche the picked game stands in, and the plinth under everything. */
+    val Niche = Color(0xFF22405A)
+    val Plinth = Color(0xFF1A2E42)
+    val PlinthInk = Color(0xFFBCCDDD)
     val Panel = Color(0xFF20394F)
     val Button = Color(0xFF33536E)
     val Well = Color(0xFF1C3650)
+    /** Shades on the wall and on the wood. */
+    val Night = Color(0xFF06101C)
+    val Umber = Color(0xFF46260A)
+    val Lamp = Color(0xFFFFF1CF)
+    val LampGlow = Color(0xFFFFD68E)
+    /** The maple where its picture is not read yet, and in small drawings. */
     val Wood = Color(0xFFECD2A6)
     val WoodEdge = Color(0xFFB98F58)
-    val WoodInk = Color(0xFF5B3D14)
-    val Paper = Color(0xFFFFFFFF)
+    val BrassLight = Color(0xFFFFF0C2)
+    val Brass = Color(0xFFCB9F50)
+    val BrassDark = Color(0xFF8D6320)
+    val Paper = Color(0xFFFBF3DF)
+    val PaperPicked = Color(0xFFF0DDB2)
     val Ink = Color(0xFF1C3045)
+    val InkSoft = Color(0xFF58656F)
     val Soft = Color(0xFFD5E4F1)
     val Yellow = Color(0xFFFFCF4A)
+    val YellowLight = Color(0xFFFFDE78)
+    val YellowDark = Color(0xFFFFC532)
+    val YellowSide = Color(0xFFC68B14)
 }
 
 /** A bundled variable font at the weights the app uses (Android 9 and later draw them all). */

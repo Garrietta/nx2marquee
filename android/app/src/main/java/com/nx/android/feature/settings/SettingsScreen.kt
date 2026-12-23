@@ -139,7 +139,7 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
                    games: GamesViewModel? = null,
                    themeMode: SwitchThemeMode = SwitchThemeMode.AUTO,
                    onThemeMode: (SwitchThemeMode) -> Unit = {},
-                   tileStyle: String = "box",
+                   tileStyle: String = "icon",
                    focusStyle: String = "switch2",
                    onFocusStyle: (String) -> Unit = {},
                    onTileStyle: (String) -> Unit = {},

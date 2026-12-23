@@ -1338,11 +1338,11 @@
     <!-- the looks (feature/look) -->
     <string name="set_section_look">外观</string>
     <string name="look_spotlight">聚光灯</string>
-    <string name="look_spotlight_note">游戏画面铺满屏幕，整个应用随它变色。</string>
+    <string name="look_spotlight_note">游戏站在聚光灯下，应用随它的封面配色。</string>
     <string name="look_shelf">书架</string>
-    <string name="look_shelf_note">把游戏盒和卡带摆在木架上。</string>
+    <string name="look_shelf_note">游戏像盒子一样放在亮着灯的木书柜里。</string>
     <string name="look_switch2">Switch 2</string>
-    <string name="look_switch2_note">原来的横排与底栏，可浅色或深色。</string>
+    <string name="look_switch2_note">主机的主界面：合上是列表，展开是一排，浅色或深色。</string>
     <string name="look_switch_to">%1$s外观</string>
     <string name="look_played_now">刚刚玩过</string>
     <string name="look_wordmark">Marquee</string>

@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
@@ -50,12 +48,9 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,9 +75,13 @@ import com.nx.android.feature.look.LookChip
 import com.nx.android.feature.look.GameBox
 import com.nx.android.feature.look.MainButton
 import com.nx.android.feature.look.NameOnBox
-import com.nx.android.feature.look.PlankEdge
-import com.nx.android.feature.look.PlankFace
-import com.nx.android.feature.look.plank
+import com.nx.android.feature.look.HeaderShade
+import com.nx.android.feature.look.LampRoom
+import com.nx.android.feature.look.PaperTag
+import com.nx.android.feature.look.Plank
+import com.nx.android.feature.look.StandIn
+import com.nx.android.feature.look.UnderPlank
+import com.nx.android.feature.look.gridShelf
 import com.nx.android.domain.look.BoxSource
 import com.nx.android.feature.look.rememberBoxLook
 import com.nx.android.core.image.samplePixels
@@ -134,18 +133,19 @@ internal fun LookPorts(
             columns = GridCells.Fixed(if (shelf) fit * 2 else fit),
             state = state,
             horizontalArrangement = if (shelf) Arrangement.Start else Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(if (shelf) 10.dp else 18.dp),
+            // (the shelves of the shop have their room themselves)
+            verticalArrangement = Arrangement.spacedBy(if (shelf) 0.dp else 18.dp),
             contentPadding = PaddingValues(
                 start = if (shelf) 0.dp else gutter, end = if (shelf) 0.dp else gutter,
-                top = if (feature != null) 0.dp else shell.top + if (searching) 58.dp else 0.dp,
-                bottom = shell.bottom + 28.dp,
+                top = (if (feature != null || shelf) 0.dp else shell.top) + if (searching && feature == null) 58.dp else 0.dp,
+                bottom = shell.bottom + if (shelf) 8.dp else 28.dp,
             ),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(top = if (shelf) shell.top else 0.dp),
         ) {
             val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (feature != null) item(key = "feature", span = whole) { FeatureWords(viewModel, feature, tall) }
             item(key = "chips", span = whole) { Chips(viewModel, onFilter, inset = if (shelf) gutter else 0.dp) }
-            item(key = "summary", span = whole) { Box(Modifier.padding(horizontal = if (shelf) gutter else 0.dp)) { summary() } }
+            item(key = "summary", span = whole) { Box(if (shelf) Modifier.padding(start = gutter, end = gutter, top = 10.dp, bottom = 12.dp) else Modifier) { summary() } }
             if (shown.isEmpty()) item(key = "nothing", span = whole) { Hint(empty, Modifier.padding(horizontal = if (shelf) gutter else 0.dp, vertical = 24.dp)) }
             val place: (LazyGridItemSpanScope.(DiscoverEntry) -> GridItemSpan)? = if (!shelf) null else { entry ->
                 GridItemSpan(if (shop.wide(ShelfMedias.of(entry.platformId, viewModel.platformName(entry.platformId)).box)) 3 else 2)
@@ -159,7 +159,8 @@ internal fun LookPorts(
         // what scrolls away goes under the page's ground, not through the header's words; the soft edge below the header is
         // there only while something is under it (at rest it would lie over the chips)
         val ground = NxPalette.Background
-        Box(
+        if (shelf) Box(Modifier.padding(top = shell.top)) { HeaderShade { state.canScrollBackward } }
+        else Box(
             Modifier.fillMaxWidth().height(shell.top + 14.dp).drawBehind {
                 val gone = if (state.firstVisibleItemIndex > 0) Float.MAX_VALUE else state.firstVisibleItemScrollOffset.toFloat()
                 val soft = 14.dp.toPx()
@@ -174,7 +175,7 @@ internal fun LookPorts(
             },
         )
         if (searching) Box(
-            Modifier.padding(top = shell.top).fillMaxWidth().background(ground).padding(horizontal = gutter).padding(bottom = 12.dp),
+            Modifier.padding(top = shell.top).fillMaxWidth().background(if (shelf) ShelfRoom.WallLight else ground).padding(horizontal = gutter).padding(bottom = 12.dp),
         ) { StoreSearchField(viewModel, Modifier.fillMaxWidth(), onClose = { viewModel.closeSearch() }) }
     }
 }
@@ -254,7 +255,7 @@ private fun FeatureArt(viewModel: DiscoverViewModel, entry: DiscoverEntry, tall:
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to ground.copy(alpha = 0.78f), 0.2f to ground.copy(alpha = 0.12f), 0.42f to ground.copy(alpha = 0.1f),
+                    0f to ground.copy(alpha = 0.6f), 0.2f to ground.copy(alpha = 0f), 0.46f to ground.copy(alpha = 0f),
                     0.74f to ground.copy(alpha = 0.78f), 1f to ground,
                 ),
             ),
@@ -341,43 +342,23 @@ private class ShopSizes(val scale: Float, val room: Dp, private val cell: Float)
 
 private val TagGreen = Color(0xFF0D6B34)
 private val TagBlue = Color(0xFF0053A6)
-private val TagGrey = Color(0xFF4C5A68)
 
-/** A game of the shop: its box on the plank, and the paper tag hung from the plank's edge. */
+/** A game of the shop: its box on a lit shelf, and its paper tag under the plank. */
 @Composable
 private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, sizes: ShopSizes, across: Dp, focused: Boolean, onClick: () -> Unit) {
     LaunchedEffect(entry.key, viewModel.storeArtKnown) { viewModel.wantBox(entry) }
     val tag = storeTag(viewModel, entry)
-    Box(Modifier.fillMaxWidth().clickable(onClickLabel = entry.name, onClick = onClick)) {
-        // the plank runs on to the wall, under the games after this one (each draws its own part over it)
-        Box(
-            Modifier.fillMaxWidth().padding(top = sizes.room + 8.dp).height(PlankFace + PlankEdge + 24.dp)
-                .layout { measurable, constraints ->
-                    val p = measurable.measure(constraints.copy(minWidth = across.roundToPx(), maxWidth = across.roundToPx()))
-                    layout(constraints.maxWidth, p.height) { p.place(0, 0) }
-                }.plank(),
-        )
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.height(sizes.room), contentAlignment = Alignment.BottomCenter) {
-                ShopBox(viewModel, entry, sizes.scale, Modifier.shelfMark({ if (focused) 1f else 0f }, 3.dp))
-            }
-            Column(
-                Modifier.padding(top = 13.dp, start = 6.dp, end = 6.dp).fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(ShelfRoom.Paper)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    entry.name, color = ShelfRoom.Ink, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    // (a short name stands in the middle of two lines' room: the tags of a shelf are all as tall)
-                    modifier = Modifier.heightIn(min = with(LocalDensity.current) { 32.sp.toDp() }).wrapContentHeight(Alignment.CenterVertically),
-                )
-                Text(
-                    stateWord(viewModel, entry), color = if (tag == null) TagGrey else if (tag.filled) TagGreen else TagBlue,
-                    fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+    Column(
+        Modifier.fillMaxWidth().gridShelf(across, stand = LampRoom + sizes.room - StandIn, at = entry.key.hashCode()).clickable(onClickLabel = entry.name, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(LampRoom + sizes.room), contentAlignment = Alignment.BottomCenter) {
+            ShopBox(viewModel, entry, sizes.scale, Modifier.shelfMark({ if (focused) 1f else 0f }, 3.dp))
         }
+        PaperTag(
+            entry.name, stateWord(viewModel, entry), if (tag == null) ShelfRoom.InkSoft else if (tag.filled) TagGreen else TagBlue,
+            Modifier.padding(start = 6.dp, end = 6.dp, top = Plank - StandIn + 11.dp, bottom = UnderPlank).fillMaxWidth(),
+        )
     }
 }
 

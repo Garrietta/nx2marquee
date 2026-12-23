@@ -1,9 +1,13 @@
 package com.nx.android.feature.look
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -21,11 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -42,10 +48,14 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.ShelfMedia
 import com.nx.android.domain.look.ShelfMedias
 import com.nx.android.domain.catalog.GameItem
+import com.nx.android.feature.games.GamesViewModel
+import com.nx.android.feature.switch2.Face
 import com.nx.android.feature.switch2.RecentPlays
+import com.nx.android.feature.switch2.rememberFace
 import com.nx.android.feature.switch2.switchTap
 
 /** The system a game is for, by the catalog's id ("android" for an app). */
@@ -66,22 +76,30 @@ internal fun systemNameOf(item: GameItem): String = when (item) {
 
 internal fun mediaOf(item: GameItem): ShelfMedia = ShelfMedias.tinted(ShelfMedias.of(systemIdOf(item), systemNameOf(item)), item.title)
 
+/** A system's own colour, for white words: its boxes' where they are dark enough, a slate for the systems with white ones. */
+internal fun systemColor(item: GameItem): Color {
+    val media = ShelfMedias.of(systemIdOf(item), systemNameOf(item))
+    return if (media.ink == LookColors.WHITE) Color(media.color) else Color(0xFF5B6470)
+}
+
+/** When a game was last played ("Played 2 hours ago"); null for one that was not. */
+@Composable
+internal fun playedLine(item: GameItem): String? {
+    val at = RecentPlays.playedAt(LocalContext.current, item.key) ?: return null
+    val now = System.currentTimeMillis()
+    return if (now - at < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.look_played_now)
+    else stringResource(
+        R.string.home_played,
+        DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
+    )
+}
+
 /** The line under a game's name: its system, and when it was last played ("Nintendo DS · Played 2 hours ago"). */
 @Composable
 internal fun gameLine(item: GameItem): String {
-    val ctx = LocalContext.current
-    val played = RecentPlays.playedAt(ctx, item.key)?.let { at ->
-        val now = System.currentTimeMillis()
-        if (now - at < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.look_played_now)
-        else stringResource(
-            R.string.home_played,
-            DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
-        )
-    }
-    val system = systemNameOf(item)
     // a port of an Android build says so: it is not the ROM
     val port = if (item is GameItem.Ported) stringResource(R.string.look_android_port) else null
-    return listOfNotNull(system, port, played).joinToString(" · ")
+    return listOfNotNull(systemNameOf(item), port, playedLine(item)).joinToString(" \u00b7 ")
 }
 
 /**
@@ -126,13 +144,13 @@ internal fun MainButton(
             .clickable(role = Role.Button) { view.switchTap(); onClick() }
             .padding(start = if (icon != null) 22.dp else 26.dp, end = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(26.dp), tint = ink)
             Spacer(Modifier.width(6.dp))
         }
-        Text(label, color = ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, color = ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 
@@ -151,21 +169,61 @@ internal fun OptionsButton(ground: Color, shape: Shape, size: Dp, onClick: () ->
     ) { Icon(Icons.Filled.MoreHoriz, label, Modifier.size(26.dp), tint = Color.White) }
 }
 
+/** The washes made so far, for as long as their picture is there. */
+private val washes = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, ImageBitmap>())
+
 /**
  * A picture shrunk to a few pixels and drawn large again: a soft wash of its colours, for the price of none (a real
  * blur is work on every frame, and Android 11 has none).
  */
-internal fun washOf(image: ImageBitmap): ImageBitmap? = runCatching {
+internal fun washOf(image: ImageBitmap): ImageBitmap? = washes[image] ?: runCatching {
     val tiny = android.graphics.Bitmap.createScaledBitmap(com.nx.android.core.image.readable(image.asAndroidBitmap()), 7, 9, true)
     android.graphics.Bitmap.createScaledBitmap(tiny, 70, 90, true).asImageBitmap()
-}.getOrNull()
+}.getOrNull()?.also { washes[image] = it }
 
 /** [washOf] made off the main thread; null until it is there. */
 @Composable
 internal fun rememberWash(image: ImageBitmap): ImageBitmap? {
-    val wash by androidx.compose.runtime.produceState<ImageBitmap?>(null, image) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { washOf(image) }
+    val wash by androidx.compose.runtime.produceState(washes[image], image) {
+        value = washes[image] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { washOf(image) }
     }
     return wash
 }
 
+/**
+ * A picture in a frame [shape] wide for its height: it fills the frame when their shapes are close, and stands whole on a
+ * wash of its own colours when they are not. A name on a cover is never cut.
+ */
+@Composable
+internal fun BoxScope.WholePicture(image: ImageBitmap, shape: Float) {
+    val over = image.width.toFloat() / image.height / shape
+    if (over in 0.85f..1.18f) {
+        Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+        return
+    }
+    rememberWash(image)?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.2f)))
+    Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+}
+
+/** What a game's cover shows in a frame [w] by [h]: its art, its app's icon, or its name on its system's colour. */
+@Composable
+internal fun BoxScope.CoverFace(viewModel: GamesViewModel, item: GameItem, w: Dp, h: Dp) {
+    when (val f = rememberFace(viewModel, item)) {
+        is Face.Art -> WholePicture(f.image, w / h)
+        is Face.AppIcon -> WholePicture(f.image, w / h)
+        Face.Words -> Column(
+            Modifier.matchParentSize().background(Color(mediaOf(item).color)).padding(minOf(w, h) * 0.09f),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val ink = Color(mediaOf(item).ink)
+            val size = (minOf(w, h).value / 7.2f).coerceIn(10f, 17f)
+            Text(
+                item.title, color = ink, fontSize = size.sp, lineHeight = (size * 1.14f).sp, fontWeight = FontWeight.Bold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            Text(mediaOf(item).code, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+        Face.Blank -> {}
+    }
+}

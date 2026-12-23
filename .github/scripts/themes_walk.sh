@@ -12,6 +12,7 @@ shot() { shoot "$as-$1"; }
 folded() { adb shell wm density 320; adb shell wm size 950x1502; sleep "${1:-6}"; }
 unfolded() { adb shell wm density 320; adb shell wm size 1864x1408; sleep "${1:-6}"; }
 upright() { adb shell wm density 320; adb shell wm size 1408x1864; sleep "${1:-6}"; }
+sideways() { adb shell wm density 320; adb shell wm size 1502x950; sleep "${1:-6}"; }
 back() { adb shell input keyevent BACK; sleep "${1:-2}"; }
 look() { $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
 up() { adb shell input swipe 475 1050 475 $((1050 - ${1:-560})) 260; sleep 3; }
@@ -44,6 +45,7 @@ unfolded; shot sp10-inner
 tap Ports; sleep 10; shot sp11-inner-ports
 tap Library; sleep 4; shot sp12-inner-library; tap Home; sleep 2
 upright; shot sp13-inner-upright
+sideways; shot sp14-sideways
 folded
 
 echo "== shelf"
@@ -52,7 +54,8 @@ adb shell input tap 620 520; sleep 4; shot sh2-picked
 up; shot sh3-down
 adb shell input swipe 475 500 475 1300 200; sleep 2
 tap Options; sleep 3; shot sh4-options; back
-tap "Recently played"; sleep 3; shot sh5-recent; tap "By console"; sleep 1
+tap "By console"; sleep 2; shot sh5-orders; tap "Recently played"; sleep 3; shot sh5-recent
+tap "Recently played"; sleep 2; tap "By console"; sleep 1
 tap Shop; sleep 12; shot sh6-shop
 up; shot sh7-shop-down
 tap Workshop; sleep 4; shot sh8-workshop
@@ -61,7 +64,9 @@ unfolded; shot sh10-inner
 adb shell input swipe 700 1000 700 500 260; sleep 3; shot sh11-inner-down
 tap Shop; sleep 8; shot sh12-inner-shop; tap Shelf; sleep 2
 upright; shot sh13-inner-upright
+sideways; shot sh14-sideways
 folded
+tap Search; sleep 5; shot sh15-library; back; sleep 1; tap Shelf; sleep 2
 
 echo "== switch 2"
 look switch2 10; shot sw1-home
@@ -70,11 +75,19 @@ tap Options; sleep 3; shot sw3-options; back
 tap Ports; sleep 10; shot sw4-ports; back
 tap Builds; sleep 4; shot sw5-builds; back
 tap Settings; sleep 4; shot sw6-settings; back
+tap "Search your games"; sleep 5; shot sw6-search; back; sleep 1; back 1
+sideways; shot sw7-sideways
 unfolded; shot sw7-inner
 tap Ports; sleep 8; shot sw8-inner-ports; back
 adb shell cmd uimode night yes; sleep 4; shot sw9-inner-dark
 folded; shot sw10-dark
 adb shell cmd uimode night no; sleep 2
+
+echo "== the launch, in each look"
+for l in spotlight shelf switch2; do
+  look $l 8; tap Play; sleep 1; shot "go-$l"; sleep 6
+  adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 8
+done
 echo "-- crashes:"; adb logcat -d -b crash | tail -120
 adb shell pidof $pkg || echo "the app is not running"
 adb shell wm size reset; adb shell wm density reset

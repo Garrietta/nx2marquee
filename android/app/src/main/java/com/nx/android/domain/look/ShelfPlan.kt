@@ -123,9 +123,15 @@ data class ShelfGame(val index: Int, val box: BoxSize)
 /** A run of games that belong together (a console, a letter), before they are put on shelves. */
 data class ShelfGroup(val label: String, val games: List<ShelfGame>, val spinesOnly: Boolean = false)
 
-/** A group's games on one shelf, [width] dp wide together; [count] is the whole group's, 0 on the shelves it runs on to. */
-data class ShelfRun(val label: String, val count: Int, val pose: ShelfPose, val boxes: List<ShelfGame>, val width: Float) {
+/**
+ * A group's games on one shelf, [width] dp wide together: the first [fronts] of them stand front out, the others spine out.
+ * [count] is the whole group's, 0 on the shelves it runs on to.
+ */
+data class ShelfRun(val label: String, val count: Int, val boxes: List<ShelfGame>, val fronts: Int, val width: Float) {
     val games: List<Int> get() = boxes.map { it.index }
+
+    /** How the box at [at] in the run stands. */
+    fun pose(at: Int): ShelfPose = if (at < fronts) ShelfPose.FRONT else ShelfPose.SPINE
 }
 
 /** One shelf: the runs that stand on it, left to right. */
@@ -137,41 +143,34 @@ data class ShelfRow(val runs: List<ShelfRun>) {
 }
 
 /** What the plan counts with: every box at one [scale] (dp a millimetre), and the room between them in dp. */
-data class ShelfSizes(val scale: Float = 1.15f, val spineGap: Float = 2f, val frontGap: Float = 14f, val groupGap: Float = 22f) {
+data class ShelfSizes(val scale: Float = 0.96f, val spineGap: Float = 2.5f, val frontGap: Float = 12f, val groupGap: Float = 26f) {
     fun item(pose: ShelfPose, box: BoxSize): Float = scale * if (pose == ShelfPose.SPINE) box.depth else box.across
+
+    /** The room kept after a box: more after one that shows its front. */
     fun gap(pose: ShelfPose): Float = if (pose == ShelfPose.SPINE) spineGap else frontGap
-    fun run(pose: ShelfPose, games: List<ShelfGame>): Float =
-        if (games.isEmpty()) 0f else games.sumOf { item(pose, it.box).toDouble() }.toFloat() + (games.size - 1) * gap(pose)
+
+    /** How wide [games] stand together, the first [fronts] of them front out. */
+    fun run(games: List<ShelfGame>, fronts: Int): Float {
+        var w = 0f
+        for ((i, g) in games.withIndex()) {
+            val pose = if (i < fronts) ShelfPose.FRONT else ShelfPose.SPINE
+            w += item(pose, g.box) + if (i < games.lastIndex) gap(pose) else 0f
+        }
+        return w
+    }
 }
 
 /**
- * Puts the groups on shelves as wide as the screen, in order. A small group shows its fronts, a large one its spines,
- * so a hundred games take a few shelves and three take one. Small groups share a shelf; a group too long for one runs
- * on to the next.
+ * Puts the groups on shelves as wide as the screen, in order. A group stands together: its first game (the last one
+ * played) with its front out and the others spine out, so a hundred games take a few shelves. Small groups share a
+ * shelf, a group too long for one runs on to the next, and what room is left over on a shelf turns more of its games to
+ * their fronts: no shelf is half empty while a game on it could show itself.
  */
 object ShelfPlan {
 
-    /** Fronts out while they take two shelves at most. */
-    fun poseOf(group: ShelfGroup, width: Float, sizes: ShelfSizes = ShelfSizes()): ShelfPose =
-        if (group.spinesOnly || group.games.isEmpty() || shelves(ShelfPose.FRONT, group.games, width, sizes).size > 2) ShelfPose.SPINE else ShelfPose.FRONT
-
-    /** [games] in shelves of [width], each as full as it gets. */
-    private fun shelves(pose: ShelfPose, games: List<ShelfGame>, width: Float, sizes: ShelfSizes): List<List<ShelfGame>> {
-        val out = ArrayList<List<ShelfGame>>()
-        var now = ArrayList<ShelfGame>()
-        var used = 0f
-        for (g in games) {
-            val w = sizes.item(pose, g.box)
-            if (now.isNotEmpty() && used + sizes.gap(pose) + w > width) {
-                out += now
-                now = ArrayList()
-                used = 0f
-            }
-            used += w + if (now.isEmpty()) 0f else sizes.gap(pose)
-            now += g
-        }
-        if (now.isNotEmpty()) out += now
-        return out
+    /** A run while its shelf is still being filled. */
+    private class Open(val label: String, val count: Int, val boxes: List<ShelfGame>, var fronts: Int, val turns: Boolean, val least: Float, sizes: ShelfSizes) {
+        var width = maxOf(sizes.run(boxes, fronts), least)
     }
 
     /** @param labelWidth how wide a run's label is, at least: a run of one spine still has room for its name */
@@ -182,35 +181,61 @@ object ShelfPlan {
         labelWidth: (ShelfGroup) -> Float = { 0f },
     ): List<ShelfRow> {
         val rows = ArrayList<ShelfRow>()
-        var row = ArrayList<ShelfRun>()
+        var row = ArrayList<Open>()
         var used = 0f
         fun close() {
-            if (row.isNotEmpty()) rows += ShelfRow(row)
+            if (row.isNotEmpty()) {
+                turn(row, width - used, sizes)
+                rows += ShelfRow(row.map { ShelfRun(it.label, it.count, it.boxes, it.fronts, it.width) })
+            }
             row = ArrayList()
             used = 0f
         }
+        fun put(run: Open) {
+            used += run.width + if (row.isEmpty()) 0f else sizes.groupGap
+            row += run
+        }
         for (g in groups) {
             if (g.games.isEmpty()) continue
-            val pose = poseOf(g, width, sizes)
             val label = minOf(labelWidth(g), width)
-            val own = maxOf(sizes.run(pose, g.games), label)
-            if (own <= width || g.games.size == 1) {
-                if (row.isNotEmpty() && used + sizes.groupGap + own > width) close()
-                used += own + if (row.isEmpty()) 0f else sizes.groupGap
-                row += ShelfRun(g.label, g.games.size, pose, g.games, own)
-            } else {
-                // longer than a shelf: it starts on a shelf of its own and runs on
-                close()
-                shelves(pose, g.games, width, sizes).forEachIndexed { i, part ->
-                    if (i > 0) close()
-                    val w = sizes.run(pose, part).let { if (i == 0) maxOf(it, label) else it }
-                    row += ShelfRun(g.label, if (i == 0) g.games.size else 0, pose, part, w)
-                    used = w
-                }
+            val lead = if (g.spinesOnly) 0 else 1
+            val whole = Open(g.label, g.games.size, g.games, lead, !g.spinesOnly, label, sizes)
+            if (row.isNotEmpty() && used + sizes.groupGap + whole.width > width) close()
+            if (whole.width <= width || g.games.size == 1) {
+                put(whole)
+                continue
+            }
+            // longer than a shelf: it starts on a shelf of its own and runs on
+            var from = 0
+            while (from < g.games.size) {
+                if (from > 0) close()
+                val fronts = if (from == 0) lead else 0
+                var to = from + 1
+                while (to < g.games.size && sizes.run(g.games.subList(from, to + 1), fronts) <= width) to++
+                put(Open(g.label, if (from == 0) g.games.size else 0, g.games.subList(from, to), fronts, !g.spinesOnly, if (from == 0) label else 0f, sizes))
+                from = to
             }
         }
         close()
         return rows
+    }
+
+    /** Turns more games of a shelf to their fronts, one a run and round again, while there is [room] for them. */
+    private fun turn(row: List<Open>, room: Float, sizes: ShelfSizes) {
+        var left = room
+        var turned = true
+        while (turned) {
+            turned = false
+            for (run in row) {
+                if (!run.turns || run.fronts >= run.boxes.size) continue
+                val w = maxOf(sizes.run(run.boxes, run.fronts + 1), run.least)
+                if (w - run.width > left) continue
+                left -= w - run.width
+                run.width = w
+                run.fronts++
+                turned = true
+            }
+        }
     }
 
     /**
@@ -237,10 +262,10 @@ object ShelfPlan {
         var x = 0f
         for (run in row.runs) {
             var at = x
-            for (g in run.boxes) {
-                val w = sizes.item(run.pose, g.box)
+            for ((i, g) in run.boxes.withIndex()) {
+                val w = sizes.item(run.pose(i), g.box)
                 out += g.index to at + w / 2f
-                at += w + sizes.gap(run.pose)
+                at += w + sizes.gap(run.pose(i))
             }
             x += run.width + sizes.groupGap
         }

@@ -13,7 +13,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,10 +26,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,12 +60,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -72,15 +76,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,19 +103,13 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxLook
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.LookTint
-import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
-import com.nx.android.feature.switch2.ArtFace
-import com.nx.android.feature.switch2.Face
-import com.nx.android.feature.switch2.FocusFollower
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
-import com.nx.android.feature.switch2.TileSnapFling
-import com.nx.android.feature.switch2.anchorIndex
 import com.nx.android.feature.switch2.keyOf
-import com.nx.android.feature.switch2.rememberFace
 import com.nx.android.feature.switch2.switchStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -119,23 +121,44 @@ import kotlin.math.abs
 /** The long side the backdrop's picture is decoded at. */
 private const val BACKDROP_PX = 1600
 
-/** What fills the screen behind a game. */
+/** The light of the lamp over the stage. */
+private val Beam = Color(0xFFFFF7E0)
+
+/** What is on the stage behind a game's words. */
 private sealed interface Scene {
     /** Not known yet: the plain ground. */
     data object Empty : Scene
-    data class Art(val image: ImageBitmap, val wash: ImageBitmap?) : Scene
+
+    /** The game's cover: whole across the folded phone; elsewhere its box stands in the light, over [wash]. */
+    data class Cover(val image: ImageBitmap, val wash: ImageBitmap?) : Scene
+
+    /** Key art, which has no name or frame of its own: it fills the stage. */
+    data class Wide(val image: ImageBitmap) : Scene
     data class AppIcon(val image: ImageBitmap, val wash: ImageBitmap?) : Scene
+
     /** No picture at all: soft shapes in the look's own colours. */
     data object Plain : Scene
 }
 
+/** How the stage is set in this window. */
+private enum class Stage {
+    /** The folded phone: the art across the whole width, the words under it. */
+    FULL,
+
+    /** The unfolded phone held upright: the box in the light above the words. */
+    ABOVE,
+
+    /** Wider than tall: the words on the left, the box in the light on the right. */
+    BESIDE,
+}
+
 /**
- * The Spotlight home: the focused game's art fills the screen and gives the page its colours, its name is set large
- * over it with Play and its options, and every game stands in one strip of square tiles at the foot.
+ * The Spotlight home: the focused game on a lit stage. Its art is shown whole and bright, the page takes its colours, and
+ * under it stand its name, Play as wide as a thumb needs, its options, and every game in one strip of covers.
  *
- * The strip moves a tile at a time, like the Switch 2 look's rail: the tile at its leading edge is the focused one.
- * A swipe over the art (up and down, or sideways) goes to the next game or the one before; a tap on the focused tile
- * plays it, on another brings it forward; a long press opens a game's options.
+ * The strip moves a cover at a time: the one at its leading edge is the focused one, lit and a little larger. A swipe over
+ * the art (up and down, or sideways) goes to the next game or the one before; a tap on the focused cover plays it, on
+ * another brings it forward; a long press opens a game's options.
  *
  * @param tinting the app takes this home's colours (not while the Ports page has it in its own game's)
  * @param wideArt a wide picture for a game that has one (a port's or a Switch game's key art), else its cover is used
@@ -163,13 +186,16 @@ fun SpotlightHome(
             onFocusChange(to)
         }
     }
+    val open = { e: RecentPlays.RailEntry? ->
+        when (e) {
+            is RecentPlays.RailEntry.Game -> onLaunch(e.item)
+            RecentPlays.RailEntry.AllPorts -> onOpenPorts()
+            null -> {}
+        }
+    }
     OnNavKey(enabled = railFocused) { key ->
         when (key) {
-            NavKey.Confirm -> when (entry) {
-                is RecentPlays.RailEntry.Game -> onLaunch(entry.item)
-                RecentPlays.RailEntry.AllPorts -> onOpenPorts()
-                null -> {}
-            }
+            NavKey.Confirm -> open(entry)
             NavKey.Menu -> if (entry is RecentPlays.RailEntry.Game) viewModel.optionsKey = entry.item.key
             else -> {}
         }
@@ -181,22 +207,31 @@ fun SpotlightHome(
         val shell = LocalShellInsets.current
         val direction = LocalLayoutDirection.current
         val side = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues().calculateStartPadding(direction)
-        val lead = side + if (layout.widthDp < 600f) 24.dp else 36.dp
-        val short = layout.short
-        val tile = when {
-            short -> 68.dp
-            layout.widthDp < 600f -> 84.dp
-            else -> 104.dp
+        val stage = when {
+            !lookWide(layout) -> Stage.FULL
+            maxWidth > maxHeight * 0.92f -> Stage.BESIDE
+            else -> Stage.ABOVE
         }
-        val wide = maxWidth > maxHeight * 0.92f
-        val room = (maxWidth - lead - 24.dp).coerceAtMost(if (wide) maxWidth * 0.56f else 620.dp)
+        val lead = side + if (stage == Stage.FULL) 22.dp else 36.dp
+        val short = layout.short
+        val cover = if (short) 66.dp else if (stage == Stage.FULL) 86.dp else 104.dp
+        val foot = shell.bottom + stripHeight(cover)
 
         // the backdrop follows a game the player has settled on, so a quick run along the strip is not a flicker of art
         val settled by produceState(entry, entry) {
             if (value != entry) delay(130)
             value = entry
         }
-        Backdrop(viewModel, (settled as? RecentPlays.RailEntry.Game)?.item, wideArt, wide, tinting, ground = { ground })
+        // where the words begin, about: the art is bright down to there
+        val words = foot + (if (short) 150.dp else 190.dp)
+        Backdrop(viewModel, (settled as? RecentPlays.RailEntry.Game)?.item, wideArt, stage, maxHeight - words, tinting, ground = { ground })
+        if (stage != Stage.FULL) OnStage(
+            viewModel, (settled as? RecentPlays.RailEntry.Game)?.item, wideArt, onLaunch,
+            // it stands on the strip's edge, or over the words
+            if (stage == Stage.BESIDE) Modifier.align(Alignment.BottomEnd).padding(bottom = foot + 4.dp, end = 28.dp).fillMaxWidth(0.45f)
+            else Modifier.align(Alignment.TopCenter).padding(top = shell.top + 26.dp).fillMaxWidth(0.8f),
+            tall = if (stage == Stage.BESIDE) maxHeight - foot - shell.top - (if (short) 6.dp else 34.dp) else maxHeight - words - shell.top - 60.dp,
+        )
 
         Column(Modifier.fillMaxSize().padding(top = shell.top, bottom = shell.bottom)) {
             Box(
@@ -225,128 +260,152 @@ fun SpotlightHome(
                         (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 14 }) togetherWith fadeOut(tween(110))
                     },
                     label = "spotlightWords",
-                ) { shown ->
-                    Words(viewModel, shown, lead, room, short, onLaunch, onOpenPorts)
-                }
+                ) { shown -> Words(viewModel, shown, stage, lead, open = { open(shown) }) }
             }
-            Spacer(Modifier.height(if (short) 10.dp else 18.dp))
-            Strip(viewModel, entries, focusIdx, tile, lead, onFocusChange, onLaunch, onOpenPorts)
+            Strip(viewModel, entries, focusIdx, cover, lead, onFocusChange, open)
         }
     }
 }
+
+/** The strip's height: the covers, the focused one's growth, and the room over and under them. */
+private fun stripHeight(cover: Dp): Dp = cover * GROWTH + if (cover < 80.dp) 22.dp else 36.dp
+
+/** How much larger the focused cover is. */
+private const val GROWTH = 1.13f
 
 /** The focused game's name, what it is, Play and its options. */
 @Composable
-private fun Words(
-    viewModel: GamesViewModel,
-    entry: RecentPlays.RailEntry?,
-    lead: Dp,
-    room: Dp,
-    short: Boolean,
-    onLaunch: (GameItem) -> Unit,
-    onOpenPorts: () -> Unit,
-) {
-    val narrow = LocalWindowLayout.current.widthDp < 600f
+private fun Words(viewModel: GamesViewModel, entry: RecentPlays.RailEntry?, stage: Stage, lead: Dp, open: () -> Unit) {
+    val layout = LocalWindowLayout.current
+    val short = layout.short
+    val full = stage == Stage.FULL
     val tint = NxLook.tint
-    Column(Modifier.padding(start = lead).width(room), verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 12.dp)) {
-        val title: String
-        val line: String
-        when (entry) {
-            is RecentPlays.RailEntry.Game -> { title = entry.item.title; line = gameLine(entry.item) }
-            RecentPlays.RailEntry.AllPorts -> { title = stringResource(R.string.home_all_ports); line = stringResource(R.string.home_all_ports_note) }
-            null -> return@Column
-        }
+    val item = (entry as? RecentPlays.RailEntry.Game)?.item
+    if (entry == null) return
+    val title = item?.title ?: stringResource(R.string.home_all_ports)
+    val line = item?.let { gameLine(it) } ?: stringResource(R.string.home_all_ports_note)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = if (full) maxWidth - lead * 2 else maxWidth * (if (stage == Stage.BESIDE) 0.5f else 0.74f) - lead
         // soft shadows under the words: the art behind them is whatever the game's is
         val shade = Shadow(Color(tint.ground).copy(alpha = 0.7f), Offset(0f, 2f), 18f)
-        FitTitle(
-            title, max = if (short) 36 else if (narrow) 46 else 66, min = if (short) 22 else 28, lines = if (short) 1 else 2, width = room,
-            style = TextStyle(shadow = shade),
-        )
-        Text(
-            line, color = Color.White.copy(alpha = 0.92f), fontSize = if (narrow) 15.sp else 17.sp, fontWeight = FontWeight.Medium,
-            maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = shade),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val h = if (short) 48.dp else 56.dp
-            when (entry) {
-                is RecentPlays.RailEntry.Game -> {
-                    val item = entry.item
-                    val built = item is GameItem.Built
-                    MainButton(
-                        if (built) Icons.Filled.GridView else Icons.Filled.PlayArrow,
-                        stringResource(if (built) R.string.home_open else R.string.games_play),
-                        Color.White, Color(tint.ground), RoundedCornerShape(50), h,
-                    ) { onLaunch(item) }
-                    OptionsButton(Color(tint.raised).copy(alpha = 0.86f), CircleShape, h) { viewModel.optionsKey = item.key }
-                }
-                RecentPlays.RailEntry.AllPorts -> MainButton(
-                    Icons.Filled.GridView, stringResource(R.string.home_open), Color.White, Color(tint.ground), RoundedCornerShape(50), h,
-                ) { onOpenPorts() }
-                null -> {}
+        Column(Modifier.padding(start = lead).width(room)) {
+            FitTitle(
+                title, max = if (short) 32 else if (full) 34 else 52, min = if (short) 22 else 26, lines = if (short) 1 else 2, width = room,
+                style = TextStyle(shadow = shade),
+            )
+            Text(
+                line, color = Color.White.copy(alpha = 0.9f), fontSize = if (full) 15.5.sp else 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
+                maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = shade), modifier = Modifier.padding(top = 5.dp),
+            )
+            // what the game is, where there is room to read it
+            val about = item?.let { viewModel.infoOf(it)?.synopsis }?.takeIf { !full && !short && it.isNotBlank() }
+            if (about != null) Text(
+                about, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = LocalTextStyle.current.copy(shadow = shade), modifier = Modifier.padding(top = 10.dp).width(minOf(room, 440.dp)),
+            )
+            Row(
+                Modifier.padding(top = if (short) 10.dp else 16.dp).then(if (full) Modifier.fillMaxWidth() else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val h = if (short) 48.dp else 60.dp
+                val opens = item == null || item is GameItem.Built
+                MainButton(
+                    if (opens) Icons.Filled.GridView else Icons.Filled.PlayArrow, stringResource(if (opens) R.string.home_open else R.string.games_play),
+                    Color.White, Color(tint.ground), CircleShape, h, if (full) Modifier.weight(1f) else Modifier.width(if (short) 180.dp else 300.dp), open,
+                )
+                if (item != null) OptionsButton(Color.White.copy(alpha = 0.18f), CircleShape, h) { viewModel.optionsKey = item.key }
             }
         }
     }
 }
 
-/** Every game as a square tile; the one at the leading edge is the focused one. */
+// ---- the strip ----------------------------------------------------------------------------------------------
+
+/** The shape a game's cover has in the strip: its box's front, square for an app that has only its icon. */
+private fun coverShape(viewModel: GamesViewModel, item: GameItem?): Float = when {
+    item == null -> 1f
+    item is GameItem.App || item is GameItem.Ported -> if (viewModel.infoOf(item)?.art == null) 1f else frontShape(item)
+    else -> frontShape(item)
+}
+
+private fun frontShape(item: GameItem): Float = mediaOf(item).box.let { (it.width / it.height).coerceIn(0.6f, 1.45f) }
+
+/** Every game as its cover, all as tall; the one at the leading edge is the focused one. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Strip(
     viewModel: GamesViewModel,
     entries: List<RecentPlays.RailEntry>,
     focusIdx: Int,
-    tile: Dp,
+    cover: Dp,
     lead: Dp,
     onFocusChange: (Int) -> Unit,
-    onLaunch: (GameItem) -> Unit,
-    onOpenPorts: () -> Unit,
+    open: (RecentPlays.RailEntry?) -> Unit,
 ) {
     val view = LocalView.current
-    val density = LocalDensity.current
-    val gap = 14.dp
     val state = rememberSaveable(saver = LazyListState.Saver) { LazyListState(focusIdx) }
-    val flinging = remember { mutableStateOf(false) }
     val dragged = state.interactionSource.collectIsDraggedAsState()
-    val flick = with(density) { 400.dp.toPx() }
-    val fling = remember(state, flick) { TileSnapFling(state, flick, maxTiles = 6, flinging = flinging) }
+    val snap = rememberSnapFlingBehavior(state, SnapPosition.Start)
+    val fling = remember(snap) { WatchedFling(snap) }
     val onFocus by rememberUpdatedState(onFocusChange)
+    // while the hand (or its fling) moves the strip the focus follows it, not the other way
+    val led = { dragged.value || fling.running }
     LaunchedEffect(state) {
-        var before = state.anchorIndex()
-        snapshotFlow { state.anchorIndex() }.distinctUntilChanged().drop(1).collect { index ->
-            if (dragged.value || flinging.value) {
+        var before = state.leading()
+        snapshotFlow { state.leading() }.distinctUntilChanged().drop(1).collect { index ->
+            if (led()) {
                 view.switchStep(forward = index > before, vertical = false)
                 onFocus(index)
             }
             before = index
         }
     }
-    val step = with(density) { (tile + gap).toPx() }
-    FocusFollower(state, focusIdx, entries.size, step) { dragged.value || flinging.value }
+    LaunchedEffect(state, focusIdx, entries.size) {
+        // (a frame later: a launched game has just moved to the front)
+        withFrameNanos { }
+        if (!led()) state.leadTo(focusIdx)
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val glow = Color(NxLook.tint.glow)
         LazyRow(
             state = state,
-            modifier = Modifier.fillMaxWidth().height(tile + 16.dp),
-            contentPadding = PaddingValues(start = lead, end = (maxWidth - lead - tile).coerceAtLeast(lead), top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(gap),
+            modifier = Modifier.fillMaxWidth().height(stripHeight(cover)),
+            contentPadding = PaddingValues(start = lead, end = (maxWidth - lead - cover).coerceAtLeast(lead), bottom = if (cover < 80.dp) 8.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Bottom,
             flingBehavior = fling,
         ) {
             itemsIndexed(entries, key = { _, e -> keyOf(e) }) { index, entry ->
                 val focused = index == focusIdx
-                val on by animateFloatAsState(if (focused) 1f else 0f, tween(170), label = "tile")
-                val corner = tile * 0.21f
+                val on by animateFloatAsState(if (focused) 1f else 0f, tween(200, easing = FastOutSlowInEasing), label = "cover")
                 val item = (entry as? RecentPlays.RailEntry.Game)?.item
                 val name = item?.title ?: stringResource(R.string.home_all_ports)
+                val width = cover * coverShape(viewModel, item)
+                val corner = 6.dp
                 Box(
                     Modifier
-                        .size(tile)
-                        .graphicsLayer { val s = 0.92f + 0.08f * on; scaleX = s; scaleY = s }
-                        // the ring stands off the tile, all the way round
-                        .drawBehind {
-                            if (on > 0.01f) {
-                                val out = 4.5.dp.toPx()
+                        .size(width, cover)
+                        .graphicsLayer {
+                            val s = 1f + (GROWTH - 1f) * on
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                        // lit: a glow of the game's own colour round it, and a white line
+                        .drawWithCache {
+                            val r = 30.dp.toPx()
+                            val light = softLight(
+                                size.width / 2, size.height / 2, size.width / 2 + r, size.height / 2 + r,
+                                0f to glow.copy(alpha = 0.7f), 0.55f to glow.copy(alpha = 0.42f), 1f to glow.copy(alpha = 0f),
+                            )
+                            val line = 2.2.dp.toPx()
+                            val round = corner.toPx()
+                            onDrawBehind {
+                                if (on < 0.01f) return@onDrawBehind
+                                drawRect(light, Offset(-r, -r), Size(size.width + r * 2, size.height + r * 2), alpha = on)
                                 drawRoundRect(
-                                    Color.White.copy(alpha = on), Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2),
-                                    CornerRadius(corner.toPx() + out), style = Stroke(3.dp.toPx()),
+                                    Color.White.copy(alpha = on), Offset(-line * 0.9f, -line * 0.9f), Size(size.width + line * 1.8f, size.height + line * 1.8f),
+                                    CornerRadius(round + line), style = Stroke(line),
                                 )
                             }
                         }
@@ -356,55 +415,70 @@ private fun Strip(
                             onClickLabel = name,
                             onLongClickLabel = stringResource(R.string.home_options),
                             onLongClick = item?.let { { onFocusChange(index); viewModel.optionsKey = it.key } },
-                            onClick = {
-                                if (!focused) onFocusChange(index) else if (item != null) onLaunch(item) else onOpenPorts()
-                            },
-                        ),
+                            onClick = { if (focused) open(entry) else onFocusChange(index) },
+                        )
+                        .semantics { contentDescription = name },
                 ) {
-                    if (item != null) TileFace(viewModel, item, tile)
-                    else Icon(Icons.Filled.GridView, name, Modifier.align(Alignment.Center).size(tile * 0.4f), tint = Color.White)
-                    // the others stand back a little
-                    if (on < 1f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - on }.background(Color(NxLook.tint.ground).copy(alpha = 0.24f)))
+                    if (item != null) CoverFace(viewModel, item, width, cover)
+                    else Icon(Icons.Filled.GridView, null, Modifier.align(Alignment.Center).size(cover * 0.4f), tint = Color.White)
+                    // the others stand back, out of the light
+                    Box(Modifier.fillMaxSize().drawBehind { if (on < 1f) drawRect(Color.Black.copy(alpha = 0.34f * (1f - on))) })
                 }
             }
         }
     }
 }
 
-/** A square tile's face: the cover cropped to its upper middle, the app's icon, or the game's name. */
-@Composable
-internal fun androidx.compose.foundation.layout.BoxScope.TileFace(viewModel: GamesViewModel, item: GameItem, tile: Dp) {
-    when (val f = rememberFace(viewModel, item)) {
-        is Face.Art -> ArtFace(f.image, 0.dp, icons = true)
-        is Face.AppIcon -> Image(f.image, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-        Face.Words -> Column(
-            Modifier.fillMaxSize().background(Color(mediaOf(item).color)).padding(tile * 0.09f),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val ink = Color(mediaOf(item).ink)
-            Text(
-                item.title, color = ink, fontSize = (tile.value / 7.2f).coerceIn(10f, 16f).sp, lineHeight = (tile.value / 6.3f).coerceIn(11.5f, 18f).sp,
-                fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            Text(mediaOf(item).code, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+/** A fling that says whether it is still running. */
+private class WatchedFling(private val of: FlingBehavior) : FlingBehavior {
+    var running = false
+        private set
+
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        running = true
+        try {
+            return with(of) { performFling(initialVelocity) }
+        } finally {
+            running = false
         }
-        Face.Blank -> {}
     }
 }
 
+/** The cover closest to the strip's leading edge (they are not all as wide). */
+private fun LazyListState.leading(): Int = layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset) }?.index ?: firstVisibleItemIndex
+
+/** Brings the cover at [index] to the leading edge: in one move when it is in sight, by the list's own way when it is not. */
+private suspend fun LazyListState.leadTo(index: Int) {
+    repeat(2) {
+        val shown = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        if (shown == null) animateScrollToItem(index)
+        else if (abs(shown.offset) > 1) animateScrollBy(shown.offset.toFloat(), tween(300, easing = FastOutSlowInEasing))
+        else return
+    }
+}
+
+// ---- the stage ----------------------------------------------------------------------------------------------
+
+/** The picture a game's stage is set with, and whether it is key art. */
+private fun stageArt(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?): Pair<String?, Boolean> {
+    if (item == null) return null to false
+    val wide = wideArt(item)
+    return if (wide != null) wide to true else viewModel.infoOf(item)?.art to false
+}
+
 /**
- * The art behind everything. Wide art fills the window; a cover is tall, so on a wide window it stands whole at the
- * right, its left edge melting into a wash of its own colours, and on a narrow one it fills the width. The page's
- * ground rises over its foot, where the words and the strip are.
+ * What is behind everything: key art over the whole stage; on the folded phone a cover whole across the width, its edges
+ * melting into a wash of its own colours; elsewhere that wash, for the box that stands on it. The lamp's light is over
+ * it, and the page's ground rises from the foot to where the words are.
+ *
+ * @param clear how far down the art is bright: the words begin there
  */
 @Composable
-private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, wide: Boolean, tinting: Boolean, ground: () -> Color) {
-    val path = item?.let { wideArt(it) } ?: item?.let { viewModel.infoOf(it)?.art }
-    val pkg = when (item) {
-        is GameItem.App -> item.game.packageName
-        is GameItem.Ported -> item.packageName
-        else -> null
-    }
+private fun Backdrop(
+    viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, stage: Stage, clear: Dp, tinting: Boolean, ground: () -> Color,
+) {
+    val (path, isWide) = stageArt(viewModel, item, wideArt)
+    val pkg = item?.packageName?.takeIf { item is GameItem.App || item is GameItem.Ported }
     val known = viewModel.artReady
     val key = Triple(item?.key, path, known)
     var own by remember { mutableStateOf<LookTint?>(null) }
@@ -413,17 +487,19 @@ private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameI
     val scene by produceState<Pair<Any, Scene>>(key to Scene.Empty, key) {
         val image = path?.let { cachedCover(it)?.takeIf { c -> maxOf(c.width, c.height) >= 900 } ?: loadCover(it, BACKDROP_PX) }
         val next: Scene = when {
-            image != null -> Scene.Art(image, withContext(Dispatchers.Default) { washOf(image) })
+            image != null && isWide -> Scene.Wide(image)
+            image != null -> Scene.Cover(image, withContext(Dispatchers.Default) { washOf(image) })
             pkg != null -> viewModel.apps.icon(pkg, 432)?.let { icon -> Scene.AppIcon(icon, withContext(Dispatchers.Default) { washOf(icon) }) } ?: Scene.Plain
             !known && item != null -> Scene.Empty
             else -> Scene.Plain
         }
         value = key to next
-        val source = when (next) { is Scene.Art -> next.image; is Scene.AppIcon -> next.image; else -> null }
+        val source = when (next) { is Scene.Cover -> next.image; is Scene.Wide -> next.image; is Scene.AppIcon -> next.image; else -> null }
         if (source != null || next == Scene.Plain) {
             own = source?.let { withContext(Dispatchers.Default) { samplePixels(it)?.let(LookColors::of) } } ?: LookColors.DEFAULT
         }
     }
+    val header = LocalShellInsets.current.top
     AnimatedContent(
         targetState = scene,
         contentKey = { it.first to it.second::class },
@@ -433,70 +509,137 @@ private fun Backdrop(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameI
     ) { (_, shown) ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             when (shown) {
-                is Scene.Art -> {
-                    val im = shown.image
-                    if (im.width >= im.height * 1.25f) {
-                        // the width of the window, over the upper part: the strip's part is the ground's anyway
+                is Scene.Wide -> Image(
+                    shown.image, null, Modifier.fillMaxWidth().fillMaxHeight(if (stage == Stage.BESIDE) 0.96f else 0.7f),
+                    contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
+                )
+                is Scene.Cover -> {
+                    Wash(shown.wash)
+                    if (stage == Stage.FULL) {
+                        // whole across the width from under the header; one taller than the stage runs on under the words
+                        val im = shown.image
+                        val top = (header - 14.dp).coerceAtLeast(0.dp)
+                        val tall = minOf(maxWidth * im.height / im.width, maxHeight * 0.68f)
                         Image(
-                            im, null, Modifier.fillMaxWidth().fillMaxHeight(if (wide) 0.94f else 0.76f),
-                            contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
-                        )
-                    } else {
-                        // a cover has its name at the top, where the header is: it starts under the header, its edges
-                        // melting into a wash of its own colours that goes on behind the header's words
-                        Wash(shown.wash, ground)
-                        val top = (LocalShellInsets.current.top - 30.dp).coerceAtLeast(0.dp)
-                        val melt = Modifier
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 46.dp.toPx()), blendMode = BlendMode.DstIn)
-                                if (wide) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.42f to Color.Black), blendMode = BlendMode.DstIn)
-                            }
-                        if (wide) Image(
-                            im, null,
-                            Modifier.align(Alignment.TopEnd).padding(top = top).fillMaxHeight()
-                                .aspectRatio(im.width.toFloat() / im.height, matchHeightConstraintsFirst = true).then(melt),
-                            contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
-                        ) else Image(
-                            im, null, Modifier.padding(top = top).fillMaxWidth().fillMaxHeight(0.74f).then(melt),
-                            contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.8f), filterQuality = FilterQuality.High,
+                            im, null, Modifier.padding(top = top).fillMaxWidth().height(tall).softEnds(top = 30.dp, bottom = 90.dp),
+                            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, filterQuality = FilterQuality.High,
                         )
                     }
                 }
                 is Scene.AppIcon -> {
-                    Wash(shown.wash, ground)
-                    val size = minOf(maxWidth, maxHeight) * 0.34f
-                    Image(
-                        shown.image, null,
-                        Modifier.align(BiasAlignment(if (wide) 0.55f else 0f, if (wide) -0.2f else -0.46f)).size(size).clip(RoundedCornerShape(size * 0.22f)),
-                        filterQuality = FilterQuality.High,
-                    )
+                    Wash(shown.wash)
+                    if (stage == Stage.FULL) {
+                        val size = maxWidth * 0.46f
+                        Image(
+                            shown.image, null,
+                            Modifier.align(BiasAlignment(0f, -1f)).padding(top = header + (clear - header - size).coerceAtLeast(0.dp) * 0.5f).size(size).clip(RoundedCornerShape(size * 0.22f)),
+                            filterQuality = FilterQuality.High,
+                        )
+                    }
                 }
-                Scene.Plain -> Shapes()
+                Scene.Plain -> if (stage == Stage.FULL) Shapes()
                 Scene.Empty -> {}
             }
         }
     }
-    // the ground: a shade under the header, and up from the foot to behind the words
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            val g = ground()
-            drawRect(Brush.verticalGradient(0f to g.copy(alpha = 0.6f), 1f to g.copy(alpha = 0f), endY = size.height * 0.2f), size = Size(size.width, size.height * 0.2f))
-            drawRect(
-                Brush.verticalGradient(
-                    0.30f to g.copy(alpha = 0f), 0.52f to g.copy(alpha = if (wide) 0.34f else 0.5f), 0.70f to g.copy(alpha = if (wide) 0.8f else 0.94f), 0.80f to g,
-                ),
-            )
-            if (wide) drawRect(Brush.horizontalGradient(0f to g.copy(alpha = 0.72f), 0.62f to g.copy(alpha = 0f)))
-        },
-    )
+    Box(Modifier.fillMaxSize().stageLight(stage, clear, ground))
 }
 
+/** Lets a picture's upper and lower edges melt away. */
+private fun Modifier.softEnds(top: Dp, bottom: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val t = top.toPx()
+        val b = bottom.toPx()
+        val from = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = t)
+        val to = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - b, endY = size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(from, size = Size(size.width, t), blendMode = BlendMode.DstIn)
+            drawRect(to, Offset(0f, size.height - b), Size(size.width, b), blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** The lamp's light over the stage, and the page's ground: a shade behind the header, and up from the foot to the words. */
+private fun Modifier.stageLight(stage: Stage, clear: Dp, ground: () -> Color): Modifier = drawWithCache {
+    val w = size.width
+    val h = size.height
+    val head = 96.dp.toPx()
+    val words = clear.toPx()
+    val pool = softLight(w / 2, -h * 0.04f, w * 0.62f, h * 0.52f, 0f to Beam.copy(alpha = 0.26f), 0.5f to Beam.copy(alpha = 0.09f), 1f to Beam.copy(alpha = 0f))
+    // a beam: narrow at the lamp, wide on the floor, its edges soft (it is drawn over itself, each time a little wider)
+    val mid = if (stage == Stage.BESIDE) w * 0.752f else w / 2
+    val floor = if (stage == Stage.BESIDE) h * 0.74f else words * 0.96f
+    val reach = if (stage == Stage.BESIDE) w * 0.17f else w * 0.30f
+    val cones = List(6) { i ->
+        val out = i * 9.dp.toPx()
+        Path().apply {
+            moveTo(mid - 26.dp.toPx() - out * 0.4f, -10f)
+            lineTo(mid + 26.dp.toPx() + out * 0.4f, -10f)
+            lineTo(mid + reach + out, floor)
+            lineTo(mid - reach - out, floor)
+            close()
+        }
+    }
+    val fall = Brush.verticalGradient(0f to Beam.copy(alpha = 0.06f), 0.7f to Beam.copy(alpha = 0.022f), 1f to Beam.copy(alpha = 0f), endY = floor)
+    onDrawBehind {
+        val g = ground()
+        drawRect(Brush.verticalGradient(listOf(g.copy(alpha = 0.62f), g.copy(alpha = 0f)), endY = head), size = Size(w, head))
+        if (stage == Stage.FULL) drawRect(pool, blendMode = BlendMode.Screen)
+        else for (cone in cones) clipPath(cone) { drawRect(fall, size = Size(w, floor), blendMode = BlendMode.Screen) }
+        if (stage == Stage.BESIDE) {
+            drawRect(Brush.horizontalGradient(0f to g.copy(alpha = 0.88f), 0.34f to g.copy(alpha = 0.62f), 0.66f to g.copy(alpha = 0f), endX = w))
+            drawRect(Brush.verticalGradient(0.44f to g.copy(alpha = 0f), 0.78f to g.copy(alpha = 0.86f), 0.9f to g))
+        } else {
+            val f = (words / h).coerceIn(0.2f, 0.8f)
+            drawRect(Brush.verticalGradient((f - 0.18f).coerceAtLeast(0f) to g.copy(alpha = 0f), f - 0.07f to g.copy(alpha = 0.46f), f + 0.02f to g.copy(alpha = 0.86f), f + 0.13f to g))
+        }
+    }
+}
+
+/** The game's own box in the light, at one scale for every game: a Super Nintendo box is wider than a Switch case here too. */
 @Composable
-private fun Wash(wash: ImageBitmap?, ground: () -> Color) {
+private fun OnStage(
+    viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, onLaunch: (GameItem) -> Unit, modifier: Modifier, tall: Dp,
+) {
+    // key art is the stage itself
+    val shown = item?.takeIf { wideArt(it) == null }
+    AnimatedContent(
+        targetState = shown,
+        contentKey = { it?.key },
+        transitionSpec = {
+            (fadeIn(tween(260, delayMillis = 80)) + slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 9 }) togetherWith fadeOut(tween(140))
+        },
+        label = "onStage",
+        modifier = modifier,
+    ) { game ->
+        BoxWithConstraints(Modifier.fillMaxWidth().height(tall.coerceAtLeast(90.dp)), contentAlignment = Alignment.BottomCenter) {
+            if (game == null) return@BoxWithConstraints
+            val box = mediaOf(game).box
+            val scale = minOf(1.95f, (maxHeight - 14.dp).value / box.height, maxWidth.value * 0.94f / box.across)
+            ItemBox(
+                viewModel, game, scale,
+                Modifier
+                    .padding(bottom = 14.dp)
+                    // the light on the floor round its foot
+                    .drawBehind {
+                        val rx = size.width * 0.72f
+                        val ry = 26.dp.toPx()
+                        val pool = softLight(size.width / 2, size.height, rx, ry, 0f to Beam.copy(alpha = 0.36f), 0.6f to Beam.copy(alpha = 0.12f), 1f to Beam.copy(alpha = 0f))
+                        drawRect(pool, Offset(size.width / 2 - rx, size.height - ry), Size(rx * 2, ry * 2))
+                    }
+                    .onShelf(game.title, onClick = { onLaunch(game) }, onLongClick = { viewModel.optionsKey = game.key }),
+                px = 1100,
+            )
+        }
+    }
+}
+
+/** A picture's own colours, large and soft, over the whole window. */
+@Composable
+private fun Wash(wash: ImageBitmap?) {
     if (wash != null) Image(wash, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(ground().copy(alpha = 0.5f)) })
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.26f)))
 }
 
 /** No art: large quiet circles in the look's colours. */

@@ -85,7 +85,7 @@ object NxPalette {
     val FocusCyan = Color(0xFF00C3E3)
     val FocusCyanBright = Color(0xFF0AB9E6)
 
-    var Background by mutableStateOf(Color(0xFFF2F2F2))
+    var Background by mutableStateOf(Color(0xFFEDEDEE))
         private set
     var Surface by mutableStateOf(Color(0xFFFFFFFF))
         private set
@@ -137,7 +137,7 @@ object NxPalette {
     private fun apply(mode: SwitchThemeMode) {
         when (mode) {
             SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> {
-                Background = Color(0xFFF2F2F2)
+                Background = Color(0xFFEDEDEE)
                 Surface = Color(0xFFFFFFFF)
                 Cream = SwitchRed
                 Unbuilt = Color(0xFF8A8A8E)
@@ -149,8 +149,8 @@ object NxPalette {
                 Danger = DangerOnWhite
             }
             SwitchThemeMode.BLACK -> {
-                Background = Color(0xFF1C1C1E)
-                Surface = Color(0xFF2C2C2E)
+                Background = Color(0xFF252528)
+                Surface = Color(0xFF333337)
                 Cream = Color(0xFFFFF0D6)
                 Unbuilt = Color(0xFF91949B)
                 OnCream = Color(0xFF141416)

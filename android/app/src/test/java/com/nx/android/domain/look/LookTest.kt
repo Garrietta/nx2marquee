@@ -61,11 +61,36 @@ class LookTest {
     }
 
     @Test
-    fun aFewShowTheirFrontsAndManyTheirSpines() {
-        assertEquals(ShelfPose.FRONT, ShelfPlan.poseOf(group("a", 0, 3, "wii"), 372f))
-        assertEquals(ShelfPose.FRONT, ShelfPlan.poseOf(group("a", 0, 2, "snes"), 372f))
-        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 12), 372f))
-        assertEquals(ShelfPose.SPINE, ShelfPlan.poseOf(group("a", 0, 30, "gba"), 372f))
+    fun aGroupStandsTogetherAndItsRoomShowsFronts() {
+        val sizes = ShelfSizes()
+        // nine Game Boy Advance games: one shelf, the last one played front out, no room for a second
+        val gba = ShelfPlan.rows(listOf(group("GBA", 0, 9, "gba")), 431f, sizes)
+        assertEquals(1, gba.size)
+        assertEquals(listOf(1), gba[0].runs.map { it.fronts })
+        // three Wii games: as many fronts as the shelf holds
+        val wii = ShelfPlan.rows(listOf(group("Wii", 0, 3, "wii")), 431f, sizes)
+        assertEquals(1, wii.size)
+        assertEquals(3, wii[0].runs[0].fronts)
+        // ninety: the first front out, the rest on a few shelves
+        val many = ShelfPlan.rows(listOf(group("NES", 0, 90, "nes")), 431f, sizes)
+        assertEquals(1, many[0].runs[0].fronts)
+        assertEquals(90, many[0].runs[0].count)
+        assertTrue(many.drop(1).all { it.runs[0].count == 0 })
+        assertTrue("${many.size} shelves", many.size in 5..8)
+        // a turned shelf has no room left for one more front
+        for (rows in listOf(gba, wii, many)) for (row in rows) for (run in row.runs) {
+            if (run.fronts < run.boxes.size) assertTrue(sizes.run(run.boxes, run.fronts + 1) > 431f)
+        }
+        // by name everything is a spine
+        val az = ShelfPlan.rows(listOf(ShelfGroup("A", List(4) { ShelfGame(it, ShelfMedias.of("gba").box) }, spinesOnly = true)), 431f, sizes)
+        assertEquals(0, az[0].runs[0].fronts)
+        assertEquals(ShelfPose.SPINE, az[0].runs[0].pose(0))
+    }
+
+    @Test
+    fun smallGroupsShareAShelf() {
+        val rows = ShelfPlan.rows(listOf(group("Switch", 0, 2), group("DS", 2, 1, "nds"), group("GBA", 3, 9, "gba")), 431f) { 90f }
+        assertEquals(listOf(listOf("Switch", "DS"), listOf("GBA")), rows.map { r -> r.runs.map { it.label } })
     }
 
     @Test
@@ -107,13 +132,17 @@ class LookTest {
 
     @Test
     fun theArrowsWalkTheShelves() {
-        val rows = ShelfPlan.rows(listOf(group("a", 0, 90)), 372f)
+        val rows = ShelfPlan.rows(listOf(group("a", 0, 90).copy(spinesOnly = true)), 372f)
         val first = rows[0].games
         assertEquals(rows[1].games[3], ShelfPlan.step(rows, first[3], down = true))
         assertNull(ShelfPlan.step(rows, first[3], down = false))
         assertEquals(1, ShelfPlan.beside(rows, 0, forward = true))
         assertNull(ShelfPlan.beside(rows, 0, forward = false))
         assertNull(ShelfPlan.beside(rows, 89, forward = true))
+        // under a front lies the spine closest to its middle
+        val mixed = ShelfPlan.rows(listOf(group("a", 0, 90)), 372f)
+        val under = ShelfPlan.step(mixed, 0, down = true)!!
+        assertTrue("$under", mixed[1].games.indexOf(under) in 2..5)
     }
 
     @Test

@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Tune
@@ -113,6 +114,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -148,7 +150,7 @@ enum class SwitchSheet(val dock: DockTarget, val order: Int) {
     COMMUNITY(DockTarget.COMMUNITY, 2),
     SETTINGS(DockTarget.SETTINGS, 3),
     FAQ(DockTarget.NONE, 4),
-    /** Every game on the phone, to search and pick from (the Spotlight and Shelf looks). */
+    /** Every game on the phone, to search and pick from. */
     GAMES(DockTarget.NONE, 5),
 }
 
@@ -166,7 +168,7 @@ val LocalShellInsets = compositionLocalOf { ShellInsets() }
 /** The shell's fixed sizes: the header row and the dock, per window shape. */
 object SwitchMetrics {
     /** The header row under the status bar: the avatar and the chips. */
-    fun headerRow(layout: WindowLayout): Dp = if (layout.portrait) 60.dp else 64.dp
+    fun headerRow(layout: WindowLayout): Dp = if (layout.short) 54.dp else 60.dp
 
     /** A dock circle's diameter. */
     fun dockCircle(layout: WindowLayout): Dp = when {
@@ -304,20 +306,22 @@ fun View.switchLaunch() {
 }
 
 /**
- * The floor under the dock: the theme's ground fading in from nothing, so whatever runs under the dock
- * (a stacked rail's cards, a busy page) never fights with its circles — and still no hard edge. [alpha]
- * is how much of it shows (none while a sheet is up: the sheet's page fades out by itself).
+ * The panel under the dock. On the folded phone ([whole]) the games run on behind it, so it is a pane of nearly opaque
+ * glass with a line along its top; on a wider window there is nothing behind it, and a line inset from the sides is
+ * enough. [alpha] is how much of it shows (none while a sheet is up: the sheet's page fades out by itself).
  */
-fun Modifier.dockFloor(alpha: () -> Float): Modifier = drawBehind {
+fun Modifier.dockPanel(whole: Boolean, alpha: () -> Float): Modifier = drawBehind {
     val a = alpha()
-    if (a > 0.01f) {
-        drawRect(
-            Brush.verticalGradient(
-                0f to NxPalette.Background.copy(alpha = 0f),
-                0.4f to NxPalette.Background.copy(alpha = 0.88f * a),
-                1f to NxPalette.Background.copy(alpha = a),
-            )
-        )
+    if (a <= 0.01f) return@drawBehind
+    val dark = NxPalette.Background.luminance() < 0.5f
+    val line = 1.dp.toPx()
+    val rule = (if (dark) Color.White else Color.Black).copy(alpha = 0.13f * a)
+    if (whole) {
+        drawRect((if (dark) Color(0xFF2E2E32) else Color(0xFFFAFAFB)).copy(alpha = 0.965f * a))
+        drawRect(rule, size = Size(size.width, line))
+    } else {
+        val inset = 44.dp.toPx()
+        drawRect(rule, Offset(inset, 0f), Size(size.width - inset * 2, line))
     }
 }
 
@@ -392,9 +396,9 @@ fun SwitchHeader(
     modifier: Modifier = Modifier,
     onRomm: () -> Unit = {},
     rommReady: Boolean = false,
+    onSearch: () -> Unit = {},
 ) {
     val layout = LocalWindowLayout.current
-    val portrait = layout.portrait
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -404,12 +408,13 @@ fun SwitchHeader(
             .height(SwitchMetrics.headerRow(layout))
             .padding(horizontal = layout.gutter),
     ) {
-        // the player's avatar: a flat red circle with their initial, where the Switch draws the profile
+        // the player's avatar: a red circle with their initial in a thin ring, where the Switch draws the profile
         Box(
-            Modifier.size(if (portrait) 40.dp else 44.dp).clip(CircleShape).background(NxPalette.SwitchRed),
+            Modifier.size(44.dp).border(1.5.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f), CircleShape).padding(4.dp)
+                .clip(CircleShape).background(NxPalette.SwitchRed),
             contentAlignment = Alignment.Center,
         ) {
-            Text("G", color = Color.White, fontSize = if (portrait) 19.sp else 21.sp, fontWeight = FontWeight.Bold)
+            Text("G", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.weight(1f))
         SwitchDownloadsChip(downloads, onDownloads)
@@ -427,19 +432,20 @@ fun SwitchHeader(
         // the environment chip says its word where there is room; on a narrow window its dot says it
         EnvChip(chip, onChip, compact = layout.widthDp < 720f)
         Spacer(Modifier.width(2.dp))
+        SwitchHeaderButton(Icons.Filled.Search, stringResource(R.string.look_search_games), onSearch)
         Box {
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).clickable { menuOpen = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.MoreVert, stringResource(R.string.app_more),
-                    Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+            SwitchHeaderButton(Icons.Filled.MoreVert, stringResource(R.string.app_more)) { menuOpen = true }
             HomeMenu(menuOpen, { menuOpen = false }, menu)
         }
     }
+}
+
+@Composable
+private fun SwitchHeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 44.dp, height = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onBackground) }
 }
 
 /** What the home's menu does; [onCommunity] is there where the navigation has no Community of its own. */
@@ -737,8 +743,9 @@ fun SwitchSheetHost(
                     title = when (page) {
                         SwitchSheet.BUILDS -> stringResource(R.string.app_tab_builds)
                         SwitchSheet.COMMUNITY -> stringResource(R.string.app_tab_community)
+                        SwitchSheet.GAMES -> stringResource(R.string.look_every_game)
                         // Settings, the FAQ and the Ports store carry their own title bar
-                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS, SwitchSheet.GAMES -> null
+                        SwitchSheet.SETTINGS, SwitchSheet.FAQ, SwitchSheet.PORTS -> null
                     },
                     onHome = { view.switchTap(); onHome() },
                     bar = bar(page),
