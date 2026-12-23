@@ -1,0 +1,10 @@
+name: Scan servers (temporary)
+on: { push: { branches: ['nx2marquee-boxes'], paths: ['.github/workflows/tmp-scans.yml'] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set +e
+          for u in "https://thumbnails.libretro.com/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/Named_Boxarts/ActRaiser%20%28USA%29.png" "https://thumbnails.libretro.com/Nintendo%20-%20Wii/Named_Boxarts/Super%20Mario%20Galaxy%20%28USA%29.png" "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Boxarts/ActRaiser%20%28USA%29.png"; do curl -sSIL -m 30 "$u" | head -20; echo ----; done
