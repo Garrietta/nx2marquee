@@ -41,13 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.LocalAppLocale
-import com.nx.android.core.ui.components.CloseIcon
 import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.rememberPageScroll
-import com.nx.android.core.ui.nav.NavKey
-import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.GlassPanel
+import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.domain.look.AppLook
 import com.nx.android.feature.updates.openRepo
 
 /**
@@ -62,12 +61,9 @@ import com.nx.android.feature.updates.openRepo
  * 也不写任何游戏或密钥的来源——那是玩家自己的机器上的事。
  */
 @Composable
-fun FaqScreen(onClose: () -> Unit, navActive: Boolean = false) {
+fun FaqScreen(onClose: () -> Unit) {
     val scroll = rememberPageScroll()
     BackHandler { onClose() }
-    // 手柄的返回键：跟系统的返回键一条路（这一页只做「能关掉」）
-    OnNavKey(enabled = navActive) { key ->
-        if (key == NavKey.Back) onClose() }
     // 展开的是哪一条（组 key + 序号）：一次只开一条
     var open by remember { mutableStateOf<String?>(null) }
 
@@ -80,21 +76,9 @@ fun FaqScreen(onClose: () -> Unit, navActive: Boolean = false) {
     }
 
     // 它是一页，不是一个浮在上面的东西：整块盖住，连边框圆角都不留
-    Box(Modifier.fillMaxSize().background(NxPalette.Surface)) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 页头：这一页自己的名字与出去的入口
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.faq_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                CloseIcon(onClose)
-            }
+    // (its name and the way out are its sheet's, or the look's header's; so is the ground outside the Switch 2 look)
+    Box(Modifier.fillMaxSize().then(if (NxLook.look == AppLook.SWITCH2) Modifier.background(NxPalette.Surface) else Modifier)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
             Column(
                 Modifier.weight(1f).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -32,7 +32,7 @@ internal fun PageOf(route: Route, shell: Shell, active: Boolean, typing: Boolean
     val nav = shell.nav
     when (route) {
         Route.Home -> Unit
-        Route.Games -> GamesPage(shell.games, typing, onTyping)
+        Route.Games -> GamesPage(shell.games, active, typing, onTyping)
         Route.Builds -> {
             val builds = buildsViewModel()
             HandOver(shell, builds)
@@ -59,13 +59,13 @@ internal fun PageOf(route: Route, shell: Shell, active: Boolean, typing: Boolean
             onOpenSystems = { shell.settings(SettingsSection.PORTS) },
             viewModel = shell.shop,
         )
-        is Route.Settings -> SettingsPage(route.section, shell, active)
-        Route.Help -> FaqScreen(onClose = { nav.back() }, navActive = active)
+        is Route.Settings -> SettingsPage(route.section, shell)
+        Route.Help -> FaqScreen(onClose = { nav.back() })
     }
 }
 
 @Composable
-private fun SettingsPage(section: SettingsSection, shell: Shell, active: Boolean) {
+private fun SettingsPage(section: SettingsSection, shell: Shell) {
     val parts = shell.parts
     val prefs = parts.prefs
     val nav = shell.nav
@@ -80,7 +80,6 @@ private fun SettingsPage(section: SettingsSection, shell: Shell, active: Boolean
         section = section, onSelectSection = { nav.open(Route.Settings(it)) },
         onClose = { nav.back() },
         onOpenCommunity = { nav.root(Route.Community) },
-        navActive = active,
         discover = shell.shop,
         games = shell.games,
         themeMode = SwitchThemeMode.fromString(prefs.themeMode),

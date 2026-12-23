@@ -20,7 +20,7 @@ enum class NavKey {
     /** 底下那颗面键：确认（当前这一层的主要动作） */
     Confirm,
 
-    /** 右边那颗面键：返回 */
+    /** 右边那颗面键：返回 (MainActivity hands it to the phone's own Back: a page takes it with a BackHandler, not from the bus) */
     Back,
 
     /** Start 键：打开当前选中东西的详情 */

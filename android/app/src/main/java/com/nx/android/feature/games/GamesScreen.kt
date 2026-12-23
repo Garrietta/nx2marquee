@@ -64,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -80,6 +82,7 @@ import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.theme.GlassSheet
+import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.EmulatorChoice
 import com.nx.android.data.catalog.LaunchResult
@@ -87,9 +90,11 @@ import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.ShelfSort
+import com.nx.android.feature.look.Maple
 import com.nx.android.feature.look.ShelfHome
 import com.nx.android.feature.look.ShelfNav
 import com.nx.android.feature.look.SpotlightHome
+import com.nx.android.feature.look.mapleChip
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
@@ -313,14 +318,14 @@ private fun ProgressLines(viewModel: GamesViewModel) {
     val layout = LocalWindowLayout.current
     viewModel.roms.scanning?.let { s ->
         Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter), verticalAlignment = Alignment.CenterVertically) {
-            Hint(stringResource(R.string.games_scanning, s.folders, s.found), Modifier.weight(1f), size = 11.sp)
+            Hint(stringResource(R.string.games_scanning, s.folders, s.found), Modifier.weight(1f), size = 12.5.sp)
             TextButton(onClick = { viewModel.roms.cancel() }) { Text(stringResource(R.string.common_cancel), fontSize = 12.sp) }
         }
         LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = layout.gutter), color = NxPalette.Brand)
     }
     viewModel.art.progress?.let { p ->
         Row(Modifier.fillMaxWidth().padding(horizontal = layout.gutter), verticalAlignment = Alignment.CenterVertically) {
-            Hint(stringResource(R.string.games_fetching_art, p.done, p.total, p.current), Modifier.weight(1f), size = 11.sp)
+            Hint(stringResource(R.string.games_fetching_art, p.done, p.total, p.current), Modifier.weight(1f), size = 12.5.sp)
             TextButton(onClick = { viewModel.art.cancel() }) { Text(stringResource(R.string.common_cancel), fontSize = 12.sp) }
         }
         LinearProgressIndicator(
@@ -408,20 +413,26 @@ private fun GameSheet(
     val words = launchWords()
     val systemName = groupName(item)
     val ctx = LocalContext.current
+    // on the folded phone it comes up from the foot, as tall as what it says; on a wide window it is the right edge's
+    val low = layout.fullWidthSheets
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
-        contentAlignment = if (layout.fullWidthSheets) Alignment.BottomCenter else Alignment.CenterEnd,
+            .windowInsetsPadding((if (low) WindowInsets.statusBars else WindowInsets.systemBars).union(WindowInsets.displayCutout)),
+        contentAlignment = if (low) Alignment.BottomCenter else Alignment.CenterEnd,
     ) {
         GlassSheet(
             panel
-                .then(if (layout.fullWidthSheets) Modifier.fillMaxWidth().fillMaxHeight(0.86f) else Modifier.width(layout.sheetWidth).fillMaxHeight())
-                .padding(if (layout.fullWidthSheets) 0.dp else 12.dp)
+                .then(if (low) Modifier.padding(top = 40.dp).fillMaxWidth() else Modifier.width(layout.sheetWidth).fillMaxHeight().padding(12.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-            alpha = 0.94f,
+            alpha = 1f,
+            shape = if (low) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(20.dp),
         ) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp)
+                    .then(if (low) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(verticalAlignment = Alignment.Top) {
                     Box(Modifier.width(120.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(NxPalette.Surface)) {
                         CoverImage(info?.art, Modifier.fillMaxSize()) { Placeholder(viewModel, item) }
@@ -431,7 +442,7 @@ private fun GameSheet(
                         Text(item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(systemName, color = NxPalette.Brand, fontWeight = FontWeight.SemiBold)
                         listOfNotNull(info?.year, info?.genre, info?.publisher).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Hint(it) }
-                        if (item is GameItem.Rom) Hint(item.rom.path, size = 10.sp)
+                        if (item is GameItem.Rom) Hint(item.rom.path, size = 12.sp)
                     }
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, stringResource(R.string.common_close)) }
                 }
@@ -453,8 +464,10 @@ private fun GameSheet(
                     QuietButton(stringResource(R.string.games_fetch_again), { viewModel.fetchAgain(item) })
                     if (item is GameItem.App) QuietButton(stringResource(R.string.games_remove_app), { viewModel.apps.remove(item.game.packageName); onClose() })
                 }
-                info?.source?.let { Hint(stringResource(R.string.games_art_from, it), size = 10.sp) }
+                info?.source?.let { Hint(stringResource(R.string.games_art_from, it), size = 12.sp) }
             }
+            // the strip of wood the shelf's sheets hang from
+            if (low && NxLook.shelf) Box(Modifier.fillMaxWidth().height(7.dp).mapleChip(Maple.board()) { 1f })
         }
     }
 }
@@ -484,7 +497,7 @@ private fun EmulatorLine(viewModel: GamesViewModel, item: GameItem.Rom) {
         }
     }
     if (current?.id == com.nx.android.domain.catalog.EmulatorRecipes.RETROARCH) {
-        Hint(stringResource(R.string.games_retroarch_core, system.core.orEmpty()), size = 10.sp)
+        Hint(stringResource(R.string.games_retroarch_core, system.core.orEmpty()), size = 12.sp)
     }
     // NX Redux opens the game by its own library path: which one, so a game it cannot find says why
     if (current?.id == com.nx.android.domain.catalog.NxRedux.ID) {
@@ -494,7 +507,7 @@ private fun EmulatorLine(viewModel: GamesViewModel, item: GameItem.Rom) {
         path?.let {
             Hint(
                 if (it.isNotEmpty()) stringResource(R.string.games_nxredux_path, it) else stringResource(R.string.games_nxredux_not_listed),
-                size = 10.sp,
+                size = 12.sp,
             )
         }
     }

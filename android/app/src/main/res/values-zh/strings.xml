@@ -846,7 +846,6 @@
     <string name="pad_center_player">玩家 %1$d</string>
     <string name="pad_center_idle">闲置</string>
     <!-- 常见问题页 -->
-    <string name="faq_title">常见问题</string>
     <string name="faq_empty">这一页的内容没读出来，重开一下 App 再看看。</string>
     <string name="app_faq">常见问题</string>
     <string name="faq_github_name">nx2Arm · GitHub</string>

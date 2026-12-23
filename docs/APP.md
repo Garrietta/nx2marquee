@@ -30,6 +30,9 @@ the end of the process, as words (`Route.word`).
   name, not a flag for each.
 - A notification, a shortcut and a widget name a place (`Launch(to, buildId, seq)`); nothing else can send the player anywhere.
 
+A gamepad's B is the phone's own Back (`MainActivity.dispatchKeyEvent`): whatever can be left has a `BackHandler`, and needs
+nothing else for the gamepad. The other keys come over `UiInput`; `OnNavKey(enabled)` takes them where the page is on top.
+
 To add a page: a `Route`, a line in `PageOf` (`app/AppPages.kt`), and, if the look's navigation leads there, a `LookPlace`.
 
 ## Rules the code keeps

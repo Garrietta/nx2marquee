@@ -496,11 +496,22 @@ class MainActivity : ComponentActivity() {
         val nav = navKeyOf(e)
         if (nav != null) {
             val down = e.action == KeyEvent.ACTION_DOWN
+            // the pad's B is the phone's own Back: whatever lies on top takes it, by the same rules. With nothing to go back
+            // from it does nothing: a player does not leave the app by it
+            if (nav == NavKey.Back) {
+                if (down && e.repeatCount == 0 && onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed()
+                return true
+            }
             // 按住不放时按节奏连发（首键立即），别一次跳过好几个
             if (down && NavKeys.repeatAllowed(e.repeatCount)) UiInput.emit(nav)
             return true
         }
         return super.dispatchKeyEvent(e)
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) UiInput.touched()
+        return super.dispatchTouchEvent(e)
     }
 
     /** 摇杆当方向键：十字键帽优先，左摇杆兜底。边沿触发——推到底发一次，回中才能再走一步，

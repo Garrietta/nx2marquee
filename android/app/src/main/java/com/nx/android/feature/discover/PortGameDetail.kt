@@ -183,7 +183,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
                     )
                 }
                 val folder = remember(game.key) { viewModel.downloads.folderOf(game).absolutePath }
-                Hint(stringResource(R.string.discover_folder_hint, folder), size = 11.sp)
+                Hint(stringResource(R.string.discover_folder_hint, folder), size = 12.5.sp)
             }
             MagnetLinks(viewModel.portMagnetsOf(game).map { it.file })
 
@@ -236,7 +236,7 @@ private fun PortAppRow(viewModel: DiscoverViewModel, port: Port) {
                     fork?.latestTag?.takeIf { it.isNotBlank() },
                     fork?.latestAssetSize?.takeIf { it > 0 }?.let(::sizeText),
                 ).joinToString(" · ")
-                if (line.isNotEmpty()) Hint(line, size = 11.sp)
+                if (line.isNotEmpty()) Hint(line, size = 12.5.sp)
             }
             when {
                 pkg != null -> SmallCapsule(stringResource(R.string.port_open_app), primary = true) { viewModel.openApp(port, pkg) }
@@ -253,7 +253,7 @@ private fun PortAppRow(viewModel: DiscoverViewModel, port: Port) {
             }
         }
         if (progress != null) TransferProgress(progress)
-        if (pkg == null && fork != null && port.forks.size > 1) Hint(stringResource(R.string.port_forks, port.forks.size), size = 11.sp)
+        if (pkg == null && fork != null && port.forks.size > 1) Hint(stringResource(R.string.port_forks, port.forks.size), size = 12.5.sp)
     }
 }
 
@@ -279,19 +279,19 @@ private fun PortFileRow(
         Text(link.file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SourceChip(sourceLabel(link.file), link.file.kind)
-            link.file.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 11.sp) }
+            link.file.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 12.5.sp) }
             // a match the format could not confirm says so, as Marquee labels it
-            if (link.kind == MatchKind.NAME_ONLY) Hint(stringResource(R.string.discover_by_name), size = 11.sp)
-            if (link.archive) Hint(stringResource(R.string.port_archive), size = 11.sp)
+            if (link.kind == MatchKind.NAME_ONLY) Hint(stringResource(R.string.discover_by_name), size = 12.5.sp)
+            if (link.archive) Hint(stringResource(R.string.port_archive), size = 12.5.sp)
             Spacer(Modifier.weight(1f))
             when {
                 progress != null -> TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel), fontSize = 12.sp) }
                 link.file.kind != SourceKind.LOCAL -> SmallCapsule(stringResource(R.string.common_download), primary = false, onClick = onAct)
                 link.archive && link.file.name.endsWith(".zip", ignoreCase = true) ->
                     SmallCapsule(stringResource(R.string.discover_unpack), primary = false, onClick = onAct)
-                link.archive -> Hint(stringResource(R.string.port_unpack_yourself), size = 11.sp)
+                link.archive -> Hint(stringResource(R.string.port_unpack_yourself), size = 12.5.sp)
                 appInstalled -> SmallCapsule(stringResource(R.string.port_play), primary = true, onClick = onAct)
-                else -> Hint(stringResource(R.string.port_on_phone), size = 11.sp)
+                else -> Hint(stringResource(R.string.port_on_phone), size = 12.5.sp)
             }
         }
         if (progress != null) TransferProgress(progress)

@@ -175,7 +175,6 @@ private fun DiscoverScreen(
                         ?.let { viewModel.actPort(entry.game, it) }
                 }
             }
-            NavKey.Back -> { if (showingDetail) viewModel.closeDetail() }
             else -> {}
         }
     }
@@ -472,7 +471,7 @@ private fun GameDetail(
                     )
                 }
                 val folder = remember(game.titleId) { viewModel.downloads.folderOf(game).absolutePath }
-                Hint(stringResource(R.string.discover_folder_hint, folder), size = 11.sp)
+                Hint(stringResource(R.string.discover_folder_hint, folder), size = 12.5.sp)
             }
             MagnetLinks(viewModel.magnetsOf(game.titleId).map { it.file })
 

@@ -66,7 +66,7 @@ tap "Recently played"; sleep 2; tap "By console"; sleep 1
 tap Shop; sleep 12; shot sh6-shop
 up; shot sh7-shop-down
 tap Workshop; sleep 4; shot sh8-workshop
-tap Settings; sleep 4; shot sh9-settings; back 3
+tap Settings; sleep 4; shot sh9-settings; back 3; tap Shelf; sleep 3
 unfolded; shot sh10-inner
 adb shell input swipe 700 1000 700 500 260; sleep 3; shot sh11-inner-down
 tap Shop; sleep 8; shot sh12-inner-shop; tap Shelf; sleep 2
@@ -108,10 +108,11 @@ sideways; shot sp14-sideways
 folded
 
 echo "== with a gamepad"
-look switch2 8; pad down down down; shot pad1-switch2; pad start; shot pad2-switch2-options; pad b right down; shot pad3-switch2-dock
+look switch2 8; pad down down down; shot pad1-switch2; pad start down down; shot pad2-switch2-options; pad b right; shot pad3-switch2-closed
 look shelf 8; pad right right; shot pad4-shelf; pad down right a; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
 unfolded; pad right down down; shot pad6-shelf-inner; folded
-look spotlight 8; pad right right right; shot pad7-spotlight; pad x; sleep 2; shot pad8-spotlight-search; pad b b; sleep 1
+look spotlight 8; pad right right right; shot pad7-spotlight; pad down right right a; sleep 3; pad right down; shot pad8-spotlight-library
+pad a; shot pad9-spotlight-library-options; pad b b; sleep 2; shot pad10-spotlight-back
 
 echo "== the other pages"
 for l in shelf switch2; do

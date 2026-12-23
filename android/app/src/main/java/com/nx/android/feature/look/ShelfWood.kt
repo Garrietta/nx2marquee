@@ -259,14 +259,14 @@ internal fun HeaderShade(scrolled: () -> Boolean) {
     )
 }
 
-/** A paper label hung under a box: its name on two lines' room, so the labels of a shelf are all as tall, and a word under it. */
+/** A paper label hung under a box: its name on two lines' room, so the labels of a shelf are all as tall, and a word under it; [lit]: the gamepad is on it. */
 @Composable
-internal fun PaperTag(name: String, word: String, ink: Color, modifier: Modifier = Modifier) {
+internal fun PaperTag(name: String, word: String, ink: Color, modifier: Modifier = Modifier, lit: Boolean = false) {
     Column(
         modifier.drawBehind {
             val down = 2.dp.toPx()
             drawRoundRect(ShelfRoom.Night.at(0.30f), Offset(-down / 2, down), Size(size.width + down, size.height + down / 2), CornerRadius(5.dp.toPx()))
-        }.clip(RoundedCornerShape(4.dp)).background(ShelfRoom.Paper).padding(horizontal = 7.dp, vertical = 7.dp),
+        }.clip(RoundedCornerShape(4.dp)).background(if (lit) ShelfRoom.Yellow else ShelfRoom.Paper).padding(horizontal = 7.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

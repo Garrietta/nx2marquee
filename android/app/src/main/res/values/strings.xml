@@ -849,7 +849,6 @@
     <string name="pad_center_player">Player %1$d</string>
     <string name="pad_center_idle">Idle</string>
     <!-- 常见问题页 -->
-    <string name="faq_title">FAQ</string>
     <string name="faq_empty">This page\'s content did not load. Restart the app and try again.</string>
     <string name="app_faq">FAQ</string>
     <string name="faq_github_name">nx2Arm · GitHub</string>

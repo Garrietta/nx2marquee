@@ -298,7 +298,7 @@ private fun GameCard(
     var menuOpen by remember { mutableStateOf(false) }
     GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     game.name(zh),
                     style = MaterialTheme.typography.titleMedium,

@@ -52,7 +52,7 @@ internal fun MagnetLinks(magnets: List<SourceFile>) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 4.dp),
     )
-    Hint(stringResource(R.string.discover_magnets_hint), size = 11.sp)
+    Hint(stringResource(R.string.discover_magnets_hint), size = 12.5.sp)
     for (m in magnets) MagnetRow(m) { copyMagnet(ctx, m) }
 }
 
@@ -71,8 +71,8 @@ private fun MagnetRow(magnet: SourceFile, onCopy: () -> Unit) {
         Text(magnet.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MagnetChip()
-            Hint(sourceLabel(magnet), size = 11.sp)
-            magnet.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 11.sp) }
+            Hint(sourceLabel(magnet), size = 12.5.sp)
+            magnet.sizeBytes?.takeIf { it > 0 }?.let { Hint(sizeText(it), size = 12.5.sp) }
             Spacer(Modifier.weight(1f))
             SmallCapsule(stringResource(R.string.discover_copy_link), primary = false, onClick = onCopy)
         }
