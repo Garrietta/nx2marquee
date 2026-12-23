@@ -133,6 +133,9 @@ internal fun Modifier.onShelf(title: String, onClick: () -> Unit, onLongClick: (
 @Composable
 private fun printed(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
 
+/** The size a name is printed at down a side with [room] for it: as large as [most], smaller when it is long, still readable. */
+private fun fitted(name: String, most: Dp, room: Dp): Dp = minOf(most, room / (name.length.coerceAtLeast(1) * 0.56f)).coerceAtLeast(minOf(most, maxOf(most * 0.62f, 7.dp)))
+
 /** The ground of a box's side: the cover's colour with a little of its edge in it, or the system's own ([BoxWrap.plainSpine]). */
 private fun sideBrush(media: ShelfMedia, paint: BoxPaint?): Brush =
     if (paint == null || media.sheet.plainSpine) SolidColor(Color(media.color)) else Brush.verticalGradient(paint.bands.map { Color(it) })
@@ -178,7 +181,7 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
             }
             .clearAndSetSemantics { },
     ) {
-        val letters = (width * 0.7f).coerceAtMost(15.dp)
+        val letters = fitted(title, (width * 0.7f).coerceAtMost(15.dp), height - (if (cap > 0.dp) cap + 6.dp else 9.dp) - if (foot) 24.dp else 6.dp)
         Box(
             Modifier.fillMaxSize().padding(top = if (cap > 0.dp) cap + 6.dp else 9.dp, bottom = if (foot) 24.dp else 6.dp, end = edge),
             contentAlignment = Alignment.TopCenter,
@@ -256,7 +259,7 @@ internal fun GameBox(
                 .clearAndSetSemantics { },
         ) {
             if (side >= 8.dp && name.isNotEmpty()) {
-                val letters = (side * 0.62f).coerceAtMost(15.dp)
+                val letters = fitted(name, (side * 0.62f).coerceAtMost(15.dp), height - cap - 13.dp)
                 Box(Modifier.fillMaxSize().padding(top = cap + 7.dp, bottom = 6.dp, end = 1.dp), contentAlignment = Alignment.TopCenter) {
                     Text(
                         name, color = sideInk(media, paint), fontSize = printed(letters), lineHeight = printed(letters * 1.16f), fontWeight = FontWeight.Bold,

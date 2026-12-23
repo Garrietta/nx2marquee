@@ -5,6 +5,8 @@
 set -u
 source <(sed -n '/^out=/,/^echo "== looks"/p' .github/scripts/looks_smoke.sh | sed '$d')
 echo "== boxes"
+# an emulator that goes away must not hold the walk up
+adb() { timeout 90 "$(type -P adb)" "$@"; }
 python3 .github/scripts/looks_games.py looks-games real
 adb shell am force-stop $pkg
 adb shell rm -rf /sdcard/ROMs /sdcard/covers
@@ -18,11 +20,13 @@ $recv art --es dir /sdcard/covers > /dev/null; sleep 12
 $recv look --es look shelf > /dev/null; sleep 3
 adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 25
 sleep 10; shot x1-shelf
+tap "Pokemon - FireRed Version"; sleep 5; shot x1b-gba-picked
+tap "Pokemon - Platinum Version"; sleep 5; shot x1c-nds-picked
+tap "Super Mario Galaxy"; sleep 5; shot x1d-wii-picked
 for i in 1 2 3 4; do adb shell input swipe 620 1500 620 700 300; sleep 5; shot x2-shelf-down$i; done
 adb shell input swipe 620 600 620 1700 150; sleep 1; adb shell input swipe 620 600 620 1700 150; sleep 2
 tap "Super Metroid"; sleep 4; shot x3-snes-picked
 tap "Pokemon Ultra Sun"; sleep 4; shot x4-3ds-picked
-tap "Pokemon - FireRed Version"; sleep 5; shot x4b-gba-picked
 tap "By console"; sleep 1; tap "A to Z"; sleep 3; adb shell input swipe 620 1500 620 700 300; sleep 3; shot x5-az
 tap Shop; sleep 40; shot x6-shop
 adb shell input swipe 620 1500 620 1440 200; sleep 2; shot x7-shop-nudged
