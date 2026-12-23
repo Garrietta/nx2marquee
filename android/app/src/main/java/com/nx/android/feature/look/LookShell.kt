@@ -114,7 +114,6 @@ fun lookInsets(layout: WindowLayout, activityBar: Dp): ShellInsets {
 @Composable
 fun lookName(look: AppLook): String = stringResource(
     when (look) {
-        AppLook.HANDHELD -> R.string.look_handheld
         AppLook.SPOTLIGHT -> R.string.look_spotlight
         AppLook.SHELF -> R.string.look_shelf
         AppLook.SWITCH2 -> R.string.look_switch2

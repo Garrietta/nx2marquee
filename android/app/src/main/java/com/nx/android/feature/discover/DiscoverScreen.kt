@@ -70,7 +70,6 @@ import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.domain.discover.Readiness
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.domain.look.AppLook
-import com.nx.android.domain.look.plain
 import com.nx.android.feature.switch2.LocalShellInsets
 import java.io.File
 

@@ -468,7 +468,6 @@ fun HomeMenu(open: Boolean, onDismiss: () -> Unit, actions: HomeMenuActions) {
         // the looks first: switching between them is one tap from any page
         for (look in AppLook.entries) if (look != actions.look) {
             val icon = when (look) {
-                AppLook.HANDHELD -> Icons.Filled.SportsEsports
                 AppLook.SPOTLIGHT -> Icons.Filled.Wallpaper
                 AppLook.SHELF -> Icons.Filled.CollectionsBookmark
                 AppLook.SWITCH2 -> Icons.Filled.ViewCarousel

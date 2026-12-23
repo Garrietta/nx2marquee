@@ -191,14 +191,12 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     else LookKeys(keysAreHomes, look, focus, last, shelfNav, layout) { go(routeOf(look.places()[it])) }
 
     // the shop searches itself, every other page the games; a gamepad's X does the same
-    val search = remember(shell) {
-        {
-            if (nav.top == Route.Ports) {
-                if (shop.searchOpen) shop.closeSearch() else { shop.closeDetail(); shop.searchOpen = true }
-            } else {
-                if (nav.top != Route.Games) nav.root(Route.Games)
-                searchSeq++
-            }
+    val search: () -> Unit = {
+        if (nav.top == Route.Ports) {
+            if (shop.searchOpen) shop.closeSearch() else { shop.closeDetail(); shop.searchOpen = true }
+        } else {
+            if (nav.top != Route.Games) nav.root(Route.Games)
+            searchSeq++
         }
     }
     OnNavKey(enabled = !classic && !shell.covered && !games.overlayUp) { if (it == NavKey.Find) search() }
