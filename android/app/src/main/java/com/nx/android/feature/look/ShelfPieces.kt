@@ -134,7 +134,7 @@ internal fun Modifier.onShelf(title: String, onClick: () -> Unit, onLongClick: (
 private fun printed(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
 
 /** The size a name is printed at down a side with [room] for it: as large as [most], smaller when it is long, still readable. */
-private fun fitted(name: String, most: Dp, room: Dp): Dp = minOf(most, room / (name.length.coerceAtLeast(1) * 0.56f)).coerceAtLeast(minOf(most, maxOf(most * 0.62f, 7.dp)))
+private fun fitted(name: String, most: Dp, room: Dp): Dp = minOf(most, room / (name.length.coerceAtLeast(1) * 0.6f)).coerceAtLeast(minOf(most, maxOf(most * 0.54f, 7.dp)))
 
 /** The ground of a box's side: the cover's colour with a little of its edge in it, or the system's own ([BoxWrap.plainSpine]). */
 private fun sideBrush(media: ShelfMedia, paint: BoxPaint?): Brush =
