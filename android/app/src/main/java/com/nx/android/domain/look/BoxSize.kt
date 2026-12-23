@@ -11,9 +11,9 @@ data class BoxSize(val width: Float, val height: Float, val depth: Float, val hi
     val across: Float get() = width + depth * TURN
 
     /** Whether a picture of this shape (its width over its height) is a scan of this box's own front. */
-    fun isFront(ratio: Float): Boolean {
+    fun isFront(ratio: Float, within: Float = 0.08f): Boolean {
         val printed = (width - hinge) / (height - top)
-        return ratio > printed * 0.92f && ratio < printed * 1.08f
+        return ratio > printed * (1 - within) && ratio < printed * (1 + within)
     }
 
     companion object {

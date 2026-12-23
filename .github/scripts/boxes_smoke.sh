@@ -22,6 +22,7 @@ for i in 1 2 3 4; do adb shell input swipe 620 1500 620 700 300; sleep 5; shot x
 adb shell input swipe 620 600 620 1700 150; sleep 1; adb shell input swipe 620 600 620 1700 150; sleep 2
 tap "Super Metroid"; sleep 4; shot x3-snes-picked
 tap "Pokemon Ultra Sun"; sleep 4; shot x4-3ds-picked
+tap "Pokemon - FireRed Version"; sleep 5; shot x4b-gba-picked
 tap "By console"; sleep 1; tap "A to Z"; sleep 3; adb shell input swipe 620 1500 620 700 300; sleep 3; shot x5-az
 tap Shop; sleep 40; shot x6-shop
 adb shell input swipe 620 1500 620 1440 200; sleep 2; shot x7-shop-nudged

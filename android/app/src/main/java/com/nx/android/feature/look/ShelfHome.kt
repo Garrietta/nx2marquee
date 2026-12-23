@@ -78,6 +78,8 @@ import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.domain.look.BoxSize
 import com.nx.android.domain.look.BoxSizes
+import com.nx.android.domain.look.BoxWrap
+import com.nx.android.domain.look.StripSide
 import com.nx.android.domain.look.ShelfForm
 import com.nx.android.domain.look.ShelfGame
 import com.nx.android.domain.look.ShelfGroup
@@ -106,7 +108,10 @@ private val Sizes = ShelfSizes()
 private val ButtonShape = RoundedCornerShape(12.dp)
 
 /** The shop's sign at the end of the shelf: a case of its own. */
-private val ShopMedia = ShelfMedia(ShelfForm.CASE, 0xFFFFCF4A.toInt(), 0xFF1C3045.toInt(), "")
+private val ShopMedia = ShelfMedia(
+    ShelfForm.CASE, 0xFFFFCF4A.toInt(), 0xFF1C3045.toInt(), "",
+    wrap = BoxWrap(StripSide.TAB, 0f, 0xFFFFCF4A.toInt(), 0xFF1C3045.toInt(), shell = 0xFFFFCF4A.toInt(), plainSpine = true),
+)
 
 /**
  * The Shelf home: the games as their boxes on wooden shelves, each at its real size (domain/look/BoxSize.kt).
@@ -361,7 +366,7 @@ private fun OnShelf(viewModel: GamesViewModel, item: GameItem, pose: ShelfPose, 
         .shelfMark({ on }, 2.dp)
         .onShelf(item.title, onClick, onOptions)
     when (pose) {
-        ShelfPose.SPINE -> Spine(item.title, media, Sizes.scale, base)
+        ShelfPose.SPINE -> Spine(item.title, media, Sizes.scale, rememberSpinePaint(viewModel, item, media), base)
         ShelfPose.FRONT -> ItemBox(viewModel, item, Sizes.scale, base)
     }
 }
@@ -420,7 +425,7 @@ private fun PickedShelf(
                 ) {
                     if (open < 0.5f) {
                         Spine(
-                            title, media, scale,
+                            title, media, scale, item?.let { rememberSpinePaint(viewModel, it, media) },
                             Modifier.graphicsLayer {
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                 cameraDistance = 14f * density.density
@@ -434,7 +439,7 @@ private fun PickedShelf(
                             rotationY = 150f * (1f - open)
                         }
                         if (item != null) ItemBox(viewModel, item, scale, turn)
-                        else GameBox(media, "", scale, title, null, scan = false, turn) { w, _ -> ShopFace(w) }
+                        else GameBox(media, "", scale, title, null, null, turn) { w, _ -> ShopFace(w) }
                     }
                 }
             }
@@ -517,7 +522,7 @@ private fun PickedPanel(
                 val box = item?.let { mediaOf(it).box } ?: ShopMedia.box
                 val own = minOf(scale, room.value / box.height, inner.value / box.across)
                 if (item != null) ItemBox(viewModel, item, own, tap)
-                else GameBox(ShopMedia, "", own, "", null, scan = false, tap) { w, _ -> ShopFace(w) }
+                else GameBox(ShopMedia, "", own, "", null, null, tap) { w, _ -> ShopFace(w) }
                 Spacer(Modifier.height(22.dp))
                 Text(
                     item?.title ?: stringResource(R.string.home_all_ports), color = Color.White, fontSize = 26.sp, lineHeight = 29.sp,

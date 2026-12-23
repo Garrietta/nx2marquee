@@ -59,6 +59,97 @@ object LookColors {
         return tint(hue, sats[best] / weight[best])
     }
 
+    private const val NAVY = 0xFF15202B.toInt()
+    /** Bands down a box's side, and how much of the art's edge is in them. */
+    private const val BANDS = 12
+    private const val EDGE_PART = 0.34f
+
+    /**
+     * The colours the sides of a box take from its cover, as the sides of a real one do: [pixels] is a [size] by [size]
+     * copy of the picture (ARGB), of which the system's own strip ([wrap]) is left out when it is [printed] on it. Null
+     * when there is nothing to see in it.
+     */
+    fun paint(pixels: IntArray, size: Int, wrap: BoxWrap, printed: Boolean): BoxPaint? {
+        if (pixels.size < size * size) return null
+        val strip = if (printed) wrap.share + wrap.bow.coerceAtLeast(0f) else 0f
+        val cut = kotlin.math.ceil(size * strip).toInt()
+        val x0 = if (wrap.side == StripSide.LEFT) cut else 0
+        val x1 = if (wrap.side == StripSide.RIGHT) size - cut else size
+        val y0 = if (wrap.side == StripSide.TOP) cut else 0
+        val w = x1 - x0
+        val h = size - y0
+        // the hues, then the greys: dark, middle and light
+        val n = BINS + 3
+        val weight = FloatArray(n)
+        val sum = Array(3) { FloatArray(n) }
+        val hsv = FloatArray(3)
+        for (y in y0 until size) for (x in x0 until x1) {
+            val p = pixels[y * size + x]
+            if ((p ushr 24) < 160) continue
+            toHsv(p, hsv)
+            // the ground of a cover is at its edges, its figures in the middle
+            val edge = minOf(minOf(x - x0, x1 - 1 - x) / w.toFloat(), minOf(y - y0, size - 1 - y) / h.toFloat())
+            var k = if (edge < 0.12f) 1.6f else 1f
+            val grey = hsv[1] < 0.22f || hsv[2] < 0.18f
+            val bin = if (grey) BINS + (if (hsv[2] < 0.3f) 0 else if (hsv[2] < 0.72f) 1 else 2) else (hsv[0] / 360f * BINS).toInt().coerceIn(0, BINS - 1)
+            k *= if (grey) 0.42f else 0.6f + 0.55f * hsv[1] * hsv[2]
+            weight[bin] += k
+            sum[0][bin] += k * ((p shr 16) and 0xFF)
+            sum[1][bin] += k * ((p shr 8) and 0xFF)
+            sum[2][bin] += k * (p and 0xFF)
+        }
+        var best = -1
+        var most = 0f
+        for (i in 0 until n) {
+            val s = if (i < BINS) weight[i] + 0.5f * (weight[(i + 1) % BINS] + weight[(i + BINS - 1) % BINS]) else weight[i]
+            if (weight[i] > 0f && s > most) { most = s; best = i }
+        }
+        if (best < 0) return null
+        fun mean(c: Int) = (sum[c][best] / weight[best] + 0.5f).toInt().coerceIn(0, 255)
+        toHsv(rgb(mean(0), mean(1), mean(2)), hsv)
+        if (best < BINS) {
+            hsv[1] = (hsv[1] * 1.12f).coerceIn(0.45f, 1f)
+            hsv[2] = (hsv[2] * 1.06f).coerceIn(0.34f, 1f)
+        }
+        val ink = if (contrast(WHITE, fromHsv(hsv[0], hsv[1], hsv[2])) >= 2.35) WHITE else NAVY
+        val color = readable(hsv, ink)
+        val bands = List(BANDS) { b ->
+            val from = y0 + h * b / BANDS
+            val to = max(from + 1, y0 + h * (b + 1) / BANDS)
+            var r = 0; var g = 0; var bl = 0; var count = 0
+            for (y in from until minOf(to, size)) for (x in x0 until minOf(x1, x0 + max(2, w / 7))) {
+                val p = pixels[y * size + x]
+                r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; bl += p and 0xFF; count++
+            }
+            if (count == 0) return@List color
+            val edge = rgb(r / count, g / count, bl / count)
+            var part = EDGE_PART
+            var mixed = mix(color, edge, part)
+            while (part > 0.02f && contrast(ink, mixed) < 3.6) { part -= 0.04f; mixed = mix(color, edge, part.coerceAtLeast(0f)) }
+            mixed
+        }
+        return BoxPaint(color, ink, bands)
+    }
+
+    /** A colour as it is, or moved away from [ink] until words in that ink are readable on it. */
+    private fun readable(hsv: FloatArray, ink: Int): Int {
+        var c = fromHsv(hsv[0], hsv[1], hsv[2])
+        for (i in 0 until 200) {
+            if (contrast(ink, c) >= 4.5) return c
+            if (ink == WHITE) hsv[2] *= 0.985f
+            else { hsv[2] = (hsv[2] * 1.01f).coerceAtMost(1f); hsv[1] *= 0.985f }
+            c = fromHsv(hsv[0], hsv[1], hsv[2])
+        }
+        return c
+    }
+
+    private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+    private fun mix(a: Int, b: Int, part: Float): Int {
+        fun ch(s: Int) = (((a shr s) and 0xFF) * (1 - part) + ((b shr s) and 0xFF) * part + 0.5f).toInt().coerceIn(0, 255)
+        return rgb(ch(16), ch(8), ch(0))
+    }
+
     private fun tint(hue: Float, sat: Float): LookTint {
         // a deep yellow is a muddy olive: it leans to amber instead
         val h = if (hue in 44f..82f) 38f else hue

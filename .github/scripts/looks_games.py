@@ -25,9 +25,9 @@ BARE = {"Tin Parade", "Snail Mail"}
 # names of real games, so that the scans of their boxes are asked for (the files are as empty as the rest)
 if len(sys.argv) > 2 and sys.argv[2] == "real":
     GAMES = {"3ds/3ds": ["Pokemon Ultra Sun (USA)", "Super Mario 3D Land (USA)"], "snes/sfc": ["Super Metroid (Japan, USA)", "Marble Knights"],
-             "gba/gba": ["Pokemon - Emerald Version (USA, Europe)", "Moss Kingdom"], "psx/chd": ["Crash Bandicoot (USA)"],
+             "gba/gba": ["Pokemon - Emerald Version (USA, Europe)", "Moss Kingdom", "Pokemon - FireRed Version (USA, Europe)", "Pokemon - LeafGreen Version (USA, Europe)", "Metroid Fusion (USA)", "Golden Sun (USA, Europe)", "Advance Wars (USA)"], "psx/chd": ["Crash Bandicoot (USA)"],
              "wii/wbfs": ["Super Mario Galaxy (USA)", "Super Smash Bros. Brawl (USA)"], "n64/z64": ["Super Mario 64 (USA)"],
-             "switch/nsp": ["Harbor Lights", "Sky Ferry", "Frostline"], "nds/nds": ["Comet Courier"], "nes/nes": ["Super Mario Bros. 3 (USA)"]}
+             "switch/nsp": ["Harbor Lights", "Sky Ferry", "Frostline"], "nds/nds": ["Comet Courier", "New Super Mario Bros. (USA)", "Pokemon - Platinum Version (USA)"], "nes/nes": ["Super Mario Bros. 3 (USA)"]}
     BARE = {n for v in GAMES.values() for n in v if "(" in n}
 SKIES = [((78, 74, 112), (228, 120, 90)), ((9, 52, 72), (30, 122, 128)), ((120, 190, 220), (214, 236, 214)), ((44, 28, 70), (190, 60, 90)),
          ((236, 178, 92), (250, 226, 170)), ((20, 40, 90), (90, 130, 200)), ((30, 80, 60), (150, 200, 130)), ((90, 20, 30), (240, 130, 60))]

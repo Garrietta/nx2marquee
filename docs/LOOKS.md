@@ -46,7 +46,25 @@ mini, Lynx, Jaguar, Neo Geo Pocket, WonderSwan) the size follows the scans' shap
 
 What is on the front, first one found: a cover the player picked; a scan of the real box (`data/catalog/BoxScans.kt`, from
 libretro-thumbnails; the names of its scans are in `assets/boxes`, one list a system, best region first); the home's own art; the app's icon;
-the name. A scan covers the front as the printed sheet does. Other art goes under a band with the system's name, and art of quite another
-shape is shown whole on its own colours.
+the name. A picture that is a whole printed front covers it as the real sheet does: a scan, a picked cover of the box's own shape, or found
+art that has the system's strip printed on it. Any other art goes beside a strip made up here, and art of quite another shape is shown whole
+on its own colours.
+
+### How the sheet goes round the box
+
+`domain/look/BoxWrap.kt` says, for each system, where its strip runs on the front, how large it is, its colours, the case's plastic, and
+whether the spine follows the cover. The places and sizes are the parts that do not change over 12 to 48 scans of real fronts a system:
+
+| Strip | Systems, and its share of the front |
+|---|---|
+| down the left | Game Boy 18 %, Game Boy Color 20 %, Game Boy Advance 22 %, DS 14 %, PlayStation 15 % |
+| down the right | 3DS 11 %, Super Nintendo and Nintendo 64 18 % |
+| across the top | GameCube 9 %, Wii 10 %, Wii U 9 %, PS2 9.5 %, PS3 9 %, PS4 11 %, PSP 6 %, Vita 8.5 %, Xbox 12 %, Xbox 360 12 % |
+| none: a small tab | Switch, NES, and every system not listed |
+
+The spine and the visible side take the cover's strongest colour (`LookColors.paint`, the system's strip left out of it), with a third of the
+art's left edge mixed in from top to bottom, and the title in white or dark ink, whichever is readable. A strip across the top goes on over
+the spine. Switch (red), Wii (white) and PlayStation (black) keep one spine for every game, as their real boxes do. The strips are plain
+colours and plain words: none of the makers' logos are drawn.
 
 `.github/scripts/boxes_smoke.sh` walks these pages on an emulator (branch `nx2marquee-boxes`).

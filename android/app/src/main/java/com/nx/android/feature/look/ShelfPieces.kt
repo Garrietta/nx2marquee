@@ -28,11 +28,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -56,9 +59,12 @@ import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.data.catalog.GameArt
 import com.nx.android.domain.look.BoxFit
+import com.nx.android.domain.look.BoxPaint
 import com.nx.android.domain.look.BoxSize
+import com.nx.android.domain.look.BoxWrap
 import com.nx.android.domain.look.ShelfForm
 import com.nx.android.domain.look.ShelfMedia
+import com.nx.android.domain.look.StripSide
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.feature.games.GameItem
 import com.nx.android.feature.games.GamesViewModel
@@ -92,11 +98,11 @@ internal fun Modifier.plank(): Modifier = drawBehind {
     )
 }
 
-/** Turns what it holds a quarter to the right, as the words on a spine are, and takes the room it has then. */
-internal fun Modifier.sideways(): Modifier = layout { measurable, constraints ->
+/** Turns what it holds a quarter to the right, as the words on a spine are ([up]: to the left), and takes the room it has then. */
+internal fun Modifier.sideways(up: Boolean = false): Modifier = layout { measurable, constraints ->
     val p = measurable.measure(Constraints(maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
     layout(p.height, p.width) {
-        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = 90f }
+        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = if (up) -90f else 90f }
     }
 }
 
@@ -127,66 +133,98 @@ internal fun Modifier.onShelf(title: String, onClick: () -> Unit, onLongClick: (
 @Composable
 private fun printed(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
 
-/** A box with its spine out: the name down it, the system's code at its foot where there is room for one. */
+/** The ground of a box's side: the cover's colour with a little of its edge in it, or the system's own ([BoxWrap.plainSpine]). */
+private fun sideBrush(media: ShelfMedia, paint: BoxPaint?): Brush =
+    if (paint == null || media.sheet.plainSpine) SolidColor(Color(media.color)) else Brush.verticalGradient(paint.bands.map { Color(it) })
+
+private fun sideInk(media: ShelfMedia, paint: BoxPaint?): Color = Color(if (paint == null || media.sheet.plainSpine) media.ink else paint.ink)
+
+/** A strip along the front's top goes on over the spine: as tall there, with the system's code. */
+private fun capOf(media: ShelfMedia): Float = media.sheet.let { if (it.side == StripSide.TOP && !it.plainSpine) it.share + it.bow * 0.5f else 0f }
+
+/**
+ * A box with its spine out: the name down it, on the colours of its cover ([paint]); the system's code on the strip at
+ * its top, or at its foot, where there is room for one.
+ */
 @Composable
-internal fun Spine(title: String, media: ShelfMedia, scale: Float, modifier: Modifier = Modifier) {
+internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPaint?, modifier: Modifier = Modifier) {
     val width = (media.box.depth * scale).dp
     val height = (media.box.height * scale).dp
-    val ink = Color(media.ink)
+    val ink = sideInk(media, paint)
     val round = if (media.form == ShelfForm.CASE) 2.dp else 0.5.dp
-    val foot = width >= 15.dp
+    val room = width >= 15.dp
+    val cap = height * capOf(media)
+    val foot = room && cap == 0.dp && media.code.isNotEmpty()
     val edge = width * 0.13f
+    val shell = media.sheet.shell?.let { Color(it) }
+    val ground = remember(media, paint) { sideBrush(media, paint) }
     Box(
         modifier
             .size(width, height)
             .clip(RoundedCornerShape(topStart = round, topEnd = round))
-            .background(Color(media.color))
+            .background(ground)
             .drawBehind {
+                if (cap > 0.dp) drawRect(Color(media.sheet.color), size = Size(size.width, cap.toPx()))
+                // the case's plastic shows round the sheet
+                if (shell != null) {
+                    val rim = 1.5.dp.toPx()
+                    drawRect(shell, size = Size(size.width, rim))
+                    drawRect(shell, Offset(0f, size.height - rim), Size(size.width, rim))
+                }
                 // the light on its left edge, the shade on its right
                 drawRect(Color.White.copy(alpha = 0.26f), size = Size((size.width * 0.07f).coerceAtLeast(1.dp.toPx()), size.height))
                 val shade = edge.toPx()
-                drawRect(Color.Black.copy(alpha = if (media.ink == -1) 0.24f else 0.13f), Offset(size.width - shade, 0f), Size(shade, size.height))
+                drawRect(Color.Black.copy(alpha = if (ink == Color.White) 0.24f else 0.13f), Offset(size.width - shade, 0f), Size(shade, size.height))
             }
             .clearAndSetSemantics { },
     ) {
         val letters = (width * 0.7f).coerceAtMost(15.dp)
-        Box(Modifier.fillMaxSize().padding(top = 9.dp, bottom = if (foot) 24.dp else 6.dp, end = edge), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize().padding(top = if (cap > 0.dp) cap + 6.dp else 9.dp, bottom = if (foot) 24.dp else 6.dp, end = edge),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Text(
                 title, color = ink, fontSize = printed(letters), lineHeight = printed(letters * 1.16f), fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sideways(),
             )
         }
-        if (foot) Text(
-            media.code, color = ink, fontSize = printed(minOf(width / (media.code.length.coerceAtLeast(2) * 1.02f), 10.dp)), lineHeight = printed(11.dp),
-            fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = edge, bottom = 8.dp),
-        )
+        val code = @Composable { color: Color, modifier: Modifier ->
+            Text(
+                media.code, color = color, fontSize = printed(minOf(width / (media.code.length.coerceAtLeast(2) * 1.02f), 10.dp)), lineHeight = printed(11.dp),
+                fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = modifier,
+            )
+        }
+        if (foot) code(ink, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = edge, bottom = 8.dp))
+        else if (room && cap >= 11.dp) code(Color(media.sheet.ink), Modifier.fillMaxWidth().padding(end = edge).height(cap).wrapContentHeight(Alignment.CenterVertically))
     }
 }
 
 /**
- * A box with its front out, turned a little so that its depth shows on the left. A scan of the real front ([scan])
- * covers it as the printed sheet does; any other [picture] goes under a band with the system's name.
+ * A box with its front out, turned a little so that its depth shows on the left, in the colours of its cover. A picture
+ * that is a whole printed front covers it as the real sheet does; any other goes beside the system's own strip.
  *
+ * @param look what the [picture] makes of the box; null while that is not known yet: the picture waits for it
  * @param empty what the front shows without a picture, given the room there is
  */
 @Composable
 internal fun GameBox(
-    media: ShelfMedia, label: String, scale: Float, name: String, picture: ImageBitmap?, scan: Boolean, modifier: Modifier = Modifier,
+    media: ShelfMedia, label: String, scale: Float, name: String, picture: ImageBitmap?, look: BoxLook?, modifier: Modifier = Modifier,
     empty: @Composable BoxScope.(Dp, Dp) -> Unit,
 ) {
     val box = media.box
-    val plastic = media.form == ShelfForm.CASE
+    val wrap = media.sheet
+    val paint = look?.paint
     val side = (box.depth * BoxSize.TURN * scale).dp
     val width = (box.width * scale).dp
     val height = (box.height * scale).dp
     val hinge = (box.hinge * scale).dp
     val top = (box.top * scale).dp
-    val color = Color(media.color)
-    val front = scan && picture != null && box.isFront(picture.width.toFloat() / picture.height)
-    val band = if (front) top else maxOf((12f * scale).dp, top, 12.dp)
-    val frame = if (plastic) (2.6f * scale).dp.coerceAtLeast(2.dp) else 0.dp
+    val front = picture != null && look?.front == true
+    val plastic = wrap.shell != null
+    val shell = Color(wrap.shell ?: media.color)
+    val frame = if (plastic && !front) (2.2f * scale).dp.coerceAtLeast(2.dp) else 0.dp
     val round = if (plastic) 4.dp else 1.dp
+    val ground = remember(media, paint) { sideBrush(media, paint) }
     Box(
         modifier
             .size(side + width, height)
@@ -201,14 +239,34 @@ internal fun GameBox(
             },
     ) {
         // its side: the spine, seen from the front
+        val cap = height * capOf(media)
         Box(
-            Modifier.size(side + 1.dp, height).clip(RoundedCornerShape(topStart = round / 2)).background(color)
-                .drawBehind {
-                    drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.46f), Color.Black.copy(alpha = 0.28f))))
-                },
-        )
+            Modifier.size(side + 1.dp, height).clip(RoundedCornerShape(topStart = round / 2)).background(ground)
+                .drawWithContent {
+                    if (cap > 0.dp) drawRect(Color(wrap.color), size = Size(size.width, cap.toPx()))
+                    if (plastic) {
+                        val rim = 1.5.dp.toPx()
+                        drawRect(shell, size = Size(size.width, rim))
+                        drawRect(shell, Offset(0f, size.height - rim), Size(size.width, rim))
+                    }
+                    drawContent()
+                    // turned from the light
+                    drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.16f))))
+                }
+                .clearAndSetSemantics { },
+        ) {
+            if (side >= 8.dp && name.isNotEmpty()) {
+                val letters = (side * 0.62f).coerceAtMost(15.dp)
+                Box(Modifier.fillMaxSize().padding(top = cap + 7.dp, bottom = 6.dp, end = 1.dp), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        name, color = sideInk(media, paint), fontSize = printed(letters), lineHeight = printed(letters * 1.16f), fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sideways(),
+                    )
+                }
+            }
+        }
         Box(
-            Modifier.align(Alignment.TopEnd).size(width, height).clip(RoundedCornerShape(topStart = 1.dp, topEnd = round, bottomEnd = 1.dp)).background(color),
+            Modifier.align(Alignment.TopEnd).size(width, height).clip(RoundedCornerShape(topStart = 1.dp, topEnd = round, bottomEnd = 1.dp)).background(shell),
         ) {
             // a jewel case's hinge: ridges down its left
             if (box.hinge > 0f) Box(
@@ -216,27 +274,84 @@ internal fun GameBox(
                     for (i in 1..3) drawRect(Color.White.copy(alpha = 0.10f), Offset(size.width * i / 4f, 0f), Size(1.dp.toPx(), size.height))
                 },
             )
-            if (band > 0.dp) Text(
-                label, color = Color(media.ink), fontSize = printed((band * 0.62f).coerceAtMost(14.dp)), lineHeight = printed(band * 0.9f),
+            // the plastic over the sheet, where a case has some (PlayStation 3)
+            if (top >= 13.dp) Text(
+                label, color = Color(media.sheet.color), fontSize = printed((top * 0.62f).coerceAtMost(14.dp)), lineHeight = printed(top * 0.9f),
                 fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-                modifier = Modifier.fillMaxWidth().padding(start = hinge).height(band).wrapContentHeight(Alignment.CenterVertically),
+                modifier = Modifier.fillMaxWidth().padding(start = hinge).height(top).wrapContentHeight(Alignment.CenterVertically),
             )
-            val inX = if (front) 0.dp else frame
-            val inBottom = if (front) 0.dp else frame
-            val w = width - hinge - inX * 2
-            val h = height - band - inBottom
+            val above = maxOf(top, frame)
+            val w = width - hinge - frame * 2
+            val h = height - above - frame
             Box(
-                Modifier.padding(start = hinge + inX, top = band).size(w, h).clip(RoundedCornerShape(if (plastic && !front) 2.dp else 0.dp)).background(ShelfRoom.Well),
+                Modifier.padding(start = hinge + frame, top = above).size(w, h).clip(RoundedCornerShape(if (frame > 0.dp) 2.dp else 0.dp)).background(ShelfRoom.Well),
             ) {
-                when {
-                    picture == null -> empty(w, h)
-                    front -> Image(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-                    else -> PictureOnBox(picture, name, w, h)
+                if (front && picture != null) Image(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+                else Sheet(wrap, label, w, h) { aw, ah ->
+                    if (picture == null) empty(aw, ah) else if (look != null) PictureOnBox(picture, name, aw, ah)
                 }
             }
             // the light along the edge where the front meets the side
             Box(Modifier.size(1.dp, height).background(Color.White.copy(alpha = 0.22f)))
         }
+    }
+}
+
+/** A printed front of [w] by [h] made up here: the system's strip where its real boxes have it, and the art in the rest. */
+@Composable
+private fun BoxScope.Sheet(wrap: BoxWrap, label: String, w: Dp, h: Dp, art: @Composable BoxScope.(Dp, Dp) -> Unit) {
+    val words = wrap.words ?: label.uppercase()
+    val across = wrap.side == StripSide.TOP
+    val strip = when (wrap.side) {
+        StripSide.TOP -> h * wrap.share
+        StripSide.TAB -> 0.dp
+        else -> w * wrap.share
+    }
+    val aw = if (across) w else w - strip
+    val ah = if (across) h - strip else h
+    Box(Modifier.align(if (wrap.side == StripSide.LEFT || across) Alignment.BottomEnd else Alignment.BottomStart).size(aw, ah)) { art(aw, ah) }
+    if (label.isEmpty()) return
+    if (wrap.side == StripSide.TAB) {
+        Text(
+            words, color = Color(wrap.ink), fontSize = printed((w * 0.062f).coerceIn(6.5.dp, 12.dp)), lineHeight = printed((w * 0.08f).coerceIn(8.dp, 15.dp)),
+            fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp, maxLines = 1, softWrap = false,
+            modifier = Modifier.background(Color(wrap.color), RoundedCornerShape(bottomEnd = 3.dp)).padding(horizontal = 5.dp, vertical = 2.dp).clearAndSetSemantics { },
+        )
+        return
+    }
+    val bow = (if (across) h else w) * wrap.bow
+    Box(
+        Modifier.align(if (wrap.side == StripSide.RIGHT) Alignment.TopEnd else Alignment.TopStart)
+            .size(if (across) w else strip, if (across) strip else h)
+            .drawBehind {
+                val b = bow.toPx()
+                val shape = Path().apply {
+                    if (across) {
+                        lineTo(size.width, 0f); lineTo(size.width, size.height)
+                        quadraticBezierTo(size.width / 2, size.height + b * 2, 0f, size.height)
+                    } else if (wrap.side == StripSide.LEFT) {
+                        lineTo(size.width, 0f)
+                        quadraticBezierTo(size.width + b * 2, size.height / 2, size.width, size.height)
+                        lineTo(0f, size.height)
+                    } else addRect(Rect(Offset.Zero, size))
+                    close()
+                }
+                drawPath(shape, Color(wrap.color))
+                // cardboard's strips are printed as brushed metal
+                if (!across && wrap.shell == null) drawPath(
+                    shape, Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.20f)), endX = size.width + b),
+                )
+            }
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        val long = if (across) w else h
+        val size = minOf(strip * 0.56f, long * 0.9f / (words.length.coerceAtLeast(3) * 0.74f), 22.dp)
+        if (size >= 5.dp) Text(
+            words, color = Color(wrap.ink), fontSize = printed(size), lineHeight = printed(size * 1.16f), fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.2.sp, textAlign = if (across && wrap.bow <= 0f) TextAlign.Start else TextAlign.Center, maxLines = 1, softWrap = false,
+            modifier = if (across) Modifier.fillMaxWidth().padding(horizontal = w * 0.05f) else Modifier.sideways(up = true),
+        )
     }
 }
 
@@ -272,11 +387,18 @@ internal fun ItemBox(viewModel: GamesViewModel, item: GameItem, scale: Float, mo
     LaunchedEffect(url) { if (url != null) viewModel.wantBoxScan(url) }
     val scan = url?.let { viewModel.boxScan(it) }
     // a cover the player picked is kept uncut beside the card's copy of it
-    val path = scan ?: viewModel.infoOf(item)?.takeIf { it.picked }?.art?.let { it + GameArt.WHOLE }
+    val info = viewModel.infoOf(item)
+    val whole = info?.takeIf { it.picked }?.art?.let { it + GameArt.WHOLE }
+    val path = scan ?: whole
     val image by produceState(path?.let { cachedCover(it) }, path) { value = path?.let { loadCover(it, BOX_PX) } }
     val face = rememberFace(viewModel, item)
     val own = image?.takeIf { scan == null || media.box.isFront(it.width.toFloat() / it.height) }
-    GameBox(media, shortSystem(item), scale, item.title, own ?: (face as? Face.Art)?.image, scan = own != null && scan != null, modifier) { w, h ->
+    val picture = own ?: (face as? Face.Art)?.image
+    val source = if (own == null) BoxSource.ART else if (scan != null) BoxSource.SCAN else BoxSource.PICKED
+    // an app that has only its icon: the sides take the icon's colour
+    val icon = (face as? Face.AppIcon)?.image
+    val look = rememberBoxLook(if (own != null) path else info?.art ?: "icon:${item.key}", picture ?: icon, media, source)
+    GameBox(media, shortSystem(item), scale, item.title, picture, look, modifier) { w, h ->
         when (face) {
             is Face.AppIcon -> Column(
                 Modifier.matchParentSize().background(face.tone?.let { lerp(it, ShelfRoom.Well, 0.62f) } ?: ShelfRoom.Well).padding(6.dp),

@@ -10,7 +10,10 @@ enum class ShelfForm { CASE, CARTON }
  * How a system's games stand on the shelf: their box ([form], and [box] its real size), its [color], the [ink] printed
  * on it (both ARGB), and the short [code] at a spine's foot.
  */
-data class ShelfMedia(val form: ShelfForm, val color: Int, val ink: Int, val code: String, val box: BoxSize = BoxSizes.DVD)
+data class ShelfMedia(val form: ShelfForm, val color: Int, val ink: Int, val code: String, val box: BoxSize = BoxSizes.DVD, val wrap: BoxWrap? = null) {
+    /** How the printed sheet goes round the box: the system's own way, or plain in its colours. */
+    val sheet: BoxWrap get() = wrap ?: BoxWraps.of("", form, color, ink)
+}
 
 /** The boxes, by system (the app's own simple shapes and colours). */
 object ShelfMedias {
@@ -67,7 +70,7 @@ object ShelfMedias {
         "ws" to carton(0xFF4C5A68, "WS"),
         "wsc" to carton(0xFF4C5A68, "WSC"),
         "android" to case(0xFF2C6E49, "APP"),
-    ).mapValues { (id, m) -> m.copy(box = BoxSizes.of(id) ?: BoxSizes.DVD) }
+    ).mapValues { (id, m) -> m.copy(box = BoxSizes.of(id) ?: BoxSizes.DVD, wrap = BoxWraps.of(id, m.form, m.color, m.ink)) }
 
     /** The other names the catalogs give the same systems. */
     private val ALIAS = mapOf(
@@ -92,12 +95,12 @@ object ShelfMedias {
         }
     }
 
-    /** The colours a coloured system's boxes come in: the same game always gets the same one. */
+    /** The colours of a Game Boy Color or Advance box while no cover is known: the same game always gets the same one. */
     private val CARTONS = intArrayOf(
         0xFF6A4FA0.toInt(), 0xFF237A75.toInt(), 0xFFC23B3B.toInt(), 0xFF3569A8.toInt(), 0xFF9A5A0C.toInt(), 0xFF3D7D4C.toInt(),
     )
 
-    /** [media] in the colour this game's box has (Game Boy Color and Advance games came in many). */
+    /** [media] in the colour this game's box has until its cover gives it one ([LookColors.paint]). */
     fun tinted(media: ShelfMedia, title: String): ShelfMedia =
         if (media.code == "GBC" || media.code == "GBA") media.copy(color = CARTONS[(title.hashCode() and 0x7FFFFFFF) % CARTONS.size]) else media
 }

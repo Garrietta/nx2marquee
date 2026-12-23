@@ -159,10 +159,16 @@ internal fun washOf(image: ImageBitmap): ImageBitmap? = runCatching {
     android.graphics.Bitmap.createScaledBitmap(tiny, 70, 90, true).asImageBitmap()
 }.getOrNull()
 
+/** The side of the small copy a picture's colours are read from. */
+internal const val SAMPLE = 48
+
 /** The picture's pixels, a small copy of them: what the look's colours are worked out from. */
 internal fun samplePixels(image: ImageBitmap): IntArray? = runCatching {
-    val small = android.graphics.Bitmap.createScaledBitmap(readable(image), 48, 48, true)
-    IntArray(48 * 48).also { small.getPixels(it, 0, 48, 0, 0, 48, 48) }
+    var from = readable(image)
+    // by halves first: one long step would read a few of the pixels only
+    while (minOf(from.width, from.height) >= SAMPLE * 4) from = android.graphics.Bitmap.createScaledBitmap(from, from.width / 2, from.height / 2, true)
+    val small = android.graphics.Bitmap.createScaledBitmap(from, SAMPLE, SAMPLE, true)
+    IntArray(SAMPLE * SAMPLE).also { small.getPixels(it, 0, SAMPLE, 0, 0, SAMPLE, SAMPLE) }
 }.getOrNull()
 
 private fun readable(image: ImageBitmap): android.graphics.Bitmap {

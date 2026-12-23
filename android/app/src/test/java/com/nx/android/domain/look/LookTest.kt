@@ -133,4 +133,43 @@ class LookTest {
             assertTrue(LookColors.contrast(m.ink, m.color) >= 4.5)
         }
     }
+
+    private fun cover(size: Int = 48, at: (Int, Int) -> Long) = IntArray(size * size) { at(it % size, it / size).toInt() }
+
+    @Test
+    fun aBoxTakesTheColourOfItsCover() {
+        val gba = ShelfMedias.of("gba").sheet
+        // a silver strip down the left, then red art with a white name in the middle
+        val red = cover { x, y -> if (x < 11) 0xFFC8CBD0 else if (x in 20..40 && y in 8..16) 0xFFFFFFFF else 0xFFD8532A }
+        assertTrue(gba.printedOn(red, 48))
+        val p = LookColors.paint(red, 48, gba, printed = true)!!
+        assertEquals(LookColors.WHITE, p.ink)
+        val r = (p.color shr 16) and 0xFF
+        assertTrue("red leads", r > 2 * ((p.color shr 8) and 0xFF) && r > 2 * (p.color and 0xFF))
+        // yellow stays yellow, with dark words
+        val yellow = LookColors.paint(cover { _, _ -> 0xFFF8E400 }, 48, ShelfMedias.of("nes").sheet, printed = false)!!
+        assertTrue(yellow.ink != LookColors.WHITE)
+        // whatever the cover, the words are readable all the way down
+        for (h in 0..11) for (v in listOf(0x30, 0x80, 0xD0, 0xFF)) {
+            val a = cover { x, y -> if ((x + y * h) % 5 < 3) 0xFF000000L or ((v * (h % 3) / 2).toLong() shl 16) or ((v * (h % 4) / 3).toLong() shl 8) or (v * (h % 5) / 4).toLong() else if (y < 20) 0xFFFFFFFF else 0xFF000000 }
+            val q = LookColors.paint(a, 48, gba, printed = false)!!
+            assertTrue("$h $v", LookColors.contrast(q.ink, q.color) >= 4.4)
+            for (b in q.bands) assertTrue("$h $v band", LookColors.contrast(q.ink, b) >= 3.4)
+        }
+        assertNull(LookColors.paint(IntArray(48 * 48), 48, gba, printed = false))
+    }
+
+    @Test
+    fun aWholeFrontHasItsSystemsStrip() {
+        val ps4 = ShelfMedias.of("ps4").sheet
+        assertTrue(ps4.printedOn(cover { _, y -> if (y < 6) 0xFF0060B0 else 0xFF802010 }, 48))
+        assertTrue(!ps4.printedOn(cover { _, _ -> 0xFF802010 }, 48))
+        val n3ds = ShelfMedias.of("3ds").sheet
+        assertTrue(n3ds.printedOn(cover { x, _ -> if (x >= 43) 0xFFFFFFFF else 0xFF802010 }, 48))
+        assertTrue(!n3ds.printedOn(cover { x, _ -> if (x < 5) 0xFFFFFFFF else 0xFF802010 }, 48))
+        for (id in listOf("switch", "switch2", "gb", "gbc", "gba", "nds", "3ds", "gc", "wii", "wiiu", "psx", "ps2", "ps3", "ps4", "ps5", "psp", "vita", "xbox", "xbox360", "xboxone", "snes", "n64")) {
+            val w = ShelfMedias.of(id).sheet
+            assertTrue("$id is readable", LookColors.contrast(w.color, w.ink) >= 4.5)
+        }
+    }
 }
