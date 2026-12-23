@@ -149,6 +149,9 @@ for l in spotlight shelf switch2; do
   look $l 8; tap Play; sleep 1; shot "go-$l"; sleep 6
   adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 8
 done
+echo "== the icon, as the phone shows it"
+folded; adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$pkg > /dev/null; sleep 5; shot ic1-info
+adb shell input keyevent HOME; sleep 3; adb shell input swipe 475 1300 475 300 250; sleep 4; shot ic2-drawer
 echo "-- crashes:"; adb logcat -d -b crash | tail -120
 adb get-state > /dev/null 2>&1 || { echo "-- the phone went away; the last it said:"; tail -60 phone.txt; free -m; }
 adb shell pidof $pkg || echo "the app is not running"
