@@ -38,7 +38,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -120,15 +123,22 @@ private fun Modifier.frontLight(gloss: Float): Modifier = drawWithCache {
     }
 }
 
-/** What a box throws on its surroundings: a shade on the wall to its right, [far] wide, and a dark line where it stands. */
+/**
+ * What a box throws on its surroundings: a soft shade on the wall to its right that reaches [far] beyond it (none: there is
+ * no wall), and a dark line where it stands.
+ */
 private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
+    val soft = 7.dp.toPx()
     val reach = far.toPx()
-    val from = 10.dp.toPx()
-    val wall = Brush.horizontalGradient(listOf(ShelfRoom.Night.copy(alpha = 0.50f), ShelfRoom.Night.copy(alpha = 0f)), startX = size.width, endX = size.width + reach)
+    // (a blurred rectangle is worked out by formula, not by a blur: it costs what a gradient does)
+    val wall = if (reach <= 0f) null else android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = ShelfRoom.Night.copy(alpha = 0.62f).toArgb()
+        maskFilter = android.graphics.BlurMaskFilter(soft, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
     val foot = 3.5.dp.toPx()
     val contact = Brush.verticalGradient(listOf(ShelfRoom.Umber.copy(alpha = 0.55f), ShelfRoom.Umber.copy(alpha = 0f)), startY = size.height, endY = size.height + foot)
     onDrawBehind {
-        if (reach > 0f) drawRect(wall, Offset(size.width - 1f, from), Size(reach, size.height - from))
+        if (wall != null) drawIntoCanvas { it.nativeCanvas.drawRect(size.width * 0.2f, 13.dp.toPx(), size.width + reach - soft, size.height - soft * 0.4f, wall) }
         drawRect(contact, Offset(0f, size.height - 0.5f), Size(size.width, foot))
     }
 }
@@ -239,12 +249,13 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
  * that is a whole printed front covers it as the real sheet does; any other goes beside the system's own strip.
  *
  * @param look what the [picture] makes of the box; null while that is not known yet: the picture waits for it
+ * @param onWall it stands before a wall, which takes its shade
  * @param empty what the front shows without a picture, given the room there is
  */
 @Composable
 internal fun GameBox(
     media: ShelfMedia, label: String, scale: Float, name: String, picture: ImageBitmap?, look: BoxLook?, modifier: Modifier = Modifier,
-    empty: @Composable BoxScope.(Dp, Dp) -> Unit,
+    onWall: Boolean = true, empty: @Composable BoxScope.(Dp, Dp) -> Unit,
 ) {
     val box = media.box
     val wrap = media.sheet
@@ -264,7 +275,7 @@ internal fun GameBox(
         modifier
             .size(side + width, height)
             // a thick box throws a longer shade
-            .standing((8f + box.depth * 0.5f).dp),
+            .standing(if (onWall) (14f + box.depth * 0.42f).dp else 0.dp),
     ) {
         // its side: the spine, seen from the front
         val cap = height * capOf(media)
@@ -417,7 +428,8 @@ private fun BoxScope.PictureOnBox(image: ImageBitmap, name: String, w: Dp, h: Dp
  */
 @Composable
 internal fun ItemBox(
-    viewModel: GamesViewModel, item: GameItem, scale: Float, modifier: Modifier = Modifier, px: Int = BOX_PX, onPaint: ((BoxPaint) -> Unit)? = null,
+    viewModel: GamesViewModel, item: GameItem, scale: Float, modifier: Modifier = Modifier, px: Int = BOX_PX, onWall: Boolean = true,
+    onPaint: ((BoxPaint) -> Unit)? = null,
 ) {
     val media = mediaOf(item)
     val url = viewModel.boxScanUrl(item)
@@ -437,7 +449,7 @@ internal fun ItemBox(
     val look = if (picture == null) rememberBoxLook(viewModel.looks, item.packageName?.takeIf { icon != null }?.let(BoxLooks::icon), media, BoxSource.ART, icon)
     else rememberBoxLook(viewModel.looks, if (own != null) path else info?.art, media, source)
     if (onPaint != null) LaunchedEffect(look) { look?.paint?.let(onPaint) }
-    GameBox(media, shortSystem(item), scale, item.title, picture, look, modifier) { w, h ->
+    GameBox(media, shortSystem(item), scale, item.title, picture, look, modifier, onWall) { w, h ->
         when (face) {
             is Face.AppIcon -> Column(
                 Modifier.matchParentSize().background(face.tone?.let { lerp(it, ShelfRoom.Well, 0.62f) } ?: ShelfRoom.Well).padding(6.dp),

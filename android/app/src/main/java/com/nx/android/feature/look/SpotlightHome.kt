@@ -76,11 +76,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -93,6 +92,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
@@ -560,6 +561,29 @@ private fun Modifier.softEnds(top: Dp, bottom: Dp): Modifier = this
         }
     }
 
+/**
+ * The beam: narrow at the lamp, wide on the floor, its edges softer the further down. Worked out once into a small picture and
+ * drawn large: smoother than any path, for the price of an image.
+ */
+private val BeamPicture: ImageBitmap by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    val w = 128
+    val h = 160
+    val px = IntArray(w * h)
+    for (y in 0 until h) {
+        val down = y / (h - 1f)
+        val half = 0.09f + 0.50f * down
+        val edge = 0.05f + 0.20f * down
+        val strength = 0.46f * (1f - down) * (1f - 0.35f * down)
+        for (x in 0 until w) {
+            val off = abs(x / (w - 1f) * 2f - 1f)
+            val t = ((half + edge - off) / (edge * 2f)).coerceIn(0f, 1f)
+            val a = strength * t * t * (3f - 2f * t)
+            px[y * w + x] = ((a * 255f + 0.5f).toInt() shl 24) or 0xFFF7E0
+        }
+    }
+    android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
 /** The lamp's light over the stage, and the page's ground: a shade behind the header, and up from the foot to the words. */
 private fun Modifier.stageLight(stage: Stage, clear: Dp, ground: () -> Color): Modifier = drawWithCache {
     val w = size.width
@@ -567,26 +591,17 @@ private fun Modifier.stageLight(stage: Stage, clear: Dp, ground: () -> Color): M
     val head = 96.dp.toPx()
     val words = clear.toPx()
     val pool = softLight(w / 2, -h * 0.04f, w * 0.62f, h * 0.52f, 0f to Beam.copy(alpha = 0.26f), 0.5f to Beam.copy(alpha = 0.09f), 1f to Beam.copy(alpha = 0f))
-    // a beam: narrow at the lamp, wide on the floor, its edges soft (it is drawn over itself, each time a little wider)
     val mid = if (stage == Stage.BESIDE) w * 0.752f else w / 2
-    val floor = if (stage == Stage.BESIDE) h * 0.74f else words * 0.96f
-    val reach = if (stage == Stage.BESIDE) w * 0.17f else w * 0.30f
-    val cones = List(6) { i ->
-        val out = i * 9.dp.toPx()
-        Path().apply {
-            moveTo(mid - 26.dp.toPx() - out * 0.4f, -10f)
-            lineTo(mid + 26.dp.toPx() + out * 0.4f, -10f)
-            lineTo(mid + reach + out, floor)
-            lineTo(mid - reach - out, floor)
-            close()
-        }
-    }
-    val fall = Brush.verticalGradient(0f to Beam.copy(alpha = 0.06f), 0.7f to Beam.copy(alpha = 0.022f), 1f to Beam.copy(alpha = 0f), endY = floor)
+    val floor = if (stage == Stage.BESIDE) h * 0.78f else words * 1.02f
+    val reach = if (stage == Stage.BESIDE) w * 0.27f else w * 0.44f
     onDrawBehind {
         val g = ground()
         drawRect(Brush.verticalGradient(listOf(g.copy(alpha = 0.62f), g.copy(alpha = 0f)), endY = head), size = Size(w, head))
         if (stage == Stage.FULL) drawRect(pool, blendMode = BlendMode.Screen)
-        else for (cone in cones) clipPath(cone) { drawRect(fall, size = Size(w, floor), blendMode = BlendMode.Screen) }
+        else drawImage(
+            BeamPicture, dstOffset = IntOffset((mid - reach).toInt(), 0), dstSize = IntSize((reach * 2).toInt(), floor.toInt()),
+            blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium,
+        )
         if (stage == Stage.BESIDE) {
             drawRect(Brush.horizontalGradient(0f to g.copy(alpha = 0.88f), 0.34f to g.copy(alpha = 0.62f), 0.66f to g.copy(alpha = 0f), endX = w))
             drawRect(Brush.verticalGradient(0.44f to g.copy(alpha = 0f), 0.78f to g.copy(alpha = 0.86f), 0.9f to g))
@@ -629,7 +644,7 @@ private fun OnStage(
                         drawRect(pool, Offset(size.width / 2 - rx, size.height - ry), Size(rx * 2, ry * 2))
                     }
                     .onShelf(game.title, onClick = { onLaunch(game) }, onLongClick = { viewModel.optionsKey = game.key }),
-                px = 1100,
+                px = 1100, onWall = false,
             )
         }
     }

@@ -88,7 +88,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The board all the wood is cut from (drawable-nodpi/maple.webp, drawn for this app): read once, away from the main
- * thread, and kept in the graphics memory. Until it is there the wood is a flat maple.
+ * thread. Until it is there the wood is a flat maple. (Not a hardware bitmap, as the covers are: a tile that repeats is
+ * then sampled in a slow way, and the emulator's graphics did not survive it.)
  */
 internal object Maple {
     /** How wide the board is, in dp: its grain has the same size on every screen. */
@@ -108,7 +109,7 @@ internal object Maple {
     private fun want(ctx: Context) {
         if (!asked.compareAndSet(false, true)) return
         reader.launch {
-            val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.HARDWARE }
+            val options = BitmapFactory.Options().apply { inScaled = false }
             val read = runCatching { BitmapFactory.decodeResource(ctx.resources, R.drawable.maple, options) }.getOrNull()
             if (read == null) asked.set(false) else withContext(Dispatchers.Main) { kept = read }
         }

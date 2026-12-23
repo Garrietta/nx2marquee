@@ -161,8 +161,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // the page's head, as the Switch 2's System Settings has it: a gear, the name, a line under them
-            // (the Shelf look's header carries the name already)
-            if (look != AppLook.SHELF) Column {
+            // (the other looks' header carries the name already, and their places are the way out)
+            if (look == AppLook.SWITCH2) Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Settings, null,

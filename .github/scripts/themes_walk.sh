@@ -30,23 +30,8 @@ adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 14
 $recv scan > /dev/null; sleep 22
 $recv art --es dir /sdcard/covers > /dev/null; sleep 30
 adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 12
-
-echo "== spotlight"
-look spotlight; shot sp1-home
-adb shell input swipe 475 700 475 300 250; sleep 4; shot sp2-next
-tap Options; sleep 3; shot sp3-options; back
-tap Library; sleep 5; shot sp4-library
-tap Ports; sleep 40; shot sp5-ports
-up; shot sp6-ports-down
-adb shell input tap 300 800; sleep 6; shot sp7-port; back
-tap Builds; sleep 4; shot sp8-builds
-tap Settings; sleep 4; shot sp9-settings; back; tap Home; sleep 3
-unfolded; shot sp10-inner
-tap Ports; sleep 10; shot sp11-inner-ports
-tap Library; sleep 4; shot sp12-inner-library; tap Home; sleep 2
-upright; shot sp13-inner-upright
-sideways; shot sp14-sideways
-folded
+# what the phone says all along, for the day it goes away in the middle of the walk
+("$(type -P adb)" logcat -v time '*:W' > phone.txt 2>/dev/null &)
 
 echo "== shelf"
 look shelf 10; shot sh1-home
@@ -83,12 +68,30 @@ adb shell cmd uimode night yes; sleep 4; shot sw9-inner-dark
 folded; shot sw10-dark
 adb shell cmd uimode night no; sleep 2
 
+echo "== spotlight"
+look spotlight; shot sp1-home
+adb shell input swipe 475 700 475 300 250; sleep 4; shot sp2-next
+tap Options; sleep 3; shot sp3-options; back
+tap Library; sleep 5; shot sp4-library
+tap Ports; sleep 40; shot sp5-ports
+up; shot sp6-ports-down
+adb shell input tap 300 800; sleep 6; shot sp7-port; back
+tap Builds; sleep 4; shot sp8-builds
+tap Settings; sleep 4; shot sp9-settings; back; tap Home; sleep 3
+unfolded; shot sp10-inner
+tap Ports; sleep 10; shot sp11-inner-ports
+tap Library; sleep 4; shot sp12-inner-library; tap Home; sleep 2
+upright; shot sp13-inner-upright
+sideways; shot sp14-sideways
+folded
+
 echo "== the launch, in each look"
 for l in spotlight shelf switch2; do
   look $l 8; tap Play; sleep 1; shot "go-$l"; sleep 6
   adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 8
 done
 echo "-- crashes:"; adb logcat -d -b crash | tail -120
+adb get-state > /dev/null 2>&1 || { echo "-- the phone went away; the last it said:"; tail -60 phone.txt; free -m; }
 adb shell pidof $pkg || echo "the app is not running"
 adb shell wm size reset; adb shell wm density reset
 true

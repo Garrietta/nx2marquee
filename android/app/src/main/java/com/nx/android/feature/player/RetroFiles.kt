@@ -95,6 +95,7 @@ class RetroFiles(private val ctx: Context, private val system: BuiltInSystem) {
                         dir.listFiles()?.forEach { it.delete() }
                         zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
                     }
+                    keepRecent(dir)
                     return out
                 }
             }
@@ -118,6 +119,21 @@ class RetroFiles(private val ctx: Context, private val system: BuiltInSystem) {
     }
 
     private fun File.readTextOrNull(): String? = runCatching { readText() }.getOrNull()
+}
+
+/** How many unpacked games stay for the next time. */
+private const val UNPACKED_KEPT = 4
+
+/**
+ * Of the games unpacked beside [current], the ones played last stay and the others go: every zip that was ever played would
+ * fill the phone otherwise. (The folders' own dates say when: playing a game touches its.)
+ */
+internal fun keepRecent(current: File, kept: Int = UNPACKED_KEPT, now: Long = System.currentTimeMillis()) {
+    current.setLastModified(now)
+    current.parentFile?.listFiles { f -> f.isDirectory && f != current }.orEmpty()
+        .sortedByDescending { it.lastModified() }
+        .drop((kept - 1).coerceAtLeast(0))
+        .forEach { it.deleteRecursively() }
 }
 
 /** Writes [bytes] to [file] through a temporary file, so a crash mid-write never leaves half a save. */

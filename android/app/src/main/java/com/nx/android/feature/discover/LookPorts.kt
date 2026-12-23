@@ -256,7 +256,8 @@ private fun FeatureArt(viewModel: DiscoverViewModel, entry: DiscoverEntry, tall:
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     0f to ground.copy(alpha = 0.6f), 0.2f to ground.copy(alpha = 0f), 0.46f to ground.copy(alpha = 0f),
-                    0.74f to ground.copy(alpha = 0.78f), 1f to ground,
+                    // (the ground is whole a little before the end: the last line of the picture would show)
+                    0.74f to ground.copy(alpha = 0.78f), 0.98f to ground,
                 ),
             ),
         )
