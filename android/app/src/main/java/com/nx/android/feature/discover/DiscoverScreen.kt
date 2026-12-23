@@ -105,6 +105,7 @@ fun DiscoverRoute(
     // wherever the player is when the download ends
     // a port app installed or removed while the app was away: looked for again on the way back
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshInstalled() }
+    LaunchedEffect(Unit) { viewModel.open() }
     DiscoverScreen(viewModel, onPort, onOpenSources, onOpenInLibrary, onOpenSystems, navActive)
 }
 

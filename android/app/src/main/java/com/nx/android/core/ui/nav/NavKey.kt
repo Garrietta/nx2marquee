@@ -32,11 +32,8 @@ enum class NavKey {
     /** 右肩键：下一个页签 */
     TabRight,
 
-    /** The X button: the Handheld home's finder. */
+    /** The X button: the search. */
     Find,
-
-    /** The Y button: turns the picked game's box over (the Handheld home). */
-    Turn,
 }
 
 /**
@@ -78,7 +75,7 @@ object NavKeys {
         KeyEvent.KEYCODE_BUTTON_B -> NavKey.Back       // 右侧的面键
         KeyEvent.KEYCODE_BUTTON_START -> NavKey.Menu   // Start
         KeyEvent.KEYCODE_BUTTON_X -> NavKey.Find
-        KeyEvent.KEYCODE_BUTTON_Y -> NavKey.Turn
+        KeyEvent.KEYCODE_BUTTON_Y -> NavKey.Menu   // the picked game's options, as Start
         KeyEvent.KEYCODE_BUTTON_L1 -> NavKey.TabLeft   // 左肩键
         KeyEvent.KEYCODE_BUTTON_R1 -> NavKey.TabRight  // 右肩键
         KeyEvent.KEYCODE_BACK -> NavKey.Back           // 手柄自己的返回键（Home 键等）
@@ -117,7 +114,7 @@ object NavKeys {
         Scan.TR -> NavKey.TabRight      // 右肩键
         Scan.START -> NavKey.Menu       // Start
         Scan.X -> NavKey.Find
-        Scan.Y -> NavKey.Turn
+        Scan.Y -> NavKey.Menu
         else -> null
     }
 

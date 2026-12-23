@@ -41,7 +41,7 @@ class AppParts(
 @Stable
 class Shell(val parts: AppParts, val nav: Navigator, val covers: Covers, val games: GamesViewModel, val shop: DiscoverViewModel) {
 
-    /** Counts the games started from a page or an overlay: an older look's home goes to its first card, where the game now is. */
+    /** Counts the games started from a page or an overlay: the home goes to its first card, where the game now is. */
     var launches by mutableIntStateOf(0)
 
     /** A dump another page handed to the builds page, until that page takes it. */

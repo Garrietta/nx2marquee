@@ -147,9 +147,6 @@ class PortApps @Inject constructor(@ApplicationContext private val ctx: Context)
         fun preferredFork(port: Port): PortFork? =
             port.forks.firstOrNull { it.latestAssetUrl.endsWith(".apk", ignoreCase = true) } ?: port.forks.firstOrNull()
 
-        /** The fork whose app can be installed from here: the first with an APK in its latest release; null when none has. */
-        fun preferredApk(port: Port): PortFork? = port.forks.firstOrNull { it.latestAssetUrl.endsWith(".apk", ignoreCase = true) }
-
         /** The download key of a fork's APK (shared with the game files' downloads). */
         fun apkKey(port: Port, fork: PortFork): String = "apk:${port.id}:${fork.repo}:${fork.latestTag}"
 

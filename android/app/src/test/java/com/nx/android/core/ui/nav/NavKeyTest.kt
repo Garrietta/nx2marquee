@@ -53,9 +53,9 @@ class NavKeyTest {
     }
 
     @Test
-    fun `X finds a game and Y turns its box over`() {
+    fun `X searches and Y opens the options`() {
         assertEquals(NavKey.Find, NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_X))
-        assertEquals(NavKey.Turn, NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y))
+        assertEquals(NavKey.Menu, NavKeys.fromKeyCode(KeyEvent.KEYCODE_BUTTON_Y))
     }
 
     @Test

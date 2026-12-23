@@ -1,14 +1,13 @@
 # The looks (this fork)
 
-The app has four looks, switched in one tap from the home's ⋮ menu or in Settings → Look. A look is a home, a
+The app has three looks, switched in one tap from the home's ⋮ menu or in Settings → Look. A look is a home, a
 navigation, a Ports page, colours and type; the pages behind them (Builds, Community, Settings, a game's sheet) are the
-same code and take the look's palette. The choice is `PrefsStore.look` (kept under `look.next`; the key of the builds before Handheld, `look`, still holds the older look last used, so going back to such a build finds it); `NxLook` (`core/ui/theme/Look.kt`) is what the
+same code and take the look's palette. The choice is `PrefsStore.look`; `NxLook` (`core/ui/theme/Look.kt`) is what the
 screens read.
 
 | Look | Home | Ports | Colours | Type |
 |---|---|---|---|---|
-| **Handheld** (the default) | one line of shelves over a stick and keys ([HANDHELD.md](HANDHELD.md)) | the *One step* and *All* stops; the shop is on the workbench | two inks and the picked game's own | Anybody, Figtree |
-| **Spotlight** | `SpotlightHome`: the focused game's art behind everything, its name large, every game in a strip of square tiles | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
+| **Spotlight** (the default) | `SpotlightHome`: the focused game's art behind everything, its name large, every game in a strip of square tiles | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
 | **Shelf** | `ShelfHome`: the games' boxes on wooden shelves, at their real sizes | the shop: every game's box on a plank with a paper tag | fixed (`ShelfRoom`) | Rubik |
 | **Switch 2** | the rail and the dock ([GAMES.md](GAMES.md)) | the store ([DISCOVER.md](DISCOVER.md)) | Basic White or Basic Black | the phone's |
 

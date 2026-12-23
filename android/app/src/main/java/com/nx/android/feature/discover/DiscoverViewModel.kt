@@ -537,8 +537,10 @@ class DiscoverViewModel @Inject constructor(
     /** prod.keys is set and still there: the porter can read the dump. */
     val keysReady: Boolean get() = prefs.keys.isNotEmpty() && File(prefs.keys).isFile
 
+    /** Reads the shop's shelves: once the player's own games are on the screen, or when a page of the shop's is opened first. */
+    fun open() = catalog.open()
+
     init {
-        catalog.open()
         // a download that ended: this phone's folders are read again (the file is a local one now)
         viewModelScope.launch {
             var seen = downloads.resultSeq
@@ -768,7 +770,7 @@ class DiscoverViewModel @Inject constructor(
 
     private companion object {
         /** The prefix of an APK download's key (the game files' keys are the files' own). */
-        const val APK_KEY = com.nx.android.appstate.GameLine.APK_KEY
+        const val APK_KEY = "apk|"
     }
 
     private fun say(n: Notice) {

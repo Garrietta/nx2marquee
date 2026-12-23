@@ -161,8 +161,8 @@ fun SettingsScreen(ob: OnboardingState, build: EnvBuildState, drivers: List<Driv
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // the page's head, as the Switch 2's System Settings has it: a gear, the name, a line under them
-            // (the Shelf look's header and the Handheld one's page head carry the name already)
-            if (look != AppLook.SHELF && look != AppLook.HANDHELD) Column {
+            // (the Shelf look's header carries the name already)
+            if (look != AppLook.SHELF) Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Settings, null,
@@ -453,7 +453,7 @@ private fun LookSection(
     focusStyle: String, onFocusStyle: (String) -> Unit,
 ) {
     LookPicker(look, onLook)
-    if (look != AppLook.SWITCH2 && look != AppLook.HANDHELD) return
+    if (look != AppLook.SWITCH2) return
     Spacer(Modifier.height(10.dp))
     // 主题：Basic White 或 Basic Black，整个 App 都跟着变（Switch 主页的那两套）
     val themeModes = SwitchThemeMode.entries.toList()
@@ -464,7 +464,6 @@ private fun LookSection(
         onPrev = { onThemeMode(step(themeModes, themeMode, -1)) },
         onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
     )
-    if (look != AppLook.SWITCH2) return
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     // nx2marquee: the home's game tiles, upright game boxes or squircle icons
     val tileStyles = listOf("box", "icon")

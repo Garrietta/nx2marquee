@@ -1,7 +1,7 @@
 name: Next (fork)
 
 # This fork (nx2marquee): the rewrite on its own branch, checked as it is shipped - the release build, with R8 - on an emulator
-# of a folding phone, beside the build it replaces: the screens (.github/scripts/next_walk.sh) and the numbers, cold starts,
+# of a folding phone, beside the build it replaces: the screens (.github/scripts/themes_walk.sh) and the numbers, cold starts,
 # frames and memory (.github/scripts/next_bench.sh). The payload is left out of both. Everything goes into the job's log.
 on:
   workflow_dispatch:
@@ -83,8 +83,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the numbers take half an hour: when asked for ([bench] in the commit's message, or by hand)
-        what: ${{ fromJSON((github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')) && '["walk","bench"]' || '["walk"]') }}
+        # the three looks as this branch draws them; when the commit's message asks: as build 55 drew them ([before]), and the
+        # numbers, which take half an hour ([bench])
+        what: ${{ fromJSON(contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -106,5 +107,5 @@ jobs:
           disk-size: 8G
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          disable-animations: ${{ matrix.what == 'walk' }}
-          script: bash .github/scripts/next_${{ matrix.what }}.sh
+          disable-animations: ${{ matrix.what != 'bench' }}
+          script: ${{ matrix.what == 'bench' && 'bash .github/scripts/next_bench.sh' || matrix.what == 'before' && 'bash .github/scripts/themes_walk.sh base.apk before' || 'bash .github/scripts/themes_walk.sh next.apk after' }}

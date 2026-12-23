@@ -47,9 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.theme.GlassPanel
-import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.core.ui.theme.NxPalette
-import com.nx.android.domain.look.AppLook
 
 /** A titled section: the screen is a few glass cards, each with its heading */
 @Composable
@@ -104,8 +102,6 @@ fun QuietButton(
         enabled = enabled,
         shape = RoundedCornerShape(50),
         modifier = modifier.height(44.dp),
-        // on the Handheld look the soft print reads as a button that is switched off
-        colors = if (NxLook.look == AppLook.HANDHELD) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface) else ButtonDefaults.outlinedButtonColors(),
     ) {
         if (trailing == null) {
             Text(text, fontSize = 14.sp)

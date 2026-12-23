@@ -34,10 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nx.android.core.design.Inks
-import com.nx.android.core.design.LocalInks
 import com.nx.android.domain.look.AppLook
-import com.nx.android.domain.look.plain
 
 /**
  * The Switch home's two themes: Basic White and Basic Black. The whole app follows the one the
@@ -70,7 +67,7 @@ enum class SwitchThemeMode(val key: String) {
 }
 
 /** The app's ground is dark: light icons go on the system's bars. */
-fun darkDrawn(look: AppLook, mode: SwitchThemeMode, systemDark: Boolean): Boolean = !look.plain || mode.resolve(systemDark) == SwitchThemeMode.BLACK
+fun darkDrawn(look: AppLook, mode: SwitchThemeMode, systemDark: Boolean): Boolean = look != AppLook.SWITCH2 || mode.resolve(systemDark) == SwitchThemeMode.BLACK
 
 /** Whether the phone is in its dark mode, outside Compose (before the first frame). */
 fun android.content.Context.systemDark(): Boolean =
@@ -114,36 +111,15 @@ object NxPalette {
     var Accent by mutableStateOf(Color(0xFF1A73E8))
         private set
 
-    /** What is chosen in the shop: the shop's red, or the print on the Handheld look, which keeps colour for the games. */
-    val Shop: Color get() = if (NxLook.look == AppLook.HANDHELD) Cream else SwitchRed
-    val OnShop: Color get() = if (NxLook.look == AppLook.HANDHELD) OnCream else Color.White
-
-    /** The palette of [look]; the Switch 2 and the Handheld looks' are [mode]'s, the others have colours of their own. */
+    /** The palette of [look]; the Switch 2 look's is [mode]'s, the others have colours of their own. */
     fun apply(mode: SwitchThemeMode, look: AppLook) {
         NxLook.look = look
-        when (look) {
-            AppLook.SWITCH2 -> apply(mode)
-            AppLook.HANDHELD -> apply(Inks.of(mode == SwitchThemeMode.BLACK))
-            else -> applyLook()
-        }
-    }
-
-    private fun apply(inks: Inks) {
-        Background = inks.shell
-        Surface = inks.key
-        Cream = inks.print
-        OnCream = inks.onPrint
-        Accent = inks.print
-        Unbuilt = inks.soft
-        Brand = inks.warn
-        Ready = inks.good
-        Building = inks.warn
-        Danger = inks.bad
+        if (look == AppLook.SWITCH2) apply(mode) else applyLook()
     }
 
     /** The colours of the look being drawn (Spotlight's follow the game on screen: [NxLook.tint]). */
     internal fun applyLook() {
-        if (NxLook.look.plain) return
+        if (NxLook.look == AppLook.SWITCH2) return
         val p = lookPalette(NxLook.look, NxLook.tint)
         Background = p.background
         Surface = p.surface
@@ -190,7 +166,7 @@ object NxPalette {
 
 /** The Material scheme for the active theme, built from the palette's current values. */
 @Composable
-private fun nxColors(mode: SwitchThemeMode, look: AppLook) = if (look == AppLook.HANDHELD) handheldScheme(Inks.of(mode == SwitchThemeMode.BLACK)) else if (look != AppLook.SWITCH2) lookScheme(look) else when (mode) {
+private fun nxColors(mode: SwitchThemeMode, look: AppLook) = if (look != AppLook.SWITCH2) lookScheme(look) else when (mode) {
     SwitchThemeMode.AUTO, SwitchThemeMode.WHITE -> lightColorScheme(
         primary = NxPalette.Cream,
         onPrimary = NxPalette.OnCream,
@@ -280,7 +256,6 @@ private fun NxThemeDrawn(mode: SwitchThemeMode, look: AppLook, content: @Composa
         CompositionLocalProvider(
             LocalContentColor provides colors.onBackground,
             LocalRippleConfiguration provides null,
-            LocalInks provides Inks.of(mode == SwitchThemeMode.BLACK),
             content = content
         )
     }

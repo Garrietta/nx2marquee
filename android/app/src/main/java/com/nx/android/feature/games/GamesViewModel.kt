@@ -49,8 +49,6 @@ data class GroupChip(val id: String, val name: String, val count: Int)
 @HiltViewModel
 class GamesViewModel @Inject constructor(
     private val games: PlayerGames,
-    /** Every game on the Handheld home's one line. */
-    val line: com.nx.android.appstate.GameLine,
     val history: PlayHistory,
     val roms: RomLibrary,
     val apps: AndroidGames,

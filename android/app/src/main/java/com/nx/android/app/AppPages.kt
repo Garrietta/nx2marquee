@@ -24,14 +24,14 @@ import com.nx.android.feature.updates.UpdateViewModel
  * is first opened, so the home does not pay for pages nobody has asked for.
  *
  * @param active the page is on top: the gamepad is its
- * @param searchSeq the older looks' search button counts its presses here (the games' page opens its keyboard)
+ * @param searchSeq the search button counts its presses here (the games' page opens its keyboard)
  */
 @Composable
 internal fun PageOf(route: Route, shell: Shell, active: Boolean, searchSeq: Int = 0) {
     val parts = shell.parts
     val nav = shell.nav
     when (route) {
-        Route.Home, Route.Bench -> Unit
+        Route.Home -> Unit
         Route.Games -> GamesPage(shell.games, searchSeq)
         Route.Builds -> {
             val builds = buildsViewModel()

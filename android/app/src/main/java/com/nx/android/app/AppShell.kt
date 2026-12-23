@@ -84,7 +84,7 @@ import com.nx.android.feature.switch2.sheetBackdrop
 import com.nx.android.feature.switch2.shellInsets
 import kotlinx.coroutines.delay
 
-/** Where the arrows are on the older looks' home: the games, or the places beside them (the dock, the look's tabs). */
+/** Where the arrows are on the home: the games, or the places beside them (the dock, the look's tabs). */
 @Stable
 private class HomeFocus(game: Int = 0, place: Int = 0, onPlaces: Boolean = false) {
     var game by mutableIntStateOf(game)
@@ -102,9 +102,9 @@ private class HomeFocus(game: Int = 0, place: Int = 0, onPlaces: Boolean = false
     }
 }
 
-/** The older looks' name for a place, for their dock, header and sheets; null at the home. */
+/** The looks' name for a place, for their dock, header and sheets; null at the home. */
 private fun sheetOf(route: Route): SwitchSheet? = when (route) {
-    Route.Home, Route.Bench -> null
+    Route.Home -> null
     Route.Games -> SwitchSheet.GAMES
     Route.Builds -> SwitchSheet.BUILDS
     Route.Ports -> SwitchSheet.PORTS
@@ -135,12 +135,12 @@ private val DockOrder = listOf(DockTarget.BUILDS, DockTarget.PORTS, DockTarget.C
 private val ShoulderOrder = listOf(Route.Home, Route.Ports, Route.Builds, Route.Community)
 
 /**
- * The shell of the three looks there were before Handheld. The Switch 2 look has its rail under a header, a dock of circles and
+ * The shell of the app's three looks. The Switch 2 look has its rail under a header, a dock of circles and
  * sheets; Spotlight and Shelf have a header with their places in it (under the page on a narrow window) and full pages. Where the
  * player is comes from the same graph as everywhere; this file is only how these looks draw it.
  */
 @Composable
-internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
+internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     val parts = shell.parts
     val nav = shell.nav
     val games = shell.games
@@ -156,8 +156,8 @@ internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMod
     val builds = buildsViewModel()
     HandOver(shell, builds)
 
-    // the Handheld look's bench, or the games' page the Switch 2 look does not have
-    LaunchedEffect(nav.top, classic) { if (nav.top == Route.Bench || classic && nav.top == Route.Games) nav.home() }
+    // the games' page, which the Switch 2 look does not have
+    LaunchedEffect(nav.top, classic) { if (classic && nav.top == Route.Games) nav.home() }
     // a built game opened from the games' page: its library page is under the home
     LaunchedEffect(games.group) { if (games.group == GamesViewModel.NX2ARM && nav.top == Route.Games) nav.home() }
 
@@ -178,9 +178,10 @@ internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMod
         focus.onPlaces = false
     }
 
-    /** A place of the look's navigation; the one already on screen goes home. */
+    /** A place of the look's navigation; the one already on screen (asked for now, not as it was when this was drawn) goes home. */
     fun go(to: Route) {
-        if (to == Route.Home || sheet != null && sheetOf(to) == sheet) goHome()
+        val here = sheetOf(nav.top)
+        if (to == Route.Home || here != null && sheetOf(to) == here) goHome()
         else if (to is Route.Settings) nav.open(to) else nav.root(to)
     }
 
@@ -188,6 +189,19 @@ internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMod
     val last = (RecentPlays.rememberEntries(games.items).size - 1).coerceAtLeast(0)
     if (classic) RailKeys(keysAreHomes, focus, last, down = railVertical(layout)) { go(routeOf(DockOrder[it])) }
     else LookKeys(keysAreHomes, look, focus, last, shelfNav, layout) { go(routeOf(look.places()[it])) }
+
+    // the shop searches itself, every other page the games; a gamepad's X does the same
+    val search = remember(shell) {
+        {
+            if (nav.top == Route.Ports) {
+                if (shop.searchOpen) shop.closeSearch() else { shop.closeDetail(); shop.searchOpen = true }
+            } else {
+                if (nav.top != Route.Games) nav.root(Route.Games)
+                searchSeq++
+            }
+        }
+    }
+    OnNavKey(enabled = !classic && !shell.covered && !games.overlayUp) { if (it == NavKey.Find) search() }
 
     val checks: EnvironmentCheckViewModel = hiltViewModel()
     val environment by checks.uiState.collectAsStateWithLifecycle()
@@ -217,7 +231,7 @@ internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMod
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (classic) Modifier.sheetBackdrop(progress = { covered.value }, dim = if (dark) 0.45f else 0.28f) else Modifier)) {
                 if (classic) HomeBackdrop(dark)
-                ClassicHome(shell, look, focus, shelfNav, homeOnTop, keysAreHomes && !focus.onPlaces, tinting = sheet != SwitchSheet.PORTS)
+                LookHome(shell, look, focus, shelfNav, homeOnTop, keysAreHomes && !focus.onPlaces, tinting = sheet != SwitchSheet.PORTS)
                 if (classic) SwitchHeader(
                     downloads = { downloads.all() }, onDownloads = openDownloads, onRomm = { games.rommOpen = true }, rommReady = games.romm.ready,
                     chip = environment.chip, onChip = { shell.covers.show(Cover.Environment) }, menu = menu,
@@ -253,15 +267,7 @@ internal fun ClassicShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMod
                 LookHeader(
                     look = look, page = sheet, navFocus = focus.place.takeIf { focus.onPlaces && homeOnTop }, onPlace = { go(routeOf(it)) },
                     downloads = { downloads.all() }, onDownloads = openDownloads, chip = environment.chip, onChip = { shell.covers.show(Cover.Environment) },
-                    // the shop searches itself, every other page the games
-                    onSearch = {
-                        if (sheet == SwitchSheet.PORTS) {
-                            if (shop.searchOpen) shop.closeSearch() else { shop.closeDetail(); shop.searchOpen = true }
-                        } else {
-                            if (sheet != SwitchSheet.GAMES) nav.root(Route.Games)
-                            searchSeq++
-                        }
-                    },
+                    onSearch = search,
                     onSystems = if (sheet != SwitchSheet.PORTS) null else ({ shell.settings(SettingsSection.PORTS) }),
                     menu = menu,
                 )
@@ -310,9 +316,9 @@ private fun routeOfSheet(sheet: SwitchSheet): Route = when (sheet) {
     SwitchSheet.GAMES -> Route.Games
 }
 
-/** The older looks' home: every game in a rail, a spotlight or on shelves; nx2arm's own library page is one level under it. */
+/** The look's home: every game in a rail, a spotlight or on shelves; nx2arm's own library page is one level under it. */
 @Composable
-private fun BoxScope.ClassicHome(shell: Shell, look: AppLook, focus: HomeFocus, shelfNav: ShelfNav, active: Boolean, focused: Boolean, tinting: Boolean) {
+private fun BoxScope.LookHome(shell: Shell, look: AppLook, focus: HomeFocus, shelfNav: ShelfNav, active: Boolean, focused: Boolean, tinting: Boolean) {
     val parts = shell.parts
     val nav = shell.nav
     val library: LibraryViewModel = hiltViewModel()

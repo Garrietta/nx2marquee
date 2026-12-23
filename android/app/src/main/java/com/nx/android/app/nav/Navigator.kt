@@ -14,9 +14,6 @@ import com.nx.android.feature.settings.SettingsSection
 sealed interface Route {
     data object Home : Route
 
-    /** Everything that is not a game (the Handheld look). */
-    data object Bench : Route
-
     /** Every game on the phone, to search and pick from (the Spotlight and Shelf looks). */
     data object Games : Route
     data object Builds : Route
@@ -28,7 +25,6 @@ sealed interface Route {
     /** A word for the place that can be kept and read again. */
     fun word(): String = when (this) {
         Home -> "home"
-        Bench -> "bench"
         Games -> "games"
         Builds -> "builds"
         Ports -> "ports"
@@ -40,7 +36,6 @@ sealed interface Route {
     companion object {
         fun of(word: String): Route? = when (word.substringBefore('/')) {
             "home" -> Home
-            "bench" -> Bench
             "games" -> Games
             "builds" -> Builds
             "ports" -> Ports

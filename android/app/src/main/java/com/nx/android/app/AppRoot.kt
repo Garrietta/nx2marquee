@@ -84,7 +84,7 @@ data class AppActions(
 /**
  * The app's root: the guided setup until it is done, the player's look after it, and over both whatever covers the whole screen.
  *
- * From the bottom: the look's shell (the home and its pages, [HandheldShell] or [ClassicShell]), the home's own overlays, a built
+ * From the bottom: the look's shell (the home and its pages, [AppShell]), the home's own overlays, a built
  * game's page, the covers ([CoverHost]), and what only a crash or a new version puts up.
  */
 @Composable
@@ -125,9 +125,9 @@ private fun Main(parts: AppParts, covers: Covers, look: AppLook, themeMode: Swit
     val shop: DiscoverViewModel = hiltViewModel()
     val shell = remember(parts, nav, covers, games, shop) { Shell(parts, nav, covers, games, shop) }
     ShellEvents(shell, launch)
-    LibraryEvents(games)
+    LibraryEvents(games, shop)
     Box(Modifier.fillMaxSize()) {
-        if (look == AppLook.HANDHELD) HandheldShell(shell) else ClassicShell(shell, look, themeMode)
+        AppShell(shell, look, themeMode)
         val updates: UpdateViewModel = hiltViewModel()
         UpdatePopup(updates)
         GamesOverlays(
@@ -143,7 +143,7 @@ private fun Main(parts: AppParts, covers: Covers, look: AppLook, themeMode: Swit
 
 /** The player's library, whichever home shows it: the apps on the phone are looked at again on every return, and missing covers are fetched once it is at rest. */
 @Composable
-private fun LibraryEvents(games: GamesViewModel) {
+private fun LibraryEvents(games: GamesViewModel, shop: DiscoverViewModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var asked by remember { mutableLongStateOf(0L) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -155,7 +155,7 @@ private fun LibraryEvents(games: GamesViewModel) {
             games.romm.check(covers = !games.art.metered())
         }
     }
-    val known = games.line.ready
+    val known = games.ready
     LaunchedEffect(known) {
         if (!known) return@LaunchedEffect
         // the picture that has them, then the clock
@@ -167,7 +167,7 @@ private fun LibraryEvents(games: GamesViewModel) {
         asked = android.os.SystemClock.elapsedRealtime()
         // the shop's shelves join the player's own when those are on the screen: the start is for the games
         delay(400)
-        games.line.openShop()
+        shop.open()
     }
     LaunchedEffect(games.noticeSeq) { games.notice?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() } }
     LaunchedEffect(games.items) {

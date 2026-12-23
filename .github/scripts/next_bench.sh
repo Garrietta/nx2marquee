@@ -63,8 +63,7 @@ PY
 }
 measure base shelf
 measure next shelf
-measure next handheld
-measure base shelf
-measure next handheld
+measure base spotlight
+measure next spotlight
 adb shell wm size reset; adb shell wm density reset
 true

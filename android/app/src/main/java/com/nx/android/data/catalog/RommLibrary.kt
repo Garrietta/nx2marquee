@@ -118,8 +118,7 @@ class RommLibrary @Inject constructor(
         private set
 
     /** The games downloaded through the app, by RomM id: the file the library knows them by. */
-    var downloaded by mutableStateOf<Map<Long, String>>(emptyMap())
-        private set
+    private var downloaded by mutableStateOf<Map<Long, String>>(emptyMap())
 
     private var job: Job? = null
 

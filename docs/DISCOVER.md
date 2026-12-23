@@ -203,7 +203,8 @@ it is the run's artifact `nx2arm-android-apk`. A push also replaces one pre-rele
 tagged `nx2marquee-build`, with the APK (`nx2marquee-build-<run number>.apk`) and a `Build: <run
 number>` line in its notes — the in-app updater's source (the same scheme as the owner's Haven app).
 
-A branch that is tried out before it is merged (`nx2marquee-next`) is built the same way into a pre-release of its own,
+A branch that is tried out before it is merged (`nx2marquee-next`, when a commit's message has `[preview]`) is built the same way
+into a pre-release of its own,
 `nx2marquee-next-build`, and an app built from it follows that one (`BuildConfig.FORK_LINE`). Same app, same key, same
 version code: either build installs over the other and keeps everything. When the branch is merged, delete its
 pre-release: the apps built from it then find the fork's own builds again.

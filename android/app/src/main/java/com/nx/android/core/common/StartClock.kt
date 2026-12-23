@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Where the time of a cold start goes, from the tap on the icon to the games on their shelves: one line a start in
- * Marquee/Logs/library.log, so that the budget (docs/HANDHELD.md) is read on the phone it is meant for.
+ * Marquee/Logs/library.log, so that the budget (docs/APP.md) is read on the phone it is meant for.
  */
 object StartClock {
     private val marks = ArrayList<Pair<String, Long>>()
