@@ -68,9 +68,9 @@ import com.nx.android.app.CrashReport
 import com.nx.android.app.Launch
 import com.nx.android.app.nav.Route
 import com.nx.android.input.GamepadScan
-import com.nx.android.core.ui.nav.NavEdge
 import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.NavKeys
+import com.nx.android.core.ui.nav.NavSteer
 import com.nx.android.core.ui.nav.UiInput
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.systemDark
@@ -107,9 +107,6 @@ class MainActivity : ComponentActivity() {
         /** The Switch engine's build notification starts the app with this (its BuildPipeline.OPEN_BUILDS). */
         private val ENGINE_BUILDS = dev.peanuts.build.BuildPipeline.OPEN_BUILDS
 
-        /** 十字键帽推到底才算方向（帽子只有 -1/0/1，门槛比摇杆低）。 */
-        const val HAT_THRESHOLD = 0.5f
-
         /** SIGKILL：App 收尾时自己杀的游戏进程（正常结束，不是闪退）。 */
         private const val SIGNALED_KILL = 9
         /** SIGTERM：礼貌终止请求（宿主自己优雅退出成 0，不是闪退）。 */
@@ -142,9 +139,11 @@ class MainActivity : ComponentActivity() {
     /** Where the app opens, and where a notification tapped later leads. */
     private var launch by mutableStateOf(Launch())
 
-    /** 摇杆与十字键帽各自的边沿状态：推到底发一次，回中才复位。 */
-    private val hatEdge = NavEdge(HAT_THRESHOLD)
-    private val stickEdge = NavEdge()
+    /** The gamepad's hat and stick, as arrows. */
+    private val steer by lazy { NavSteer(lifecycleScope) { UiInput.emit(it) } }
+
+    /** When the gamepad last went back: some phones report its B a second time, as a Back key of its own. */
+    private var wentBackAt = 0L
 
     /** 上一次那个游戏闪退了：弹框把那三条路摆出来（重新构建 / 重新移植 / 反馈） */
     private var crash by mutableStateOf<CrashReport?>(null)
@@ -425,6 +424,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) steer.release()
         // the player's page can die before it ever shows, leaving this page resumed all along: its focus coming back
         // is the moment to say so
         if (hasFocus) com.nx.android.feature.player.PlayerCrashes.check(this)
@@ -499,7 +499,11 @@ class MainActivity : ComponentActivity() {
             // the pad's B is the phone's own Back: whatever lies on top takes it, by the same rules. With nothing to go back
             // from it does nothing: a player does not leave the app by it
             if (nav == NavKey.Back) {
-                if (down && e.repeatCount == 0 && onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed()
+                val again = e.eventTime - wentBackAt < 150
+                if (down && e.repeatCount == 0 && !again && onBackPressedDispatcher.hasEnabledCallbacks()) {
+                    wentBackAt = e.eventTime
+                    onBackPressedDispatcher.onBackPressed()
+                }
                 return true
             }
             // 按住不放时按节奏连发（首键立即），别一次跳过好几个
@@ -514,21 +518,14 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(e)
     }
 
-    /** 摇杆当方向键：十字键帽优先，左摇杆兜底。边沿触发——推到底发一次，回中才能再走一步，
-     * 不然摇杆一推就一路走到底。扳机与肩键不参与导航。
-     */
+    /** The hat and the left stick are arrows ([NavSteer]); the triggers take no part. */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
-        if (isGamepad(e.deviceId)) {
-            // 两边各记各的边沿：帽子的方向与摇杆的方向不是一回事
-            val hat = hatEdge.onAxis(
-                e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y))
-            val stick = stickEdge.onAxis(
-                e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y))
-            val dir = hat ?: stick
-            if (dir != null) UiInput.emit(dir)
-            return true
-        }
-        return super.onGenericMotionEvent(e)
+        if (!isGamepad(e.deviceId)) return super.onGenericMotionEvent(e)
+        steer.at(
+            e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y),
+            e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y),
+        )
+        return true
     }
 
     /**

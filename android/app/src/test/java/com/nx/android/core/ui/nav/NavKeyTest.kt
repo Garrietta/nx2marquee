@@ -115,6 +115,17 @@ class NavKeyTest {
     }
 
     @Test
+    fun `a dpad of plain buttons is told apart by where they are`() {
+        // Android has no name for them: they come as KEYCODE_UNKNOWN
+        assertEquals(NavKey.Up, NavKeys.fromKeyEvent(544, KeyEvent.KEYCODE_UNKNOWN))
+        assertEquals(NavKey.Down, NavKeys.fromKeyEvent(545, KeyEvent.KEYCODE_UNKNOWN))
+        assertEquals(NavKey.Left, NavKeys.fromKeyEvent(546, KeyEvent.KEYCODE_UNKNOWN))
+        assertEquals(NavKey.Right, NavKeys.fromKeyEvent(547, KeyEvent.KEYCODE_UNKNOWN))
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, NavKeys.dpadKeyCode(546))
+        assertNull(NavKeys.dpadKeyCode(304))
+    }
+
+    @Test
     fun `a key without a scan code falls back to its key code`() {
         assertEquals(NavKey.Confirm, NavKeys.fromKeyEvent(0, KeyEvent.KEYCODE_BUTTON_A))
         assertEquals(NavKey.Back, NavKeys.fromKeyEvent(0, KeyEvent.KEYCODE_BUTTON_B))
@@ -122,7 +133,8 @@ class NavKeyTest {
     }
 
     @Test
-    fun `holding a direction repeats at a steady pace`() {        // 首键立即
+    fun `holding a direction repeats at a steady pace`() {
+        // 首键立即
         assertEquals(true, NavKeys.repeatAllowed(0))
         // 按住不放：不是每一次重复都发
         assertEquals(false, NavKeys.repeatAllowed(1))
@@ -130,27 +142,5 @@ class NavKeyTest {
         assertEquals(true, NavKeys.repeatAllowed(3))
         assertEquals(false, NavKeys.repeatAllowed(4))
         assertEquals(true, NavKeys.repeatAllowed(6))
-    }
-
-    @Test
-    fun `the stick fires once and waits for the center`() {
-        val edge = NavEdge()
-        // 推到底：一次
-        assertEquals(NavKey.Right, edge.onAxis(0.9f, 0f))
-        // 一直偏着：不再发
-        assertNull(edge.onAxis(0.9f, 0f))
-        assertNull(edge.onAxis(1f, 0f))
-        // 回中：复位
-        assertNull(edge.onAxis(0f, 0f))
-        // 再推：又一次
-        assertEquals(NavKey.Right, edge.onAxis(0.9f, 0f))
-    }
-
-    @Test
-    fun `the stick can change direction without the center`() {
-        val edge = NavEdge()
-        assertEquals(NavKey.Right, edge.onAxis(0.9f, 0f))
-        assertEquals(NavKey.Down, edge.onAxis(0f, 0.9f))
-        assertEquals(NavKey.Up, edge.onAxis(0f, -0.9f))
     }
 }

@@ -308,9 +308,10 @@ fun View.switchLaunch() {
 }
 
 /**
- * The panel under the dock. On the folded phone ([whole]) the games run on behind it, so it is a pane of nearly opaque
- * glass with a line along its top; on a wider window there is nothing behind it, and a line inset from the sides is
- * enough. [alpha] is how much of it shows (none while a sheet is up: the sheet's page fades out by itself).
+ * The panel under the dock. On the folded phone ([whole]) the games run on behind it, so it is a solid pane with a line
+ * along its top (their names would read through anything thinner); on a wider window there is nothing behind it, and a
+ * line inset from the sides is enough. [alpha] is how much of it shows (none while a sheet is up: the sheet's page fades
+ * out by itself).
  */
 fun Modifier.dockPanel(whole: Boolean, alpha: () -> Float): Modifier = drawBehind {
     val a = alpha()
@@ -319,7 +320,7 @@ fun Modifier.dockPanel(whole: Boolean, alpha: () -> Float): Modifier = drawBehin
     val line = 1.dp.toPx()
     val rule = (if (dark) Color.White else Color.Black).copy(alpha = 0.13f * a)
     if (whole) {
-        drawRect((if (dark) Color(0xFF2E2E32) else Color(0xFFFAFAFB)).copy(alpha = 0.965f * a))
+        drawRect((if (dark) Color(0xFF2E2E32) else Color(0xFFFAFAFB)).copy(alpha = a))
         drawRect(rule, size = Size(size.width, line))
     } else {
         val inset = 44.dp.toPx()

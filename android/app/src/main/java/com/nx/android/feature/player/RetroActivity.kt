@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.nx.android.core.ui.nav.NavKeys
 import kotlinx.coroutines.delay
 import com.nx.android.domain.emulation.SaveWatch
 
@@ -397,6 +398,11 @@ class RetroActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // a D-pad of plain buttons, which Android has no name for
+        val dpad = if (e.keyCode == KeyEvent.KEYCODE_UNKNOWN) NavKeys.dpadKeyCode(e.scanCode) else null
+        if (dpad != null) return dispatchKeyEvent(
+            KeyEvent(e.downTime, e.eventTime, e.action, dpad, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
+        )
         val view = retroView
         if (menuOpen || view == null || error != null) {
             if (menuOpen && e.action == KeyEvent.ACTION_DOWN && (e.keyCode == KeyEvent.KEYCODE_BUTTON_B || e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE)) {
