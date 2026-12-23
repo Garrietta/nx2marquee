@@ -120,7 +120,7 @@ private fun WarningLine(text: String) {
         text,
         style = MaterialTheme.typography.bodySmall,
         color = NxPalette.Danger,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
     )
 }
 
@@ -156,7 +156,7 @@ private fun ModRow(name: String, selected: Boolean, enabled: Boolean, enabledLab
                     enabledLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                 )
             }
         }

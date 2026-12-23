@@ -91,7 +91,7 @@ internal fun MagnetChip() {
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Icon(Icons.Filled.Link, null, Modifier.size(11.dp), tint = NxPalette.Brand)
-        Text(stringResource(R.string.discover_magnet), color = NxPalette.Brand, fontSize = 10.sp, maxLines = 1)
+        Text(stringResource(R.string.discover_magnet), color = NxPalette.Brand, fontSize = 11.5.sp, maxLines = 1)
     }
 }
 

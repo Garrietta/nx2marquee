@@ -75,7 +75,7 @@ fun KeyCap(label: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             label,
-            fontSize = 10.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )

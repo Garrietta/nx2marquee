@@ -113,6 +113,18 @@ look shelf 8; pad right right; shot pad4-shelf; pad down right a; sleep 4; shot 
 unfolded; pad right down down; shot pad6-shelf-inner; folded
 look spotlight 8; pad right right right; shot pad7-spotlight; pad x; sleep 2; shot pad8-spotlight-search; pad b b; sleep 1
 
+echo "== the other pages"
+for l in shelf switch2; do
+  look $l 8
+  tap Options; sleep 3; tap Details; sleep 4; shot "pg1-$l-details"; back 3
+  tap Settings; sleep 4; tap Environment; sleep 5; shot "pg2-$l-environment"; tap Games; sleep 4; shot "pg3-$l-games"
+  tap "Game sources"; sleep 4; shot "pg4-$l-sources"; back 3
+  [ $l = shelf ] && { tap More; sleep 3; shot "pg5-$l-menu"; }
+  tap Community; sleep 8; shot "pg6-$l-community"; back 3
+  tap More; sleep 3; tap FAQ; sleep 4; shot "pg7-$l-faq"; back 3
+done
+look shelf 6; tap Shop; sleep 6; adb shell input tap 160 640; sleep 6; shot pg8-shelf-port; back 3
+
 echo "== the launch, in each look"
 for l in spotlight shelf switch2; do
   look $l 8; tap Play; sleep 1; shot "go-$l"; sleep 6

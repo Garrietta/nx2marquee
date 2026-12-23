@@ -110,14 +110,14 @@ fun BuildCoresSection(
             stringResource(R.string.build_core_manage_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
         )
         // 欢迎投稿：玩家修好的构建包提到配置仓库，帮到更多玩家
         Text(
             stringResource(R.string.build_core_submit_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             modifier = Modifier
                 .clickable {
                     runCatching {
@@ -131,7 +131,7 @@ fun BuildCoresSection(
             stringResource(R.string.community_tutorial),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
+            fontSize = 12.5.sp,
             modifier = Modifier
                 .clickable { tutorial = TutorialAnchor.SETTINGS }
                 .padding(vertical = 2.dp),
@@ -211,7 +211,7 @@ fun BuildCoresSection(
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
@@ -266,7 +266,7 @@ private fun ConfigRow(
                 Text(badge, style = MaterialTheme.typography.bodySmall,
                     color = if (row.drifted) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.tertiary,
-                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp))
             }
         }

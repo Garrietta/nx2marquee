@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -221,11 +222,12 @@ private fun nxColors(mode: SwitchThemeMode, look: AppLook) = if (look != AppLook
 private val NxTypography = Typography(
     displaySmall = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
     titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 13.sp),
-    bodySmall = TextStyle(fontSize = 11.sp),
-    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
-    labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+    bodyMedium = TextStyle(fontSize = 14.sp),
+    // nothing a player has to read is smaller than this
+    bodySmall = TextStyle(fontSize = 12.5.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+    labelSmall = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
 
 /**
@@ -261,10 +263,16 @@ private fun NxThemeDrawn(mode: SwitchThemeMode, look: AppLook, content: @Composa
     }
 }
 
+/** What the pages' panels are made of in a look that has more than glass for them: what draws it, and how wide its [frame] is. */
+class PanelFace(val frame: Dp, val paint: @Composable () -> Modifier)
+
+/** The panels' face in the look that is on; null: glass. */
+val LocalPanelFace = staticCompositionLocalOf<PanelFace?> { null }
+
 /**
  * A panel of frosted glass: a deep translucent ground with a hairline, and from Android 12 the ground itself is
  * blurred once more behind the content (below that it is just the translucent ground — the look holds, the
- * blur is the flourish).
+ * blur is the flourish). A look may have a face of its own for it ([LocalPanelFace]).
  */
 @Composable
 fun GlassPanel(
@@ -273,6 +281,10 @@ fun GlassPanel(
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    LocalPanelFace.current?.let { face ->
+        Column(modifier.then(face.paint()).padding(face.frame + contentPadding), content = content)
+        return
+    }
     Box(modifier.clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         Box(
             Modifier
