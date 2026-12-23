@@ -55,11 +55,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
@@ -381,31 +383,38 @@ private fun PickedDrawer(entry: RecentPlays.RailEntry?, hands: ShelfHands, stack
     }
 }
 
-/** The picked game's name and line on a paper card in a brass frame. */
+/**
+ * The picked game's name and line on a paper card in a brass frame. It is as tall for a long name as for a short one: the shelves
+ * under it stay where they are while the games go by.
+ */
 @Composable
 private fun NameCard(entry: RecentPlays.RailEntry?, modifier: Modifier) {
-    Box(modifier.brassFrame().heightIn(min = 62.dp).padding(horizontal = 13.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+    val tall = with(LocalDensity.current) { 50.sp.toDp() } + 12.dp
+    Box(modifier.brassFrame().heightIn(min = tall).padding(horizontal = 13.dp, vertical = 5.dp), contentAlignment = Alignment.CenterStart) {
         // (the words change at once, as the notches of the shelf over them do)
         val item = (entry as? RecentPlays.RailEntry.Game)?.item
+        val name = item?.title ?: stringResource(R.string.home_all_ports)
         Column {
-            Text(
-                item?.title ?: stringResource(R.string.home_all_ports), color = ShelfRoom.Ink, fontSize = 18.5.sp, lineHeight = 21.sp,
-                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            val lines = if (item == null) listOf(stringResource(R.string.home_all_ports_note)) else gameLines(item)
-            FirstFit(
-                lines.map<String, @Composable () -> Unit> { line ->
-                    {
-                        Text(
-                            line, color = ShelfRoom.InkSoft, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
-                            maxLines = if (item == null) 2 else 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                Modifier.padding(top = 2.dp),
-            )
+            FirstFit(listOf<@Composable () -> Unit>({ CardName(name, 18.5.sp, 21.sp, 1) }, { CardName(name, 15.5.sp, 17.sp, 2) }))
+            val under = if (item == null) {
+                val note = stringResource(R.string.home_all_ports_note)
+                listOf<@Composable () -> Unit>({ CardLine(note, 13.sp, 16.sp, 1) }, { CardLine(note, 12.sp, 14.5.sp, 2) })
+            } else gameLines(item).map<String, @Composable () -> Unit> { { CardLine(it, 13.sp, 16.sp, 1) } }
+            FirstFit(under, Modifier.padding(top = 2.dp))
         }
     }
+}
+
+/** A game's name on its card, on [lines] lines at the most. */
+@Composable
+private fun CardName(name: String, size: TextUnit, line: TextUnit, lines: Int) {
+    Text(name, color = ShelfRoom.Ink, fontSize = size, lineHeight = line, fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
+}
+
+/** What the card says under the name. */
+@Composable
+private fun CardLine(text: String, size: TextUnit, line: TextUnit, lines: Int) {
+    Text(text, color = ShelfRoom.InkSoft, fontSize = size, lineHeight = line, fontWeight = FontWeight.Medium, maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
 /** The niche beside the shelves: a lamp, the picked game's box large under it, and its drawer. */

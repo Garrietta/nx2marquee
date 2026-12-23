@@ -25,9 +25,9 @@ screens read.
   long one runs on to the next. By console, by last play or by name: one menu in the header. On the folded phone the first
   shelf holds every game with the picked one at its left, front out, over the drawer with its name, Play and options; unfolded,
   the picked game stands in the niche at the right, over the same drawer.
-- **Shelf's first shelf** (`PickedShelf.kt`, `domain/look/Ratchet.kt`): it moves as a ratchet does. A finger goes 44 dp for a game,
-  each game ticks and turns from its spine to its front as it comes to the left end, and a flick runs on for up to 16, slower
-  and slower. The shelf has no scroll place of its own: the turned boxes pull it to where it stands.
+- **Shelf's first shelf** (`PickedShelf.kt`, `domain/look/Ratchet.kt`): it moves as a ratchet does. A finger goes 44 dp from
+  one game to the next, and the next takes over a little past half way. Each game ticks and turns from its spine to its front as
+  it comes to the left end, and a flick runs on for up to 16, slower and slower. The shelf has no scroll place of its own: the turned boxes pull it to where it stands.
 - **Shelf's materials** (`ShelfWood.kt`): the wall, the lamps, the planks, the drawer, the brass and the lacquer are gradients
   worked out once for a size (`drawWithCache`) and one picture of a board, `res/drawable-nodpi/maple.webp`. The board was
   drawn for this app from sums of waves; it meets itself at every edge, and each plank is cut from another part of it.

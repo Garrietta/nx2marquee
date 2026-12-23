@@ -69,7 +69,7 @@ adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainA
 
 echo "== shelf"
 look shelf 10; shot sh1-home
-# the first shelf goes a game for every 44 dp: three on, one back, and a flick
+# the first shelf goes a game a notch: three on, one back for a short pull, and a flick
 across 420 780 490; shot sh1-three-on; across 420 400 500; shot sh1-one-back
 adb shell input swipe 800 420 420 420 90; sleep 4; shot sh1-flick; across 420 100 900; across 420 100 900
 adb shell input tap 620 520; sleep 4; shot sh2-picked

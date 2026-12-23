@@ -127,9 +127,8 @@ private class ShelfHand(private val scope: CoroutineScope, notch: Float, private
     }
 
     fun letGo(speed: Float) {
-        ratchet.letGo()
+        val notches = ratchet.letGo(speed)
         leanTo(0f)
-        val notches = ratchet.flick(speed)
         if (notches.isEmpty()) return
         running = true
         run = scope.launch {
