@@ -6,7 +6,7 @@ name: Next (fork)
 on:
   workflow_dispatch:
   push:
-    branches: ['nx2marquee-next']
+    branches: ['nx2marquee-bench']
 
 concurrency:
   group: next-${{ github.ref }}
@@ -85,7 +85,7 @@ jobs:
       matrix:
         # the three looks as this branch draws them; when the commit's message asks: as build 55 drew them ([before]), and the
         # numbers, which take half an hour ([bench])
-        what: ${{ fromJSON(contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
+        what: ["bench"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
