@@ -94,7 +94,7 @@ import com.nx.android.data.catalog.PosterSearch
 import com.nx.android.domain.catalog.PosterHit
 import com.nx.android.domain.catalog.PosterShape
 import com.nx.android.domain.catalog.WebImages
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import kotlinx.coroutines.launch
 

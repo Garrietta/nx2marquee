@@ -59,7 +59,7 @@ class EnvironmentCheckViewModel @Inject constructor(
 
     fun refresh() = checks.refresh()
     fun runDoctor() = checks.runDoctor()
-    fun refreshPhantom() = checks.refreshPhantom()
+    fun refreshPhantom() = checks.refreshPhantom(force = true)
 
     /** Fetches the package of this build over the network and imports it */
     fun updateProfiles(onDone: (Boolean) -> Unit) = checks.updateProfiles(onDone)

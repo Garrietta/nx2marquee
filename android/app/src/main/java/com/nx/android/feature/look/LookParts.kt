@@ -43,7 +43,7 @@ import com.nx.android.R
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.ShelfMedia
 import com.nx.android.domain.look.ShelfMedias
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.switchTap
 
@@ -155,23 +155,16 @@ internal fun OptionsButton(ground: Color, shape: Shape, size: Dp, onClick: () ->
  * blur is work on every frame, and Android 11 has none).
  */
 internal fun washOf(image: ImageBitmap): ImageBitmap? = runCatching {
-    val tiny = android.graphics.Bitmap.createScaledBitmap(readable(image), 7, 9, true)
+    val tiny = android.graphics.Bitmap.createScaledBitmap(com.nx.android.core.image.readable(image.asAndroidBitmap()), 7, 9, true)
     android.graphics.Bitmap.createScaledBitmap(tiny, 70, 90, true).asImageBitmap()
 }.getOrNull()
 
-/** The side of the small copy a picture's colours are read from. */
-internal const val SAMPLE = 48
-
-/** The picture's pixels, a small copy of them: what the look's colours are worked out from. */
-internal fun samplePixels(image: ImageBitmap): IntArray? = runCatching {
-    var from = readable(image)
-    // by halves first: one long step would read a few of the pixels only
-    while (minOf(from.width, from.height) >= SAMPLE * 4) from = android.graphics.Bitmap.createScaledBitmap(from, from.width / 2, from.height / 2, true)
-    val small = android.graphics.Bitmap.createScaledBitmap(from, SAMPLE, SAMPLE, true)
-    IntArray(SAMPLE * SAMPLE).also { small.getPixels(it, 0, SAMPLE, 0, 0, SAMPLE, SAMPLE) }
-}.getOrNull()
-
-private fun readable(image: ImageBitmap): android.graphics.Bitmap {
-    val b = image.asAndroidBitmap()
-    return if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b
+/** [washOf] made off the main thread; null until it is there. */
+@Composable
+internal fun rememberWash(image: ImageBitmap): ImageBitmap? {
+    val wash by androidx.compose.runtime.produceState<ImageBitmap?>(null, image) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { washOf(image) }
+    }
+    return wash
 }
+

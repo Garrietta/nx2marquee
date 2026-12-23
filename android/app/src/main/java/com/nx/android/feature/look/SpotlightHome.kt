@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.image.samplePixels
 import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.layout.LocalWindowLayout
@@ -96,7 +97,7 @@ import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.LookTint
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.switch2.ArtFace
 import com.nx.android.feature.switch2.Face

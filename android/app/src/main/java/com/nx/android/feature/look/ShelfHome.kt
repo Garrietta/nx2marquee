@@ -90,7 +90,7 @@ import com.nx.android.domain.look.ShelfRow
 import com.nx.android.domain.look.ShelfSizes
 import com.nx.android.domain.look.ShelfSort
 import com.nx.android.domain.ports.PortSystems
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays

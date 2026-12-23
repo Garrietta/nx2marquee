@@ -12,8 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nx.android.BuildConfig
+import com.nx.android.core.common.sha1Hex
 import com.nx.android.core.di.ApplicationCoroutineScope
 import com.nx.android.core.storage.AppPaths
+import com.nx.android.core.store.Cells
+import com.nx.android.core.store.Settling
+import com.nx.android.core.store.WholeFile
 import com.nx.android.data.discover.DiscoverSources
 import com.nx.android.domain.catalog.ArtAnswer
 import com.nx.android.domain.catalog.GameInfo
@@ -32,7 +36,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +116,7 @@ class GameArt @Inject constructor(
     private val infoFile = File(folder, "info.json")
     /** The last info file that was written whole: read when the info file itself cannot be. */
     private val backupFile = File(folder, "info.json.bak")
+    private val infoStore = WholeFile(infoFile, backupFile)
 
     /**
      * The info file has been read. Until then nothing is fetched or written: a list written before the
@@ -120,13 +124,16 @@ class GameArt @Inject constructor(
      */
     private val loaded = CompletableDeferred<Unit>()
 
-    /** The info file on disk is one this app read or wrote whole (so it may become the backup). */
-    @Volatile private var infoWhole = false
+    /** What is known, a state for each game: art that arrives redraws the one card it is for. */
+    private val known = Cells<String, GameInfo?>(null)
 
-    var info by mutableStateOf<Map<String, GameInfo>>(emptyMap())
-        private set
+    /** The list written whole, once a run of changes has settled (a first fetch finds hundreds of covers, one after the other). */
+    private val saving = Settling(scope, settleMs = 1_500) { writeInfo() }
 
-    /** The info file has been read: until then a game without art in [info] may just not be known yet. */
+    /** What is known about a game, by its art key; read on the main thread, as state. */
+    fun infoOf(key: String): GameInfo? = known[key]
+
+    /** The info file has been read: until then a game without art may just not be known yet. */
     var ready by mutableStateOf(false)
         private set
 
@@ -143,7 +150,7 @@ class GameArt @Inject constructor(
         scope.launch(Dispatchers.IO) {
             val read = read()
             withContext(Dispatchers.Main.immediate) {
-                info = read
+                known.putAll(read)
                 ready = true
             }
             note(
@@ -200,9 +207,8 @@ class GameArt @Inject constructor(
     val builtInSteamGrid: Boolean get() = BuildConfig.SGDB_KEY.isNotBlank()
 
     /** One game's entry changes (the fetch and the picker both write, from different threads). */
-    @Synchronized
     private fun put(key: String, value: GameInfo?) {
-        info = if (value == null) info - key else info + (key to value)
+        known[key] = value
     }
 
     /** The phone is on a metered network (mobile data): the automatic fetch waits for Wi-Fi. */
@@ -222,13 +228,13 @@ class GameArt @Inject constructor(
             recover(requests)
             val now = System.currentTimeMillis()
             val todo = requests.distinctBy { it.key }.filter { r ->
-                val known = info[r.key]
+                val known = known.peek(r.key)
                 known?.art == null && (known == null || now - known.missAt > WEEK)
             }
             if (todo.isEmpty()) return@launch
             // the bar shows for games never asked about; a week-old miss asked again goes quietly
-            val shown = todo.any { info[it.key] == null }
-            note("art fetch: ${todo.size} games (${todo.count { info[it.key] == null }} never asked)")
+            val shown = todo.any { known.peek(it.key) == null }
+            note("art fetch: ${todo.size} games (${todo.count { known.peek(it.key) == null }} never asked)")
             var found = 0
             var offline = false
             todo.forEachIndexed { i, r ->
@@ -242,8 +248,8 @@ class GameArt @Inject constructor(
                     return@forEachIndexed
                 }
                 keep(r.key, got)
-                // kept after every game: an app closed half way through keeps what was found (and what was not)
-                write(info)
+                // kept as it goes: an app closed half way through keeps what was found (and what was not)
+                saving.soon()
             }
             progress = null
         }
@@ -251,7 +257,7 @@ class GameArt @Inject constructor(
 
     /** What the services said about a game: new art takes the place of the old, a miss never does (nor its text). */
     private fun keep(key: String, got: GameInfo?) {
-        val old = info[key]
+        val old = known.peek(key)
         when {
             got?.art != null -> put(key, got)
             old?.art != null -> Unit
@@ -283,7 +289,7 @@ class GameArt @Inject constructor(
             if (alone) progress = ArtProgress(0, 1, 0, r.title)
             val got = runCatching { ask(r) }.getOrNull()
             if (got?.art != null || online()) keep(r.key, got)
-            write(info)
+            saving.now()
             if (alone) progress = null
         }
     }
@@ -308,13 +314,13 @@ class GameArt @Inject constructor(
                 if (metered()) return@launch
                 val now = System.currentTimeMillis()
                 val r = quietTodo.firstOrNull { r ->
-                    r.key !in quietAsked && info[r.key].let { known -> known?.art == null && (known == null || now - known.missAt > WEEK) }
+                    r.key !in quietAsked && known.peek(r.key).let { known -> known?.art == null && (known == null || now - known.missAt > WEEK) }
                 } ?: return@launch
                 val got = runCatching { ask(r) }.getOrNull()
                 if (got?.art == null && !online()) return@launch
                 quietAsked += r.key
                 keep(r.key, got)
-                write(info)
+                saving.soon()
             }
         }
     }
@@ -347,14 +353,14 @@ class GameArt @Inject constructor(
         val newest = files.groupBy { it.name.take(40) }.mapValues { (_, same) -> same.maxBy { it.lastModified() } }
         var back = 0
         for (r in requests) {
-            val known = info[r.key]
+            val known = known.peek(r.key)
             if (known?.art != null || known?.missAt == Long.MAX_VALUE) continue // has art, or the player said no poster
             val file = newest[sha1(r.key)] ?: continue
             put(r.key, (known ?: GameInfo()).copy(art = file.path, missAt = 0L))
             back++
         }
         if (back > 0) {
-            write(info)
+            saving.now()
             note("art: $back games' art put back from the art folder")
         }
         return back
@@ -544,8 +550,8 @@ class GameArt @Inject constructor(
             // the host keeps its picture to its own pages: the small copy the search has of it
             ?: (if (web || hit.thumb.isEmpty()) null else savePoster(hit.thumb, key, whole = whole))
             ?: return@withContext false
-        put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L, picked = true))
-        write(info)
+        put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L, picked = true))
+        saving.now()
         true
     }
 
@@ -556,14 +562,14 @@ class GameArt @Inject constructor(
     suspend fun useCoverFrom(key: String, url: String, headers: Map<String, String>, source: String): Boolean =
         withContext(Dispatchers.IO) {
             loaded.await()
-            if (info[key]?.art != null) return@withContext false
+            if (known.peek(key)?.art != null) return@withContext false
             val raw = File(artFolder, "${sha1(key)}.download")
             artFolder.mkdirs()
             try {
                 if (!fetchTo(url, raw, headers)) return@withContext false
                 val file = keepPoster(raw, key, 0) ?: return@withContext false
-                put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = source, missAt = 0L, picked = false))
-                write(info)
+                put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = source, missAt = 0L, picked = false))
+                saving.now()
                 true
             } finally {
                 raw.delete()
@@ -581,8 +587,8 @@ class GameArt @Inject constructor(
             }.getOrDefault(false)
             val file = if (copied) keepPoster(raw, key, 0) else null
             if (file == null) return@withContext false
-            put(key, (info[key] ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L, picked = true))
-            write(info)
+            put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L, picked = true))
+            saving.now()
             true
         } finally {
             raw.delete()
@@ -594,10 +600,10 @@ class GameArt @Inject constructor(
      * leaves the game alone ("Fetch art again" in its details asks again).
      */
     fun clearPoster(key: String) {
-        val old = info[key]
+        val old = known.peek(key)
         old?.art?.let(::drop)
         put(key, (old ?: GameInfo()).copy(art = null, source = null, missAt = Long.MAX_VALUE, picked = false))
-        scope.launch(Dispatchers.IO) { write(info) }
+        scope.launch(Dispatchers.IO) { saving.now() }
     }
 
     /**
@@ -620,7 +626,7 @@ class GameArt @Inject constructor(
     private fun keepPoster(raw: File, key: String, minHeight: Int, whole: Boolean = false): File? {
         val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
         if (!(if (whole) wholePoster(raw, out) else fitPoster(raw, out, minHeight))) return null
-        info[key]?.art?.takeIf { it != out.path }?.let(::drop)
+        known.peek(key)?.art?.takeIf { it != out.path }?.let(::drop)
         // the picture as it was, beside it: the Shelf look's boxes are not all the card's shape
         runCatching { keepWhole(raw, File(out.path + WHOLE)) }
         return out
@@ -789,25 +795,15 @@ class GameArt @Inject constructor(
         }
     }
 
-    private fun sha1(text: String): String =
-        MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun sha1(text: String): String = sha1Hex(text)
 
     /**
-     * The info file, else its last whole copy. A file that cannot be read is kept aside (info.json.broken)
-     * before anything replaces it, and an entry that cannot be read is skipped, not the whole list.
+     * The info file, else its last whole copy ([WholeFile]). An entry that cannot be read is skipped, not the whole list.
      */
-    private fun read(): Map<String, GameInfo> {
-        parse(infoFile)?.let {
-            infoWhole = true
-            return it
-        }
-        if (infoFile.isFile) runCatching { infoFile.copyTo(File(folder, "info.json.broken"), overwrite = true) }
-        return parse(backupFile).orEmpty()
-    }
+    private fun read(): Map<String, GameInfo> = infoStore.read(::parse).orEmpty()
 
-    private fun parse(file: File): Map<String, GameInfo>? = runCatching {
-        if (!file.isFile) return@runCatching null
-        val o = JSONObject(file.readText())
+    private fun parse(text: String): Map<String, GameInfo> {
+        val o = JSONObject(text)
         val map = HashMap<String, GameInfo>()
         for (k in o.keys()) {
             val g: JSONObject = o.optJSONObject(k) ?: continue
@@ -816,27 +812,23 @@ class GameArt @Inject constructor(
                 // (lists from before the mark was kept: these sources are only ever a pick)
                 picked = g.optBoolean("u") || s("s") in setOf(WebImages.SOURCE, "Photos", "Link"))
         }
-        map as Map<String, GameInfo>
-    }.getOrNull()
+        return map
+    }
 
-    @Synchronized
-    private fun write(map: Map<String, GameInfo>) = runCatching {
+    private fun writeInfo() {
         // never before the file was read: that would throw away every game's art
-        if (!loaded.isCompleted) return@runCatching false
-        folder.mkdirs()
-        val o = JSONObject()
-        for ((k, g) in map) {
-            o.put(
-                k,
-                JSONObject().putOpt("a", g.art).putOpt("t", g.synopsis).putOpt("y", g.year).putOpt("g", g.genre)
-                    .putOpt("p", g.publisher).putOpt("s", g.source).put("m", g.missAt)
-                    .put("u", g.picked),
-            )
+        if (!loaded.isCompleted) return
+        infoStore.write {
+            val o = JSONObject()
+            for ((k, g) in known.all()) {
+                if (g != null) o.put(
+                    k,
+                    JSONObject().putOpt("a", g.art).putOpt("t", g.synopsis).putOpt("y", g.year).putOpt("g", g.genre)
+                        .putOpt("p", g.publisher).putOpt("s", g.source).put("m", g.missAt)
+                        .put("u", g.picked),
+                )
+            }
+            o.toString()
         }
-        val tmp = File(infoFile.path + ".tmp")
-        tmp.writeText(o.toString())
-        // the file being replaced was read whole: it is the copy to fall back on
-        if (infoFile.isFile && infoWhole) infoFile.copyTo(backupFile, overwrite = true)
-        tmp.renameTo(infoFile).also { if (it) infoWhole = true }
     }
 }

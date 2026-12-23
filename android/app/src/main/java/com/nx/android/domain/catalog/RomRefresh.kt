@@ -22,7 +22,18 @@ object RomRefresh {
         val found = read.values.flatten()
         val foundPaths = found.mapTo(HashSet()) { it.path }
         val kept = cached.filter { it.path !in foundPaths && exists(it.path) != false }
-        return (found + kept).distinctBy { it.path }.sortedBy { it.title.lowercase() }
+        return (found + kept).distinctBy { it.path }.byTitle { it.title }
+    }
+
+    /**
+     * Whether a kept game's file is there, asking the phone as little as it can: yes when it is under a folder nothing left
+     * ([standing], as [under] writes them); else by its file, when its storage can be read ([volumes]: each storage's prefix,
+     * and whether it can); null when it cannot.
+     */
+    fun there(path: String, standing: List<String>, volumes: Map<String, Boolean>, isFile: (String) -> Boolean): Boolean? = when {
+        standing.any(path::startsWith) -> true
+        volumes.entries.firstOrNull { path.startsWith(it.key) }?.value == true -> isFile(path)
+        else -> null
     }
 
     /** Whether [next] is worth writing over [cached]: a change, and never an empty list over games on a refresh that read nothing. */

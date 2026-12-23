@@ -1,0 +1,109 @@
+name: Next (fork)
+
+# This fork (nx2marquee): the rewrite on its own branch, checked as it is shipped - the release build, with R8 - on an emulator
+# of a folding phone, beside the build it replaces: the screens (.github/scripts/next_walk.sh) and the numbers, cold starts,
+# frames and memory (.github/scripts/next_bench.sh). The payload is left out of both. Everything goes into the job's log.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['nx2marquee-next']
+
+concurrency:
+  group: next-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # the build the numbers are compared with: the newest of the nx2marquee branch when the rewrite began (build 55)
+  BASE: 6009910475c9ac438d0fa367f0a3f679a1430771
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [next, base]
+    steps:
+      - uses: actions/cache@v4
+        if: matrix.which == 'base'
+        id: kept
+        with:
+          path: base.apk
+          key: base-apk-${{ env.BASE }}
+      - uses: actions/checkout@v7
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ matrix.which == 'base' && env.BASE || github.sha }}
+          submodules: recursive
+          path: src
+      - uses: actions/setup-java@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+      - name: the SDK parts the build needs
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          yes | sdkmanager --licenses > /dev/null
+      - uses: actions/cache@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: nx2a-gradle-${{ hashFiles('src/android/gradle/libs.versions.toml', 'src/android/**/*.gradle.kts', 'src/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: nx2a-gradle-
+      - name: the app, as it is shipped
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          echo "::add-matcher::src/.github/matchers/kotlin.json"
+          cd src/android && ./gradlew :app:assembleRelease -PnoPayload --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/${{ matrix.which }}.apk"
+        env:
+          NX2A_FORK_BUILD: 999999   # newer than any build there is: no update is offered over the screens
+      - name: its size
+        run: ls -la ${{ matrix.which }}.apk && unzip -lv ${{ matrix.which }}.apk 'classes*.dex' | tail -30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ matrix.which }}
+          path: ${{ matrix.which }}.apk
+          retention-days: 3
+
+  phone:
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [walk, bench]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: apk-*
+          merge-multiple: true
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Pillow
+        run: python3 -m pip install --quiet pillow || true
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disk-size: 8G
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: ${{ matrix.what == 'walk' }}
+          script: bash .github/scripts/next_${{ matrix.what }}.sh

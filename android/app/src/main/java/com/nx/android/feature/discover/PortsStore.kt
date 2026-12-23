@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -317,13 +316,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LogoOver(path: String) {
 private fun BoxArt(bmp: ImageBitmap) {
     // the ground: the picture shrunk to a few pixels and drawn large, which is a blur for the price of none (a real one
     // on every card of the list is work for each frame of a scroll)
-    val ground = remember(bmp) {
-        runCatching {
-            val soft = bmp.asAndroidBitmap()
-            val tiny = android.graphics.Bitmap.createScaledBitmap(soft, 6, 8, true)
-            android.graphics.Bitmap.createScaledBitmap(tiny, 48, 64, true).asImageBitmap()
-        }.getOrNull()
-    }
+    val ground = com.nx.android.feature.look.rememberWash(bmp)
     Box(Modifier.fillMaxSize()) {
         if (ground != null) Image(ground, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))

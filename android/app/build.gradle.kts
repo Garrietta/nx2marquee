@@ -190,7 +190,10 @@ android {
         // needs no key of its own.
         getByName("debug") { signingConfig = signingConfigs.findByName("nx2android") ?: signingConfigs.getByName("debug") }
         release {
-            isMinifyEnabled = false
+            // R8: unused code goes (Material's whole icon set is in the libraries) and Compose runs optimised. It keeps every
+            // name, and everything native code calls: proguard-rules.pro
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("nx2android") ?: signingConfigs.getByName("debug")
         }
     }

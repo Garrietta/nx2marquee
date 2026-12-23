@@ -7,13 +7,14 @@ import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nx.android.core.common.sha1Hex
 import com.nx.android.core.di.ApplicationCoroutineScope
 import com.nx.android.core.storage.AppPaths
+import com.nx.android.core.store.Cells
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,9 +53,14 @@ class PortArt @Inject constructor(
 
     private val folder = File(paths.files, "catalog/port-art")
 
-    /** The names of the pictures on the phone (read once, then kept up to date as pictures land). */
-    var kept by mutableStateOf<Set<String>>(emptySet())
-        private set
+    /**
+     * The pictures on the phone by their files' names, a state for each: one that lands redraws the card that waits for it,
+     * not every card of the page.
+     */
+    private val kept = Cells<String, Boolean>(false)
+
+    /** The addresses' file names, worked out once each: a card asks for its own every time it is drawn. */
+    private val names = ConcurrentHashMap<String, String>()
 
     /** The folder has been read: until then a card does not know yet whether its picture is here. */
     var ready by mutableStateOf(false)
@@ -73,9 +79,9 @@ class PortArt @Inject constructor(
             folder.mkdirs()
             // what an app closed half way through a picture left behind
             folder.listFiles()?.forEach { if (!it.name.endsWith(".img")) it.delete() }
-            val names = folder.list()?.toSet().orEmpty()
+            val here = folder.list()?.associateWith { true }.orEmpty()
             withContext(Dispatchers.Main.immediate) {
-                kept = kept + names
+                kept.putAll(here)
                 ready = true
             }
         }
@@ -84,7 +90,10 @@ class PortArt @Inject constructor(
     /** The picture kept for [tries] (a card's addresses, first one first), or null when it is not on the phone. */
     fun path(tries: List<String>): String? {
         val key = tries.firstOrNull() ?: return null
-        return listOf(name(LARGE + key), name(key)).firstOrNull { it in kept }?.let { File(folder, it).path }
+        val large = name(LARGE + key)
+        if (kept[large]) return File(folder, large).path
+        val small = name(key)
+        return if (kept[small]) File(folder, small).path else null
     }
 
     /** A card is on screen: its picture is fetched first (before the background's). */
@@ -106,7 +115,7 @@ class PortArt @Inject constructor(
 
     private fun enqueue(tries: List<String>, first: Boolean) {
         val key = tries.firstOrNull() ?: return
-        if (name(key) in kept || (missed[key] ?: 0L) > System.currentTimeMillis()) return
+        if (kept.peek(name(key)) || (missed[key] ?: 0L) > System.currentTimeMillis()) return
         if (queued.putIfAbsent(key, tries) != null) {
             // already waiting: a card now on screen moves it to the front
             if (first && queue.remove(key)) queue.addFirst(key)
@@ -136,8 +145,7 @@ class PortArt @Inject constructor(
                     }
                     queued.remove(next)
                     if (got) {
-                        val n = name(next)
-                        withContext(Dispatchers.Main.immediate) { kept = kept + n }
+                        kept[name(next)] = true
                     } else {
                         missed[next] = System.currentTimeMillis() + if (answered) GONE else RETRY
                     }
@@ -221,6 +229,5 @@ class PortArt @Inject constructor(
     }.getOrDefault(true)
 
     /** A picture's file name: the first address's hash (the extension does not matter to the decoder). */
-    private fun name(url: String): String =
-        MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".img"
+    private fun name(url: String): String = names.getOrPut(url) { sha1Hex(url) + ".img" }
 }

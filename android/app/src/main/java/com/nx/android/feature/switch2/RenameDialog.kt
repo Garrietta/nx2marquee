@@ -27,8 +27,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.nx.android.R
-import com.nx.android.feature.games.GameItem
-import com.nx.android.feature.games.renamed
+import com.nx.android.domain.catalog.GameItem
+import com.nx.android.domain.catalog.renamed
 
 /**
  * A game's name, as the player wants it shown: the field opens on the name it shows now, all of it

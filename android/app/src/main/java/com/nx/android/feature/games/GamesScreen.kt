@@ -84,10 +84,10 @@ import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.LaunchResult
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.ShelfSort
-import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.feature.look.ShelfHome
 import com.nx.android.feature.look.ShelfNav
 import com.nx.android.feature.look.SpotlightHome
@@ -116,7 +116,6 @@ import java.io.File
 @Composable
 fun GamesRoute(
     viewModel: GamesViewModel,
-    discover: DiscoverViewModel,
     onOpenSettings: () -> Unit,
     onOpenPorts: () -> Unit,
     railFocus: Int,
@@ -135,14 +134,6 @@ fun GamesRoute(
     classicLibrary: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
-    LaunchedEffect(discover.games) { viewModel.switchNames = discover.games.associate { it.titleId.uppercase() to it.name } }
-    LaunchedEffect(discover.portGames) { viewModel.portGames = discover.portGames }
-    LaunchedEffect(discover.portGames, discover.snapshot) {
-        viewModel.engineFiles = discover.portGames.filter { g -> g.ports.any { it.engine.isNotEmpty() } }
-            .mapNotNull { g -> discover.localPortFile(g)?.let { g.key to it.file.location } }.toMap()
-    }
-    // a build that ended is on the home at once
-    LaunchedEffect(viewModel.recomp.builds.map { it.titleId to it.state }) { viewModel.refreshPeanuts() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshApps() }
     LaunchedEffect(viewModel.noticeSeq) {
         viewModel.notice?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
@@ -150,8 +141,7 @@ fun GamesRoute(
     // the rail shows every game, so a chip or a search left over from the old tab must not filter it
     LaunchedEffect(Unit) { viewModel.group = GamesViewModel.ALL; viewModel.query = "" }
     // posters for the games that have none: a moment after the list settles, on Wi-Fi only
-    val artKeys = viewModel.items.map { it.artKey }
-    LaunchedEffect(artKeys) {
+    LaunchedEffect(viewModel.items) {
         delay(2_000)
         viewModel.fetchMissingArtQuietly()
     }
@@ -185,6 +175,8 @@ fun GamesRoute(
                     }
                     classicLibrary()
                 }
+                // the kept lists are still being read: nothing is said about a library that may be full
+                viewModel.items.isEmpty() && !viewModel.ready -> Unit
                 viewModel.items.isEmpty() -> EmptyGames(
                     onScan = { viewModel.roms.scanPhone() },
                     onAddApps = { viewModel.pickerOpen = true },

@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nx.android.DownloadService
+import com.nx.android.core.common.toHex
 import com.nx.android.core.di.ApplicationCoroutineScope
+import com.nx.android.core.store.Cells
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.DiscoverFiles
 import com.nx.android.domain.discover.LinkedFile
@@ -77,11 +79,27 @@ class GameDownloads @Inject constructor(
         const val RETRIES = 3
         const val PROGRESS_EVERY_MS = 250L
         const val CUT_SHORT = "the download was cut short"
+        /** What stays free on the phone after a download: Android and the games need some room too. */
+        const val SPARE = 200L * 1024 * 1024
     }
 
-    /** The transfers on their way, by the file's key ([com.nx.android.domain.discover.SourceFile.key]). */
-    var active by mutableStateOf<Map<String, DownloadProgress>>(emptyMap())
+    /**
+     * The transfers on their way, by the file's key ([com.nx.android.domain.discover.SourceFile.key]): it changes when one
+     * starts or ends. How far each is has a state of its own ([progressOf]), which moves four times a second: a page that only
+     * asks whether something is on its way is not drawn again for every step of it.
+     */
+    var keys by mutableStateOf<Set<String>>(emptySet())
         private set
+    private val moving = Cells<String, DownloadProgress?>(null)
+
+    /** How far the transfer [key] is; null when there is none. Main thread, as state. */
+    fun progressOf(key: String): DownloadProgress? = moving[key]
+
+    /** Every transfer's progress, for what adds them up (the activity bar). Main thread, as state. */
+    fun all(): List<DownloadProgress> = keys.mapNotNull { moving[it] }
+
+    /** The same from any thread, without following it (the notification). */
+    fun now(): List<DownloadProgress> = keys.mapNotNull { moving.peek(it) }
 
     /** The names of the files on their way (the notification says what is downloading). */
     var names by mutableStateOf<Map<String, String>>(emptyMap())
@@ -97,26 +115,28 @@ class GameDownloads @Inject constructor(
 
     /**
      * The transfers write their progress from their own threads and the page starts and ends them on
-     * the main one: every change of [active] and [names] goes through this lock, and a progress write
+     * the main one: every change of [keys] and [names] goes through this lock, and a progress write
      * for a transfer that already ended is dropped (it must not bring the ended one back).
      */
     private val lock = Any()
 
     private fun begin(key: String, name: String, progress: DownloadProgress): Boolean = synchronized(lock) {
-        if (key in active) return false
+        if (key in keys) return false
         cancelled[key] = false
-        active = active + (key to progress)
+        moving[key] = progress
+        keys = keys + key
         names = names + (key to name)
         true
     }
 
     private fun progress(key: String, progress: DownloadProgress) = synchronized(lock) {
-        if (key in active) active = active + (key to progress)
+        if (key in keys) moving[key] = progress
     }
 
     private fun end(key: String): String = synchronized(lock) {
         val name = names[key].orEmpty()
-        active = active - key
+        keys = keys - key
+        moving[key] = null
         names = names - key
         cancelled.remove(key)
         name
@@ -342,6 +362,9 @@ class GameDownloads @Inject constructor(
                     val start = if (append) have else 0L
                     val length = conn.contentLengthLong
                     val total = if (length > 0) start + length else sizeHint
+                    // said before the first byte, not after gigabytes of them: a full phone breaks more than the download
+                    val free = dest.parentFile?.usableSpace ?: Long.MAX_VALUE
+                    if (total > 0 && free < total - start + SPARE) throw NoRoom(total - start, free)
                     var done = start
                     conn.inputStream.use { input ->
                         FileOutputStream(part, append).use { output ->
@@ -363,7 +386,7 @@ class GameDownloads @Inject constructor(
                     if (length > 0 && done < total) throw IOException(CUT_SHORT)
                     break
                 } catch (e: IOException) {
-                    if (cancelled[key] == true || e.message == "cancelled") throw e
+                    if (cancelled[key] == true || e.message == "cancelled" || e is NoRoom) throw e
                     if (e.message?.startsWith("HTTP") == true || ++attempt > RETRIES) throw e
                     Thread.sleep(1500L * attempt)
                 } finally {
@@ -426,6 +449,12 @@ class GameDownloads @Inject constructor(
     }
 }
 
+/** The phone has no room for a download: nothing was fetched. */
+private class NoRoom(needs: Long, free: Long) :
+    IOException("it needs ${gigabytes(needs)} and the phone has ${gigabytes(free)} free")
+
+private fun gigabytes(bytes: Long): String = String.format(java.util.Locale.US, "%.1f GB", bytes / 1e9)
+
 /** A file's SHA-256 against a hex digest (any case). */
 internal object Sha256 {
     fun matches(file: File, expected: String): Boolean {
@@ -438,7 +467,6 @@ internal object Sha256 {
                 digest.update(buffer, 0, read)
             }
         }
-        val hex = digest.digest().joinToString("") { "%02x".format(it) }
-        return hex.equals(expected.trim(), ignoreCase = true)
+        return digest.digest().toHex().equals(expected.trim(), ignoreCase = true)
     }
 }

@@ -48,7 +48,7 @@ class DownloadService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            if (downloads.active.isEmpty()) {
+            if (downloads.keys.isEmpty()) {
                 stopNow()
             } else {
                 nm.notify(NOTIFICATION_ID, notification())
@@ -69,7 +69,7 @@ class DownloadService : Service() {
         // A started foreground service has to show its notification even when it is about to stop
         startForeground(NOTIFICATION_ID, notification())
         handler.removeCallbacks(tick)
-        if (downloads.active.isEmpty()) stopNow() else handler.postDelayed(tick, REFRESH_MS)
+        if (downloads.keys.isEmpty()) stopNow() else handler.postDelayed(tick, REFRESH_MS)
         return START_NOT_STICKY
     }
 
@@ -94,14 +94,14 @@ class DownloadService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val active = downloads.active
+        val active = downloads.now()
         val first = downloads.names.values.firstOrNull().orEmpty()
-        val totals = active.values.filter { it.total > 0 }
+        val totals = active.filter { it.total > 0 }
         val percent = if (totals.isEmpty()) -1
         else ((totals.sumOf { it.done } * 100) / totals.sumOf { it.total }.coerceAtLeast(1)).toInt().coerceIn(0, 100)
         val text = when {
             active.isEmpty() -> locale.str(R.string.discover_notification_idle)
-            active.values.all { it.unpacking } -> locale.str(R.string.discover_notification_unpacking, active.size)
+            active.all { it.unpacking } -> locale.str(R.string.discover_notification_unpacking, active.size)
             else -> locale.str(R.string.discover_notification_running, active.size)
         }
         return Notification.Builder(this, CHANNEL)

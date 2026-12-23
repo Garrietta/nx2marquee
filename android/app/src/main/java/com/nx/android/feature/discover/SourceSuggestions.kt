@@ -53,7 +53,7 @@ fun SourceSuggestions(
         for (game in ready.take(MAX_ROWS)) {
             val local = viewModel.localBase(game.titleId)
             val base = local ?: viewModel.filesOf(game.titleId).firstOrNull { it.content == ContentKind.BASE }
-            val progress = base?.let { viewModel.downloads.active[it.file.key] }
+            val progress = base?.let { viewModel.downloads.progressOf(it.file.key) }
             val shape = RoundedCornerShape(12.dp)
             Column(
                 Modifier

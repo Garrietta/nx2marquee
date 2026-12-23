@@ -4,6 +4,7 @@ each, so the shelves and the backdrops have something to show. Usage: looks_game
 import math
 import os
 import random
+import shutil
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -29,6 +30,17 @@ if len(sys.argv) > 2 and sys.argv[2] == "real":
              "wii/wbfs": ["Super Mario Galaxy (USA)", "Super Smash Bros. Brawl (USA)"], "n64/z64": ["Super Mario 64 (USA)"],
              "switch/nsp": ["Harbor Lights", "Sky Ferry", "Frostline"], "nds/nds": ["Comet Courier", "New Super Mario Bros. (USA)", "Pokemon - Platinum Version (USA)"], "nes/nes": ["Super Mario Bros. 3 (USA)"]}
     BARE = {n for v in GAMES.values() for n in v if "(" in n}
+# a library of a few hundred, for the measurements: two dozen drawn covers go round
+MANY = len(sys.argv) > 2 and sys.argv[2] == "many"
+if MANY:
+    A = ["Amber", "Broken", "Copper", "Distant", "Electric", "Falling", "Glass", "Hidden", "Iron", "Jade", "Last", "Midnight", "North", "Quiet", "Red", "Silver"]
+    B = ["Harbor", "Kingdom", "Orchard", "Signal", "Lantern", "Rally", "Tower", "Voyage", "Garden", "Circuit", "Island", "Winter", "Machine", "Parade", "River", "Comet"]
+    names = [f"{a} {b}" for b in B for a in A]
+    GAMES, at = {}, 0
+    for where, n in (("gba/gba", 60), ("snes/sfc", 50), ("nds/nds", 40), ("gb/gb", 20), ("n64/z64", 20), ("psx/chd", 18), ("switch/nsp", 20), ("3ds/3ds", 8), ("gc/rvz", 10), ("wii/wbfs", 10)):
+        GAMES[where] = names[at:at + n]
+        at += n
+    BARE = set()
 SKIES = [((78, 74, 112), (228, 120, 90)), ((9, 52, 72), (30, 122, 128)), ((120, 190, 220), (214, 236, 214)), ((44, 28, 70), (190, 60, 90)),
          ((236, 178, 92), (250, 226, 170)), ((20, 40, 90), (90, 130, 200)), ((30, 80, 60), (150, 200, 130)), ((90, 20, 30), (240, 130, 60))]
 
@@ -82,12 +94,18 @@ def cover(name, path):
 
 out = sys.argv[1]
 os.makedirs(f"{out}/covers", exist_ok=True)
+drawn = 0
 for where, names in GAMES.items():
     folder, ext = where.split("/")
     os.makedirs(f"{out}/ROMs/{folder}", exist_ok=True)
     for name in names:
         with open(f"{out}/ROMs/{folder}/{name}.{ext}", "wb") as f:
             f.write(os.urandom(4096))
+        if MANY and drawn >= 24:
+            shutil.copy(f"{out}/covers/{sorted(os.listdir(f'{out}/covers'))[drawn % 24]}", f"{out}/covers/{name}.jpg")
+            drawn += 1
+            continue
         if name not in BARE:
             cover(name, f"{out}/covers/{name}.jpg")
+            drawn += 1
 print(sum(len(v) for v in GAMES.values()), "made-up games")

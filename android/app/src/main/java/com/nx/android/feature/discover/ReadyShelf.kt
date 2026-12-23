@@ -126,8 +126,8 @@ private fun SwitchTile(
         primary = here,
         icon = if (here) Icons.Filled.PlayArrow else Icons.Filled.Download,
         actionLabel = stringResource(if (here) (if (game.recomp) R.string.recomp_build else R.string.discover_port) else R.string.common_download),
-        progress = file?.let { viewModel.downloads.active[it.file.key]?.fraction },
-        busy = file?.let { it.file.key in viewModel.downloads.active } == true,
+        progress = file?.let { viewModel.downloads.progressOf(it.file.key)?.fraction },
+        busy = file?.let { it.file.key in viewModel.downloads.keys } == true,
         onOpen = { onOpenGame(game.titleId) },
         onAct = {
             when {
@@ -155,8 +155,8 @@ private fun PortTile(viewModel: DiscoverViewModel, entry: DiscoverEntry.Ported, 
     val fork = PortApps.preferredFork(port)
     val apkKey = fork?.let { viewModel.apkProgressKey(port, it) }
     val busyKey = when {
-        remote != null && remote.file.key in viewModel.downloads.active -> remote.file.key
-        apkKey != null && apkKey in viewModel.downloads.active -> apkKey
+        remote != null && remote.file.key in viewModel.downloads.keys -> remote.file.key
+        apkKey != null && apkKey in viewModel.downloads.keys -> apkKey
         else -> null
     }
     val play = installed != null && local != null
@@ -177,7 +177,7 @@ private fun PortTile(viewModel: DiscoverViewModel, entry: DiscoverEntry.Ported, 
                 else -> R.string.port_get_app
             },
         ),
-        progress = busyKey?.let { viewModel.downloads.active[it]?.fraction },
+        progress = busyKey?.let { viewModel.downloads.progressOf(it)?.fraction },
         busy = busyKey != null,
         onOpen = { onOpenGame(entry.key) },
         onAct = {

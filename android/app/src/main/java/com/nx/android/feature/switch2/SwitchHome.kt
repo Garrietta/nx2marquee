@@ -2,7 +2,6 @@ package com.nx.android.feature.switch2
 
 import android.os.Build
 import android.text.format.DateUtils
-import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -111,6 +110,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -144,6 +144,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.ui.components.CoverImage
+import com.nx.android.core.image.Pictures
+import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.layout.LocalWindowLayout
 import com.nx.android.core.ui.layout.WindowLayout
@@ -152,7 +154,7 @@ import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.catalog.GameSystems
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1012,16 +1014,16 @@ internal sealed interface Face {
     data object Words : Face
 }
 
-/**
- * The rail's faces, kept for the session so a card that scrolls back in draws at once: about 96 MB of
- * them (a poster is kept 1024 px tall, about 2.7 MB decoded).
- */
-private val faces = object : LruCache<String, Face>(96 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Face): Int = when (value) {
-        is Face.Art -> value.image.width * value.image.height * 4
-        is Face.AppIcon -> value.image.width * value.image.height * 4
-        else -> 1
-    }
+/** Whether a cover carries the case's banner itself, by its file: read once from a small copy (the pictures are [Pictures]'s). */
+private val banners = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+/** An icon's own colour, by its app: worked out once. */
+private val tones = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Color>>()
+
+/** The face a game had last, while its picture is still decoded: a card that scrolls back in draws at once. */
+private fun keptFace(art: String?): Face? {
+    val image = art?.let { cachedCover(it) } ?: return null
+    return banners[art]?.let { Face.Art(image, it) }
 }
 
 /** A game's face on its card, with the red banner along the case's top. */
@@ -1053,18 +1055,8 @@ internal fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
     val key = art ?: pkg?.let { "icon:$it" }
     // until the kept art is read, a game without art may only be unknown yet: a blank face, not its name
     val known = viewModel.artReady
-    val face by produceState<Face>(key?.let { faces.get(it) } ?: if (key == null && known) Face.Words else Face.Blank, key, known) {
-        if (key == null) {
-            value = if (known) Face.Words else Face.Blank
-            return@produceState
-        }
-        faces.get(key)?.let {
-            value = it
-            return@produceState
-        }
-        val loaded = loadFace(viewModel, art, pkg)
-        faces.put(key, loaded)
-        value = loaded
+    val face by produceState<Face>(keptFace(art) ?: if (key == null && known) Face.Words else Face.Blank, key, known) {
+        value = if (key == null) { if (known) Face.Words else Face.Blank } else keptFace(art) ?: loadFace(viewModel, art, pkg)
     }
     return face
 }
@@ -1073,11 +1065,19 @@ internal fun rememberFace(viewModel: GamesViewModel, item: GameItem): Face {
 private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: String?): Face {
     if (art != null) {
         val image = loadCover(art, ART_PX)
-        if (image != null) return Face.Art(image, withContext(Dispatchers.Default) { hasOwnBanner(image) })
+        if (image != null) {
+            val own = banners[art] ?: withContext(Dispatchers.Default) {
+                Pictures.small(art, 96)?.let { hasOwnBanner(it.asImageBitmap()) } ?: false
+            }.also { banners[art] = it }
+            return Face.Art(image, own)
+        }
     }
     if (pkg != null) {
         val icon = viewModel.apps.icon(pkg, ICON_PX)
-        if (icon != null) return Face.AppIcon(icon, withContext(Dispatchers.Default) { toneOf(icon) })
+        if (icon != null) {
+            val tone = tones[pkg] ?: withContext(Dispatchers.Default) { java.util.Optional.ofNullable(toneOf(icon)) }.also { tones[pkg] = it }
+            return Face.AppIcon(icon, tone.orElse(null))
+        }
     }
     return Face.Words
 }

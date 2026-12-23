@@ -52,7 +52,7 @@ class UpdateState @Inject constructor(
     private var pending by mutableStateOf<ForkBuild?>(null)
 
     override val downloading: Float?
-        get() = pending?.let { b -> downloads.active[keyOf(b)]?.let { it.fraction ?: -1f } }
+        get() = pending?.let { b -> downloads.progressOf(keyOf(b))?.let { it.fraction ?: -1f } }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

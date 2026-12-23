@@ -16,6 +16,11 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What happened when the built-in player's process (":retro") died on its own: a Java exception (the player writes
@@ -85,27 +90,45 @@ object PlayerCrashes {
         }
     }
 
+    /** What [check] found: the kind of end, the report, and the file it was written to. */
+    private class Found(val kind: String, val report: String, val file: File)
+
+    private val looking = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
      * In the app: the player's newest crash since the last look, as a dialog with the report (copied to the clipboard
-     * on request) and the report's file. Nothing before Android 11 (no exit records).
+     * on request) and the report's file. Nothing before Android 11 (no exit records). The app looks each time it comes back
+     * from a game: the system is asked, and the report written, away from the screen.
      */
-    fun check(activity: Activity) {
-        if (Build.VERSION.SDK_INT < 30) return
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun check(activity: ComponentActivity) {
+        if (Build.VERSION.SDK_INT < 30 || !looking.compareAndSet(false, true)) return
+        activity.lifecycleScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { newest(activity.applicationContext) } ?: return@launch
+                if (!activity.isFinishing) show(activity, found)
+            } finally {
+                looking.set(false)
+            }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private fun newest(ctx: Context): Found? {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen = prefs.getLong(SEEN, 0L)
         val records = runCatching {
-            activity.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(activity.packageName, 0, 16)
-        }.getOrNull() ?: return
-        val player = records.filter { it.processName.endsWith(":retro") }
-        if (player.isEmpty()) return
+            ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 16)
+        }.getOrNull() ?: return null
+        val player = records.filter { it.processName.endsWith(":retro") && it.timestamp > seen }
+        if (player.isEmpty()) return null
         prefs.edit().putLong(SEEN, player.maxOf { it.timestamp }).apply()
         val crash = player.filter {
-            it.timestamp > seen && it.reason in setOf(
+            it.reason in setOf(
                 ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR,
             )
-        }.maxByOrNull { it.timestamp } ?: return
-        val logs = logsDir(activity)
-        val report = report(activity, crash, logs)
+        }.maxByOrNull { it.timestamp } ?: return null
+        val logs = logsDir(ctx)
+        val report = report(ctx, crash, logs)
         val file = File(logs, "player-crash.txt")
         runCatching { file.writeText(report) }
         val kind = when (crash.reason) {
@@ -113,13 +136,17 @@ object PlayerCrashes {
             ApplicationExitInfo.REASON_ANR -> "not responding"
             else -> "crash"
         }
+        return Found(kind, report, file)
+    }
+
+    private fun show(activity: Activity, found: Found) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.player_crash_title)
-            .setMessage(activity.getString(R.string.player_crash_body, kind, file.absolutePath))
+            .setMessage(activity.getString(R.string.player_crash_body, found.kind, found.file.absolutePath))
             .setPositiveButton(R.string.player_crash_copy) { _, _ ->
                 val cm = activity.getSystemService(ClipboardManager::class.java)
                 // a clipboard holds a lot, but not everything: the report's head is what matters
-                cm.setPrimaryClip(ClipData.newPlainText("Marquee player crash", report.take(60_000)))
+                cm.setPrimaryClip(ClipData.newPlainText("Marquee player crash", found.report.take(60_000)))
                 Toast.makeText(activity, R.string.player_crash_copied, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.player_close, null)

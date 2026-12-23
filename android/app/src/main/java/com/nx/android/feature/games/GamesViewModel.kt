@@ -3,7 +3,6 @@ package com.nx.android.feature.games
 import android.content.Context
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.nxnative.android.PeanutsEmbed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -17,89 +16,27 @@ import androidx.compose.runtime.snapshotFlow
 import com.nx.android.domain.discover.SwitchTitles
 import com.nx.android.core.ui.components.loadCover
 import androidx.lifecycle.ViewModel
-import com.nx.android.appstate.LibraryState
+import com.nx.android.appstate.PlayerGames
 import com.nx.android.data.PrefsStore
 import com.nx.android.data.catalog.AndroidGames
 import com.nx.android.data.catalog.ArtRequest
 import com.nx.android.data.catalog.EmulatorLauncher
 import com.nx.android.data.catalog.GameArt
 import com.nx.android.data.catalog.LaunchResult
+import com.nx.android.data.catalog.PlayHistory
 import com.nx.android.data.catalog.PosterSearch
 import com.nx.android.data.catalog.RommLibrary
 import com.nx.android.data.discover.GameDownloads
 import com.nx.android.data.catalog.RomLibrary
 import com.nx.android.data.ports.PortApps
-import com.nx.android.domain.catalog.AndroidGame
+import com.nx.android.domain.catalog.GameGroups
 import com.nx.android.domain.catalog.GameInfo
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.catalog.PosterHit
-import com.nx.android.domain.catalog.RomFile
-import com.nx.android.domain.ports.Port
-import com.nx.android.domain.ports.PortGame
+import com.nx.android.domain.catalog.renamed
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import org.json.JSONObject
-
-/**
- * One game of the Games tab: a Switch game nx2arm built ([Built]), a ROM on the phone ([Rom]), an
- * Android game the player added ([App]), or a native port whose app is installed ([Ported]).
- */
-sealed interface GameItem {
-    val key: String
-    val title: String
-
-    /** The chip it is under: a system id, or [GamesViewModel.NX2ARM], [GamesViewModel.ANDROID], [GamesViewModel.PORTS]. */
-    val group: String
-    val artKey: String
-
-    /** The name the player gave the game (null: its own). */
-    val rename: String?
-
-    data class Built(val titleId: String, val name: String, override val rename: String? = null) : GameItem {
-        override val key get() = "built:$titleId"
-        override val title get() = rename ?: name
-        override val group get() = GamesViewModel.NX2ARM
-        override val artKey get() = "switch:${titleId.uppercase()}"
-    }
-
-    data class Rom(val rom: RomFile, override val rename: String? = null) : GameItem {
-        override val key get() = "rom:${rom.path}"
-        override val title get() = rename ?: rom.title
-        override val group get() = rom.systemId
-        override val artKey get() = rom.artKey
-    }
-
-    data class App(val game: AndroidGame, override val rename: String? = null) : GameItem {
-        override val key get() = game.artKey
-        override val title get() = rename ?: game.label
-        override val group get() = GamesViewModel.ANDROID
-        override val artKey get() = game.artKey
-    }
-
-    data class Ported(val game: PortGame, val port: Port, val packageName: String, override val rename: String? = null) : GameItem {
-        override val key get() = "port:${game.key}"
-        override val title get() = rename ?: game.title
-        override val group get() = GamesViewModel.PORTS
-        override val artKey get() = key
-    }
-
-    /** A Switch game on the Peanuts Native engine's list (peanuts/README.md); [ready]: built, so Play starts it. */
-    data class Peanuts(val titleId: String, val name: String, val ready: Boolean, override val rename: String? = null) : GameItem {
-        override val key get() = "peanuts:$titleId"
-        override val title get() = rename ?: name
-        override val group get() = GamesViewModel.PEANUTS
-        override val artKey get() = "switch:${titleId.uppercase()}"
-    }
-}
-
-/** The game under the name the player gave it ([to]; null: its own name). */
-fun GameItem.renamed(to: String?): GameItem = when (this) {
-    is GameItem.Built -> copy(rename = to)
-    is GameItem.Rom -> copy(rename = to)
-    is GameItem.App -> copy(rename = to)
-    is GameItem.Ported -> copy(rename = to)
-    is GameItem.Peanuts -> copy(rename = to)
-}
 
 /** A chip of the tab: what it shows and how many games it holds. */
 data class GroupChip(val id: String, val name: String, val count: Int)
@@ -111,7 +48,8 @@ data class GroupChip(val id: String, val name: String, val count: Int)
  */
 @HiltViewModel
 class GamesViewModel @Inject constructor(
-    private val library: LibraryState,
+    private val games: PlayerGames,
+    val history: PlayHistory,
     val roms: RomLibrary,
     val apps: AndroidGames,
     val emulators: EmulatorLauncher,
@@ -121,21 +59,19 @@ class GamesViewModel @Inject constructor(
     private val portApps: PortApps,
     val recomp: com.nx.android.data.recomp.RecompBuilds,
     private val scans: com.nx.android.data.catalog.BoxScans,
+    val looks: com.nx.android.data.look.BoxLooks,
     private val prefs: PrefsStore,
     @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
 
     companion object {
-        /** The names the player gave games (a JSON object: game key -> name). */
-        private const val NAMES = "catalog.names"
         /** The long side a home cover is decoded at. */
         const val COVER_PX = 720
-        const val ALL = "all"
-        const val NX2ARM = "nx2arm"
-        const val ANDROID = "android"
-        const val PORTS = "ports"
-        /** The Peanuts Native engine's games. */
-        const val PEANUTS = "peanuts"
+        const val ALL = GameGroups.ALL
+        const val NX2ARM = GameGroups.BUILT
+        const val ANDROID = GameGroups.ANDROID
+        const val PORTS = GameGroups.PORTS
+        const val PEANUTS = GameGroups.PEANUTS
     }
 
     /** The chip that is on. */
@@ -151,15 +87,6 @@ class GamesViewModel @Inject constructor(
     /** The game whose rename dialog is open (null when none is). */
     var renameKey by mutableStateOf<String?>(null)
 
-    /** The names the player gave games, by the game's key. */
-    var names by mutableStateOf(readNames())
-        private set
-
-    private fun readNames(): Map<String, String> {
-        val o = prefs.json(NAMES)
-        return o.keys().asSequence().mapNotNull { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
-    }
-
     /**
      * Gives [item] the name [to] (blank, or its own name: back to its own). The name shows on the home, in
      * the library and on the launch, and the art services are asked by it; a game with no cover yet is
@@ -173,8 +100,7 @@ class GamesViewModel @Inject constructor(
     fun rename(item: GameItem, to: String?) {
         val own = item.renamed(null).title
         val name = to?.trim()?.takeIf { it.isNotEmpty() && it != own }
-        names = if (name == null) names - item.key else names + (item.key to name)
-        prefs.putJson(NAMES, JSONObject(names))
+        games.rename(item.key, name)
         if (infoOf(item)?.art == null) art.fetchNow(artRequest(item.renamed(name)))
     }
     /** The game whose launch splash is up (null when none is). */
@@ -188,43 +114,17 @@ class GamesViewModel @Inject constructor(
     var noticeSeq by mutableIntStateOf(0)
         private set
 
-    /** The names of the porter's games by title ID (the Discover catalog's), for the built games' tiles. */
-    var switchNames by mutableStateOf<Map<String, String>>(emptyMap())
-
-    /** The port games (Discover's catalog), for the installed ports. */
-    var portGames by mutableStateOf<List<PortGame>>(emptyList())
-
-    /** The Peanuts Native engine's games (its Home's list), read again whenever the tab comes back. */
-    var peanutsGames by mutableStateOf<List<PeanutsEmbed.Title>>(emptyList())
-        private set
-
-    /** The files on this phone for the games of the recompiler apps (EnginePorts), by the game's key: a game with none is not the player's. */
-    var engineFiles by mutableStateOf<Map<String, String>>(emptyMap())
-
     /** A Switch game that is not built yet was played: its page, where it is built, opens. */
     var toBuild by mutableStateOf<String?>(null)
 
-    fun refreshPeanuts() {
-        recomp.refreshBuilt()
-        viewModelScope.launch {
-            peanutsGames = withContext(Dispatchers.IO) { runCatching { PeanutsEmbed.games(ctx) }.getOrDefault(emptyList()) }
-        }
-    }
+    /** Every game on this phone, by title ([PlayerGames]: made away from the main thread). */
+    val items: List<GameItem> get() = games.items
 
-    val items: List<GameItem> by derivedStateOf {
-        val built = library.games.filter { it.pack != null || it.isImported }.map {
-            GameItem.Built(it.titleId, switchNames[it.titleId.uppercase()] ?: it.titleId)
-        }
-        val ported = portGames.mapNotNull { g ->
-            // one app plays many games: only those the player has a file for are on the home
-            if (g.ports.all { it.engine.isNotEmpty() } && g.key !in engineFiles) return@mapNotNull null
-            g.ports.firstNotNullOfOrNull { p -> portApps.installed[p.id]?.let { GameItem.Ported(g, p, it) } }
-        }
-        val peanuts = peanutsGames.map { GameItem.Peanuts(it.titleId, switchNames[it.titleId.uppercase()] ?: it.name, it.ready) }
-        (built + roms.roms.map { GameItem.Rom(it) } + apps.games.map { GameItem.App(it) } + ported + peanuts)
-            .map { item -> names[item.key]?.let(item::renamed) ?: item }
-            .sortedBy { it.title.lowercase() }
-    }
+    /** The kept lists have been read: until then no games may only mean not yet. */
+    val ready: Boolean get() = games.ready
+
+    /** The names the player gave games, by the game's key. */
+    val names: Map<String, String> get() = games.names
 
     val chips: List<GroupChip> by derivedStateOf {
         val counts = items.groupingBy { it.group }.eachCount()
@@ -247,7 +147,7 @@ class GamesViewModel @Inject constructor(
 
     val selected: GameItem? get() = shown.firstOrNull { it.key == selectedKey }
 
-    fun infoOf(item: GameItem): GameInfo? = art.info[item.artKey]
+    fun infoOf(item: GameItem): GameInfo? = art.infoOf(item.artKey)
 
     /** The kept art has been read (until then a card without art shows nothing rather than its name). */
     val artReady: Boolean get() = art.ready
@@ -303,12 +203,15 @@ class GamesViewModel @Inject constructor(
     /** One game's cover and info, asked again. */
     fun fetchAgain(item: GameItem) = art.fetchNow(artRequest(item))
 
-    /** Play: a ROM to its emulator, an app or a port opened. */
+    /** Play: a ROM to its emulator, an app or a port opened. Finding the way to an emulator reads files: it is done off the main thread. */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {
         when (item) {
-            is GameItem.Rom -> say(words(emulators.launch(item.rom, item.title)))
+            is GameItem.Rom -> viewModelScope.launch {
+                val result = withContext(Dispatchers.IO) { emulators.launch(item.rom, item.title) }
+                say(words(result))
+            }
             is GameItem.App -> if (!apps.launch(item.game.packageName)) say(words(LaunchResult.Gone))
-            is GameItem.Ported -> if (!portApps.open(item.port, item.packageName, engineFiles[item.game.key])) say(words(LaunchResult.Gone))
+            is GameItem.Ported -> if (!portApps.open(item.port, item.packageName, games.engineFiles[item.game.key])) say(words(LaunchResult.Gone))
             is GameItem.Built -> Unit
             is GameItem.Peanuts -> if (!recomp.play(item.titleId)) say(words(LaunchResult.Gone))
         }
@@ -318,7 +221,7 @@ class GamesViewModel @Inject constructor(
     fun refreshApps() {
         apps.refresh()
         emulators.refresh()
-        refreshPeanuts()
+        games.refreshEngine()
         // the ROM folders, read again quietly (at most every two minutes): new games join, deleted ones go
         roms.refresh()
     }
@@ -333,11 +236,11 @@ class GamesViewModel @Inject constructor(
     // constructor goes on. Above [items] it read a property that was not there yet when the kept art was in first,
     // and the app closed as it opened.
     init {
-        refreshPeanuts()
+        games.start()
         // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
         viewModelScope.launch {
             snapshotFlow { art.ready && items.isNotEmpty() }.first { it }
-            for (item in items.take(16)) art.info[item.artKey]?.art?.let { loadCover(it, COVER_PX) }
+            for (item in history.arrange(items).take(8)) art.infoOf(item.artKey)?.art?.let { loadCover(it, COVER_PX) }
         }
     }
 }

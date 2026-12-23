@@ -44,9 +44,13 @@ class AndroidGames @Inject constructor(
     var games by mutableStateOf<List<AndroidGame>>(emptyList())
         private set
 
-    private val icons = LruCache<String, ImageBitmap>(160)
+    /** The apps' icons at the sizes asked for: 16 MB of them, let go with the app's other pictures when it leaves the screen. */
+    private val icons = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
 
     init {
+        com.nx.android.core.common.Offstage.whenHidden { icons.evictAll() }
         refresh()
     }
 

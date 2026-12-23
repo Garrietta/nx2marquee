@@ -170,7 +170,7 @@ private fun DiscoverScreen(
                     is DiscoverEntry.Switch -> viewModel.primaryLink(entry.game)?.let { viewModel.act(entry.game, it, onPort) }
                     // a port game: its first file that is not on its way already
                     is DiscoverEntry.Ported -> viewModel.portFilesOf(entry.game)
-                        .firstOrNull { it.file.key !in viewModel.downloads.active }
+                        .firstOrNull { it.file.key !in viewModel.downloads.keys }
                         ?.let { viewModel.actPort(entry.game, it) }
                 }
             }
@@ -462,7 +462,7 @@ private fun GameDetail(
                 for (link in links) {
                     GameFileRow(
                         link = link,
-                        progress = viewModel.downloads.active[link.file.key],
+                        progress = viewModel.downloads.progressOf(link.file.key),
                         onAct = { viewModel.act(game, link, onPort) },
                         onCancel = { viewModel.cancel(link) },
                         // the engine's card above has the button; a second base game (another region) keeps its own

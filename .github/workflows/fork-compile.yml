@@ -6,7 +6,7 @@ name: Compile (fork)
 on:
   workflow_dispatch:
   push:
-    branches: ['nx2marquee', 'nx2marquee-wip']
+    branches: ['nx2marquee', 'nx2marquee-wip', 'nx2marquee-next']
 
 concurrency:
   group: compile-${{ github.ref }}

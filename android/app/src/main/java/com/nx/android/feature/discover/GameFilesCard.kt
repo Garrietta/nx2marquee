@@ -69,7 +69,7 @@ fun GameFilesCard(
         for (link in shown) {
             GameFileRow(
                 link = link,
-                progress = viewModel.downloads.active[link.file.key],
+                progress = viewModel.downloads.progressOf(link.file.key),
                 onAct = { viewModel.act(game, link, onPortFile) },
                 onCancel = { viewModel.cancel(link) },
                 act = if (game.recomp) R.string.recomp_build else R.string.discover_port,

@@ -1,0 +1,54 @@
+#!/bin/bash
+# The rewrite measured beside the build it replaces, on one emulator with the same made-up library of a few hundred games:
+# cold starts (Android's own time to the first frame), the frames of a scroll through the home, and the memory held on screen and
+# after the app left it. An emulator is slower than a phone, both builds by as much: the difference between them is what counts.
+set -u
+pkg=com.nx.arm.marquee
+recv="adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do"
+adb() { timeout 120 "$(type -P adb)" "$@"; }
+python3 .github/scripts/looks_games.py looks-games many
+adb shell rm -rf /sdcard/ROMs /sdcard/covers
+adb push looks-games/ROMs /sdcard/ > /dev/null; adb push looks-games/covers /sdcard/ > /dev/null
+adb shell wm size 1248x1972; adb shell wm density 420
+start() { adb shell am start -W -n $pkg/com.nx.android.MainActivity | tr -d '\r' | sed -n 's/^TotalTime: //p'; }
+middle() { sort -n | awk '{a[NR]=$1} END {print (NR%2 ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2)}'; }
+pss() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/TOTAL PSS:/ {print $3; exit}'; }
+measure() {
+  local which=$1; shift
+  echo "== $which"
+  adb uninstall $pkg > /dev/null 2>&1
+  adb install -r -g "$which.apk" | tail -1
+  adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
+  $recv onboarded > /dev/null; sleep 2; adb shell am force-stop $pkg
+  start > /dev/null; sleep 12
+  $recv scan > /dev/null; sleep 25
+  $recv art --es dir /sdcard/covers > /dev/null; sleep 25
+  $recv look --es look "$1" > /dev/null; sleep 6
+  start > /dev/null; sleep 15
+  adb shell am force-stop $pkg; sleep 2
+  # as Android itself leaves an app that has been used for a while: compiled by the profile it came with
+  adb shell cmd package compile -f -m speed-profile $pkg | tail -1
+  local all=()
+  for i in $(seq 1 12); do all+=("$(start)"); sleep 5; adb shell am force-stop $pkg; sleep 2; done
+  echo "$which cold starts, ms: ${all[*]}"
+  echo "$which cold start, middle of ${#all[@]}: $(printf '%s\n' "${all[@]}" | middle) ms"
+  start > /dev/null; sleep 12
+  adb shell dumpsys gfxinfo $pkg reset > /dev/null
+  for i in 1 2 3 4 5 6; do adb shell input swipe 620 1300 620 500 180; sleep 1; done
+  for i in 1 2 3 4 5 6; do adb shell input swipe 620 500 620 1300 180; sleep 1; done
+  adb shell dumpsys gfxinfo $pkg | tr -d '\r' | grep -E "Total frames|Janky frames|percentile" | sed "s/^/$which scroll: /" | head -8
+  echo "$which on screen, KB: $(pss)"
+  adb shell input keyevent HOME; sleep 6
+  echo "$which left the screen, KB: $(pss)"
+  # back to the app, as after a game: how long the main thread was held
+  adb logcat -c; start > /dev/null; sleep 4
+  adb logcat -d | grep -E "Choreographer.*Skipped|Davey" | grep -v ":play\|:retro" | tail -5 | sed "s/^/$which return: /"
+  adb shell cat /sdcard/Marquee/Logs/library.log | tail -4 | sed "s/^/$which log: /"
+  adb logcat -d -b crash | tail -20
+}
+measure base shelf
+measure next handheld
+measure base shelf
+measure next handheld
+adb shell wm size reset; adb shell wm density reset
+true

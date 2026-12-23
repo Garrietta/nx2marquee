@@ -100,7 +100,7 @@ import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.catalog.RomFile
 import com.nx.android.domain.catalog.RommGame
 import com.nx.android.domain.catalog.RommMatch
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 
 /** The game case's shape on the page's tiles: the same 104 x 170 box and red banner as the home's. */
@@ -300,7 +300,7 @@ private fun RommBody(
             ) {
                 items(shown, key = { it.id }) { game ->
                     val local = romm.localOf(game, index)
-                    val progress = downloads.active[romm.keyOf(game)]
+                    val progress = downloads.progressOf(romm.keyOf(game))
                     RommTile(
                         viewModel = viewModel,
                         game = game,

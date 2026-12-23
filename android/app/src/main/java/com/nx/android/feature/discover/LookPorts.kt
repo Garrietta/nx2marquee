@@ -82,9 +82,9 @@ import com.nx.android.feature.look.NameOnBox
 import com.nx.android.feature.look.PlankEdge
 import com.nx.android.feature.look.PlankFace
 import com.nx.android.feature.look.plank
-import com.nx.android.feature.look.BoxSource
+import com.nx.android.domain.look.BoxSource
 import com.nx.android.feature.look.rememberBoxLook
-import com.nx.android.feature.look.samplePixels
+import com.nx.android.core.image.samplePixels
 import com.nx.android.feature.look.shelfMark
 import com.nx.android.feature.switch2.LocalShellInsets
 import kotlinx.coroutines.Dispatchers
@@ -393,7 +393,7 @@ private fun ShopBox(viewModel: DiscoverViewModel, entry: DiscoverEntry, scale: F
     // a scan of another shape than the box (a download's square icon) is no better than the store's art
     val front = scanned?.takeIf { media.box.isFront(it.width.toFloat() / it.height) }
     val picture = front ?: image ?: scanned
-    val look = rememberBoxLook(if (front == null && image != null) art else scan, picture, media, if (front != null) BoxSource.SCAN else BoxSource.ART)
+    val look = rememberBoxLook(viewModel.looks, if (front == null && image != null) art else scan, media, if (front != null) BoxSource.SCAN else BoxSource.ART)
     GameBox(media, viewModel.platformShort(entry.platformId), scale, entry.name, picture, look, modifier) { w, h ->
         if (art == null && scan == null && !viewModel.artComing(entry)) NameOnBox(entry.name, w, h)
     }

@@ -58,15 +58,18 @@ import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.data.catalog.GameArt
+import com.nx.android.data.look.BoxLooks
 import com.nx.android.domain.look.BoxFit
+import com.nx.android.domain.look.BoxLook
 import com.nx.android.domain.look.BoxPaint
 import com.nx.android.domain.look.BoxSize
+import com.nx.android.domain.look.BoxSource
 import com.nx.android.domain.look.BoxWrap
 import com.nx.android.domain.look.ShelfForm
 import com.nx.android.domain.look.ShelfMedia
 import com.nx.android.domain.look.StripSide
 import com.nx.android.domain.ports.PortSystems
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.switch2.Face
 import com.nx.android.feature.switch2.rememberFace
@@ -367,7 +370,7 @@ private fun BoxScope.PictureOnBox(image: ImageBitmap, name: String, w: Dp, h: Dp
         Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         return
     }
-    val wash = remember(image) { washOf(image) }
+    val wash = rememberWash(image)
     if (wash != null) Image(wash, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
     Box(Modifier.matchParentSize().background(ShelfRoom.Ink.copy(alpha = 0.42f)))
     if (fit == BoxFit.UPRIGHT) {
@@ -400,7 +403,8 @@ internal fun ItemBox(viewModel: GamesViewModel, item: GameItem, scale: Float, mo
     val source = if (own == null) BoxSource.ART else if (scan != null) BoxSource.SCAN else BoxSource.PICKED
     // an app that has only its icon: the sides take the icon's colour
     val icon = (face as? Face.AppIcon)?.image
-    val look = rememberBoxLook(if (own != null) path else info?.art ?: "icon:${item.key}", picture ?: icon, media, source)
+    val look = if (picture == null) rememberBoxLook(viewModel.looks, item.packageName?.takeIf { icon != null }?.let(BoxLooks::icon), media, BoxSource.ART, icon)
+    else rememberBoxLook(viewModel.looks, if (own != null) path else info?.art, media, source)
     GameBox(media, shortSystem(item), scale, item.title, picture, look, modifier) { w, h ->
         when (face) {
             is Face.AppIcon -> Column(

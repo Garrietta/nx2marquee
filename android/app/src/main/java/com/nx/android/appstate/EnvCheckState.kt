@@ -3,6 +3,7 @@ package com.nx.android.appstate
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -49,6 +51,9 @@ class EnvCheckState @Inject constructor(
     private val paths: AppPaths,
     @ApplicationContext private val app: Context,
 ) {
+    private companion object {
+        const val PHANTOM_EVERY = 10 * 60 * 1000L
+    }
 
     /** The environment is prepared (the rootfs, the tool and the compiler are there) */
     var envReady by mutableStateOf(false); private set
@@ -170,17 +175,45 @@ class EnvCheckState @Inject constructor(
     /** A read of the limit is running: another one does not start */
     @Volatile private var phantomReading = false
 
-    /** Reads the facts again */
+    /** The slow facts, one reading after the other. */
+    private val reading = Executors.newSingleThreadExecutor { Thread(it, "env-facts") }
+
+    /** The app's own files do not change while it runs: the edge config is seeded and the shipped manifest read once. */
+    @Volatile private var ownFilesRead = false
+
+    /** When the child-process limit was last read (elapsed milliseconds; 0: never). */
+    @Volatile private var phantomAt = 0L
+
+    /**
+     * Reads the facts again: the settings' ones at once, those in files on a thread of their own. The app asks every time it comes
+     * to the front, and the profiles' folder alone is hundreds of files: read where the screen is drawn, they held up every
+     * return from a game.
+     */
     fun refresh() {
-        seedEdgeConfig()
-        envReady = env.ready
         keysPath = prefs.keys
-        keysOk = keysPath.isNotBlank() && File(keysPath).isFile()
         firmwareImported = prefs.str(PrefsStore.FIRMWARE).isNotBlank()
         firmwareName = prefs.str(PrefsStore.FIRMWARE)
-        known = true
-        readExpectedProfiles()
-        readProfiles()
+        val keys = keysPath
+        reading.execute {
+            val from = SystemClock.elapsedRealtime()
+            val ready = runCatching { env.ready }.getOrDefault(false)
+            val keysThere = keys.isNotBlank() && File(keys).isFile
+            post {
+                envReady = ready
+                keysOk = keysThere
+                known = true
+            }
+            if (!ownFilesRead) {
+                seedEdgeConfig()
+                val shipped = shippedProfiles()
+                post { shipped.let { profilesExpected = it.first; profilesExpectedName = it.second } }
+                profilesDigest = shipped.first
+                ownFilesRead = true
+            }
+            val layer = readLayer()
+            post { show(layer) }
+            AppLog.line("environment facts read in ${SystemClock.elapsedRealtime() - from} ms")
+        }
         refreshPhantom()
     }
 
@@ -222,26 +255,36 @@ class EnvCheckState @Inject constructor(
      * The receipt is the porter's own manifest.json: {revision, commit, count, ids, sha256}. The app reads the file itself - the
      * layer is in the app's own folder, which the guest sees under the same path.
      */
-    fun refreshProfiles() = readProfiles()
+    fun refreshProfiles() = reading.execute { readLayer().let { post { show(it) } } }
 
-    private fun readProfiles() {
+    /** The digest of the package this build made, for the reading thread. */
+    @Volatile private var profilesDigest = ""
+
+    /** The profiles layer, as it was read. */
+    private class Layer(val count: Int = 0, val label: String = "", val differ: Boolean = false, val ported: Int = 0)
+
+    private fun show(layer: Layer) {
+        profilesCount = layer.count
+        profilesLabel = layer.label
+        profilesDiffer = layer.differ
+        profilesPorted = layer.ported
         profilesRead++
-        profilesCount = 0
-        profilesLabel = ""
-        profilesDiffer = false
-        profilesPorted = 0
+    }
+
+    private fun readLayer(): Layer {
         val layer = File(paths.nxHome, "profiles")
         val receipt = File(layer, "manifest.json")
-        if (!receipt.isFile) return
-        val text = runCatching { receipt.readText() }.getOrNull() ?: return
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return
-        profilesCount = json.optInt("count", 0)
-        profilesLabel = "r${json.optInt("revision", 0)}"
+        if (!receipt.isFile) return Layer()
+        val json = runCatching { JSONObject(receipt.readText()) }.getOrNull() ?: return Layer()
         // the digests: the player's package against this build's. A different one is not wrong, it is another one.
         val theirs = json.optString("sha256", "")
-        profilesDiffer = profilesExpected.isNotEmpty() && theirs.isNotEmpty() && theirs != profilesExpected
-        // the ported ones: the profiles that carry an android.tsv (the layer mirrors the game's own tree)
-        profilesPorted = layer.listFiles()?.count { it.isDirectory && File(it, "android.tsv").isFile } ?: 0
+        return Layer(
+            count = json.optInt("count", 0),
+            label = "r${json.optInt("revision", 0)}",
+            differ = profilesDigest.isNotEmpty() && theirs.isNotEmpty() && theirs != profilesDigest,
+            // the ported ones: the profiles that carry an android.tsv (the layer mirrors the game's own tree)
+            ported = layer.listFiles()?.count { it.isDirectory && File(it, "android.tsv").isFile } ?: 0,
+        )
     }
 
     /**
@@ -250,16 +293,10 @@ class EnvCheckState @Inject constructor(
      * The app does not carry the package itself - only this, a few hundred bytes - so the player can be told whether the
      * package they imported is the one of this build.
      */
-    private fun readExpectedProfiles() {
-        profilesExpected = ""
-        profilesExpectedName = ""
-        val text = runCatching {
-            app.assets.open("profiles.json").use { it.readBytes().toString(Charsets.UTF_8) }
-        }.getOrNull() ?: return
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return
-        profilesExpected = json.optString("sha256", "")
-        profilesExpectedName = json.optString("name", "")
-    }
+    private fun shippedProfiles(): Pair<String, String> = runCatching {
+        val json = JSONObject(app.assets.open("profiles.json").use { it.readBytes().toString(Charsets.UTF_8) })
+        json.optString("sha256", "") to json.optString("name", "")
+    }.getOrDefault("" to "")
 
     /**
      * Imports a package of game profiles.
@@ -277,7 +314,8 @@ class EnvCheckState @Inject constructor(
             if (copied == null) {
                 importingProfiles = false
                 profilesMessage = "the package could not be read"
-                onDone(false, profilesMessage)
+                // the caller says it in a toast: from this thread that would close the app
+                post { onDone(false, profilesMessage) }
                 return@Thread
             }
             importPackage(copied, onDone)
@@ -384,13 +422,16 @@ class EnvCheckState @Inject constructor(
         PortRunner(env, guestLauncher, locale::str) { line -> buf.appendLine(line) }
             .importProfiles(packageFile.absolutePath) { code ->
                 importingProfiles = false
-                readProfiles()
+                val layer = readLayer()
                 val ok = code == 0
                 profilesMessage = if (ok) "" else buf.toString().trim().lines().lastOrNull { it.isNotBlank() } ?: ""
                 // a package that got in clears the last download's complaint
                 if (ok) postUpdate(ProfilesPackage.Update.Idle)
                 // the porter answers in its own thread: the caller (a toast, a screen) wants the main one
-                post { onDone(ok, profilesMessage) }
+                post {
+                    show(layer)
+                    onDone(ok, profilesMessage)
+                }
             }
     }
 
@@ -401,9 +442,12 @@ class EnvCheckState @Inject constructor(
      * soon as the answer is there. A read that is already running is left alone - the answer does not
      * change between two reads.
      */
-    fun refreshPhantom() {
-        if (phantomReading) return
+    fun refreshPhantom(force: Boolean = false) {
+        // reading it starts a program, and the answer changes only when the player changes it in the system's settings
+        val now = SystemClock.elapsedRealtime()
+        if (phantomReading || (phantomKnown && now - phantomAt < PHANTOM_EVERY && !force)) return
         phantomReading = true
+        phantomAt = now
         thread(name = "phantom-check") {
             val s = try {
                 PhantomFix.status(app)

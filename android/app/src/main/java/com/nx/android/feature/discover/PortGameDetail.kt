@@ -177,7 +177,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
                     PortFileRow(
                         link = link,
                         appInstalled = installed != null,
-                        progress = viewModel.downloads.active[link.file.key],
+                        progress = viewModel.downloads.progressOf(link.file.key),
                         onAct = { viewModel.actPort(game, link) },
                         onCancel = { viewModel.cancelPort(link) },
                     )
@@ -217,7 +217,7 @@ private fun SectionTitle(text: String) {
 private fun PortAppRow(viewModel: DiscoverViewModel, port: Port) {
     val pkg = viewModel.apps.installed[port.id]
     val fork = PortApps.preferredFork(port)
-    val progress = fork?.let { viewModel.downloads.active[viewModel.apkProgressKey(port, it)] }
+    val progress = fork?.let { viewModel.downloads.progressOf(viewModel.apkProgressKey(port, it)) }
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier

@@ -9,9 +9,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nx.android.domain.discover.SwitchTitles
+import com.nx.android.appstate.CatalogState
 import com.nx.android.appstate.LibraryState
 import com.nx.android.data.PrefsStore
-import com.nx.android.data.discover.DiscoverRepository
 import com.nx.android.data.discover.DiscoverSnapshot
 import com.nx.android.data.discover.DiscoverSources
 import com.nx.android.data.discover.DownloadResult
@@ -30,7 +30,7 @@ import com.nx.android.domain.ports.CardArt
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.StoreArt
 import com.nx.android.domain.ports.SystemFamily
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.ContentKind
 import com.nx.android.domain.discover.DiscoverFilter
@@ -38,7 +38,6 @@ import com.nx.android.domain.discover.DiscoverMatcher
 import com.nx.android.domain.discover.LinkedFile
 import com.nx.android.domain.discover.SourceKind
 import com.nx.android.data.ports.PortApps
-import com.nx.android.data.ports.PortCatalog
 import com.nx.android.domain.ports.MatchKind
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortFileLink
@@ -96,12 +95,11 @@ data class PlatformChip(val id: String, val name: String, val count: Int)
  */
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
-    private val repo: DiscoverRepository,
+    private val catalog: CatalogState,
     val sources: DiscoverSources,
     val downloads: GameDownloads,
     private val library: LibraryState,
     private val prefs: PrefsStore,
-    private val portCatalog: PortCatalog,
     val apps: PortApps,
     private val gameArt: GameArt,
     val portArt: PortArt,
@@ -109,6 +107,7 @@ class DiscoverViewModel @Inject constructor(
     /** The Switch engine's builds (Peanuts Native, inside Marquee). */
     val recomp: RecompBuilds,
     private val scans: com.nx.android.data.catalog.BoxScans,
+    val looks: com.nx.android.data.look.BoxLooks,
 ) : ViewModel() {
 
     /** A one-shot word for the screen (a toast), with the counter that lets the same word come twice. */
@@ -128,26 +127,21 @@ class DiscoverViewModel @Inject constructor(
         data object NoApk : Notice
     }
 
-    var games by mutableStateOf<List<CatalogGame>>(emptyList())
-        private set
+    val games: List<CatalogGame> get() = catalog.games
 
     /** The games other Android ports play (Marquee's catalog: Recompa merged with its curated ports). */
-    var portGames by mutableStateOf<List<PortGame>>(emptyList())
-        private set
+    val portGames: List<PortGame> get() = catalog.portGames
 
     /** The platform chip that is on (null: every platform). */
     var platform by mutableStateOf<String?>(null)
 
-    var snapshot by mutableStateOf(DiscoverSnapshot())
-        private set
+    val snapshot: DiscoverSnapshot get() = catalog.snapshot
 
     /** The catalog and the last answer are not read yet (nothing to show). */
-    var loading by mutableStateOf(true)
-        private set
+    val loading: Boolean get() = catalog.loading
 
     /** The sources are being read. */
-    var refreshing by mutableStateOf(false)
-        private set
+    val refreshing: Boolean get() = catalog.refreshing
 
     var query by mutableStateOf("")
 
@@ -392,7 +386,7 @@ class DiscoverViewModel @Inject constructor(
     fun artComing(entry: DiscoverEntry): Boolean = !artReady || (entry is DiscoverEntry.Switch && !eshop.ready)
 
     /** A Switch game's art on the phone (the home's, the same the library shows), or null. */
-    fun switchArt(titleId: String): String? = gameArt.info[switchArtKey(titleId)]?.art
+    fun switchArt(titleId: String): String? = gameArt.infoOf(switchArtKey(titleId))?.art
 
     /** The art stores have read what they keep (until then a card does not draw its placeholder). */
     val artReady: Boolean get() = gameArt.ready && portArt.ready
@@ -544,18 +538,7 @@ class DiscoverViewModel @Inject constructor(
     val keysReady: Boolean get() = prefs.keys.isNotEmpty() && File(prefs.keys).isFile
 
     init {
-        viewModelScope.launch {
-            games = withContext(Dispatchers.IO) { repo.catalog }
-            // the ports' games from the kept index (or the curated ports): the files are tied to them too
-            val ports = portCatalog.cached().games
-            repo.portGames = ports
-            portGames = ports
-            repo.cached()?.let { snapshot = it }
-            loading = false
-            launch { eshop.load(games.map { it.titleId }) }
-            refreshInstalled()
-            refresh()
-        }
+        catalog.open()
         // a download that ended: this phone's folders are read again (the file is a local one now)
         viewModelScope.launch {
             var seen = downloads.resultSeq
@@ -571,7 +554,7 @@ class DiscoverViewModel @Inject constructor(
                 }
                 when (result) {
                     is DownloadResult.Done -> {
-                        snapshot = repo.refreshLocal()
+                        catalog.refreshPhone()
                         say(Notice.Downloaded(result.file.name))
                     }
                     is DownloadResult.Failed -> say(Notice.Failed(ended.name, result.reason))
@@ -581,52 +564,14 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    /** A source changed while a refresh was on: one more runs when it ends (the new source is read too). */
-    private var again = false
-
     /** Reads every source again. */
-    fun refresh() {
-        if (refreshing) {
-            again = true
-            return
-        }
-        refreshing = true
-        viewModelScope.launch {
-            // the port catalog is asked for a newer index beside the sources (at most twice a day on
-            // its own; every time the player refreshes)
-            val force = forceCatalog
-            forceCatalog = false
-            val catalog = launch { refreshPortCatalog(force) }
-            do {
-                again = false
-                snapshot = runCatching { repo.refresh() }.getOrDefault(snapshot)
-            } while (again)
-            catalog.join()
-            refreshing = false
-        }
-    }
-
-    /** The first refresh may wait for the index's age; the player's own refresh does not. */
-    private var forceCatalog = false
+    fun refresh() = catalog.refresh()
 
     /** The player's refresh: the sources and the port catalog, now. */
-    fun refreshAll() {
-        forceCatalog = true
-        refresh()
-    }
-
-    private suspend fun refreshPortCatalog(force: Boolean) {
-        val state = runCatching { portCatalog.refresh(force) }.getOrNull() ?: return
-        repo.portGames = state.games
-        portGames = state.games
-        snapshot = repo.relinkPorts()
-        refreshInstalled()
-    }
+    fun refreshAll() = catalog.refresh(index = true)
 
     /** Looks again for the port apps on this phone (the page comes back to the front, an install ended). */
-    fun refreshInstalled() {
-        viewModelScope.launch { apps.refresh(portGames.flatMap { it.ports }) }
-    }
+    fun refreshInstalled() = catalog.refreshInstalled()
 
     fun select(key: String) {
         selectedId = key
@@ -706,7 +651,7 @@ class DiscoverViewModel @Inject constructor(
     fun primaryLink(game: CatalogGame): LinkedFile? =
         filesOf(game.titleId).firstOrNull { link ->
             when {
-                link.file.key in downloads.active -> false
+                link.file.key in downloads.keys -> false
                 link.file.kind != SourceKind.LOCAL -> true
                 else -> link.archive || link.content == ContentKind.BASE
             }

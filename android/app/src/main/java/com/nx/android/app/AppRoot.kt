@@ -103,7 +103,7 @@ import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.LookPlace
 import com.nx.android.domain.look.places
-import com.nx.android.feature.games.GameItem
+import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.look.GamesPage
 import com.nx.android.feature.look.LookBottomNav
 import com.nx.android.feature.look.LookHeader
@@ -850,7 +850,7 @@ fun MainScreen(
     val dark = !classic || themeMode == SwitchThemeMode.BLACK
     val density = LocalDensity.current
     var activityBarHeight by remember { mutableStateOf(0.dp) }
-    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.active.isNotEmpty() ||
+    val activityShowing = port.running || buildsViewModel.gameInfo.reading || downloads.keys.isNotEmpty() ||
         (recomp.running != null && sheet != SwitchSheet.BUILDS)   // the builds page has the build itself
     val activityRoom = if (activityShowing) activityBarHeight else 0.dp
     val shell = if (classic) shellInsets(layout, activityRoom) else lookInsets(layout, activityRoom)
@@ -859,7 +859,7 @@ fun MainScreen(
     )
     // RomM's downloads are on its page; the others on Discover's
     val openDownloads = {
-        if (downloads.active.keys.all { it.startsWith("romm:") }) gamesViewModel.rommOpen = true
+        if (downloads.keys.all { it.startsWith("romm:") }) gamesViewModel.rommOpen = true
         else openTab(Tab.DISCOVER)
     }
     val homeMenu = HomeMenuActions(
@@ -896,7 +896,6 @@ fun MainScreen(
                 // game's card opens the library page as it was (feature/games)
                 GamesRoute(
                     viewModel = gamesViewModel,
-                    discover = discoverViewModel,
                     onOpenSettings = { settingsSection = SettingsSection.GAMES; settingsOpen = true },
                     onOpenPorts = { openTab(Tab.DISCOVER) },
                     railFocus = railFocus,
@@ -928,7 +927,7 @@ fun MainScreen(
                     onPortFile = { file -> buildsViewModel.setTarget(file); tab = Tab.BUILDS.ordinal },
                 ) }
                 if (classic) SwitchHeader(
-                    downloads = downloads.active.values.toList(),
+                    downloads = downloads.all(),
                     onDownloads = openDownloads,
                     onRomm = { gamesViewModel.rommOpen = true },
                     rommReady = gamesViewModel.romm.ready,
@@ -1075,7 +1074,7 @@ fun MainScreen(
                     page = sheet,
                     navFocus = if (homeZone == 1 && homeOnTop) dockFocus else null,
                     onPlace = { goPlace(it) },
-                    downloads = downloads.active.values.toList(),
+                    downloads = downloads.all(),
                     onDownloads = openDownloads,
                     chip = environmentCheckUiState.chip,
                     onChip = onEnvCheck,
@@ -1114,7 +1113,7 @@ fun MainScreen(
                             port,
                             reading = buildsViewModel.gameInfo.reading,
                             recomp = recomp.running.takeIf { sheet != SwitchSheet.BUILDS },
-                            downloads = downloads.active.values.toList(),
+                            downloads = downloads.all(),
                             downloadName = downloads.names.values.firstOrNull().orEmpty(),
                             openBuilds = { openTab(Tab.BUILDS) },
                             openDownloads = { openTab(Tab.DISCOVER) },
@@ -1130,7 +1129,7 @@ fun MainScreen(
                     dockFocus = dockFocus,
                     dockFocused = homeZone == 1 && homeOnTop,
                     mode = themeMode,
-                    downloading = downloads.active.isNotEmpty(),
+                    downloading = downloads.keys.isNotEmpty(),
                     onSelect = { target -> selectDock(target) },
                     // a tap moves the dock's gamepad focus with it, but not the gamepad's zone: the rail
                     // keeps its own focus for when the player comes home

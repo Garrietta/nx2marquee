@@ -61,6 +61,7 @@ class RomLibrary @Inject constructor(
         const val FOLDERS = "catalog.rom.folders"
         const val SCANNED_AT = "catalog.rom.scannedAt"
         const val DAY = 24 * 60 * 60 * 1000L
+        const val WHOLE_EVERY = 15 * 60 * 1000L
     }
 
     private val index = File(File(paths.files, "catalog"), "roms.json")
@@ -79,6 +80,19 @@ class RomLibrary @Inject constructor(
 
     /** When the folders were last read in the background (0: not yet in this process). */
     @Volatile private var refreshedAt = 0L
+
+    /** When the folders were last read whole, whatever their dates said (0: not yet in this process). */
+    @Volatile private var readWholeAt = 0L
+
+    /**
+     * Every folder read under each ROM folder, with its date: a folder's date changes when a file comes into it or leaves it.
+     * While all of a ROM folder's dates stand, its games are the ones on the list, and nothing in it is read.
+     */
+    private val dates = java.util.concurrent.ConcurrentHashMap<String, Map<String, Long>>()
+
+    /** The kept list has been read: until then an empty [roms] may only be unknown yet. */
+    var ready by mutableStateOf(false)
+        private set
 
     var roms by mutableStateOf<List<RomFile>>(emptyList())
         private set
@@ -113,12 +127,14 @@ class RomLibrary @Inject constructor(
         }
     }
 
-    /** What a reading of folders makes of the list. */
-    private suspend fun join(read: Map<String, List<RomFile>>, why: String): String {
-        val volumes = roots().map { it.path.trimEnd('/') + "/" }
+    /** What a reading of folders makes of the list; [standing] are folders that were not read because nothing in them changed. */
+    private suspend fun join(read: Map<String, List<RomFile>>, why: String, standing: Collection<String> = emptyList()): String {
+        // whether each storage can be read is asked once, not again for every game on it
+        val volumes = roots().map { it.path.trimEnd('/') + "/" }.associateWith { File(it).listFiles() != null }
+        val still = standing.map(RomRefresh::under)
         var line = ""
         edit(why) { cached ->
-            val next = RomRefresh.merge(cached, read) { exists(it, volumes) }
+            val next = RomRefresh.merge(cached, read) { path -> RomRefresh.there(path, still, volumes) { File(it).isFile } }
             line = "${cached.size} -> ${next.size} games"
             next.takeIf { RomRefresh.worthWriting(cached, it, readAnything = read.isNotEmpty()) }
         }
@@ -131,7 +147,10 @@ class RomLibrary @Inject constructor(
         scope.launch(Dispatchers.IO) {
             // the kept list at once, as it was: nothing is read against it before it is in
             val (list, from) = load()
-            show(list)
+            withContext(Dispatchers.Main.immediate) {
+                roms = list
+                ready = true
+            }
             note("start: ${list.size} games from $from (folders ${folders.size}, phone scanned ${stamp(scannedAt)})")
             loaded.complete(Unit)
             // then a quiet look at the folders, once the app has settled (unless the app's coming to the front has
@@ -149,16 +168,29 @@ class RomLibrary @Inject constructor(
         Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED &&
             Environment.getExternalStorageDirectory().listFiles() != null
 
-    /** Whether a kept game's file is there: null when its storage cannot be read now. */
-    private fun exists(path: String, volumes: List<String>): Boolean? {
-        val vol = volumes.firstOrNull { path.startsWith(it) }
-        return if (vol != null && File(vol).listFiles() != null) File(path).isFile else null
+    /** Reads a folder and keeps its folders' dates for [unchanged]. */
+    private fun walk(root: File, top: Boolean, onFolder: () -> Unit = {}): List<RomFile> {
+        val seen = HashMap<String, Long>()
+        val games = RomScan.walk(root, top, { cancelled }) { dir ->
+            // the date first, then the files: one that comes in between changes the date again
+            seen[dir.path] = dir.lastModified()
+            onFolder()
+        }
+        // (a whole storage's folders are too many to ask again, and its games' own folders are asked)
+        if (!cancelled && !top) dates[root.path] = seen
+        return games
     }
+
+    /** Whether nothing came into or left [root]'s folders since they were last read. */
+    private fun unchanged(root: File): Boolean =
+        dates[root.path]?.all { (path, date) -> date != 0L && File(path).lastModified() == date } == true
 
     /**
      * Reads the ROM folders and every folder a kept game is in again, without the scan's progress, and updates the
      * list (and the kept copies) by what it read. [force]: the app came to the front (always); otherwise at most once
-     * a minute. Nothing while a scan runs. A whole-phone scan more than a day old runs again, quietly, after it.
+     * a minute. A folder whose dates stand is left alone (every quarter of an hour all are read whatever their dates say: a
+     * card's file system may not keep them). Nothing while a scan runs. A whole-phone scan more than a day old runs again,
+     * quietly, after it.
      */
     fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -175,13 +207,17 @@ class RomLibrary @Inject constructor(
             }
             val volumes = roots().map { it.path.trimEnd('/') + "/" }
             val targets = (folders + RomRefresh.folders(roms, volumes)).distinct()
-            val read = HashMap<String, List<RomFile>>()
-            for (folder in targets) {
-                val dir = File(folder)
-                if (dir.isDirectory && dir.listFiles() != null) read[folder] = RomScan.walk(dir, false, { cancelled })
+            val whole = now - readWholeAt > WHOLE_EVERY
+            val standing = if (whole) emptyList() else targets.filter { unchanged(File(it)) }
+            // a folder that is gone is not standing: its games are looked for, and leave the list
+            val rest = targets - standing.toSet()
+            if (rest.isNotEmpty()) {
+                val read = HashMap<String, List<RomFile>>()
+                for (dir in rest.map(::File)) if (dir.isDirectory && dir.listFiles() != null) read[dir.path] = walk(dir, false)
+                val change = join(read, "refresh", standing)
+                if (whole && !cancelled) readWholeAt = now
+                note("refresh: read ${read.size}/${targets.size} folders in ${System.currentTimeMillis() - now} ms, $change")
             }
-            val change = join(read, "refresh")
-            note("refresh: read ${read.size}/${targets.size} folders, $change")
             if (scannedAt > 0 && System.currentTimeMillis() - scannedAt > DAY) scan(whole = true, quiet = true)
         }
     }
@@ -222,6 +258,7 @@ class RomLibrary @Inject constructor(
         scope.launch(Dispatchers.IO) {
             reading?.cancelAndJoin()
             scanning = null
+            dates.remove(path)
             edit("folder removed") { list -> list.filterNot { it.path.startsWith(under) } }
         }
     }
@@ -269,7 +306,7 @@ class RomLibrary @Inject constructor(
         val targets = (if (whole) roots().map { it to true } else emptyList()) + folderFiles.map { it to false }
         for ((root, top) in targets) {
             if (cancelled) break
-            val games = RomScan.walk(root, top, { cancelled }) {
+            val games = walk(root, top) {
                 entered++
                 if (!quiet && entered % 25 == 0) scanning = ScanProgress(entered, found, whole)
             }

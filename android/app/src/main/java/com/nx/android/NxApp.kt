@@ -4,6 +4,7 @@ import android.app.Application
 import com.nx.android.data.AppLocale
 import com.nx.android.data.AdbPairing
 import com.nx.android.app.AppProcess
+import com.nx.android.core.common.Offstage
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -35,6 +36,12 @@ class NxApp : Application() {
         }
     }
 
+    /** Android's word that the app is no longer on screen: its pictures go and its files are written ([Offstage]). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Offstage.hidden()
+    }
+
     /** The libraries the home shows, built before the first frame: their kept lists are on the way as it draws. */
     @dagger.hilt.EntryPoint
     @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
@@ -42,6 +49,8 @@ class NxApp : Application() {
         fun roms(): com.nx.android.data.catalog.RomLibrary
         fun art(): com.nx.android.data.catalog.GameArt
         fun romm(): com.nx.android.data.catalog.RommLibrary
+        fun looks(): com.nx.android.data.look.BoxLooks
+        fun games(): com.nx.android.appstate.PlayerGames
     }
 
     /**
@@ -55,6 +64,8 @@ class NxApp : Application() {
             c.roms()
             c.art()
             c.romm()
+            c.looks()
+            c.games().start()
         }
     }
 }
