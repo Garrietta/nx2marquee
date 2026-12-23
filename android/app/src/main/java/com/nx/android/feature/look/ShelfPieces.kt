@@ -157,7 +157,7 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, modifier: Mod
             )
         }
         if (foot) Text(
-            media.code, color = ink, fontSize = printed(minOf(width / (media.code.length.coerceAtLeast(2) * 0.86f), 10.dp)), lineHeight = printed(11.dp),
+            media.code, color = ink, fontSize = printed(minOf(width / (media.code.length.coerceAtLeast(2) * 1.02f), 10.dp)), lineHeight = printed(11.dp),
             fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = edge, bottom = 8.dp),
         )
@@ -256,8 +256,7 @@ private fun BoxScope.PictureOnBox(image: ImageBitmap, name: String, w: Dp, h: Dp
         Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
         return
     }
-    // (the sides of very wide art go: whole it would be a strip)
-    val tall = w / shape.coerceAtMost(1.6f)
+    val tall = w / shape.coerceAtMost(2f)
     val rest = h - tall
     Column(Modifier.matchParentSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Image(image, null, Modifier.size(w, tall), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)

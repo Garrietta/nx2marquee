@@ -17,7 +17,7 @@ $recv scan > /dev/null; sleep 22
 $recv art --es dir /sdcard/covers > /dev/null; sleep 12
 $recv look --es look shelf > /dev/null; sleep 3
 adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 25
-shot x1-shelf
+sleep 10; shot x1-shelf
 for i in 1 2 3 4; do adb shell input swipe 620 1500 620 700 300; sleep 5; shot x2-shelf-down$i; done
 adb shell input swipe 620 600 620 1700 150; sleep 1; adb shell input swipe 620 600 620 1700 150; sleep 2
 tap "Super Metroid"; sleep 4; shot x3-snes-picked

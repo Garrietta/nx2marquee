@@ -6,12 +6,14 @@ import java.net.URLEncoder
 internal fun pathEncode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
 /**
- * libretro-thumbnails (https://thumbnails.libretro.com): box art by system and No-Intro name, no key.
+ * libretro-thumbnails: box art by system and No-Intro name, no key. Asked for on GitHub, where each system's collection is a
+ * repository of its own (github.com/libretro-thumbnails): the project's own server, thumbnails.libretro.com, had stopped
+ * giving them out (404 for every picture, December 2026).
  * The characters the server cannot hold in a file name (ampersand, asterisk, slash, colon, backtick,
  * angle brackets, question mark, backslash, bar, double quote) are underscores there (NX Redux's rule).
  */
 object LibretroThumbnails {
-    const val BASE = "https://thumbnails.libretro.com"
+    const val BASE = "https://raw.githubusercontent.com/libretro-thumbnails"
 
     fun safeName(name: String): String = buildString { for (c in name) append(if (c in "&*/:`<>?\\|\"") '_' else c) }
 
@@ -23,5 +25,5 @@ object LibretroThumbnails {
     }
 
     fun boxUrl(system: String, name: String): String =
-        "$BASE/${pathEncode(system)}/Named_Boxarts/${pathEncode(safeName(name))}.png"
+        "$BASE/${pathEncode(system.replace(' ', '_'))}/master/Named_Boxarts/${pathEncode(safeName(name))}.png"
 }

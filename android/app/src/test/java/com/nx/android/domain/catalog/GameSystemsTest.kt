@@ -96,7 +96,7 @@ class GameSystemsTest {
         assertEquals("Super Metroid (Japan, USA) (En,Ja)", names.first())
         assertTrue(names.contains("Super Metroid (USA)"))
         assertEquals(
-            "https://thumbnails.libretro.com/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/Named_Boxarts/Kirby_s%20Dream%20Land.png",
+            "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Boxarts/Kirby_s%20Dream%20Land.png",
             LibretroThumbnails.boxUrl("Nintendo - Super Nintendo Entertainment System", "Kirby*s Dream Land"),
         )
     }

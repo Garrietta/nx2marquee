@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -362,7 +365,9 @@ private fun ShopCell(viewModel: DiscoverViewModel, entry: DiscoverEntry, sizes: 
             ) {
                 Text(
                     entry.name, color = ShelfRoom.Ink, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    // (a short name stands in the middle of two lines' room: the tags of a shelf are all as tall)
+                    modifier = Modifier.heightIn(min = with(LocalDensity.current) { 32.sp.toDp() }).wrapContentHeight(Alignment.CenterVertically),
                 )
                 Text(
                     stateWord(viewModel, entry), color = if (tag == null) TagGrey else if (tag.filled) TagGreen else TagBlue,
