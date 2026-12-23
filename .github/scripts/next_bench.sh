@@ -65,5 +65,7 @@ measure base shelf
 measure next shelf
 measure base spotlight
 measure next spotlight
+measure base switch2
+measure next switch2
 adb shell wm size reset; adb shell wm density reset
 true
