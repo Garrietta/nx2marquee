@@ -133,8 +133,9 @@ private fun routeOf(target: DockTarget): Route = when (target) {
 
 private val DockOrder = listOf(DockTarget.BUILDS, DockTarget.PORTS, DockTarget.COMMUNITY, DockTarget.SETTINGS)
 
-/** What the shoulder buttons go through. */
-private val ShoulderOrder = listOf(Route.Home, Route.Ports, Route.Builds, Route.Community)
+/** What the shoulder buttons go through: the look's places as they stand on the screen, the home first. */
+private fun shoulderOrder(look: AppLook): List<Route> =
+    if (look == AppLook.SWITCH2) listOf(Route.Home) + DockOrder.map { routeOf(it) } else look.places().map { routeOf(it) }
 
 /**
  * The shell of the app's three looks. The Switch 2 look has its rail under a header, a dock of circles and
@@ -186,7 +187,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
         else if (to is Route.Settings) nav.open(to) else nav.root(to)
     }
 
-    ShoulderKeys(enabled = (sheet == null || sheet in listOf(SwitchSheet.PORTS, SwitchSheet.BUILDS, SwitchSheet.COMMUNITY, SwitchSheet.GAMES)) && !shell.covered, at = nav.top, onGo = nav::root)
+    ShoulderKeys(enabled = !shell.covered && !games.overlayUp, places = remember(look) { shoulderOrder(look) }, at = nav.top) { go(it) }
     val last = (RecentPlays.rememberEntries(games.items).size - 1).coerceAtLeast(0)
     if (classic) RailKeys(keysAreHomes, focus, last, down = railVertical(layout)) { go(routeOf(DockOrder[it])) }
     else LookKeys(keysAreHomes, look, focus, last, shelfNav, layout) { go(routeOf(look.places()[it])) }
@@ -364,12 +365,12 @@ private fun WidePictures(shell: Shell, at: Int) {
 
 /** The shoulder buttons go through the places, round and round. */
 @Composable
-private fun ShoulderKeys(enabled: Boolean, at: Route, onGo: (Route) -> Unit) {
+private fun ShoulderKeys(enabled: Boolean, places: List<Route>, at: Route, onGo: (Route) -> Unit) {
     OnNavKey(enabled = enabled) { key ->
         val by = if (key == NavKey.TabLeft) -1 else if (key == NavKey.TabRight) 1 else 0
         if (by != 0) {
-            val now = ShoulderOrder.indexOf(at).coerceAtLeast(0)
-            onGo(ShoulderOrder[(now + by + ShoulderOrder.size) % ShoulderOrder.size])
+            val now = places.indexOfFirst { sheetOf(it) == sheetOf(at) }.coerceAtLeast(0)
+            onGo(places[(now + by + places.size) % places.size])
         }
     }
 }

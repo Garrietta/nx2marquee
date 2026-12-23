@@ -60,7 +60,8 @@ On the phone this is made for (a Galaxy Z Fold 8, 120 Hz) and on the emulator of
 | From the icon to the games on screen, cold | 500 ms | 900 ms | `Marquee/Logs/library.log`, the line `cold start:` |
 | Main thread for a frame of a scroll | 95 % within 8.3 ms | 95 % within 8.3 ms | `gfxinfo framestats` |
 | Longest hold of the main thread, back from a game | 100 ms | 100 ms | logcat, `Choreographer` |
-| Memory on the home, 256 games (PSS) | 150 MB | 150 MB | `dumpsys meminfo` |
+| Memory on the home, 256 games (PSS, without the graphics memory) | 150 MB | 150 MB | `dumpsys meminfo`, after a collection |
+| The pictures, in the graphics memory | 64 MB | 64 MB (it does not count them) | `Pictures.BUDGET` |
 | Memory after leaving the app | 115 MB | 115 MB | the same |
 | The home, untouched for half a minute | nothing drawn, no timer, no wake lock | the same | `gfxinfo` twice, `dumpsys power` |
 | At a start on mobile data | the update check only | the same | the app's own log |

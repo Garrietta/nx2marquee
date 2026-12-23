@@ -116,6 +116,7 @@ folded
 
 echo "== with a gamepad"
 look switch2 8; pad down DOWN; shot pad1-switch2; pad start down down; shot pad2-switch2-options; pad b down; shot pad3-switch2-closed
+pad l; sleep 3; shot pad3-switch2-left; pad r
 look shelf 8; pad right right; shot pad4-shelf; pad r; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
 unfolded; pad right down down; shot pad6-shelf-inner; folded
 # (held for 1.6 seconds, on a quarter of the pixels: an emulator that draws in software cannot keep up with the pace otherwise)
