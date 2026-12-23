@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.image.Pictures
+import com.nx.android.core.image.SAMPLE
 import com.nx.android.core.image.samplePixels
 import com.nx.android.core.ui.components.cachedCover
 import com.nx.android.core.ui.components.loadCover
@@ -497,9 +499,15 @@ private fun Backdrop(
             else -> Scene.Plain
         }
         value = key to next
-        val source = when (next) { is Scene.Cover -> next.image; is Scene.Wide -> next.image; is Scene.AppIcon -> next.image; else -> null }
-        if (source != null || next == Scene.Plain) {
-            own = source?.let { withContext(Dispatchers.Default) { samplePixels(it)?.let(LookColors::of) } } ?: LookColors.DEFAULT
+        if (next == Scene.Empty) return@produceState
+        // the game's colours, from a small copy of its art
+        own = withContext(Dispatchers.Default) {
+            val pixels = when (next) {
+                is Scene.Cover, is Scene.Wide -> path?.let { Pictures.small(it, SAMPLE) }?.let { samplePixels(it) }
+                is Scene.AppIcon -> samplePixels(next.image)
+                else -> null
+            }
+            pixels?.let(LookColors::of) ?: LookColors.DEFAULT
         }
     }
     val header = LocalShellInsets.current.top

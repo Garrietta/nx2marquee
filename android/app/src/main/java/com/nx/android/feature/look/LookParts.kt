@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.image.Pictures
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.ShelfMedia
@@ -134,14 +134,20 @@ internal fun FitTitle(text: String, max: Int, min: Int, lines: Int, width: Dp, m
     val base = style.copy(fontFamily = font, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02).em)
     val size = remember(text, max, min, lines, width, density, font) {
         val px = with(density) { width.roundToPx() }.coerceAtLeast(1)
-        var s = max
-        while (s > min) {
+        fun fits(s: Int): Boolean {
             val laid = measurer.measure(text, base.copy(fontSize = s.sp, lineHeight = (s * 1.04f).sp), constraints = Constraints(maxWidth = px))
-            val word = laid.multiParagraph.minIntrinsicWidth
-            if (laid.lineCount <= lines && word <= px) break
-            s -= 2
+            return laid.lineCount <= lines && laid.multiParagraph.minIntrinsicWidth <= px
         }
-        s
+        // most names fit as they are; for the others by halves, in steps of two: what fits at one size fits at every smaller one
+        if (fits(max)) max else {
+            var low = 0
+            var high = ((max - min) / 2 - 1).coerceAtLeast(0)
+            while (low < high) {
+                val mid = (low + high + 1) / 2
+                if (fits(min + mid * 2)) low = mid else high = mid - 1
+            }
+            min + low * 2
+        }
     }
     Text(
         text, modifier, color = Color.White, maxLines = lines, overflow = TextOverflow.Ellipsis,
@@ -189,23 +195,18 @@ internal fun OptionsButton(ground: Color, shape: Shape, size: Dp, onClick: () ->
     ) { Icon(Icons.Filled.MoreHoriz, label, Modifier.size(26.dp), tint = Color.White) }
 }
 
-/** The washes made so far, for as long as their picture is there. */
+/** The washes of pictures that are not files (the apps' icons), for as long as the picture is there. */
 private val washes = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, ImageBitmap>())
 
-/**
- * A picture shrunk to a few pixels and drawn large again: a soft wash of its colours, for the price of none (a real
- * blur is work on every frame, and Android 11 has none).
- */
-internal fun washOf(image: ImageBitmap): ImageBitmap? = washes[image] ?: runCatching {
-    val tiny = android.graphics.Bitmap.createScaledBitmap(com.nx.android.core.image.readable(image.asAndroidBitmap()), 7, 9, true)
-    android.graphics.Bitmap.createScaledBitmap(tiny, 70, 90, true).asImageBitmap()
-}.getOrNull()?.also { washes[image] = it }
+/** A picture's soft wash ([com.nx.android.core.image.washOf]): a cover's was made as it was decoded, an icon's is made here. Off the main thread. */
+internal fun washOf(image: ImageBitmap): ImageBitmap? = Pictures.wash(image) ?: washes[image]
+    ?: com.nx.android.core.image.washOf(image.asAndroidBitmap())?.also { washes[image] = it }
 
 /** [washOf] made off the main thread; null until it is there. */
 @Composable
 internal fun rememberWash(image: ImageBitmap): ImageBitmap? {
-    val wash by androidx.compose.runtime.produceState(washes[image], image) {
-        value = washes[image] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { washOf(image) }
+    val wash by androidx.compose.runtime.produceState(Pictures.wash(image) ?: washes[image], image) {
+        value = Pictures.wash(image) ?: washes[image] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { washOf(image) }
     }
     return wash
 }

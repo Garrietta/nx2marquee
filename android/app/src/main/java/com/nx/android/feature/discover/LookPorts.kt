@@ -84,6 +84,8 @@ import com.nx.android.feature.look.UnderPlank
 import com.nx.android.feature.look.gridShelf
 import com.nx.android.domain.look.BoxSource
 import com.nx.android.feature.look.rememberBoxLook
+import com.nx.android.core.image.Pictures
+import com.nx.android.core.image.SAMPLE
 import com.nx.android.core.image.samplePixels
 import com.nx.android.feature.look.shelfMark
 import com.nx.android.feature.switch2.LocalShellInsets
@@ -236,8 +238,9 @@ private fun FeatureArt(viewModel: DiscoverViewModel, entry: DiscoverEntry, tall:
     val image by produceState(path?.let { cachedCover(it) }, path) {
         val p = path
         value = if (p == null) null else loadCover(p, 1600)
-        val pixels = value?.let { withContext(Dispatchers.Default) { samplePixels(it) } }
-        if (pixels != null) NxLook.tintFrom(withContext(Dispatchers.Default) { LookColors.of(pixels) })
+        if (p == null || value == null) return@produceState
+        val tint = withContext(Dispatchers.Default) { Pictures.small(p, SAMPLE)?.let { samplePixels(it) }?.let(LookColors::of) }
+        if (tint != null) NxLook.tintFrom(tint)
     }
     val ground = NxPalette.Background
     val band = viewModel.bandColor(entry.platformId)

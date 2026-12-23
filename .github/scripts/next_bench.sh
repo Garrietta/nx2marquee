@@ -12,7 +12,8 @@ adb push looks-games/ROMs /sdcard/ > /dev/null; adb push looks-games/covers /sdc
 adb shell wm size 1248x1972; adb shell wm density 420
 start() { adb shell am start -W -n $pkg/com.nx.android.MainActivity | tr -d '\r' | sed -n 's/^TotalTime: //p'; }
 middle() { sort -n | awk '{a[NR]=$1} END {print (NR%2 ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2)}'; }
-pss() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/TOTAL PSS:/ {print $3; exit}'; }
+# the total, and what it is made of (the pictures are under Graphics)
+pss() { adb shell dumpsys meminfo $pkg | tr -d '\r' | awk '/App Summary/ {on=1} on && /(Java Heap|Native Heap|Code|Graphics|Private Other|System):/ {n=$0; sub(/:.*/, "", n); gsub(/^ +/, "", n); v=$0; sub(/^[^:]*: */, "", v); split(v, a, " "); parts=parts " " n " " a[1] ","} /TOTAL PSS:/ {print $3 " =" parts; exit}'; }
 measure() {
   local which=$1; shift
   echo "== $which, $1"
