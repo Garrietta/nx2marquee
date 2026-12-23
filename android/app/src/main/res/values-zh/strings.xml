@@ -1413,6 +1413,7 @@
     <string name="recomp_allow">允许下载</string>
     <string name="engine_banana_note">Banana Native 是独立的应用，作者只在自己的网站发布，所以 Marquee 会打开那个页面：在那里下载最新的 APK 并安装。之后你的游戏可以从这里在其中启动。</string>
     <string name="engine_banana_play_note">第一次启动会准备游戏，可能需要很长时间和大量内存（测试机为 12 GB）。</string>
-    <string name="engine_fulldex_note">FullDex 从它自己的 ROM 文件夹读取 3DS 游戏。在 FullDex 中打开 ROMs › Choose ROMs Folder，选择此文件所在的文件夹。它会提示构建一次（约 25 分钟），之后可以从这里直接启动。</string>
+    <string name="engine_fulldex_note">FullDex 从它自己的 ROM 文件夹读取 3DS 游戏。在 FullDex 中打开 ROMs › Choose ROMs Folder，选择此文件所在的文件夹。它会提示构建一次（约 25 分钟），之后从这里会打开 FullDex，再按 Continue 开始：它目前还不能由其他应用直接启动 3DS 游戏。</string>
+    <string name="engine_fulldex_continue">在 FullDex 中选择 %1$s，然后按 Continue</string>
     <string name="engine_step_play">从这里启动：第一次启动会进行构建</string>
 </resources>

@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import com.nx.android.R
 import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortFork
@@ -91,11 +93,17 @@ class PortApps @Inject constructor(@ApplicationContext private val ctx: Context)
                     else -> null
                 }
             }
-            EnginePorts.FULLDEX -> ctx.packageManager.getLaunchIntentForPackage(pkg)?.putExtra("$pkg.GAME", port.engineGame)
+            // FullDex takes a game's code from another app ("<package>.GAME"), but its Android app (1.9.3) gives a 3DS game
+            // started so to its DS engine, which stays black, and the screen that plays 3DS games is not open to other
+            // apps. Its library opens on the game played last, one press from playing.
             else -> null
         }
         if (intent != null && runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
-        return launch(pkg)
+        val opened = launch(pkg)
+        if (opened && port.engine == EnginePorts.FULLDEX) {
+            Toast.makeText(ctx, ctx.getString(R.string.engine_fulldex_continue, port.game), Toast.LENGTH_LONG).show()
+        }
+        return opened
     }
 
     /** Opens an installed port; false when it is gone (the caller says so and looks again). */

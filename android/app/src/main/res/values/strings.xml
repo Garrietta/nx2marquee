@@ -1417,6 +1417,7 @@
     <string name="recomp_allow">Allow the download</string>
     <string name="engine_banana_note">Banana Native is a separate app that its maker gives out only on its own site, so Marquee opens that page: download the newest APK there and install it. Then your games start in it from here.</string>
     <string name="engine_banana_play_note">The first start prepares the game, which can take a long while and a lot of memory (it was tested on a phone with 12 GB).</string>
-    <string name="engine_fulldex_note">FullDex reads 3DS games from its own ROMs folder. In FullDex, open ROMs › Choose ROMs Folder and pick the folder this file is in. It offers to build the game once, in about 25 minutes, and Play here starts it from then on.</string>
+    <string name="engine_fulldex_note">FullDex reads 3DS games from its own ROMs folder. In FullDex, open ROMs › Choose ROMs Folder and pick the folder this file is in. It offers to build the game once, in about 25 minutes. Play here then opens FullDex, where you press Continue: it cannot start a 3DS game from another app yet.</string>
+    <string name="engine_fulldex_continue">In FullDex, choose %1$s and press Continue</string>
     <string name="engine_step_play">Start it from here: the first start builds it</string>
 </resources>

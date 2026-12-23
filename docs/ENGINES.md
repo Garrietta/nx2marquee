@@ -6,7 +6,7 @@ Three engines build a game on the phone from the player's own dump. All three ar
 |---|---|---|
 | Switch | Peanuts Native | Inside the app; built, queued and played from Marquee's pages |
 | Switch 2 | Banana Native | Its own app; Marquee lists its games, opens its download page, starts a game in it |
-| 3DS (six Pokémon games) | Pokémon FullDex | Its own app; Marquee lists its games, installs the app, starts a game in it |
+| 3DS (six Pokémon games) | Pokémon FullDex | Its own app; Marquee lists its games, installs the app, opens it |
 
 ## Switch
 
@@ -22,7 +22,7 @@ Three engines build a game on the phone from the player's own dump. All three ar
 
 ## Switch 2 and 3DS
 
-`domain/ports/EnginePorts.kt` lists the games and says how their files are recognised; `PortApps.open` starts the game itself.
+`domain/ports/EnginePorts.kt` lists the games and says how their files are recognised; `PortApps.open` starts the game itself (Banana Native) or opens the app (FullDex).
 
 - **Why they are not compiled in.** Banana Native has the same Java package and library names as Peanuts Native, so one app cannot
   hold both. FullDex's 3DS part is only in its APK, not in its public source.
@@ -30,6 +30,8 @@ Three engines build a game on the phone from the player's own dump. All three ar
   label and its `<package>.Launch` entry, since the new maintainer's builds have another package than the old. It reads
   `.nup` and `.nx`, not encrypted dumps.
 - **FullDex** is downloaded from its GitHub releases (the newest that has an Android app). It reads `.3ds` from the ROMs folder set in it.
+  Its start code for shortcuts (`<package>.GAME`, `--game`) works for DS and GBA games only: in 1.9.3 `pc_launcher.cpp` hands a 3DS game started
+  so to the DS engine, a black screen, and `omeganx.GameActivity` is not exported. So Marquee opens its library, which stands on the last game.
 
 ## Checking
 
