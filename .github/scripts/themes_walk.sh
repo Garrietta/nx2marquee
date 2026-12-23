@@ -118,7 +118,9 @@ echo "== with a gamepad"
 look switch2 8; pad down DOWN; shot pad1-switch2; pad start down down; shot pad2-switch2-options; pad b down; shot pad3-switch2-closed
 look shelf 8; pad right right; shot pad4-shelf; pad r; sleep 4; shot pad5-shelf-shop; pad b; sleep 1
 unfolded; pad right down down; shot pad6-shelf-inner; folded
-look spotlight 8; pad "right*"; shot pad7-spotlight-held; pad down right right a; sleep 3; pad right down; shot pad8-spotlight-library
+# (held for 1.6 seconds, on a quarter of the pixels: an emulator that draws in software cannot keep up with the pace otherwise)
+adb shell wm density 160; adb shell wm size 475x751; look spotlight 10; shot pad7-spotlight; pad "right*"; shot pad7-spotlight-held; folded
+pad r r; sleep 3; pad right down; shot pad8-spotlight-library
 pad a; shot pad9-spotlight-library-options; pad b b; sleep 2; shot pad10-spotlight-back
 
 echo "== the other pages"

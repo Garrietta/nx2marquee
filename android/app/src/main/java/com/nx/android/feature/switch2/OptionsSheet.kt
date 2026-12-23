@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -176,9 +179,13 @@ fun SwitchOptionsPopup(
 @Composable
 private fun OptionRow(option: Option, tone: SheetInk, lit: Boolean) {
     val shape = RoundedCornerShape(12.dp)
+    // on a short screen the options scroll: the lit one stays in sight
+    val sight = remember { BringIntoViewRequester() }
+    LaunchedEffect(lit) { if (lit) sight.bringIntoView() }
     Row(
         Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(sight)
             .clip(shape)
             .then(if (lit) Modifier.background(tone.ink.copy(alpha = 0.1f)).border(2.5.dp, if (NxLook.shelf) ShelfRoom.Brass else NxPalette.Accent, shape) else Modifier)
             .clickable(role = Role.Button, onClick = option.act)
