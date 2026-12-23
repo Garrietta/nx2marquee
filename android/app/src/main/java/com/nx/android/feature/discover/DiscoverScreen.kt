@@ -138,7 +138,7 @@ private fun DiscoverScreen(
     val tablet = layout.tablet
     // the Spotlight and Shelf looks lay the page out their own way (LookPorts.kt); the rest is the same page
     val look = NxLook.look
-    val classic = look.plain
+    val classic = look == AppLook.SWITCH2
     LaunchedEffect(classic) { if (classic) viewModel.family = null }
     val shown = viewModel.shown
     val selected = viewModel.selected
