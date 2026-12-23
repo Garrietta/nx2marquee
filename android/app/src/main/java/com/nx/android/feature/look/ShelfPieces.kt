@@ -87,7 +87,7 @@ import com.nx.android.feature.switch2.rememberFace
 private val Warm = Color(0xFFFFECC8)
 
 /** The light on a spine: it is a little round, and the lamp is over it. */
-private fun Modifier.spineLight(): Modifier = drawWithCache {
+private fun Modifier.spineLight(): Modifier = if ("light" in Cut) this else drawWithCache {
     val round = Brush.horizontalGradient(
         0f to Color.Black.copy(alpha = 0.40f), 0.22f to Color.White.copy(alpha = 0.20f), 0.46f to Color.White.copy(alpha = 0.04f), 1f to Color.Black.copy(alpha = 0.33f),
     )
@@ -102,7 +102,7 @@ private fun Modifier.spineLight(): Modifier = drawWithCache {
 }
 
 /** The light on a front: warm from above, and a gleam across it ([gloss]: 1 for a plastic case, less for cardboard). */
-private fun Modifier.frontLight(gloss: Float): Modifier = drawWithCache {
+private fun Modifier.frontLight(gloss: Float): Modifier = if ("light" in Cut) this else drawWithCache {
     // across at 22 degrees, as a window's light falls
     val dx = 0.927f
     val dy = 0.375f
@@ -127,11 +127,11 @@ private fun Modifier.frontLight(gloss: Float): Modifier = drawWithCache {
  * What a box throws on its surroundings: a soft shade on the wall to its right that reaches [far] beyond it (none: there is
  * no wall), and a dark line where it stands.
  */
-private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
+private fun Modifier.standing(far: Dp): Modifier = if ("stand" in Cut) this else drawWithCache {
     val soft = 7.dp.toPx()
     val reach = far.toPx()
     // (a blurred rectangle is worked out by formula, not by a blur: it costs what a gradient does)
-    val wall = if (reach <= 0f) null else android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+    val wall = if (reach <= 0f || "shade" in Cut) null else android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = ShelfRoom.Night.copy(alpha = 0.62f).toArgb()
         maskFilter = android.graphics.BlurMaskFilter(soft, android.graphics.BlurMaskFilter.Blur.NORMAL)
     }
@@ -147,7 +147,7 @@ private fun Modifier.standing(far: Dp): Modifier = drawWithCache {
 internal fun Modifier.sideways(up: Boolean = false): Modifier = layout { measurable, constraints ->
     val p = measurable.measure(Constraints(maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
     layout(p.height, p.width) {
-        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = if (up) -90f else 90f }
+        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = if ("turn" in Cut) 0f else if (up) -90f else 90f }
     }
 }
 

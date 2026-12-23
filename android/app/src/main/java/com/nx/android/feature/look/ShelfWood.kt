@@ -91,6 +91,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * thread. Until it is there the wood is a flat maple. (Not a hardware bitmap, as the covers are: a tile that repeats is
  * then sampled in a slow way, and the emulator's graphics did not survive it.)
  */
+internal object Cut {
+    private val parts: Set<String> by lazy {
+        runCatching { java.io.File("/sdcard/cut.txt").readText().trim().split(Regex("\\s+")).toSet() }.getOrDefault(emptySet()).also { android.util.Log.w("CUT", "without: $it") }
+    }
+    operator fun contains(part: String) = part in parts
+}
+
 internal object Maple {
     /** How wide the board is, in dp: its grain has the same size on every screen. */
     private const val ACROSS = 900f
@@ -102,6 +109,7 @@ internal object Maple {
     @Composable
     fun board(): Bitmap? {
         val ctx = LocalContext.current.applicationContext
+        if ("board" in Cut) return null
         if (kept == null) LaunchedEffect(Unit) { want(ctx) }
         return kept
     }
@@ -117,8 +125,9 @@ internal object Maple {
 
     /** A piece of the board that starts [x] and [y] dp into it; [upright]: its grain runs up and down. */
     fun cut(board: Bitmap?, density: Float, x: Float, y: Float, upright: Boolean = false): Brush {
-        if (board == null) return SolidColor(ShelfRoom.Wood)
-        val shader = BitmapShader(board, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        if (board == null || "wood" in Cut) return SolidColor(ShelfRoom.Wood)
+        val mode = if ("repeat" in Cut) Shader.TileMode.CLAMP else if ("mirror" in Cut) Shader.TileMode.MIRROR else Shader.TileMode.REPEAT
+        val shader = BitmapShader(board, mode, mode)
         val k = ACROSS * density / board.width
         shader.setLocalMatrix(
             Matrix().apply {
@@ -133,6 +142,7 @@ internal object Maple {
 
 /** A light with soft edges, [rx] by [ry] around ([x], [y]). */
 internal fun softLight(x: Float, y: Float, rx: Float, ry: Float, vararg stops: Pair<Float, Color>): Brush {
+    if ("glow" in Cut) return SolidColor(Color.Transparent)
     val shader = RadialGradient(0f, 0f, 1f, IntArray(stops.size) { stops[it].second.toArgb() }, FloatArray(stops.size) { stops[it].first }, Shader.TileMode.CLAMP)
     shader.setLocalMatrix(Matrix().apply { setScale(rx.coerceAtLeast(1f), ry.coerceAtLeast(1f)); postTranslate(x, y) })
     return ShaderBrush(shader)
@@ -141,7 +151,7 @@ internal fun softLight(x: Float, y: Float, rx: Float, ry: Float, vararg stops: P
 private fun Color.at(alpha: Float) = copy(alpha = alpha)
 
 /** The wall behind everything: tall painted panels, lighter towards the ceiling. */
-internal fun Modifier.shelfWall(from: Color = ShelfRoom.WallLight, to: Color = ShelfRoom.WallDeep): Modifier = drawWithCache {
+internal fun Modifier.shelfWall(from: Color = ShelfRoom.WallLight, to: Color = ShelfRoom.WallDeep): Modifier = if ("wall" in Cut) this else drawWithCache {
     val paint = Brush.verticalGradient(listOf(from, to))
     val panel = 79.dp.toPx()
     val line = 1.dp.toPx()
@@ -170,6 +180,7 @@ internal val UnderPlank = 22.dp
 
 /** A plank [w] wide with its upper face at [y]: the wood, the light on its edge, and the shade under it. */
 private fun CacheDrawScope.plankAt(board: Bitmap?, w: Float, y: Float, cut: Float): DrawScope.() -> Unit {
+    if ("plank" in Cut) return { }
     val face = PlankFace.toPx()
     val edge = PlankEdge.toPx()
     val top = Maple.cut(board, density, 40f + cut, 44f)
@@ -202,6 +213,7 @@ internal fun Modifier.plank(board: Bitmap?, cut: Float = 0f): Modifier = drawWit
 
 /** The lamp under the plank above, [w] wide, and its light on the wall down to [foot]. */
 private fun CacheDrawScope.lampOver(w: Float, foot: Float): DrawScope.() -> Unit {
+    if ("lamp" in Cut) return { }
     val wall = softLight(w / 2, 0f, w * 0.58f, foot, 0f to ShelfRoom.LampGlow.at(0.42f), 0.55f to ShelfRoom.LampGlow.at(0.13f), 0.84f to ShelfRoom.LampGlow.at(0f))
     val halo = softLight(w / 2, 2.dp.toPx(), w * 0.54f, 24.dp.toPx(), 0f to ShelfRoom.LampGlow.at(0.66f), 0.5f to ShelfRoom.LampGlow.at(0.30f), 1f to ShelfRoom.LampGlow.at(0f))
     val sides = Brush.horizontalGradient(
@@ -300,7 +312,7 @@ internal fun PlankTag(label: String, count: Int?, modifier: Modifier = Modifier)
 internal fun Drawer(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val board = Maple.board()
     Box(
-        modifier.drawWithCache {
+        if ("drawer" in Cut) modifier else modifier.drawWithCache {
             val wood = Maple.cut(board, density, 70f, 26f)
             val round = Brush.verticalGradient(
                 0f to ShelfRoom.Umber.at(0.36f), 0.09f to ShelfRoom.Lamp.at(0.08f), 0.6f to ShelfRoom.Umber.at(0f), 1f to ShelfRoom.Umber.at(0.40f),
@@ -327,7 +339,7 @@ internal fun Drawer(modifier: Modifier = Modifier, content: @Composable BoxScope
 }
 
 /** A paper card in a brass frame. */
-internal fun Modifier.brassFrame(): Modifier = drawWithCache {
+internal fun Modifier.brassFrame(): Modifier = if ("brass" in Cut) this else drawWithCache {
     val frame = 3.5.dp.toPx()
     val rim = 1.dp.toPx()
     val round = 5.dp.toPx()
@@ -359,7 +371,7 @@ internal fun LacquerButton(icon: ImageVector, label: String, modifier: Modifier 
     Row(
         modifier
             .height(60.dp + Thick)
-            .drawWithCache {
+            .then(if ("lacquer" in Cut) Modifier else Modifier.drawWithCache {
                 val round = CornerRadius(13.dp.toPx())
                 val thick = Thick.toPx()
                 val tall = size.height - thick
@@ -375,7 +387,7 @@ internal fun LacquerButton(icon: ImageVector, label: String, modifier: Modifier 
                     drawRoundRect(face, Offset(0f, press), Size(size.width, tall), round)
                     drawRect(Color.White.at(0.62f), Offset(round.x, press), Size(size.width - round.x * 2, line))
                 }
-            }
+            })
             .clickable(touch, indication = null, role = Role.Button) { view.switchTap(); onClick() }
             .graphicsLayer { translationY = Travel.toPx() * down }
             .padding(start = 15.dp, end = 21.dp, bottom = Thick),
@@ -395,7 +407,7 @@ internal fun BrassKnob(label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(48.dp)
-            .drawWithCache {
+            .then(if ("knob" in Cut) Modifier else Modifier.drawWithCache {
                 val r = 23.dp.toPx()
                 val c = Offset(size.width / 2, size.height / 2)
                 val drop = 3.dp.toPx()
@@ -408,7 +420,7 @@ internal fun BrassKnob(label: String, onClick: () -> Unit) {
                     drawCircle(brass, r, c)
                     drawCircle(ShelfRoom.Umber.at(0.35f), r, c, style = Stroke(0.8.dp.toPx()))
                 }
-            }
+            })
             .clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = label) { view.switchTap(); onClick() },
         contentAlignment = Alignment.Center,
@@ -466,7 +478,7 @@ internal fun Modifier.nicheStand(board: Bitmap?): Modifier = drawWithCache {
 // ---- small pieces -------------------------------------------------------------------------------------------
 
 /** A piece of maple let into what is round it: the mark of the chosen one ([on]: how much of it is there). */
-internal fun Modifier.mapleChip(board: Bitmap?, on: () -> Float): Modifier = drawWithCache {
+internal fun Modifier.mapleChip(board: Bitmap?, on: () -> Float): Modifier = if ("chip" in Cut) this else drawWithCache {
     val wood = Maple.cut(board, density, 90f, 208f)
     val light = Brush.verticalGradient(0f to Color.White.at(0.36f), 0.3f to Color.White.at(0f), 1f to ShelfRoom.Umber.at(0.26f))
     onDrawBehind {

@@ -236,7 +236,7 @@ private fun Shelves(
                     PickedDrawer(entries.getOrNull(focusIdx), hands, stacked = false, Modifier.fillMaxWidth().heightIn(min = 104.dp))
                 }
             }
-            itemsIndexed(rows, key = { i, _ -> "shelf$i" }, contentType = { _, _ -> "shelf" }) { i, row ->
+            if ("rows" !in Cut) itemsIndexed(rows, key = { i, _ -> "shelf$i" }, contentType = { _, _ -> "shelf" }) { i, row ->
                 ShelfRowView(viewModel, entries, row, i, focusIdx.takeIf { !featured }, start) { index ->
                     val item = (entries.getOrNull(index) as? RecentPlays.RailEntry.Game)?.item
                     if (index == focusIdx && item != null) hands.launch(item)
@@ -376,6 +376,7 @@ private fun PickedShelf(
             itemsIndexed(entries, key = { _, e -> keyOf(e) }) { index, entry ->
                 val picked = index == focusIdx
                 val open by animateFloatAsState(if (picked) 1f else 0f, tween(300, easing = FastOutSlowInEasing), label = "turn")
+                if ("picked" in Cut) { Box(Modifier.size(20.dp)); return@itemsIndexed }
                 val item = (entry as? RecentPlays.RailEntry.Game)?.item
                 val title = item?.title ?: stringResource(R.string.look_the_shop)
                 val media = item?.let(::mediaOf) ?: ShopMedia
@@ -395,14 +396,14 @@ private fun PickedShelf(
                             Modifier.graphicsLayer {
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                 cameraDistance = 14f * density.density
-                                rotationY = -150f * open
+                                rotationY = if ("tilt" in Cut) 0f else -150f * open
                             },
                         )
                     } else {
                         val turn = Modifier.graphicsLayer {
                             transformOrigin = TransformOrigin(0.5f, 1f)
                             cameraDistance = 14f * density.density
-                            rotationY = 150f * (1f - open)
+                            rotationY = if ("tilt" in Cut) 0f else 150f * (1f - open)
                         }
                         if (item != null) ItemBox(viewModel, item, scale, turn)
                         else GameBox(media, "", scale, title, null, null, turn) { w, _ -> ShopFace(w) }

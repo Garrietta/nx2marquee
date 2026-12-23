@@ -33,26 +33,6 @@ adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainA
 # what the phone says all along, for the day it goes away in the middle of the walk
 ("$(type -P adb)" logcat -v time '*:W' > phone.txt 2>/dev/null &)
 
-echo "== shelf"
-look shelf 10; shot sh1-home
-adb shell input tap 620 520; sleep 4; shot sh2-picked
-up; shot sh3-down
-adb shell input swipe 475 500 475 1300 200; sleep 2
-tap Options; sleep 3; shot sh4-options; back
-tap "By console"; sleep 2; shot sh5-orders; tap "Recently played"; sleep 3; shot sh5-recent
-tap "Recently played"; sleep 2; tap "By console"; sleep 1
-tap Shop; sleep 12; shot sh6-shop
-up; shot sh7-shop-down
-tap Workshop; sleep 4; shot sh8-workshop
-tap Settings; sleep 4; shot sh9-settings; tap Shelf; sleep 3
-unfolded; shot sh10-inner
-adb shell input swipe 700 1000 700 500 260; sleep 3; shot sh11-inner-down
-tap Shop; sleep 8; shot sh12-inner-shop; tap Shelf; sleep 2
-upright; shot sh13-inner-upright
-sideways; shot sh14-sideways
-folded
-tap Search; sleep 5; shot sh15-library; back; sleep 1; tap Shelf; sleep 2
-
 echo "== switch 2"
 look switch2 10; shot sw1-home
 up 420; shot sw2-next
@@ -86,7 +66,7 @@ sideways; shot sp14-sideways
 folded
 
 echo "== the launch, in each look"
-for l in spotlight shelf switch2; do
+for l in spotlight switch2; do
   look $l 8; tap Play; sleep 1; shot "go-$l"; sleep 6
   adb shell am force-stop $pkg; adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep 8
 done
