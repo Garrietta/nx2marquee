@@ -80,7 +80,7 @@ On the phone this is made for (a Galaxy Z Fold 8, 120 Hz) and on the emulator of
 By hand, with JDK 21, the Android SDK 37, NDK 29.0.14206865 and CMake 3.22.1:
 
 ```sh
-git clone --recurse-submodules -b nx2marquee-next https://github.com/Garrietta/nx2marquee && cd nx2marquee/android
+git clone --recurse-submodules -b nx2marquee https://github.com/Garrietta/nx2marquee && cd nx2marquee/android
 ./gradlew :app:testDebugUnitTest -PnoPayload              # the unit tests
 ./gradlew :app:assembleRelease -PnoPayload                # the app as it is shipped, without the porting tools
 cd .. && bash .github/scripts/themes_walk.sh android/app/build/outputs/apk/release/app-release.apk after   # on a running emulator (API 34, x86_64)
