@@ -11,7 +11,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -241,11 +239,13 @@ fun LookHeader(
             modifier = if (topNav) Modifier.padding(end = 18.dp) else Modifier.weight(1f),
         )
         if (topNav) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { ShortPlaces(look, page, navFocus, onPlace) }
+            FirstFit(
+                listOf<@Composable () -> Unit>(
+                    { ShortPlaces(look, page, navFocus, everyName = true, onPlace) },
+                    { ShortPlaces(look, page, navFocus, everyName = false, onPlace) },
+                ),
+                Modifier.weight(1f),
+            )
             Spacer(Modifier.width(6.dp))
         }
         DownloadsPill(look, downloads, onDownloads)
@@ -386,11 +386,11 @@ fun LookBottomNav(look: AppLook, page: SwitchSheet?, navFocus: Int?, onPlace: (L
     }
 }
 
-/** One place: its icon with its name under it, or beside it where there is room. */
+/** One place: its icon with its name under it, or beside it where there is room; not [named], the icon alone. */
 @Composable
 private fun Place(
     icon: ImageVector, label: String, chosen: Boolean, focused: Boolean, beside: Boolean, shape: Shape, chosenInk: Color, ink: Color,
-    ground: (() -> Float) -> Modifier, modifier: Modifier, onClick: () -> Unit,
+    ground: (() -> Float) -> Modifier, modifier: Modifier, named: Boolean = true, onClick: () -> Unit,
 ) {
     val view = LocalView.current
     val on by animateFloatAsState(if (chosen) 1f else 0f, tween(200, easing = FastOutSlowInEasing), label = "place")
@@ -405,9 +405,12 @@ private fun Place(
     val words = @Composable {
         Text(label, color = color, fontSize = if (beside) 15.sp else 12.5.sp, lineHeight = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
-    if (beside) Row(body.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(23.dp), tint = color)
-        words()
+    if (beside) Row(
+        body.padding(horizontal = if (named) 20.dp else 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, if (named) null else label, Modifier.size(23.dp), tint = color)
+        if (named) words()
     } else Column(body, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
         words()
@@ -436,20 +439,20 @@ private fun Modifier.plinth(): Modifier = drawBehind {
     drawRect(ShelfRoom.Lamp.copy(alpha = 0.46f), size = Size(size.width, 1.5.dp.toPx()))
 }
 
-/** The places in the header of a short window: words only, the open one filled. */
+/** The places in the header of a short window, the open one filled; without [everyName] only that one says its name. */
 @Composable
-private fun ShortPlaces(look: AppLook, page: SwitchSheet?, navFocus: Int?, onPlace: (LookPlace) -> Unit) {
+private fun ShortPlaces(look: AppLook, page: SwitchSheet?, navFocus: Int?, everyName: Boolean, onPlace: (LookPlace) -> Unit) {
     val at = placeOf(page)
     val shelf = look == AppLook.SHELF
     val board = if (shelf) Maple.board() else null
     val shape: Shape = if (shelf) RoundedCornerShape(11.dp) else RoundedCornerShape(50)
-    look.places().forEachIndexed { i, place ->
-        Box(Modifier.height(46.dp)) {
+    Row(Modifier.height(46.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        look.places().forEachIndexed { i, place ->
             Place(
                 placeIcon(look, place), placeName(look, place), chosen = place == at, focused = navFocus == i, beside = true, shape = shape,
                 chosenInk = if (shelf) ShelfRoom.Ink else NxPalette.OnCream, ink = Color.White.copy(alpha = 0.8f),
                 ground = { on -> if (shelf) Modifier.mapleChip(board, on) else Modifier.drawBehind { drawRect(Color.White.copy(alpha = on())) } },
-                modifier = Modifier,
+                modifier = Modifier, named = everyName || place == at,
             ) { onPlace(place) }
         }
     }

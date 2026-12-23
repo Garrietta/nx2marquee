@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -100,6 +101,25 @@ internal fun gameLine(item: GameItem): String {
     // a port of an Android build says so: it is not the ROM
     val port = if (item is GameItem.Ported) stringResource(R.string.look_android_port) else null
     return listOfNotNull(systemNameOf(item), port, playedLine(item)).joinToString(" \u00b7 ")
+}
+
+/** [gameLine], then shorter ways to say it: the system by its letters ("GBA"), and the last play alone. */
+@Composable
+internal fun gameLines(item: GameItem): List<String> {
+    val played = playedLine(item) ?: return listOf(gameLine(item))
+    val code = mediaOf(item).code
+    return listOfNotNull(gameLine(item), if (code.isEmpty()) null else "$code \u00b7 $played", played)
+}
+
+/** The first of the [ways] to draw one thing that gets the width it wants; the last when none does. Each way is a single piece. */
+@Composable
+internal fun FirstFit(ways: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
+    Layout(contents = ways, modifier = modifier) { pieces, limits ->
+        val each = pieces.map { it.first() }
+        val piece = each.firstOrNull { it.maxIntrinsicWidth(limits.maxHeight) <= limits.maxWidth } ?: each.last()
+        val placed = piece.measure(limits.copy(minWidth = 0, minHeight = 0))
+        layout(placed.width.coerceAtLeast(limits.minWidth), placed.height.coerceAtLeast(limits.minHeight)) { placed.placeRelative(0, 0) }
+    }
 }
 
 /**
