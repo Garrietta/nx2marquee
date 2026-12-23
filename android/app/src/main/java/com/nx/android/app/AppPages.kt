@@ -10,10 +10,10 @@ import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.feature.builds.BuildsRoute
 import com.nx.android.feature.community.CommunityRoute
 import com.nx.android.feature.discover.DiscoverEntry
-import com.nx.android.feature.discover.DiscoverFilter
+import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.feature.discover.DiscoverRoute
 import com.nx.android.feature.faq.FaqScreen
-import com.nx.android.feature.games.GamesPage
+import com.nx.android.feature.look.GamesPage
 import com.nx.android.feature.settings.SettingsScreen
 import com.nx.android.feature.settings.SettingsSection
 import com.nx.android.feature.storage.StorageViewModel

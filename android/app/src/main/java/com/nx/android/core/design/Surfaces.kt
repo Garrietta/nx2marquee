@@ -70,7 +70,7 @@ fun Modifier.keyFace(inks: Inks, corner: Dp, down: () -> Float, face: Color = in
     val line = 1.dp.toPx()
     drawRoundRect(
         Brush.verticalGradient(listOf(inks.keyLight, inks.keyLight.copy(alpha = 0f)), startY = y, endY = y + h * 0.5f),
-        Offset(line / 2, y + line / 2), Size(size.width - line, h - line), r, Stroke(line),
+        Offset(line / 2, y + line / 2), Size(size.width - line, h - line), r, style = Stroke(line),
     )
 }
 

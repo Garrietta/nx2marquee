@@ -23,8 +23,8 @@ import com.nx.android.core.ui.theme.NxTheme
 import com.nx.android.core.ui.theme.SwitchThemeMode
 import com.nx.android.core.ui.theme.darkDrawn
 import com.nx.android.data.PrefsStore
+import com.nx.android.domain.GameConfig
 import com.nx.android.domain.GameEntry
-import com.nx.android.domain.config.GameConfig
 import com.nx.android.domain.look.AppLook
 import com.nx.android.feature.discover.DiscoverViewModel
 import com.nx.android.feature.games.GamesOverlays

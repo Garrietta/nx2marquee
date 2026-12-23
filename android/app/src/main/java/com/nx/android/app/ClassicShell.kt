@@ -51,7 +51,7 @@ import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.LookPlace
 import com.nx.android.domain.look.places
-import com.nx.android.feature.discover.DiscoverFilter
+import com.nx.android.domain.discover.DiscoverFilter
 import com.nx.android.feature.discover.storeBar
 import com.nx.android.feature.environment.EnvironmentCheckViewModel
 import com.nx.android.feature.games.GamesRoute
