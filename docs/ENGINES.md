@@ -86,7 +86,7 @@ for the games they have:
 ## Checking
 
 - `.github/workflows/fork-engines.yml` (a push whose message has `[engines]`) runs the engines' arm64 code on an Android in a container on
-  an arm64 runner: a free 3DS game is built, played and looked at; Fulldex, Swap2-Native's pages, graphics test and packer are started
-  (`engines_smoke.sh`). There is no free game that Fulldex or Swap2-Native plays, so their games are only tried on a phone.
+  an arm64 runner: a free 3DS game is built, played by touch and with a controller, and built again; a free DS game is played in the
+  built-in player, for its one large screen; Fulldex, Swap2-Native's pages, graphics test and packer are started (`engines_smoke.sh`). There is no free game that Fulldex or Swap2-Native plays, so their games are only tried on a phone.
 - `.github/scripts/recomp_smoke.sh` walks the Switch pages on an emulator (branch `nx2marquee-engines`). There a build goes as far as the
   engine's check of the game file; a whole build needs an arm64 phone, a real dump and keys.

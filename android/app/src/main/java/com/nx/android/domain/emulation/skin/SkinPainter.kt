@@ -227,7 +227,7 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
                 val hw = r * 0.46f
                 val hh = r * 0.34f
                 pen.stroke(Shape().roundRect(x - hw, y - hh, x + hw, y + hh, dp(1.5f)), dp(1.5f), ink)
-                pen.fill(Shape().roundRect(x + hw * 0.08f, y + hh * 0.05f, x + hw, y + hh, dp(1f)), Fill.Solid(ink))
+                pen.fill(Shape().roundRect(x + hw * 0.08f, y - hh, x + hw, y - hh * 0.05f, dp(1f)), Fill.Solid(ink))
             }
         }
     }

@@ -11,7 +11,8 @@ data=/data/data/$pkg/files
 home() { adb shell am start -W -f 0x10008000 -n $pkg/com.nx.android.MainActivity > /dev/null; sleep "${1:-5}"; }
 # a finger that stays for a moment, as a real one does
 finger() { adb shell input swipe "$1" "$2" "$1" "$2" 150; }
-# taps the last thing that carries the words $1: the home stays beneath the page that lies over it, and comes first
+# taps the last thing that carries the words $1 ("Nintendo 3DS*": that begins with them): the home stays beneath the page that lies over
+# it, and comes first
 taplast() {
   rm -f "$out/ui.xml"; adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1
@@ -19,7 +20,8 @@ taplast() {
 import re, sys
 try: t = open(sys.argv[1], encoding="utf-8").read()
 except OSError: t = ""
-found = [n for n in re.findall(r"<node [^>]*>", t) if any(re.search(k + '="' + re.escape(sys.argv[2]) + '"', n) for k in ("text", "content-desc"))]
+words = re.escape(sys.argv[2][:-1]) + '[^"]*' if sys.argv[2].endswith("*") else re.escape(sys.argv[2])
+found = [n for n in re.findall(r"<node [^>]*>", t) if any(re.search(k + '="' + words + '"', n) for k in ("text", "content-desc"))]
 if found:
     a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', found[-1]).groups())
     print((a + c) // 2, (b + d) // 2)
@@ -46,6 +48,7 @@ queue() {
 echo "== phone"
 adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb shell cat /proc/meminfo | head -2; adb shell df -h /data | tail -1
 adb shell wm size 1502x950; adb shell wm density 320; adb shell settings put system accelerometer_rotation 0
+adb shell settings put secure immersive_mode_confirmations confirmed
 timeout 600 "$(type -P adb)" install -r -g "$apk" || exit 1
 adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
 adb shell mkdir -p /sdcard/ROMs/3ds /sdcard/ROMs/gba
@@ -70,15 +73,15 @@ printf '\000\000\010\000\012\000\000\000\012\000\000\000\000\000\000\000' > "$ou
 adb shell "mkdir -p '$emu/00000001'; echo 'written in the emulator' > '$emu/00000001/mark.txt'"; adb push "$out/format" "$emu/00000001.metadata" > /dev/null
 $recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e7-game-start
 sleep 25; shot e8-game
-# by touch: ZL swaps the screens, and back, and "New game" is a button on the small one (pocket/README.md has where things are)
-finger 102 71; sleep 4; shot e9-touch-swapped; finger 102 71; sleep 3
-finger 1290 141; sleep 8; shot e10-touch-small-screen
-# with a controller: the touch controls go, and L2 swaps
-adb shell input keyevent BUTTON_A; sleep 5; shot e11-controller
-adb shell input keyevent BUTTON_L2; sleep 4; shot e12-controller-swapped; adb shell input keyevent BUTTON_L2; sleep 3
-adb shell wm size 1864x1408; sleep 10; finger 1000 800; sleep 2; shot e13-unfolded
-adb shell wm size 950x1502; sleep 10; finger 300 700; sleep 2; shot e14-upright
+# with a controller: the touch controls go, and L2 swaps the screens, and back
+pad() { adb shell input gamepad keyevent "$1"; }
+pad BUTTON_L2; sleep 4; shot e9-controller-swapped; pad BUTTON_L2; sleep 3; shot e10-controller
+# by touch: ZL does; "New game" is a button on the small screen (pocket/README.md has where things are)
+finger 102 71; sleep 4; shot e11-touch-swapped; finger 102 71; sleep 3
+adb shell wm size 1864x1408; sleep 10; shot e12-unfolded
+adb shell wm size 950x1502; sleep 10; shot e13-upright
 adb shell wm size 1502x950; sleep 8
+finger 1290 141; sleep 8; shot e14-touch-small-screen
 echo "-- the save it goes on from: $(adb shell "cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"; adb shell "ls -la /sdcard/Marquee/3DS/saves/$id /sdcard/Marquee/3DS/saves/$id/user/savedata")"
 echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240
@@ -101,6 +104,21 @@ echo "-- process: $(adb shell ps -A | grep -c ':fulldex')"; adb shell dumpsys ac
 echo "-- its folder:"; adb shell "ls -laR /sdcard/Marquee/Fulldex | grep -v 'funcs\|\.txt$' | head -40; cat /sdcard/Marquee/Fulldex/settings.cfg; ls -la $data/fulldex/roms"
 echo "-- its log:"; adb shell "cat /sdcard/Marquee/Fulldex/startup.log; head -60 /sdcard/Marquee/Fulldex/game.log"
 adb shell "ps -A | grep ':fulldex' | awk '{print \$2}' | xargs -r kill"
+echo "== a ds game in the built-in player"
+# the game on the top screen, the score on the bottom one: by touch both are there, with a controller one is large
+adb shell mkdir -p /sdcard/ROMs/nds; adb push "$games/pong.nds" /sdcard/ROMs/nds/PongDS.nds > /dev/null
+adb shell am start -W -n $pkg/com.nx.android.feature.player.RetroTest --es path /sdcard/ROMs/nds/PongDS.nds --es system nds --es title PongDS
+sleep 15; shot j1-touch
+pad BUTTON_START; sleep 4; shot j2-controller
+pad BUTTON_L2; sleep 3; shot j3-controller-swapped; pad BUTTON_L2; sleep 2
+adb shell wm size 1864x1408; sleep 6; shot j4-controller-unfolded
+adb shell wm size 950x1502; sleep 6; shot j5-controller-upright
+adb shell wm size 1502x950; sleep 6
+finger 750 400; sleep 3; adb shell input keyevent BACK; sleep 3; shot j6-menu
+taplast "One large screen"; sleep 4; shot j7-touch-one
+adb shell wm size 950x1502; sleep 6; shot j8-touch-one-upright; adb shell wm size 1502x950; sleep 4
+echo "-- player: $(adb shell ps -A | grep -c ':retro')"; adb logcat -d | grep -E "MarqueePlayer|LibretroDroid" | tail -20 | cut -c1-220
+adb shell "ps -A | grep ':retro' | awk '{print \$2}' | xargs -r kill"
 echo "== switch 2"
 # There is no free game for it either. What can be tried without one: its pages, its host (a graphics test of its own, which loads the
 # library that plays games), its packer (Python and one tool, which has to say that there is no such file), and a file that is no game.
@@ -117,8 +135,10 @@ adb shell mkdir -p /sdcard/ROMs/switch2; adb shell "echo 'this is no game' > '/s
 home 4; $recv scan > /dev/null; sleep 12
 page "Not a game"; shot g5-not-a-game
 echo "== ports"
-home 6; tap Ports; sleep 12; shot h1-ports
-taplast "Nintendo 3DS"; sleep 6; shot h2-ports-3ds
+$recv look --es look switch2 > /dev/null; sleep 2
+home 8; tap Ports; sleep 12; shot h1-ports
+taplast "Nintendo 3DS*"; sleep 8; shot h2-ports-3ds
+taplast "Switch 2*"; sleep 8; shot h3-ports-switch2
 echo "== the end"
 echo "-- library log:"; adb shell "tail -30 /sdcard/Marquee/Logs/library.log"
 echo "-- crashes:"; adb logcat -d -b crash | tail -80

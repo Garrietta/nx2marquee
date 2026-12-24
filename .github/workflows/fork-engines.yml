@@ -42,6 +42,15 @@ jobs:
           restore-keys: nx2a-gradle-
       - name: the engines' compiled parts
         run: python3 pocket/stage.py && python3 fulldex/stage.py && python3 swap2/stage.py
+      - name: the built-in player's DS core, out of the newest build
+        # (the Android app workflow builds the cores; this one needs a single one of them, to see the player's two screens)
+        run: |
+          dest=packaging/android-apk/.cache/cores; mkdir -p "$dest/jniLibs/arm64-v8a" "$dest/assets/emulation" /tmp/newest
+          gh release download nx2marquee-build --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir /tmp/newest
+          unzip -j -o /tmp/newest/*.apk 'lib/arm64-v8a/libmelondsds_libretro_android.so' -d "$dest/jniLibs/arm64-v8a"
+          rm -r /tmp/newest
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: the app, as it is shipped but for the payload
         run: |
           cd android && ./gradlew :app:assembleRelease -PnoPayload --console=plain
@@ -75,6 +84,8 @@ jobs:
           echo "e4a25251dfb81b824a1638fea59159406ef1d1d4e77d523d23c70a08b34e0160  games/emberclutch.cia" | sha256sum -c -
           curl -fsSL -o games/pong.gba https://raw.githubusercontent.com/ZeroDayArcade/Pong-Homebrew-GBA/c784b6036a4f188c50932b411e98126bfcbd07d6/Pong-Homebrew-GBA.gba
           echo "3c850319ddef6d237756dd64b85ddf3b75bf7c096feb2408ed1b2dd0a05a0158  games/pong.gba" | sha256sum -c -
+          curl -fsSL -o games/pong.nds https://raw.githubusercontent.com/SammygoodTunes/PongDS/61d694c19b124b18a724ec6b5ee21ec915c4820f/PongDS.nds
+          echo "0c878d4b5522ef9aec2b95b99cde712d674f8b8f4740a8b9a2efb8cdc6a28392  games/pong.nds" | sha256sum -c -
       - name: Android in a container
         run: bash .github/scripts/arm_android.sh
       - name: the engines
