@@ -641,7 +641,7 @@ public class GameActivity extends SDLActivity {
     // (iconPath: the list's picture as raw pixels, 4-byte width and height then ARGB, written by
     // pc_launcher.cpp). Android asks the player to confirm where it goes. Android 8 and later.
     public static boolean pinShortcut(String code, String label, String iconPath) {
-        if (self == null || Build.VERSION.SDK_INT < 26 || FulldexEmbed.INSIDE) return false; // (Marquee makes its own)
+        if (self == null || Build.VERSION.SDK_INT < 26) return false;
         try {
             android.content.pm.ShortcutManager sm = self.getSystemService(android.content.pm.ShortcutManager.class);
             if (sm == null || !sm.isRequestPinShortcutSupported()) return false;
