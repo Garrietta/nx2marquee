@@ -143,7 +143,7 @@ Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white scr
   the runner's screen regions): the top screen large, the touch screen small under it — between the hands
   or above them in the band, with a hinge across the body, or under the top screen between the hands held
   sideways; only the touch screen takes touches. Or one screen is shown as large as it goes and the other small
-  over its corner (`DualView`): that is how they are while a controller is played (L2 swaps the two), and the
+  over its upper corner, off a game's text (`DualView`): that is how they are while a controller is played (L2 swaps the two), and the
   menu has it for the touch controls too, with a button on the skin that swaps them. The controls: each system's
   own buttons (the N64's C buttons, the GameCube's C-stick, the 3DS's Circle Pad, the Virtual Boy's two
   D-pads, the sideways Wii Remote's 1 and 2), several fingers at once, a finger sliding from button to button.

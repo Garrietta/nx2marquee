@@ -11,7 +11,7 @@ object DualView {
 
     /**
      * One screen (of the shape [large]) as large as [w] x [h] holds it, and the other ([small]) in what is left beside or under it, at the
-     * foot; over its corner when nothing much is left.
+     * foot; over its upper corner when nothing much is left: games have their text at the foot of a screen.
      */
     fun one(large: Float, small: Float, w: Float, h: Float): Pair<Box, Box> {
         val lw = minOf(w, h * large)
@@ -27,9 +27,12 @@ object DualView {
             val sw = minOf(under * small, w * 0.5f)
             return Box(left, 0f, left + lw, lh) to Box(w - sw, h - sw / small, w, h)
         }
-        // no room of its own: at the foot of the screen, partly under the large one where there is some space there
+        // no room of its own: in the upper corner, with the large one moved away from it as far as there is any
         val sw = lw * CORNER
-        return Box(left, 0f, left + lw, lh) to Box(left + lw - sw, h - sw / small, left + lw, h)
+        val spare = w - lw
+        val from = if (spare > sw) (spare - sw) / 2f else 0f
+        val at = if (spare > sw) from + lw else w - sw
+        return Box(from, under, from + lw, h) to Box(at, 0f, at + sw, sw / small)
     }
 
     /** Both screens at one height, side by side or one over the other, whichever makes them larger. */
@@ -47,9 +50,9 @@ object DualView {
         return row(top, y) to row(bottom, y + over)
     }
 
-    /** The small screen (of the shape [small]) over the lower right corner of the large one. */
+    /** The small screen (of the shape [small]) over the upper right corner of the large one. */
     fun corner(large: Box, small: Float): Box {
         val sw = large.width * CORNER
-        return Box(large.right - sw, large.bottom - sw / small, large.right, large.bottom)
+        return Box(large.right - sw, large.top, large.right, large.top + sw / small)
     }
 }

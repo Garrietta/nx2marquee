@@ -7,7 +7,10 @@ apk="$1"; games="$2"
 source <(sed -n '/^out=/,/^echo "== looks"/p' .github/scripts/looks_smoke.sh | sed '$d')
 adb() { timeout 120 "$(type -P adb)" "$@"; }
 data=/data/data/$pkg/files
-home() { adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep "${1:-5}"; }
+# the app at its first page: whatever lay open over it is gone
+home() { adb shell am start -W -f 0x10008000 -n $pkg/com.nx.android.MainActivity > /dev/null; sleep "${1:-5}"; }
+# a finger that stays for a moment, as a real one does
+finger() { adb shell input swipe "$1" "$2" "$1" "$2" 150; }
 # taps the last thing that carries the words $1: the home stays beneath the page that lies over it, and comes first
 taplast() {
   rm -f "$out/ui.xml"; adb shell rm -f /sdcard/ui.xml
@@ -26,7 +29,7 @@ PY
   [ -n "$at" ] && adb shell input tap $at
 }
 # a game's page, from the library
-page() { home 3; tap Home; sleep 2; tap Library; sleep 5; taplast "$1"; sleep 5; }
+page() { home 6; tap Library; sleep 5; taplast "$1"; sleep 5; }
 # waits for the 3DS queue to end; $1 names a picture of the home while it goes on
 queue() {
   began=$(date +%s)
@@ -57,7 +60,7 @@ adb shell input swipe 900 800 900 200 300; sleep 3; shot e2-page-down
 $recv n3ds-build --es path "$real" > /dev/null; sleep 1; shot e3-building
 queue e4-home-while-building
 echo "-- build log:"; adb shell "tail -40 /sdcard/Marquee/Logs/3ds-build.log" | cut -c1-240
-echo "-- the build:"; adb shell "ls -la $data/pocket/home $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; du -sh $data/pocket/*; cat $data/pocket/config/settings.toml"
+echo "-- the build:"; adb shell "ls -la $data/pocket/home $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; du -sh $data/pocket/*; cat $data/pocket/config/settings.toml $data/pocket/config/touch.toml"
 page Emberclutch; shot e5-built
 adb shell input swipe 900 800 900 200 300; sleep 3; shot e6-built-down
 # a save where the emulator keeps this game's: the build takes it along as it starts
@@ -66,20 +69,25 @@ none=00000000000000000000000000000000; emu="/sdcard/Marquee/Saves/3ds/Azahar/sdm
 printf '\000\000\010\000\012\000\000\000\012\000\000\000\000\000\000\000' > "$out/format"
 adb shell "mkdir -p '$emu/00000001'; echo 'written in the emulator' > '$emu/00000001/mark.txt'"; adb push "$out/format" "$emu/00000001.metadata" > /dev/null
 $recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e7-game-start
-sleep 40; shot e8-game
-adb shell input keyevent BUTTON_A; sleep 8; shot e9-game-a
-adb shell input keyevent BUTTON_START; sleep 8; shot e10-game-start-key
-adb shell wm size 1864x1408; sleep 12; shot e11-game-unfolded
+sleep 25; shot e8-game
+# by touch: ZL swaps the screens, and back, and "New game" is a button on the small one (pocket/README.md has where things are)
+finger 102 71; sleep 4; shot e9-touch-swapped; finger 102 71; sleep 3
+finger 1290 141; sleep 8; shot e10-touch-small-screen
+# with a controller: the touch controls go, and L2 swaps
+adb shell input keyevent BUTTON_A; sleep 5; shot e11-controller
+adb shell input keyevent BUTTON_L2; sleep 4; shot e12-controller-swapped; adb shell input keyevent BUTTON_L2; sleep 3
+adb shell wm size 1864x1408; sleep 10; finger 1000 800; sleep 2; shot e13-unfolded
+adb shell wm size 950x1502; sleep 10; finger 300 700; sleep 2; shot e14-upright
 adb shell wm size 1502x950; sleep 8
 echo "-- the save it goes on from: $(adb shell "cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"; adb shell "ls -la /sdcard/Marquee/3DS/saves/$id /sdcard/Marquee/3DS/saves/$id/user/savedata")"
 echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240
-adb shell input keyevent BACK; sleep 5; shot e12-back
+adb shell input keyevent BACK; sleep 5; shot e15-back
 adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
 # the same game built again, as after an update of the engine
 $recv n3ds-again --es path "$real" > /dev/null; sleep 1; queue
 echo "-- built again:"; adb shell "ls -la $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"
-$recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e13-built-again
+$recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e16-built-again
 adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
 echo "== ds and gba"
 # None of the games Marquee offers it for is free: here it gets a free GBA game it does not know, which it plays as it is.
@@ -109,7 +117,7 @@ adb shell mkdir -p /sdcard/ROMs/switch2; adb shell "echo 'this is no game' > '/s
 home 4; $recv scan > /dev/null; sleep 12
 page "Not a game"; shot g5-not-a-game
 echo "== ports"
-home 3; tap Ports; sleep 12; shot h1-ports
+home 6; tap Ports; sleep 12; shot h1-ports
 taplast "Nintendo 3DS"; sleep 6; shot h2-ports-3ds
 echo "== the end"
 echo "-- library log:"; adb shell "tail -30 /sdcard/Marquee/Logs/library.log"

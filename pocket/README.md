@@ -61,6 +61,15 @@ An encrypted, installable or compressed dump needs the copy the build makes.
 A game starts with the top screen across the display and the touch screen small in a corner (`[screens]` in `settings.toml`,
 `PocketEmbed.setScreens`): the engine's own Overlay layout. L2 swaps the two, and the game's menu has the rest.
 
+`PocketEmbed.arrange` sets the rest of it up for two hands, once, and only while there is no `touch.toml`:
+
+- The corner is the top right. The engine's own is at the bottom, over the end of the line in every game with text there.
+- The touch controls of a phone held sideways (`touch.toml`) leave that corner free. In the engine's own places the C-stick, Select and
+  Start lie on the small screen, and so on the game's own touch buttons.
+- ZL on the touch controls swaps the screens, as L2 on a controller does: ZL is off in the mapping of every game. The few games that
+  know the New 3DS's ZL get it back in their menu, under Controls, Buttons.
+- The clock over the picture is off.
+
 ## Updating to another release
 
 ```sh

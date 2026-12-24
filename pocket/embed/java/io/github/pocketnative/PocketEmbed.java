@@ -136,6 +136,7 @@ public final class PocketEmbed {
                 Launcher.deleteAll(part);
             }
         }
+        arrange(context);
         if (screens(context) == null) setScreens(context, ONE);
     }
 
@@ -177,8 +178,8 @@ public final class PocketEmbed {
         }
         file.set("screens", "swapped", "false");
         if (which.equals(ONE)) {
-            // the engine's own defaults, written out: a corner's size and how much shows through are a line each to change
-            if (file.get("screens", "small_corner") == null) file.set("screens", "small_corner", "\"BottomRight\"");
+            // a corner's size and how much shows through, the engine's own, written out: a line each to change
+            if (file.get("screens", "small_corner") == null) file.set("screens", "small_corner", CORNER);
             if (file.get("screens", "small_size") == null) file.set("screens", "small_size", "35");
             if (file.get("screens", "small_solid") == null) file.set("screens", "small_solid", "75");
         }
@@ -187,6 +188,48 @@ public final class PocketEmbed {
             return true;
         } catch (IOException error) {
             return false;
+        }
+    }
+
+    /** The small screen's corner: the engine's own, at the bottom, is where games have their text. */
+    private static final String CORNER = "\"TopRight\"";
+
+    /**
+     * The touch controls of a phone held sideways: each one's middle across and down the display, and its size. The left hand's are where
+     * the engine has them. The right hand's are below the small screen's corner, or the buttons would lie on the game's own touch screen.
+     */
+    private static final String[][] SIDEWAYS = {
+        {"ZL", "0.068", "0.075", "1.0"}, {"L", "0.17", "0.075", "1.0"}, {"Circle pad", "0.13", "0.4", "0.94"},
+        {"D-pad", "0.13", "0.74", "0.965"}, {"Menu", "0.13", "0.944", "1.0"},
+        {"R", "0.83", "0.431", "1.0"}, {"ZR", "0.932", "0.431", "1.0"}, {"ABXY", "0.87", "0.656", "1.0"},
+        {"C-stick", "0.785", "0.815", "0.8"}, {"Select", "0.808", "0.944", "1.0"}, {"Start", "0.932", "0.944", "1.0"},
+    };
+
+    /**
+     * What one screen in two hands takes besides the layout, set once and the player's from then on: the small screen's corner, the touch
+     * controls clear of it, ZL on them swapping the screens as L2 on a controller does (it is a button of the New 3DS that few games
+     * know; one that does gets it back in its menu, under Controls), and no clock over the picture.
+     */
+    private static void arrange(Context context) {
+        File touch = new File(settings(context).getParentFile(), "touch.toml");
+        if (touch.isFile()) return;
+        Toml file = Toml.read(settings(context), false);
+        if (file == null) return;
+        Toml.Entry corner = file.get("screens", "small_corner");
+        // the corner Marquee set before
+        if (corner == null || "BottomRight".equals(corner.text)) file.set("screens", "small_corner", CORNER);
+        if (file.get("mapping", "ZL") == null) file.set("mapping", "ZL", "\"Off\"");
+        if (file.get(null, "show_clock") == null) file.set(null, "show_clock", "false");
+        StringBuilder controls = new StringBuilder();
+        for (String[] each : SIDEWAYS) {
+            controls.append("[[sideways]]\ncontrol = ").append(Toml.string(each[0])).append("\nx = ").append(each[1])
+                    .append("\ny = ").append(each[2]).append("\nsize = ").append(each[3]).append("\n\n");
+        }
+        try {
+            file.write(settings(context));
+            write(touch, controls.toString());
+        } catch (IOException ignored) {
+            // the next start does it
         }
     }
 

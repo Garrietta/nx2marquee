@@ -71,7 +71,7 @@ class BuiltInEmulationTest {
                 val inset = skin.inset!!
                 assertEquals("$where: the large screen's shape", if (swapped) dual.bottomAspect else dual.topAspect, pic.width / pic.height, 0.01f)
                 assertEquals("$where: the small screen's shape", if (swapped) dual.topAspect else dual.bottomAspect, inset.width / inset.height, 0.01f)
-                assertTrue("$where: the small one is in the large one's corner", inset.right == pic.right && inset.bottom == pic.bottom && inset.width < pic.width / 3f)
+                assertTrue("$where: the small one is in the large one's corner", inset.right == pic.right && inset.top == pic.top && inset.width < pic.width / 3f)
                 val apart = PadLayouts.skin(kind, system.aspect, w, h, dual).screen
                 if (!swapped) assertTrue("$where: no smaller than beside the other", pic.width * pic.height >= apart.width * apart.height * 0.98f)
             } else if (dual == null) {
@@ -138,7 +138,8 @@ class BuiltInEmulationTest {
         // (the shape, the screen, whether the small one has a place of its own)
         val cases = listOf(
             Triple(ds, 2520f to 1080f, true), Triple(ds, 1864f to 1408f, false), Triple(ds, 1408f to 1864f, true),
-            Triple(n3ds, 2520f to 1080f, false), Triple(n3ds, 1864f to 1408f, true), Triple(n3ds, 1080f to 2520f, true),
+            Triple(n3ds, 2520f to 1080f, true), Triple(n3ds, 1864f to 1408f, true), Triple(n3ds, 1080f to 2520f, true),
+            Triple(ds, 1502f to 950f, false), Triple(n3ds, 1502f to 950f, false),
         )
         for ((dual, size, room) in cases) for (swapped in listOf(false, true)) {
             val (w, h) = size
@@ -152,6 +153,9 @@ class BuiltInEmulationTest {
             for (each in listOf(a, b)) assertTrue(where, each.left >= -0.5f && each.top >= -0.5f && each.right <= w + 0.5f && each.bottom <= h + 0.5f)
             assertTrue("$where: the small one can be read", b.width >= w * 0.14f)
             if (!swapped) assertEquals(where, room, apart(a, b))
+            // the foot of the large one, where games have their text, is free
+            val foot = Box(a.left, a.bottom - a.height / 4f, a.right, a.bottom)
+            assertTrue("$where: the small one is not over the text", apart(foot, b))
         }
     }
 
