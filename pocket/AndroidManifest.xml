@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pocket Native engine inside Marquee (pocket/README.md): the release's manifest as a library's. Its two processes have
+     names of their own (Peanuts Native has a ":game"), its launcher is a page of Marquee's without a launcher icon, and Start is
+     Marquee's way into a game. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <application>
+        <activity
+            android:name="io.github.pocketnative.Launcher"
+            android:exported="false"
+            android:label="@string/pocket_pages"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.pocket"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+        <activity
+            android:name="io.github.pocketnative.Start"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <activity
+            android:name="io.github.pocketnative.Game"
+            android:exported="false"
+            android:process=":pocketgame"
+            android:taskAffinity="${applicationId}.pocketgame"
+            android:resizeableActivity="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="pocketnative" />
+        </activity>
+        <service
+            android:name="io.github.pocketnative.Builder"
+            android:exported="false"
+            android:process=":pocketbuild"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

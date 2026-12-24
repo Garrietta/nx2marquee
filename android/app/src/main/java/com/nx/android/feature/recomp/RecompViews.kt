@@ -44,10 +44,14 @@ import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.components.Section
 import com.nx.android.core.ui.theme.NxPalette
+import com.nx.android.data.recomp.BuildQueue
+import com.nx.android.data.recomp.BuildQueues
 import com.nx.android.data.recomp.RecompAsk
 import com.nx.android.data.recomp.RecompBuilds
 import com.nx.android.data.recomp.RecompNeed
+import com.nx.android.data.recomp.running
 import com.nx.android.domain.recomp.RecompBuild
+import com.nx.android.domain.recomp.RecompEngine
 import com.nx.android.domain.recomp.RecompFix
 import com.nx.android.domain.recomp.RecompRequest
 import com.nx.android.domain.recomp.RecompState
@@ -66,6 +70,26 @@ internal fun stepWord(step: Int): String = stringResource(
         else -> R.string.recomp_step_start
     },
 )
+
+/** What kept a build from going on, as a player reads it: the 3DS engine's reasons in words of ours, the Switch engine's in its own. */
+@Composable
+private fun stoppedWord(build: RecompBuild): String = when {
+    build.code == "cancelled" -> stringResource(R.string.recomp_you_stopped)
+    build.engine == RecompEngine.N3DS -> when (build.code) {
+        "stalled" -> stringResource(R.string.pocket_stop_stalled)
+        "keys" -> stringResource(R.string.pocket_keys_needed)
+        "space" -> Regex("needs (\\d+) GB").find(build.message)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { stringResource(R.string.pocket_stop_space, it) } ?: stringResource(R.string.pocket_stop_space_plain)
+        "update" -> stringResource(R.string.pocket_stop_update)
+        "file" -> stringResource(R.string.pocket_stop_file)
+        "gone" -> stringResource(R.string.pocket_stop_gone)
+        "offline" -> stringResource(R.string.pocket_stop_offline)
+        "phone" -> build.message
+        else -> stringResource(R.string.pocket_stop_failed, build.message.ifBlank { stringResource(R.string.recomp_no_reason) })
+    }
+    // the engine's own sentence: it names the file or the version, which a word of ours could not
+    else -> build.message.ifBlank { stringResource(R.string.recomp_no_reason) }
+}
 
 /** "42% · Making the shaders · about 12 min left" */
 @Composable
@@ -121,13 +145,13 @@ private fun filesWord(request: RecompRequest): String = when {
 }
 
 @Composable
-private fun Title(text: String) =
+internal fun Title(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
 
-/** One build of the queue: its progress and Stop, its place, or why it stopped and what helps. */
+/** One build of a queue: its progress and Stop, its place, or why it stopped and what helps. [onKeys] asks for the console's keys. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BuildStatus(recomp: RecompBuilds, build: RecompBuild, showName: Boolean) {
+internal fun BuildStatus(queue: BuildQueue, build: RecompBuild, showName: Boolean, onKeys: (() -> Unit)? = null) {
     var confirm by remember(build.id) { mutableStateOf(false) }
     val title = when (build.state) {
         RecompState.RUNNING -> stringResource(R.string.recomp_building)
@@ -156,23 +180,20 @@ private fun BuildStatus(recomp: RecompBuilds, build: RecompBuild, showName: Bool
                 QuietButton(stringResource(R.string.recomp_stop), { confirm = true }, Modifier.fillMaxWidth())
             }
             RecompState.WAITING -> {
-                Hint(recomp.waitsFor.ifEmpty { recomp.running?.let { stringResource(R.string.recomp_waiting_behind, it.name) } ?: stringResource(R.string.recomp_waiting_soon) })
-                QuietButton(stringResource(R.string.recomp_remove), { recomp.cancel(build) }, Modifier.fillMaxWidth())
+                Hint(queue.waitsFor.ifEmpty { queue.running?.let { stringResource(R.string.recomp_waiting_behind, it.name) } ?: stringResource(R.string.recomp_waiting_soon) })
+                QuietButton(stringResource(R.string.recomp_remove), { queue.cancel(build) }, Modifier.fillMaxWidth())
             }
             RecompState.STOPPED -> {
                 if (showName) Text(title, style = MaterialTheme.typography.bodySmall, color = NxPalette.Danger)
-                // the engine's own sentence: it names the file or the version, which a word of ours could not
-                Text(
-                    if (build.code == "cancelled") stringResource(R.string.recomp_you_stopped) else build.message.ifBlank { stringResource(R.string.recomp_no_reason) },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(stoppedWord(build), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (build.fix) {
-                        RecompFix.ANYWAY -> CapsuleButton(stringResource(R.string.recomp_anyway), { recomp.again(build) })
-                        RecompFix.AGAIN -> CapsuleButton(stringResource(if (build.code == "cancelled" || build.code == "stalled") R.string.recomp_go_on else R.string.recomp_again), { recomp.again(build) })
+                        RecompFix.ANYWAY -> CapsuleButton(stringResource(R.string.recomp_anyway), { queue.again(build) })
+                        RecompFix.AGAIN -> CapsuleButton(stringResource(if (build.code == "cancelled" || build.code == "stalled") R.string.recomp_go_on else R.string.recomp_again), { queue.again(build) })
+                        RecompFix.KEYS -> if (onKeys != null) CapsuleButton(stringResource(R.string.pocket_keys_choose), onKeys)
                         RecompFix.OTHER_FILE -> Unit
                     }
-                    QuietButton(stringResource(R.string.recomp_dismiss), { recomp.cancel(build) })
+                    QuietButton(stringResource(R.string.recomp_dismiss), { queue.cancel(build) })
                 }
             }
             RecompState.READY -> Unit
@@ -182,23 +203,25 @@ private fun BuildStatus(recomp: RecompBuilds, build: RecompBuild, showName: Bool
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.recomp_stop_title)) },
         text = { Text(stringResource(R.string.recomp_stop_text)) },
-        confirmButton = { TextButton({ confirm = false; recomp.cancel(build) }) { Text(stringResource(R.string.recomp_stop), color = NxPalette.Danger) } },
+        confirmButton = { TextButton({ confirm = false; queue.cancel(build) }) { Text(stringResource(R.string.recomp_stop), color = NxPalette.Danger) } },
         dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.recomp_keep)) } },
     )
 }
 
-/** The builds page's part for the Switch engine: what builds, what waits and what stopped. Nothing when the queue is empty. */
+/** The builds page's part for the engines in the app: what builds, what waits and what stopped, a section for each console. Nothing when no queue holds anything. */
 @Composable
-fun RecompSection(recomp: RecompBuilds, onOpenGame: (String) -> Unit) {
-    val rows = listOfNotNull(recomp.running) + recomp.waiting + recomp.stopped
-    if (rows.isEmpty()) return
-    Section(stringResource(R.string.recomp_section)) {
-        for (build in rows) {
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clickable { onOpenGame(build.titleId) }.padding(12.dp),
-            ) { BuildStatus(recomp, build, showName = true) }
+fun RecompSection(queues: BuildQueues, onOpen: (RecompBuild) -> Unit) {
+    for (queue in queues.all) {
+        val rows = queue.builds.filter { it.state != RecompState.READY }.sortedBy { it.state }
+        if (rows.isEmpty()) continue
+        Section(stringResource(if (queue === queues.n3ds) R.string.pocket_section else R.string.recomp_section)) {
+            for (build in rows) {
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clickable { onOpen(build) }.padding(12.dp),
+                ) { BuildStatus(queue, build, showName = true) }
+            }
         }
     }
 }

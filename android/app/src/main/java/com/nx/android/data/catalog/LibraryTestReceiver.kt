@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
  */
 class LibraryTestReceiver : BroadcastReceiver() {
 
+    private fun resultNote(context: Context, what: String) = com.nx.android.core.storage.MarqueeLog.note(context, "library.log", "test: $what")
+
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Entry {
@@ -27,6 +29,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
         fun prefs(): com.nx.android.data.PrefsStore
         fun art(): GameArt
         fun recomp(): com.nx.android.data.recomp.RecompBuilds
+        fun pocket(): com.nx.android.data.recomp.PocketBuilds
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -54,6 +57,9 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "keys" -> entry.prefs().writeKeys(intent.getStringExtra("path").orEmpty())
             // a build of each kind on the pages, for a screenshot (the engine's own queue takes their place when it next moves)
             "recomp" -> entry.recomp().showSamples()
+            // `--es path <file>`: builds a 3DS game, also on a phone the engine calls too weak; then `n3ds-play` starts it
+            "n3ds-build" -> entry.pocket().buildAnyway(intent.getStringExtra("path").orEmpty())
+            "n3ds-play" -> CoroutineScope(Dispatchers.Main).launch { resultNote(context, "n3ds-play ${entry.pocket().play(intent.getStringExtra("path").orEmpty())}") }
             "refresh" -> entry.roms().refresh(force = true)
             "onboarded" -> {
                 // written at once (commit, not apply): the shell stops the app right after

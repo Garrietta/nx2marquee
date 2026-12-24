@@ -62,6 +62,12 @@ class Shell(val parts: AppParts, val nav: Navigator, val covers: Covers, val gam
         nav.open(Route.Ports)
     }
 
+    /** The page of the game a build is of: a Switch game's is in the shop, a 3DS game's with the player's games. */
+    fun showBuild(build: com.nx.android.domain.recomp.RecompBuild) = when (build.engine) {
+        com.nx.android.domain.recomp.RecompEngine.SWITCH -> showInShop(build.titleId)
+        com.nx.android.domain.recomp.RecompEngine.N3DS -> games.showBuild(build)
+    }
+
     fun settings(section: SettingsSection) = nav.open(Route.Settings(section))
 
     /** The page of a Switch game nx2arm built; false when the library does not have it. */

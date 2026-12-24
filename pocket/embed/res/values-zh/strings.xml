@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pocket_channel">3DS 构建</string>
+    <string name="pocket_starting">正在准备构建</string>
+    <string name="pocket_building">正在构建 %1$s</string>
+    <plurals name="pocket_waiting">
+        <item quantity="other">还有 %1$d 款游戏在等待</item>
+    </plurals>
+    <string name="pocket_built_one">%1$s 可以玩了</string>
+    <plurals name="pocket_built">
+        <item quantity="other">%1$d 款游戏可以玩了</item>
+    </plurals>
+    <string name="pocket_failed">未能构建：%1$s。原因见 Marquee 的构建页。</string>
+    <string name="pocket_gone">这款游戏已不在此处</string>
+    <string name="pocket_other_runs">%1$s 仍在运行</string>
+    <string name="pocket_other_runs_note">开始这款游戏会结束它，未保存的进度将丢失。</string>
+    <string name="pocket_end_it">结束并开始</string>
+    <string name="pocket_another_game">另一款 3DS 游戏</string>
+    <string name="pocket_pages">3DS 引擎</string>
+    <string name="pocket_kept">Marquee 保管它构建的游戏。存档、模组、金手指和材质包在存储空间的 Marquee/3DS 文件夹中，可用文件管理器打开。</string>
+    <string name="pocket_credits">Pocket Native %1$s，作者 whovian，基于 fearkov 的 zakuro，内置于 Marquee。\n\nMultiplayer code from Pocket Native by whovian (https://github.com/whovian64/pocket-native)</string>
+</resources>

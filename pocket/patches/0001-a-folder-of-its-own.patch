@@ -1,0 +1,153 @@
+diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
+--- a/io/github/pocketnative/Builder.java
++++ b/io/github/pocketnative/Builder.java
+@@ -68,6 +68,17 @@ public final class Builder extends Service {
+     private Writer log;
+     private long logged;
+ 
++    /** the engine's own folder in Marquee's. */
++    @Override
++    public File getFilesDir() {
++        return PocketEmbed.files(this);
++    }
++
++    @Override
++    public File getNoBackupFilesDir() {
++        return PocketEmbed.scratch(this);
++    }
++
+     @Override
+     public IBinder onBind(Intent intent) {
+         return null;
+@@ -279,8 +290,7 @@ public final class Builder extends Service {
+             // which Pocket Native built it, for Update games to tell, there
+             // before the launcher can take it
+             try (OutputStream stamp = new FileOutputStream(new File(built[0], "built.txt"))) {
+-                stamp.write(getPackageManager().getPackageInfo(getPackageName(), 0).versionName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+-            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
++                stamp.write(Release.VERSION.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+             }
+             if (!settle(kit, built[0], games)) {
+                 return "could not move the game into place";
+diff --git a/io/github/pocketnative/Game.java b/io/github/pocketnative/Game.java
+--- a/io/github/pocketnative/Game.java
++++ b/io/github/pocketnative/Game.java
+@@ -34,6 +34,12 @@ public final class Game extends NativeActivity {
+     /** how a driver from the picker went, to the game's menu, with its folder's name once in. */
+     private static native void driverPicked(int outcome, String name);
+ 
++    /** the engine's own folder in Marquee's, which NativeActivity gives the game as its data path. */
++    @Override
++    public File getFilesDir() {
++        return PocketEmbed.files(this);
++    }
++
+     @Override
+     protected void onCreate(Bundle state) {
+         String orientation = getIntent().getStringExtra("orientation");
+diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launcher.java
+--- a/io/github/pocketnative/Launcher.java
++++ b/io/github/pocketnative/Launcher.java
+@@ -124,6 +124,12 @@ public final class Launcher extends Activity {
+     /** the settings category open, null for the list of them. */
+     private String category;
+ 
++    /** the engine's own folder in Marquee's. */
++    @Override
++    public File getFilesDir() {
++        return PocketEmbed.files(this);
++    }
++
+     @Override
+     protected void onCreate(Bundle state) {
+         super.onCreate(state);
+@@ -333,7 +339,11 @@ public final class Launcher extends Activity {
+      * PocketNative comes before the app's own on the same volume.
+      */
+     private List<File> volumes() {
+-        List<File> found = new ArrayList<>(), own = new ArrayList<>();
++        // Marquee keeps its games in one place (PocketEmbed.root)
++        List<File> found = new ArrayList<>(Collections.singletonList(PocketEmbed.root(this))), own = new ArrayList<>();
++        if (!found.isEmpty()) {
++            return found;
++        }
+         if (Environment.isExternalStorageManager()) {
+             for (android.os.storage.StorageVolume volume : getSystemService(android.os.storage.StorageManager.class).getStorageVolumes()) {
+                 File dir = pocketNative(volume);
+@@ -387,7 +397,7 @@ public final class Launcher extends Activity {
+     /** what a game's build puts in its folder, replaced when it is added again: the rest stays. */
+     private static final String[] REGIONS = {"eur-english", "eur-french", "eur-german", "eur-italian", "eur-spanish", "eur-dutch", "eur-portuguese",
+         "eur-russian", "jpn-japanese", "usa-english", "usa-french", "usa-spanish", "usa-portuguese"};
+-    private static final List<String> GAME_FILES = new ArrayList<>(java.util.Arrays.asList("sysdata", "vertex", "name.txt", "icon.png", "built.txt",
++    static final List<String> GAME_FILES = new ArrayList<>(java.util.Arrays.asList("sysdata", "vertex", "name.txt", "icon.png", "built.txt",
+         "banner.bin", "banner.cgfx", "banner.bcwav", "banner.wav"));
+     static {
+         for (String region : REGIONS) {
+@@ -717,7 +727,7 @@ public final class Launcher extends Activity {
+         }
+     }
+ 
+-    private static byte[] readAll(File file) throws IOException {
++    static byte[] readAll(File file) throws IOException {
+         try (FileInputStream in = new FileInputStream(file)) {
+             byte[] bytes = new byte[(int) file.length()];
+             int at = 0;
+@@ -3258,7 +3268,7 @@ public final class Launcher extends Activity {
+     }
+ 
+     /** the title id in a decrypted .3ds's header, as 16 hex digits. */
+-    private static String titleId(File rom) throws IOException {
++    static String titleId(File rom) throws IOException {
+         try (RandomAccessFile in = new RandomAccessFile(rom, "r")) {
+             byte[] header = new byte[0x110];
+             in.readFully(header);
+@@ -3274,7 +3284,7 @@ public final class Launcher extends Activity {
+     }
+ 
+     /** name.txt and icon.png from the game's SMDH, and its 3D banner and jingle, when it has them. */
+-    private static void banner(File rom, File folder) {
++    static void banner(File rom, File folder) {
+         try (RandomAccessFile in = new RandomAccessFile(rom, "r")) {
+             long first = u32(in, 0x120) * 0x200;
+             byte[] magic = new byte[4];
+@@ -3493,17 +3503,7 @@ public final class Launcher extends Activity {
+ 
+     /** the profiles in the app, unpacked into its own storage once a version. */
+     private void unpackProfiles() {
+-        File titles = new File(getFilesDir(), "titles");
+-        String version = version();
+-        if (version.equals(prefs().getString("profiles", "")) && titles.isDirectory()) {
+-            return;
+-        }
+-        deleteAll(titles);
+-        try {
+-            unpackAssets("titles", titles);
+-            prefs().edit().putString("profiles", version).apply();
+-        } catch (IOException ignored) {
+-        }
++        PocketEmbed.prepare(this);
+     }
+ 
+     /** the assets in path, folders and all, into to. */
+@@ -3523,7 +3523,7 @@ public final class Launcher extends Activity {
+     // ---- settings
+ 
+     private SharedPreferences prefs() {
+-        return getSharedPreferences("launcher", Context.MODE_PRIVATE);
++        return getSharedPreferences("pocket_launcher", Context.MODE_PRIVATE);
+     }
+ 
+     private File oneScreen() {
+@@ -4253,11 +4253,7 @@ public final class Launcher extends Activity {
+     // ---- updating
+ 
+     private String version() {
+-        try {
+-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+-        } catch (Exception error) {
+-            return "0";
+-        }
++        return Release.VERSION;
+     }
+ 
+     /** whether release version a, as 1.2.3, is newer than b. */

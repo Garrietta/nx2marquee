@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -209,10 +210,11 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
     val checks: EnvironmentCheckViewModel = hiltViewModel()
     val environment by checks.uiState.collectAsStateWithLifecycle()
     val downloads = shop.downloads
-    val recomp = shop.recomp
+    val queues = shop.queues
+    val building by remember(queues) { derivedStateOf { queues.running != null } }
     var barHeight by remember { mutableStateOf(0.dp) }
     val busy = parts.port.running || builds.gameInfo.reading || downloads.keys.isNotEmpty() ||
-        recomp.running != null && sheet != SwitchSheet.BUILDS   // the builds page has the build itself
+        building && sheet != SwitchSheet.BUILDS   // the builds page has the build itself
     val room = if (busy) barHeight else 0.dp
     val insets = if (classic) shellInsets(layout, room) else lookInsets(look, layout, room)
     val covered = animateFloatAsState(if (sheet != null) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "sheetBackdrop")
@@ -295,7 +297,7 @@ internal fun AppShell(shell: Shell, look: AppLook, themeMode: SwitchThemeMode) {
                 ) {
                     Box(Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } }) {
                         ActivityBar(
-                            parts.port, reading = builds.gameInfo.reading, recomp = recomp.running.takeIf { sheet != SwitchSheet.BUILDS }, transfers = downloads,
+                            parts.port, reading = builds.gameInfo.reading, recomp = { queues.running.takeIf { sheet != SwitchSheet.BUILDS } }, transfers = downloads,
                             openBuilds = { nav.root(Route.Builds) }, openDownloads = { nav.root(Route.Ports) },
                         )
                     }

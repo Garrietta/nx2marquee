@@ -1,0 +1,141 @@
+diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launcher.java
+--- a/io/github/pocketnative/Launcher.java
++++ b/io/github/pocketnative/Launcher.java
+@@ -158,6 +158,8 @@ public final class Launcher extends Activity {
+         for (Button button : tabs) {
+             bar.addView(button, weight());
+         }
++        // games are built from their pages in Marquee
++        tabs[BUILD].setVisibility(View.GONE);
+         updateBar = button("Update", v -> update());
+         updateBar.setBackground(highlight(BLUE, LIGHT_BLUE));
+         updateBar.setVisibility(View.GONE);
+@@ -210,7 +212,6 @@ public final class Launcher extends Activity {
+         refresh();
+         Intent shortcut = getIntent();
+         laidOut(() -> playShortcut(shortcut));
+-        lookForUpdate();
+     }
+ 
+     /** a bar's page shown, the others hidden, its button lit. */
+@@ -679,7 +680,7 @@ public final class Launcher extends Activity {
+         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
+         empty.setText(!Environment.isExternalStorageManager() && prefs().getBoolean("pocket_native_folder", false)
+                 ? "Your games are in the PocketNative folder. To see them again, let Pocket Native manage all files: Settings, Games and storage, Keep games in a PocketNative folder."
+-                : "No games yet. Build makes one on this phone from your own ROM, Add game adds a folder or pack file that Pocket Native's kit built on a PC.");
++                : "No games yet. Build one from its page in Marquee. Add game adds a folder or pack file that Pocket Native's kit built on a PC.");
+         empty.setVisibility(games.isEmpty() ? View.VISIBLE : View.GONE);
+         // Download Play, always there after the games, on the storage new games go on
+         if (!volumes().isEmpty()) {
+@@ -693,19 +694,7 @@ public final class Launcher extends Activity {
+             }
+         }
+         list.notifyDataSetChanged();
+-        // the games as the app's shortcuts too, for launchers that list them
+-        ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
+-        if (shortcuts != null) {
+-            List<ShortcutInfo> each = new ArrayList<>();
+-            for (File folder : games.subList(0, Math.min(games.size(), shortcuts.getMaxShortcutCountPerActivity()))) {
+-                each.add(shortcut(folder));
+-            }
+-            try {
+-                shortcuts.setDynamicShortcuts(each);
+-            } catch (RuntimeException ignored) {
+-                // over the rate limit, the ones before stay
+-            }
+-        }
++        // the app's own shortcuts are Marquee's
+     }
+ 
+     /** the game's name: its profile's, or the one its banner gives. */
+@@ -2438,10 +2427,8 @@ public final class Launcher extends Activity {
+             folderButton.setEnabled(true);
+             updateStart();
+         }
+-        // while the page builds, it takes each game in as it is done
+-        if (!building) {
+-            takeBuilt();
+-        }
++        // the builder takes each game in as it is done (PocketEmbed.takeBuilt)
++        refresh();
+         // back from letting the app manage all files
+         if (askedForFiles) {
+             askedForFiles = false;
+@@ -3546,7 +3533,7 @@ public final class Launcher extends Activity {
+                 new Category("Display", "Orientation, aspect ratio, resolution, smooth scaling, screens, filters", this::display),
+                 new Category("Device", "Touch controls and graphics", this::device),
+                 new Category("Games and storage", "Where games are kept, the games' logs", this::storage),
+-                new Category("About", "Pocket Native " + version() + (updateOut == null ? ", updates" : ", " + updateOut + " is out"), this::about));
++                new Category("About", "Pocket Native " + version(), this::about));
+     }
+ 
+     /** Settings, the list of its pages, or the one named. */
+@@ -3908,57 +3895,23 @@ public final class Launcher extends Activity {
+     }
+ 
+     private void storage(LinearLayout page) {
+-        List<File> volumes = volumes();
+-        List<String> keys = new ArrayList<>(), labels = new ArrayList<>();
+-        for (android.os.storage.StorageVolume volume : getSystemService(android.os.storage.StorageManager.class).getStorageVolumes()) {
+-            String key = volume.isPrimary() ? "primary" : String.valueOf(volume.getUuid());
+-            for (File dir : volumes) {
+-                if (key.equals(volumeOf(dir)) && !keys.contains(key)) {
+-                    keys.add(key);
+-                    labels.add(volume.isPrimary() ? "Internal storage" : volume.getDescription(this));
+-                }
+-            }
+-        }
+-        String copied = "Added games are copied there, so the files you added them from can be deleted.";
+-        if (keys.size() > 1) {
+-            page.addView(choice("Storage for new games", copied, labels.toArray(new String[0]), Math.max(0, keys.indexOf(volumeOf(volumes.get(0)))), true,
+-                    which -> prefs().edit().putString("games_on", keys.get(which)).apply()));
+-        } else {
+-            page.addView(help(volumes.isEmpty() ? "There's no storage to put games on." : "New games go in " + volumes.get(0).getPath() + ". " + copied));
+-        }
+-        page.addView(Environment.isExternalStorageManager()
+-                ? button("Move games into the PocketNative folder", v -> {
+-                    if (gameProcess() != 0 || busyBuilding()) {
+-                        Toast.makeText(this, gameProcess() != 0 ? "Close the game first, its saves move too" : "Wait for the build to finish", Toast.LENGTH_LONG).show();
+-                    } else {
+-                        inBackground("Moving", this::moveGames);
+-                    }
+-                })
+-                : button("Keep games in a PocketNative folder", v -> new AlertDialog.Builder(this).setTitle("A PocketNative folder")
+-                        .setMessage("Games and their saves go in a PocketNative folder on your storage, where a file manager can reach them. Android asks you to let Pocket Native manage all files for that.")
+-                        .setPositiveButton("Continue", (dialog, which) -> {
+-                            askedForFiles = true;
+-                            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+-                        })
+-                        .setNegativeButton("Cancel", null).show()), across());
+-        page.addView(help("Games and their saves in a PocketNative folder on your storage, where a file manager can reach them."));
++        page.addView(help(getString(R.string.pocket_kept)));
+         page.addView(button("Copy game logs to Downloads", v -> copyLogs()), across());
+         page.addView(help("The last played game's logs, as pocket-native-logs.txt, to send with a report."));
+     }
+ 
+     private void about(LinearLayout page) {
+-        TextView name = text("Pocket Native " + version(), 17, Color.WHITE);
+-        name.setPadding(dp(16), dp(16), dp(16), 0);
+-        page.addView(name);
+-        if (updateOut != null) {
+-            page.addView(help("Pocket Native " + updateOut + " is out."));
+-            Button update = button("Update", v -> update());
+-            update.setBackground(highlight(BLUE, LIGHT_BLUE));
+-            page.addView(update, across());
+-        } else {
+-            page.addView(button("Look for an update", v -> update()), across());
++        page.addView(help(getString(R.string.pocket_credits, version())));
++        try (InputStream in = getAssets().open("pocket/LICENSE")) {
++            byte[] bytes = new byte[1 << 16];
++            int size = 0, read;
++            while (size < bytes.length && (read = in.read(bytes, size, bytes.length - size)) > 0) {
++                size += read;
++            }
++            page.addView(help(new String(bytes, 0, size, StandardCharsets.UTF_8)));
++        } catch (IOException ignored) {
++            // a build without the engine
+         }
+-        page.addView(help("Downloads the newest release from GitHub and installs it, after asking. Your games and saves stay."));
+     }
+ 
+     // ---- the pages' parts

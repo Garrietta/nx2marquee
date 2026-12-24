@@ -4,7 +4,8 @@
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # Called from native code, by name: the game page and its host (nxnative/dm/android), the file helper the host loads, the
-# built-in player and its runner (android/libretrodroid), the Switch engine Marquee carries (peanuts) with SDL's Java side.
+# built-in player and its runner (android/libretrodroid), the engines Marquee carries: Switch (peanuts) and 3DS (pocket), with SDL's
+# Java side.
 # .github/scripts/native_names.py looks for every such name in the finished build.
 -keep class com.nx.android.game.** { *; }
 -keep class com.nx.android.feature.player.** { *; }
@@ -12,6 +13,7 @@
 -keep class com.swordfish.libretrodroid.** { *; }
 -keep class dev.nxnative.** { *; }
 -keep class dev.peanuts.** { *; }
+-keep class io.github.pocketnative.** { *; }
 -keep class org.libsdl.** { *; }
 -keepclasseswithmembers,includedescriptorclasses class * { native <methods>; }
 

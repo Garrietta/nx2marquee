@@ -2,7 +2,6 @@ package com.nx.android.data.recomp
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,15 +56,13 @@ class RecompBuilds @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val prefs: PrefsStore,
     private val marqueeFirmware: FirmwareRepository,
-) {
+) : BuildQueue {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** The queue, first to last. */
-    var builds by mutableStateOf<List<RecompBuild>>(emptyList())
+    override var builds by mutableStateOf<List<RecompBuild>>(emptyList())
         private set
 
-    /** Why nothing goes on right now, in the engine's words ("" when nothing holds the queue). */
-    var waitsFor by mutableStateOf("")
+    override var waitsFor by mutableStateOf("")
         private set
 
     /** The title IDs that are built: Play starts them. */
@@ -82,10 +79,6 @@ class RecompBuilds @Inject constructor(
         private set
     var refusedSeq by mutableIntStateOf(0)
         private set
-
-    val running: RecompBuild? by derivedStateOf { builds.firstOrNull { it.state == RecompState.RUNNING } }
-    val waiting: List<RecompBuild> by derivedStateOf { builds.filter { it.state == RecompState.WAITING } }
-    val stopped: List<RecompBuild> by derivedStateOf { builds.filter { it.state == RecompState.STOPPED } }
 
     private var started = false
 
@@ -154,11 +147,11 @@ class RecompBuilds @Inject constructor(
     }
 
     /** A stopped build again: with the player's yes when the engine had asked. */
-    fun again(build: RecompBuild) = whenSet(build.titleId, build.name) {
+    override fun again(build: RecompBuild) = whenSet(build.titleId, build.name) {
         PeanutsEmbed.again(ctx, build.id, build.fix == RecompFix.ANYWAY, ::refuse)
     }
 
-    fun cancel(build: RecompBuild) {
+    override fun cancel(build: RecompBuild) {
         if (build.state == RecompState.RUNNING) PeanutsEmbed.cancel(ctx) else PeanutsEmbed.remove(ctx, build.id)
     }
 

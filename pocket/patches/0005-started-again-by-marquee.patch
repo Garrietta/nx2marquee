@@ -1,0 +1,37 @@
+diff --git a/io/github/pocketnative/Game.java b/io/github/pocketnative/Game.java
+--- a/io/github/pocketnative/Game.java
++++ b/io/github/pocketnative/Game.java
+@@ -180,8 +180,8 @@ public final class Game extends NativeActivity {
+                 // Reset: the launcher starts the game again once this
+                 // process has ended
+                 if (code == 3) {
+-                    startActivity(new Intent("io.github.pocketnative.PLAY").setClass(Game.this, Launcher.class)
+-                            .putExtra("game", getIntent().getStringExtra("game")).putExtra("root", getIntent().getStringExtra("root")).putExtra("again", true));
++                    startActivity(new Intent(Game.this, Start.class).putExtra("game", getIntent().getStringExtra("game"))
++                            .putExtra(Start.AGAIN, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                 }
+                 // Download Play: the child it joined for, named in its folder's next
+                 File folder = new File(getIntent().getStringExtra("game")), next = new File(folder, "next");
+@@ -189,8 +189,8 @@ public final class Game extends NativeActivity {
+                     try {
+                         String child = new String(java.nio.file.Files.readAllBytes(next.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+                         next.delete();
+-                        startActivity(new Intent("io.github.pocketnative.PLAY").setClass(Game.this, Launcher.class)
+-                                .putExtra("game", new File(folder, child).getPath()).putExtra("root", getIntent().getStringExtra("root")).putExtra("again", true));
++                        startActivity(new Intent(Game.this, Start.class).putExtra("game", new File(folder, child).getPath())
++                                .putExtra(Start.AGAIN, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                     } catch (java.io.IOException ignored) {
+                         // no child to start, back to the list
+                     }
+diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launcher.java
+--- a/io/github/pocketnative/Launcher.java
++++ b/io/github/pocketnative/Launcher.java
+@@ -275,7 +275,7 @@ public final class Launcher extends Activity {
+     /** a game's shortcut, its icon and name, for the home screen. */
+     private ShortcutInfo shortcut(File folder) {
+         Bitmap icon = BitmapFactory.decodeFile(new File(folder, "icon.png").getPath());
+-        Intent intent = new Intent(PLAY_GAME).setClass(this, Launcher.class).putExtra("game", folder.getAbsolutePath());
++        Intent intent = new Intent(PLAY_GAME).setClass(this, Start.class).putExtra("game", folder.getAbsolutePath());
+         ShortcutInfo.Builder builder = new ShortcutInfo.Builder(this, folder.getName()).setShortLabel(name(folder)).setIntent(intent);
+         if (icon != null) {
+             builder.setIcon(Icon.createWithBitmap(Bitmap.createScaledBitmap(icon, 192, 192, false)));

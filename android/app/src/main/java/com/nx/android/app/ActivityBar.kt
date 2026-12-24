@@ -41,7 +41,7 @@ import java.io.File
 internal fun ActivityBar(
     port: PortState,
     reading: Boolean,
-    recomp: RecompBuild?,
+    recomp: () -> RecompBuild?,
     transfers: GameDownloads,
     openBuilds: () -> Unit,
     openDownloads: () -> Unit,
@@ -55,7 +55,7 @@ internal fun ActivityBar(
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = if (layout.short) 4.dp else 8.dp)) {
         Column(Modifier.fillMaxWidth()) {
-        recomp?.let { RecompLine(it, onClick = openBuilds) }
+        recomp()?.let { RecompLine(it, onClick = openBuilds) }
         if (port.running || reading) Column(
             Modifier
                 .fillMaxWidth()

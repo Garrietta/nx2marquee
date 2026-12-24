@@ -25,3 +25,5 @@ include(":app")
 include(":libretrodroid")
 // The Peanuts Native engine (peanuts/README.md): its release's Java and resources, its compiled engine from the release APK
 include(":peanuts")
+// The Pocket Native engine for 3DS games (pocket/README.md): its release's Java, its compiled engine from the release APK
+include(":pocket")

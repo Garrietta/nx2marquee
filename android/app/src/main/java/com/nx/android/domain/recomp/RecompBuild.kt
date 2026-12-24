@@ -8,7 +8,17 @@ import com.nx.android.domain.discover.SwitchTitles
 /** A game the Switch engine (Peanuts Native, peanuts/README.md) can recompile; [early]: its table calls it a bring-up. */
 data class RecompTitle(val titleId: String, val name: String, val early: Boolean = false)
 
-enum class RecompState { WAITING, RUNNING, STOPPED, READY }
+/** In the order the pages list them. */
+enum class RecompState { RUNNING, WAITING, STOPPED, READY }
+
+/** The engines in the app that build a game on the phone, each with its own queue. */
+enum class RecompEngine {
+    /** Peanuts Native (peanuts/README.md). */
+    SWITCH,
+
+    /** Pocket Native (pocket/README.md). */
+    N3DS,
+}
 
 /** What the player can do about a build that stopped. */
 enum class RecompFix {
@@ -18,17 +28,21 @@ enum class RecompFix {
     /** The engine asked first (another version of the game, files it did not find): start it again with the player's yes. */
     ANYWAY,
 
+    /** The dump is locked: it opens with the console's own keys. */
+    KEYS,
+
     /** Only another file helps. */
     OTHER_FILE,
 }
 
 /**
- * One game in the Switch engine's build queue.
+ * One game in an engine's build queue.
  *
  * @property percent of the whole build, while it runs
  * @property step the step it is in (0 import, 1 code, 2 finding shaders, 3 making shaders, 4 packing, 5 companion), -1 when not known
  * @property leftMs the time the engine reckons is left, -1 when it does not know yet
- * @property code why it stopped, in the engine's own word (dev.peanuts.build.BuildListener); [message] its sentence
+ * @property code why it stopped, in the engine's own word (dev.peanuts.build.BuildListener, io.github.pocketnative.PocketJob); [message] its sentence
+ * @property file the game's file, where the queue is told of a game by its file
  */
 data class RecompBuild(
     val id: Int,
@@ -41,11 +55,15 @@ data class RecompBuild(
     val leftMs: Long = -1,
     val code: String = "",
     val message: String = "",
+    val engine: RecompEngine = RecompEngine.SWITCH,
+    val file: String = "",
 ) {
     val fix: RecompFix
         get() = when (code) {
             "wrong_version", "addon_missing" -> RecompFix.ANYWAY
+            "keys" -> RecompFix.KEYS
             "file_missing", "invalid_dump", "file_damaged", "version_unplayable" -> RecompFix.OTHER_FILE
+            "file", "update", "gone", "phone" -> RecompFix.OTHER_FILE
             else -> RecompFix.AGAIN
         }
 

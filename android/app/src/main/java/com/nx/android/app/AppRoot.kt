@@ -133,6 +133,7 @@ private fun Main(parts: AppParts, covers: Covers, look: AppLook, themeMode: Swit
         GamesOverlays(
             viewModel = games, onPortFile = { shell.build(it) }, onOpenOnDiscover = { shell.showInShop(it) }, onLaunched = { shell.launches++ },
             onOpenSources = { shell.settings(com.nx.android.feature.settings.SettingsSection.SOURCES) },
+            onPick = { covers.pick(it) },
         )
         // (a dialog is a window of its own: it would cover the file picker it opens)
         if (covers.isEmpty) RecompAskDialog(shop.recomp) { covers.pick(it) }

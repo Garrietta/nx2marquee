@@ -58,6 +58,8 @@ class GamesViewModel @Inject constructor(
     val downloads: GameDownloads,
     private val portApps: PortApps,
     val recomp: com.nx.android.data.recomp.RecompBuilds,
+    /** The 3DS games built in the app. */
+    val pocket: com.nx.android.data.recomp.PocketBuilds,
     private val scans: com.nx.android.data.catalog.BoxScans,
     val looks: com.nx.android.data.look.BoxLooks,
     private val prefs: PrefsStore,
@@ -210,10 +212,23 @@ class GamesViewModel @Inject constructor(
     /** One game's cover and info, asked again. */
     fun fetchAgain(item: GameItem) = art.fetchNow(artRequest(item))
 
-    /** Play: a ROM to its emulator, an app or a port opened. Finding the way to an emulator reads files: it is done off the main thread. */
+    /** The page of the library's game that a build in the queue is of. */
+    fun showBuild(build: com.nx.android.domain.recomp.RecompBuild) {
+        // a game built again is built from the engine's own link to the player's file
+        val path = build.file.takeIf { f -> items.any { it is GameItem.Rom && it.rom.path == f } } ?: pocket.built[build.titleId]?.from ?: return
+        group = ALL
+        query = ""
+        selectedKey = "rom:$path"
+    }
+
+    /**
+     * Play: a ROM as the native build there is of it, else in its emulator; an app or a port opened. Finding the way to an emulator
+     * reads files: it is done off the main thread.
+     */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {
         when (item) {
             is GameItem.Rom -> viewModelScope.launch {
+                if (pocket.play(item.rom.path)) return@launch
                 val result = withContext(Dispatchers.IO) { emulators.launch(item.rom, item.title) }
                 say(words(result))
             }
@@ -229,6 +244,7 @@ class GamesViewModel @Inject constructor(
         apps.refresh()
         emulators.refresh()
         games.refreshEngine()
+        pocket.refresh()
         // the ROM folders, read again quietly (at most every two minutes): new games join, deleted ones go
         roms.refresh()
     }
@@ -244,6 +260,7 @@ class GamesViewModel @Inject constructor(
     // and the app closed as it opened.
     init {
         games.start()
+        pocket.start()
         // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
         viewModelScope.launch {
             snapshotFlow { art.ready && items.isNotEmpty() }.first { it }

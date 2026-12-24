@@ -48,6 +48,7 @@ internal fun PageOf(route: Route, shell: Shell, active: Boolean, typing: Boolean
                 agentVisible = false,
                 discover = shell.shop,
                 onOpenDiscoverGame = { shell.showInShop(it) },
+                onOpenBuild = { shell.showBuild(it) },
             )
         }
         Route.Community -> CommunityRoute(onGoBuilds = { nav.root(Route.Builds) })

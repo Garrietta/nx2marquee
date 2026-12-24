@@ -1,0 +1,156 @@
+diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
+--- a/io/github/pocketnative/Builder.java
++++ b/io/github/pocketnative/Builder.java
+@@ -86,6 +86,9 @@ public final class Builder extends Service {
+ 
+     @Override
+     public int onStartCommand(Intent intent, int flags, int startId) {
++        if (intent != null && intent.getBooleanExtra(PocketEmbed.QUEUE, false)) {
++            return marquee(startId);
++        }
+         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
+         if (busy || roms == null || roms.isEmpty()) {
+             return START_NOT_STICKY;
+@@ -201,6 +204,129 @@ public final class Builder extends Service {
+         if (receiver != null) {
+             receiver.send(code, data);
+         }
++        PocketJob now = job;
++        if (now != null && code == PROGRESS) {
++            now.progress(data.getInt("done"), data.getInt("of"), data.getString("note"));
++        }
++    }
++
++    // ---- Marquee's queue
++
++    /** the game of Marquee's queue being built, which hears how it goes. */
++    private volatile PocketJob job;
++    /** the newest start of the service, which its end answers. */
++    private int started;
++
++    /**
++     * builds what waits in Marquee's queue one after the other, the games added
++     * meanwhile too, each taken in as it is done, so that it plays even with
++     * Marquee closed.
++     */
++    private int marquee(int startId) {
++        synchronized (Builder.class) {
++            started = startId;
++            if (busy) {
++                return START_NOT_STICKY;
++            }
++            busy = true;
++        }
++        NotificationManager manager = getSystemService(NotificationManager.class);
++        manager.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.pocket_channel), NotificationManager.IMPORTANCE_LOW));
++        Intent marquee = getPackageManager().getLaunchIntentForPackage(getPackageName());
++        PendingIntent open = marquee == null ? null : PendingIntent.getActivity(this, SHOWN, marquee, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
++        shown = new Notification.Builder(this, CHANNEL)
++                .setSmallIcon(android.R.drawable.stat_sys_download)
++                .setContentTitle(getString(R.string.pocket_starting))
++                .setContentIntent(open)
++                .setOngoing(true)
++                .setShowWhen(true)
++                .setUsesChronometer(true)
++                .setOnlyAlertOnce(true);
++        startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
++        manager.cancel(SHOWN + 1);
++        PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketnative:build");
++        awake.acquire(24 * 60 * 60 * 1000L);
++        new Thread(() -> {
++            List<String> built = new ArrayList<>(), failed = new ArrayList<>();
++            PocketEmbed.prepare(this);
++            File root = PocketEmbed.root(this), games = Folders.games(root), record = new File(games, "build.log");
++            String[] verdict = (judge() + "\n\n").split("\n", -1);
++            count = 1;
++            while (true) {
++                PocketJob next;
++                synchronized (Builder.class) {
++                    next = PocketJob.next(this);
++                    if (next == null) {
++                        busy = false;
++                        break;
++                    }
++                }
++                job = next;
++                name = next.name;
++                int behind = PocketJob.waiting(this);
++                shown.setContentTitle(getString(R.string.pocket_building, name))
++                        .setSubText(behind == 0 ? null : getResources().getQuantityString(R.plurals.pocket_waiting, behind, behind));
++                try {
++                    log = new FileWriter(record);
++                    logged = 0;
++                } catch (IOException ignored) {
++                }
++                note("Marquee's 3DS build, Pocket Native " + Release.VERSION);
++                note("== " + name);
++                String error;
++                try {
++                    error = "blocked".equals(verdict[0]) && !next.anyway ? verdict[2] : null;
++                    if (error == null) {
++                        File tools = toolchain(), keys = PocketEmbed.keys(this);
++                        // a game built again from its own copy takes what playing it taught along
++                        boolean again = next.rom.getParentFile() != null && next.rom.getParentFile().equals(new File(root, Folders.ROMS));
++                        error = run(Uri.fromFile(next.rom), name, null, tools, keys.isFile() ? keys.getPath() : null,
++                                PocketEmbed.jobsAtOnce(Integer.parseInt(verdict[1])), again ? root : null, root);
++                    }
++                    if (error == null) {
++                        error = PocketEmbed.takeBuilt(this, next.rom);
++                    }
++                } catch (IOException | ErrnoException | RuntimeException thrown) {
++                    error = String.valueOf(thrown.getMessage() == null ? thrown : thrown.getMessage());
++                }
++                if (error != null) {
++                    note("== stopped: " + error);
++                }
++                try {
++                    if (log != null) {
++                        log.close();
++                        log = null;
++                    }
++                } catch (IOException ignored) {
++                }
++                PocketEmbed.keepLog(record);
++                (error == null ? built : failed).add(name);
++                job = null;
++                next.end(error);
++            }
++            if (awake.isHeld()) {
++                awake.release();
++            }
++            new android.os.Handler(getMainLooper()).post(() -> {
++                // the notification of how it went is one of its own, under a newer build's too
++                if (!built.isEmpty() || !failed.isEmpty()) {
++                    String title = built.size() == 1 ? getString(R.string.pocket_built_one, built.get(0))
++                            : getResources().getQuantityString(R.plurals.pocket_built, built.size(), built.size());
++                    String words = failed.isEmpty() ? null : getString(R.string.pocket_failed, String.join(", ", failed));
++                    Notification.Builder done = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
++                            .setContentIntent(open).setAutoCancel(true).setContentTitle(built.isEmpty() ? words : title);
++                    if (!built.isEmpty() && words != null) {
++                        done.setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
++                    }
++                    manager.notify(SHOWN + 1, done.build());
++                }
++                if (!busy) {
++                    stopForeground(STOP_FOREGROUND_REMOVE);
++                    stopSelf(started);
++                }
++            });
++        }, "marquee").start();
++        return START_NOT_STICKY;
+     }
+ 
+     /** a game built onto a root, a game built again from home, the root it is on. */
+@@ -550,6 +676,12 @@ public final class Builder extends Service {
+ 
+     /** a file the build needs, the system font and the Mii placeholder; null when it can't be had. */
+     byte[] fetch(String url) {
++        // nothing over plain http, which leaves out Nintendo's own servers: the kit asks them for the
++        // console's Mii parts when it has the keys, and takes a free placeholder without
++        if (!url.startsWith("https://")) {
++            note("left out " + url);
++            return null;
++        }
+         try {
+             HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+             connection.setConnectTimeout(30000);

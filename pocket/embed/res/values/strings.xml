@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- nx2marquee's own words around the Pocket Native engine (pocket/README.md): its build notification and its start -->
+<resources>
+    <string name="pocket_channel">3DS builds</string>
+    <string name="pocket_starting">Getting ready to build</string>
+    <string name="pocket_building">Building %1$s</string>
+    <plurals name="pocket_waiting">
+        <item quantity="one">%1$d more game waits</item>
+        <item quantity="other">%1$d more games wait</item>
+    </plurals>
+    <string name="pocket_built_one">%1$s is ready to play</string>
+    <plurals name="pocket_built">
+        <item quantity="one">%1$d game is ready to play</item>
+        <item quantity="other">%1$d games are ready to play</item>
+    </plurals>
+    <string name="pocket_failed">Not built: %1$s. Marquee says why on the builds page.</string>
+    <string name="pocket_gone">That game is not here any more</string>
+    <string name="pocket_other_runs">%1$s is still running</string>
+    <string name="pocket_other_runs_note">Starting this game ends it. What you have not saved in it is lost.</string>
+    <string name="pocket_end_it">End it and play</string>
+    <string name="pocket_another_game">Another 3DS game</string>
+    <string name="pocket_pages">3DS engine</string>
+    <string name="pocket_kept">Marquee keeps the games it builds. Their saves, mods, cheats and texture packs are in Marquee/3DS on your storage, where a file manager can reach them.</string>
+    <string name="pocket_credits">Pocket Native %1$s by whovian, built on zakuro by fearkov, inside Marquee.\n\nMultiplayer code from Pocket Native by whovian (https://github.com/whovian64/pocket-native)</string>
+</resources>

@@ -115,7 +115,8 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
                 onOpenSettings: () -> Unit = {}, onManageBuildCores: () -> Unit = {},
                 agentVisible: Boolean = true,
                 discover: DiscoverViewModel? = null,
-                onOpenDiscoverGame: (String) -> Unit = {}) {
+                onOpenDiscoverGame: (String) -> Unit = {},
+                onOpenBuild: (com.nx.android.domain.recomp.RecompBuild) -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = LocalAppLocale.current
     LaunchedEffect(uiState.running) { if (uiState.running) viewModel.buildStarted() }
@@ -137,7 +138,7 @@ fun BuildsRoute(viewModel: BuildsViewModel, keys: String, envReady: Boolean,
         onManageBuildCores = onManageBuildCores, agentVisible = agentVisible,
         // the games the player can port now, from their sources: right under "pick a file"
         recomp = discover?.let { d ->
-            @Composable { com.nx.android.feature.recomp.RecompSection(d.recomp, onOpenGame = onOpenDiscoverGame) }
+            @Composable { com.nx.android.feature.recomp.RecompSection(d.queues, onOpen = onOpenBuild) }
         },
         onPicked = { file -> discover?.buildPicked(file) { viewModel.setTarget(it) } ?: viewModel.setTarget(file) },
         suggestions = discover?.let { d ->

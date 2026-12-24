@@ -106,6 +106,8 @@ class DiscoverViewModel @Inject constructor(
     private val eshop: EshopCatalog,
     /** The Switch engine's builds (Peanuts Native, inside Marquee). */
     val recomp: RecompBuilds,
+    /** Every engine's builds, for the pages that show what is being built. */
+    val queues: com.nx.android.data.recomp.BuildQueues,
     private val scans: com.nx.android.data.catalog.BoxScans,
     val looks: com.nx.android.data.look.BoxLooks,
 ) : ViewModel() {

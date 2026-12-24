@@ -204,6 +204,7 @@ fun GamesOverlays(
     onOpenOnDiscover: (String) -> Unit,
     onLaunched: () -> Unit,
     onOpenSources: () -> Unit = {},
+    onPick: ((com.nx.android.feature.filepicker.PickerRequest) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val layout = LocalWindowLayout.current
@@ -218,6 +219,7 @@ fun GamesOverlays(
             GameSheet(
                 viewModel, item, onPortFile, onOpenOnDiscover,
                 onClose = { viewModel.selectedKey = null },
+                onPick = onPick,
                 panel = Modifier.animateEnterExit(
                     enter = if (layout.fullWidthSheets) slideInVertically(panelSpring) { it } else slideInHorizontally(panelSpring) { it },
                     exit = if (layout.fullWidthSheets) slideOutVertically(tween(220, easing = FastOutLinearInEasing)) { it }
@@ -406,6 +408,7 @@ private fun GameSheet(
     onPortFile: (File) -> Unit,
     onOpenOnDiscover: (String) -> Unit,
     onClose: () -> Unit,
+    onPick: ((com.nx.android.feature.filepicker.PickerRequest) -> Unit)? = null,
     panel: Modifier = Modifier,
 ) {
     val layout = LocalWindowLayout.current
@@ -456,7 +459,11 @@ private fun GameSheet(
                     }
                     if (item is GameItem.Ported) QuietButton(stringResource(R.string.games_on_discover), { onOpenOnDiscover("port:${item.game.key}"); onClose() })
                 }
-                if (item is GameItem.Rom) EmulatorLine(viewModel, item)
+                if (item is GameItem.Rom) {
+                    val n3ds = item.rom.systemId == "3ds"
+                    if (!n3ds || !com.nx.android.feature.recomp.playsBuilt(viewModel.pocket, item.rom.path)) EmulatorLine(viewModel, item)
+                    if (n3ds) com.nx.android.feature.recomp.PocketCard(viewModel.pocket, item.rom.path, item.title, onPick)
+                }
                 info?.synopsis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     QuietButton(stringResource(R.string.poster_change), { viewModel.posterKey = item.key })

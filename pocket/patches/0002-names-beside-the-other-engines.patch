@@ -1,0 +1,41 @@
+diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
+--- a/io/github/pocketnative/Builder.java
++++ b/io/github/pocketnative/Builder.java
+@@ -58,8 +58,8 @@ public final class Builder extends Service {
+     static final String LLVM = "18.1.8";
+     /** the archive's SHA-256, it being a program the app runs, packed in the app. */
+     private static final String LLVM_SHA256 = "4231acf7da2a290502cf2296f16fb27bb45531be0f692c9a91536a595b6b0116";
+-    private static final String CHANNEL = "build";
+-    private static final int SHOWN = 1;
++    private static final String CHANNEL = "pocket-build";
++    private static final int SHOWN = 0x3D5;
+     private static final long LOG_LIMIT = 4 << 20;
+ 
+     private static volatile boolean busy;
+diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launcher.java
+--- a/io/github/pocketnative/Launcher.java
++++ b/io/github/pocketnative/Launcher.java
+@@ -821,13 +821,7 @@ public final class Launcher extends Activity {
+ 
+     /** the game process's id, 0 when none runs. */
+     private int gameProcess() {
+-        String process = getPackageName() + ":game";
+-        for (ActivityManager.RunningAppProcessInfo info : getSystemService(ActivityManager.class).getRunningAppProcesses()) {
+-            if (process.equals(info.processName)) {
+-                return info.pid;
+-            }
+-        }
+-        return 0;
++        return PocketEmbed.process(this, PocketEmbed.GAME);
+     }
+ 
+     /**
+@@ -2399,7 +2393,7 @@ public final class Launcher extends Activity {
+         ActivityManager manager = getSystemService(ActivityManager.class);
+         for (ActivityManager.RunningAppProcessInfo process : manager.getRunningAppProcesses()) {
+             // a process left cached after a build isn't building
+-            if (process.processName.endsWith(":builder") && process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) {
++            if (process.processName.endsWith(PocketEmbed.BUILDER) && process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) {
+                 return true;
+             }
+         }

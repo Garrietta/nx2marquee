@@ -213,6 +213,8 @@ android {
         implementation(project(":libretrodroid"))
         // The Peanuts Native engine: a second way to build and play Switch games (peanuts/README.md)
         implementation(project(":peanuts"))
+        // The Pocket Native engine: 3DS games built on the phone and played without an emulator (pocket/README.md)
+        implementation(project(":pocket"))
         implementation(platform("androidx.compose:compose-bom:2026.09.00"))
         implementation("androidx.compose.ui:ui")
         implementation("androidx.compose.ui:ui-tooling-preview")

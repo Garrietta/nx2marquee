@@ -1,0 +1,156 @@
+# v0.7.2: the games of docs/compatibility.md: name, status, title IDs known, notes
+1001 Spikes	Plays well	000400000008FE00	60 fps at full speed
+2048	Plays well		30 fps, 60 with the frame cap at 60. If one of its two pictures flickers or goes black, turn Skip right eye off
+6180 the Moon	Slow	000400000F70A500	Mostly over 25 fps, dipping to 15 to 20. The level select runs at 10 fps with choppy sound. The bottom screen sometimes disappears for a moment
+80's Overdrive	Plays well		Full speed
+Ace Combat: Assault Horizon Legacy	Slow		About 8 fps
+Adventure Time: Explore the Dungeon Because I DON'T KNOW!	Plays well		30 fps at full speed. European release
+Aero Porter	Plays well	00040000000BC000	60 fps with the frame cap at 60. The opening video runs at about 15 fps
+Alien on the Run	Playable		Low 20s fps. If things look wrong, turn Speed hacks off
+Andro Dunos II	Plays well		Full speed. European release
+The Angry Video Game Nerd Adventures	Plays well		30 fps
+Animal Crossing: New Leaf	Playable	0004000000086300	30 fps on the RG DS and on an H700. The first visit to town stutters while its shaders build. On a Mali-G31 handheld things may stop drawing after a long session
+Apollo Justice: Ace Attorney	Playable	00040000001BD200	About 30 fps, the intro videos too. Some screen transitions flash white
+Art of Balance TOUCH!	Slow		10 to 15 fps, with choppy sound
+Attack of the Friday Monsters! A Tokyo Tale	Plays well		60 fps. The opening video runs at about 15 fps. With Hide scenery out of view on, a train in the distance pops in and out
+Azure Striker Gunvolt: Striker Pack	Plays well	00040000001A5600	Full speed
+Banana Bliss: Jungle Puzzles	Plays well		Full speed
+The Battle Cats POP!	Plays well		Full speed
+Ben 10: Omniverse 2	Slow		Runs slowly, and textures flicker all the time
+Beyond the Labyrinth	Plays well	0004000000065C00	30 fps at full speed. Japanese release
+Blaster Master Zero	Plays well	00040000001BD000	Full speed
+Bloodstained: Curse of the Moon	Slow		12 fps, with choppy sound
+BoxBoxBoy!	Plays well	000400000018EE00	Full speed
+BoxBoy!	Plays well		Full speed
+Bravely Default	Playable	00040000000FC500	RK3326 handheld: full speed. RG CubeXX: 96% speed, about 10 fps. The intro videos run at about 6 fps on an H700
+Bravely Second: End Layer	Plays well	000400000017BA00	60 fps at full speed
+Bye-Bye BoxBoy!	Plays well	00040000001B5300	Full speed
+Captain Toad: Treasure Tracker	Slow	00040000001CB100	10 to 15 fps
+Castlevania: Lords of Shadow – Mirror of Fate	Playable	0004000000096600	RG CubeXX: about 24 fps at full speed. H700: about 80% speed
+Cave Story 3D	Playable	000400000004A100	Slows down in the first town. Some flicker in the flower area
+Chicken Wiggle	Broken		Full speed, but only the backgrounds draw: the main character and most of the game are missing
+Club Nintendo Picross Plus	Plays well		60 fps at full speed. Japanese release
+Club Nintendo Picross	Plays well	00040000000BB500	30 fps at full speed
+Color Zen	Plays well	0004000000116D00	30 fps at full speed
+Corpse Party	Playable		Full speed. The opening video runs at 8 to 9 fps with choppy sound
+Crashmo	Plays well		60 fps
+Crazy Construction	Plays well	00040000000CEE00	30 fps at full speed
+Crimson Shroud	Playable		55 fps and up. The opening video and the menu run at 25 to 26 fps
+Crush 3D	Plays well	0004000000037100	30 fps at full speed
+Culdcept Revolt	Plays well	00040000001BEC00	About 28 fps at full speed
+Cursed Castilla	Plays well	00040000001BF000	55 to 60 fps
+Dead or Alive: Dimensions	Slow	0004000000034F00	About 80% speed, 15 fps
+Detective Pikachu	Playable	00040000001C1E00	About 15 fps at full speed
+Digimon World Re:Digitize Decode	Plays well	00040000000AFC00	30 fps at full speed. Japanese release
+Disney Art Academy	Plays well	0004000000161700	About 30 fps at full speed
+Donkey Kong Country Returns 3D	Playable	00040000000CCE00	RG CubeXX: 20 to 30 fps at full speed. H700: full speed, a little choppy, with small glitches now and then. RK3326 handheld: about 6 fps
+DOOORS	Plays well		30 fps at full speed
+DopaMix	Plays well	000400000005DC00	About 28 fps at full speed. Japanese release
+Dragon Ball Fusions	Plays well	00040000001AA900	30 fps at full speed
+Dragon Ball Z: Extreme Butoden	Plays well		About 95% speed
+Dragon Fantasy: The Black Tome of Ice	Plays well	0004000000163E00	60 fps, battles included, with Real-time GPU on
+Dragon Quest Heroes: Rocket Slime 3	Broken	000400000005C300	About 5 fps, then it crashes. Japanese release
+Dragon Quest Monsters: Joker 3	Playable	000400000016AD00	About 30 fps. The opening videos run at 20 to 30 fps
+Dragon Quest Monsters: Terry's Wonderland 3D	Plays well	0004000000074600	30 fps at full speed. Japanese release
+Dragon Quest VII: Fragments of the Forgotten Past	Playable	000400000018EF00	RG CubeXX: about 24 fps at full speed. RK3326 handheld: about 20 fps, with dips
+Dragon Quest VIII: Journey of the Cursed King	Playable	000400000018F100	RG CubeXX: 30 fps at full speed. RK3326 handheld: about 90% speed, 30 fps with dips
+E.X. Troopers	Plays well	0004000000053700	About 25 fps, close to full speed. Japanese release
+escapeVektor	Playable		About 85% speed
+Etrian Mystery Dungeon	Plays well		About 25 fps at full speed
+Etrian Odyssey 2 Untold: The Fafnir Knight	Plays well		30 fps at full speed
+Etrian Odyssey Untold	Playable		RG DS: 60 fps at full speed. RG CubeXX: about 30 fps at full speed. Menus, portraits and some text flicker every few seconds
+Etrian Odyssey V: Beyond the Myth	Plays well		About 36 fps at full speed
+Ever Oasis	Plays well	00040000001A4800	30 fps at full speed
+FabStyle	Plays well	0004000000071D00	30 fps at full speed. Japanese release
+Fantasy Life	Playable		RG DS: full speed. RG CubeXX: 60 fps indoors, about 30 outdoors. The colours to pick from in the character maker show as white squares. If you see other glitches, turn Speed hacks off
+Final Fantasy Explorers	Plays well		Full speed
+Fire Emblem Echoes: Shadows of Valentia	Slow		The opening video runs at about 10 fps and the title screen at about 5, both with choppy sound
+Fire Emblem Fates	Slow		Battles and cutscenes run at 10 to 15 fps, the opening video at about 14 and the character maker at about 8. From chapter 2 most character sprites on the map show as grey boxes. Turn Speed hacks off, or the menus flicker. It doesn't start with Most compatible on. US Special Edition
+Fire Emblem: Awakening	Playable		H700: about 25 fps, close to full speed. RG DS: about 77% speed. If it stutters, turn Frame skip off in the advanced settings
+Fluidity: Spin Cycle	Playable		Close to 60 fps. The videos run at about 14 fps, with small sound skips. Tilting is L2 and the right stick
+Fractured Soul	Broken		Stays on "Accessing save game data..."
+Futuridium EP Deluxe	Slow		About 15 fps, with choppy sound
+Go! Go! Kokopolo 3D: Space Recipe for Disaster	Plays well		60 fps
+Go! Go! Kokopolo: Harmonious Forest Revenge	Broken		A black screen with sound
+Gotta Protectors	Plays well		60 fps. When it asks you to blow into the microphone, START skips it
+Gunman Clive 2	Plays well		60 fps
+Gunman Clive	Plays well		60 fps
+Gurumin 3D: A Monstrous Adventure	Plays well		60 fps indoors and about 30 in town, so a frame cap of 30 suits it. The opening video runs at 14 to 15 fps. Faint rectangles in the background here and there
+Hatsune Miku: Project Mirai DX	Plays well		30 fps at full speed
+Hyrule Warriors Legends	Starts		Gets through its opening on a PC, not tried on a handheld. It's heavy on the CPU, so expect it to be slow
+Ikachan	Plays well		Full speed
+Inazuma Eleven 3: Team Ogre Attacks!	Playable		16 to 18 fps. European release with an undub patch
+Kid Icarus: Uprising	Starts		Gets into the first chapter on a PC, not measured on a handheld
+Kingdom Hearts 3D: Dream Drop Distance	Slow		H700: about 75% speed, dropping to a fifth in places. R36S sim: about 60% speed
+Kirby Battle Royale	Plays well		R36S sim: 30 fps at full speed
+Kirby's Blowout Blast	Plays well		Full speed
+Kirby's Extra Epic Yarn	Playable		Cutscenes up to 30 fps, levels around 12. Backgrounds can glitch, flash or go black while the camera moves
+Kirby: Planet Robobot	Slow		Low 20s fps on an H700
+Kirby: Triple Deluxe	Playable		Some slowdowns and texture glitches on an H700
+The Legend of Zelda: A Link Between Worlds	Playable	00040000000EC300	RG DS: about 40 fps, with glitches during transitions. H700: good speed with Frame skip at 2, grass popping in and out. Some effects glitch. If it runs slower than it should, turn Compressed alpha textures off in the advanced settings
+The Legend of Zelda: Majora's Mask 3D	Plays well		About 36 fps at full speed
+The Legend of Zelda: Ocarina of Time 3D	Playable	0004000000033400,0004000000033500,0004000000033600,000400000008F800,000400000008F900	RG DS: 60 fps at full speed. R36S sim: full speed in Link's house, about half in the Kokiri Forest fly-in. The bottom screen's menu slips out of place for a second or two when Link gets a new item
+LEGO City Undercover: The Chase Begins	Plays well		Full speed
+Luigi's Mansion	Playable	00040000001D1900,00040000001D1A00	H700: full speed. RK3326 handheld and R36S sim: about 20 fps, with dips
+Luigi's Mansion: Dark Moon	Broken		3 to 4 fps on an H700 and on a Redmi 10 phone (Mali-G52). On the H700 nothing shows while the sound plays. Also called Luigi's Mansion 2
+Mario & Luigi: Bowser's Inside Story + Bowser Jr.'s Journey	Plays well	00040000001CA900,00040000001D1400,00040000001D1500	Full speed
+Mario & Luigi: Dream Team	Plays well		Full speed
+Mario & Luigi: Paper Jam	Plays well	0004000000132600,0004000000132700,0004000000132800,000400000018A100	Full speed
+Mario & Luigi: Superstar Saga + Bowser's Minions	Plays well	0004000000194B00,00040000001B8F00,00040000001B9000	Full speed
+Mario Kart 7	Playable	0004000000030700,0004000000030800	R36S: about 30 fps at full speed in races, dipping at the countdown. H700: full speed. The first race on each track stutters while its shaders build. Miis get their faces once you add the console's Mii parts, see START_HERE
+Mario Tennis Open	Plays well		Runs well
+Metroid Prime: Federation Force	Slow	000400000016E300	R36S sim: about 6 fps, held back by the GPU
+Metroid: Samus Returns	Playable	00040000001BB200	RK3326 handheld: about 86% speed, 21 fps. R36S: about 60% speed. The black frames between its intro pictures are the game's own fades
+Mighty Gunvolt Burst	Playable		About 80% speed
+Minecraft: New Nintendo 3DS Edition	Playable	000400000017CA00,000400000017FD00,00040000001B8700	R36S: full speed in a world, about 14 fps. Building new terrain is slower. A New 3DS title
+Mom Hid My Game!	Plays well		Full speed
+Monster Hunter 3 Ultimate	Playable	00040000000AE400	Slightly choppy on an H700
+Monster Hunter 4 Ultimate	Slow	0004000000126300	30 to 98% speed on an RX6H
+Monster Hunter Stories	Slow		About 80% speed, dipping to a third. Japanese release
+Mutant Mudds	Broken		Crashes before the menu on an H700. On another handheld it gets in, but the character, enemies and shots don't draw
+My Hero Academia: Battle for All	Slow		R36S sim: about 15 fps. Japanese release
+Naruto Powerful Shippuden	Plays well		30 fps at full speed
+New Super Mario Bros. 2	Plays well	000400000007AE00	Trimui Brick: 30 fps at full speed. RX6H: close to full speed
+Nintendogs + Cats	Slow		The intro runs at about 2 fps
+One Piece: Romance Dawn	Playable		Graphics glitch in some areas
+One Piece: Unlimited Cruise SP	Playable		30 to 50 fps depending on the area, sometimes under 20. Characters flicker now and then
+Paper Mario: Sticker Star	Starts		Gets through its opening on a PC, not tried on a handheld. It's heavy on the CPU, so expect it to be slow
+PICROSS e9	Plays well		60 fps at full speed. Japanese release
+Pokémon Emerald 3DS (homebrew)	Slow		About 56% speed. Saving and loading work. Tried with v0.5.0 (English) of the homebrew
+Pokémon Omega Ruby	Plays well	000400000011C400	R36S: close to 30 fps in towns, routes and battles. RG DS (ROCKNIX): 98% speed. Mali-G68 phone: about 60 fps at full speed. Options for the outlines, battle shading and the battle menu are under This game
+Pokémon Alpha Sapphire	Plays well	000400000011C500	R36S: close to 30 fps in towns, routes and battles. RG DS (ROCKNIX): 98% speed. Mali-G68 phone: about 60 fps at full speed. Options for the outlines, battle shading and the battle menu are under This game
+Pokémon Sun	Playable	0004000000164800	RG DS (Panfrost): 30 fps at full speed (Sun). R36S sim: 25 to 29 fps on Route 1 and in Iki Town (Moon). Keep Generic lighting off, as it is by default: with it on, Moon runs at a fifth of its speed on the R36S
+Pokémon Moon	Playable	0004000000175E00	RG DS (Panfrost): 30 fps at full speed (Sun). R36S sim: 25 to 29 fps on Route 1 and in Iki Town (Moon). Keep Generic lighting off, as it is by default: with it on, Moon runs at a fifth of its speed on the R36S
+Pokémon Super Mystery Dungeon	Plays well		About 50 fps at full speed
+Pokémon Ultra Sun	Starts	00040000001B5000	Gets through the intro to the name entry on a PC, not played yet
+Pokémon Ultra Moon	Starts	00040000001B5100	Gets through the intro to the name entry on a PC, not played yet
+Pokémon X	Playable	0004000000055D00	R36S: 20 to 30 fps in towns. The intro is heavier, it runs better once you're in the game
+Pokémon Y	Playable	0004000000055E00	R36S: 20 to 30 fps in towns. The intro is heavier, it runs better once you're in the game
+Poochy & Yoshi's Woolly World	Playable		Some slowdowns
+Project X Zone 2	Playable		Close to full speed, with dips in busy scenes that Frame skip at 2 smooths out
+Project X Zone	Playable		Close to full speed with Frame skip at 3
+Pushmo	Plays well		30 fps at full speed
+Radiant Historia: Perfect Chronology	Playable		Text and some 3D pieces get black pops and shadows, and the bottom screen clips into the top. With Clears on the GPU off, only the text keeps its pops
+Rayman 3D	Plays well		Full speed
+Rayman Origins	Playable	0004000000057600,000400000005A500,0004000000084400	The intro stutters, and the picture holds for a second when changing characters or skins
+Resident Evil: Revelations	Starts	0004000000060200	Full speed in the opening on an RX6H. Plays into the first episode on a PC
+Resident Evil: The Mercenaries 3D	Broken		A black screen from the start, with Most compatible on too. The game runs at full speed, but nothing is drawn
+Shantae and the Pirate's Curse	Playable		Full speed with Frame skip on
+Shin Megami Tensei IV	Playable	00040000000E5C00	Slows down at times
+Shin Megami Tensei: Devil Summoner: Soul Hackers	Playable		About 20 fps at full speed
+Shin Megami Tensei: Strange Journey Redux	Playable	00040000001CD200	Slows down at times
+Sonic Generations	Slow		Very slow
+Sonic Lost World	Plays well		A steady frame rate once its shaders are built
+Star Fox 64 3D	Playable		RG DS: full speed
+Super Mario 3D Land	Plays well	0004000000054000	About full speed on an H700
+Super Monkey Ball 3D	Plays well		Full speed
+Super Smash Bros. for Nintendo 3DS	Playable	00040000000EDF00	RG CubeXX: 60 fps at full speed. H700: 96% speed. R36S clone: 25 to 30 fps. R36S: about 75% speed on a busy stage. RG DS (Android): frequent slowdowns
+Super Street Fighter IV: 3D Edition	Playable		RG CubeXX: about 24 fps at full speed. Mali-G57 handheld: 60 fps, with dips
+Tomodachi Life	Plays well		Full speed
+VectorRacing	Broken		Stops with an error from the game
+WRC: FIA World Rally Championship	Plays well		Full speed
+Xenoblade Chronicles 3D	Slow	000400000F700100	RK3326 handheld: about 15 fps, close to full speed with dips to half. A New 3DS title
+Yo-kai Watch 2: Fleshy Souls	Plays well		Full speed. European release
+Yo-kai Watch 2: Psychic Specters	Plays well		30 fps at full speed
+Yo-kai Watch	Playable		H700: about 23 fps at full speed (US release). On the European release the top screen stays black from the first dialogue (RG DS)
+Yoshi's New Island	Playable		For the parts where you tilt the console, hold L2 and use the right stick
