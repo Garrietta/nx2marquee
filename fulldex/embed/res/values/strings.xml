@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- nx2marquee's own words around the Fulldex program (fulldex/README.md) -->
+<resources>
+    <string name="fulldex_game">Fulldex</string>
+    <string name="fulldex_gone">That game is not here any more</string>
+    <string name="fulldex_cannot">Fulldex could not start this game. The emulator still can: change it on the game\'s page.</string>
+    <string name="fulldex_no_song_names">In Marquee this bar has no song names. Its buttons still work.</string>
+    <string name="fulldex_other_runs">%1$s is still running</string>
+    <string name="fulldex_other_runs_note">Starting this game ends it. What you have not saved in it is lost.</string>
+    <string name="fulldex_end_it">End it and play</string>
+</resources>

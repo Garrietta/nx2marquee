@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -105,12 +106,7 @@ internal fun progressWord(build: RecompBuild): String = listOfNotNull(
 fun RecompCard(recomp: RecompBuilds, titleId: String, request: RecompRequest?, onPorter: (() -> Unit)?) {
     val ctx = LocalContext.current
     val build = recomp.of(titleId)
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), shape).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    EngineCard {
         when {
             build != null -> BuildStatus(recomp, build, showName = false)
             recomp.isBuilt(titleId) -> {
@@ -142,6 +138,18 @@ private fun filesWord(request: RecompRequest): String = when {
     request.update != null -> stringResource(R.string.recomp_files_update)
     request.dlc.isNotEmpty() -> stringResource(R.string.recomp_files_dlc, request.dlc.size)
     else -> stringResource(R.string.recomp_files_base)
+}
+
+/** The frame of an engine's part of a game's page. */
+@Composable
+internal fun EngineCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
 }
 
 @Composable

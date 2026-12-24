@@ -1451,6 +1451,17 @@
     <string name="pocket_stop_gone">The game\'s file is not there any more.</string>
     <string name="pocket_stop_offline">A build fetches a free system font and could not reach it. Try again with the internet on.</string>
     <string name="pocket_stop_failed">%1$s\nThe whole log is in Marquee/Logs/3ds-build.log.</string>
+    <!-- the DS and GBA games Fulldex plays (fulldex/README.md) -->
+    <string name="fulldex_title">Made for one screen</string>
+    <string name="fulldex_title_gba">Made for a wide screen</string>
+    <string name="fulldex_plays">Play starts it in Fulldex: one wide picture, with the touch screen\'s buttons beside the action. Your save goes with you both ways.</string>
+    <string name="fulldex_plays_gba">Play starts it in Fulldex, across the whole wide screen. Your save goes with you both ways.</string>
+    <string name="fulldex_plays_emulator">Play starts the emulator. Fulldex can show this game on one wide screen.</string>
+    <string name="fulldex_beta">Fulldex calls this language a beta: it works with the exact copies it was checked against.</string>
+    <string name="fulldex_experimental">Fulldex calls this game experimental.</string>
+    <string name="fulldex_screens_one">One wide screen</string>
+    <string name="fulldex_menu_note">While you play, Menu at the top opens its settings. On a controller that is Start.</string>
+    <string name="fulldex_use">Play in Fulldex</string>
     <string name="engine_banana_note">Banana Native is a separate app that its maker gives out only on its own site, so Marquee opens that page: download the newest APK there and install it. Then your games start in it from here.</string>
     <string name="engine_banana_play_note">The first start prepares the game, which can take a long while and a lot of memory (it was tested on a phone with 12 GB).</string>
     <string name="engine_fulldex_note">FullDex reads 3DS games from its own ROMs folder. In FullDex, open ROMs › Choose ROMs Folder and pick the folder this file is in. It offers to build the game once, in about 25 minutes. Play here then opens FullDex, where you press Continue: it cannot start a 3DS game from another app yet.</string>

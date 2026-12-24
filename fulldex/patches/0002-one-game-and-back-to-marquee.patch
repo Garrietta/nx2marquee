@@ -1,0 +1,72 @@
+--- a/io/github/mamesj/pokemonds/GameActivity.java
++++ b/io/github/mamesj/pokemonds/GameActivity.java
+@@ -126,7 +126,7 @@ public class GameActivity extends SDLActivity {
+         Uri uri = intent.getData();
+         if ("file".equalsIgnoreCase(uri.getScheme())) {
+             File file = new File(uri.getPath()).getCanonicalFile();
+-            RomImport.name(file.getName());
++            RomImport.romName(file.getName()); // (Marquee: a GBA game too)
+             if (!file.isFile() || !file.canRead()) throw new java.io.IOException("ROM file cannot be read");
+             return file.getPath();
+         }
+@@ -166,13 +166,7 @@ public class GameActivity extends SDLActivity {
+         // A game's home-screen shortcut while the app is already open: on the list, the app starts
+         // again straight into that game (as a fresh start would); in a game, it stays in that game.
+         if (intent != null && intent.hasExtra(EXTRA_GAME)) {
+-            if (playingGame) { romMessage("Quit the current game before starting another."); return; }
+-            Intent again = new Intent(this, Restart.class);
+-            again.putExtra("pid", Process.myPid());
+-            again.putExtra(EXTRA_GAME, intent.getStringExtra(EXTRA_GAME));
+-            again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-            startActivity(again);
+-            return;
++            return; // (Marquee: another game goes through Start, which asks first and begins a new process)
+         }
+         Intent clean = new Intent(intent); clean.setData(null);
+         super.onNewIntent(clean); setIntent(clean);
+@@ -275,6 +269,9 @@ public class GameActivity extends SDLActivity {
+     }
+ 
+     public static void showLauncherOrientation() {
++        // (Marquee: the program is about to show its list of games. There is none in here: a game has ended, or this one
++        // could not be started.)
++        leave(playingGame ? 0 : R.string.fulldex_cannot);
+         playingGame = false;
+         portraitGame = false;
+         landscapeOnly = false;
+@@ -487,6 +484,7 @@ public class GameActivity extends SDLActivity {
+         getContentResolver().unregisterContentObserver(rotationObserver);
+         if (self == this) self = null;
+         super.onDestroy();
++        if (isFinishing()) Process.killProcess(Process.myPid()); // (Marquee: as in leave)
+     }
+ 
+     @Override
+@@ -690,10 +688,22 @@ public class GameActivity extends SDLActivity {
+     }
+ 
+     public static void restart() {
+-        if (self == null) return;
+-        Intent i = new Intent(self, Restart.class);
+-        i.putExtra("pid", Process.myPid());
+-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-        self.startActivity(i);
++        leave(0);
++    }
++
++    // Marquee: the end of a game is the end of the program, and the player is back where the game was started. The process goes
++    // with it: the program is not made to start twice in one. Called on the game's own thread, which has written the save by
++    // now and does nothing more.
++    private static void leave(int word) {
++        GameActivity activity = self;
++        if (activity == null) return;
++        activity.runOnUiThread(() -> {
++            if (word != 0) android.widget.Toast.makeText(activity.getApplicationContext(), word, android.widget.Toast.LENGTH_LONG).show();
++            activity.finishAndRemoveTask();
++            activity.overridePendingTransition(0, 0);
++            // (a toast is the system's to show, once it has heard of it)
++            new Handler(Looper.getMainLooper()).postDelayed(() -> Process.killProcess(Process.myPid()), word != 0 ? 300 : 0);
++        });
++        for (;;) android.os.SystemClock.sleep(60_000);
+     }
+ }

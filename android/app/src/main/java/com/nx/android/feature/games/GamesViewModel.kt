@@ -60,6 +60,8 @@ class GamesViewModel @Inject constructor(
     val recomp: com.nx.android.data.recomp.RecompBuilds,
     /** The 3DS games built in the app. */
     val pocket: com.nx.android.data.recomp.PocketBuilds,
+    /** The DS and GBA games Fulldex plays. */
+    val fulldex: com.nx.android.data.recomp.FulldexPlayer,
     private val scans: com.nx.android.data.catalog.BoxScans,
     val looks: com.nx.android.data.look.BoxLooks,
     private val prefs: PrefsStore,
@@ -222,13 +224,13 @@ class GamesViewModel @Inject constructor(
     }
 
     /**
-     * Play: a ROM as the native build there is of it, else in its emulator; an app or a port opened. Finding the way to an emulator
-     * reads files: it is done off the main thread.
+     * Play: a ROM as the native build there is of it or in Fulldex, else in its emulator; an app or a port opened. Finding the way to
+     * an emulator reads files: it is done off the main thread.
      */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {
         when (item) {
             is GameItem.Rom -> viewModelScope.launch {
-                if (pocket.play(item.rom.path)) return@launch
+                if (pocket.play(item.rom.path) || fulldex.play(item.rom.path, item.rom.systemId)) return@launch
                 val result = withContext(Dispatchers.IO) { emulators.launch(item.rom, item.title) }
                 say(words(result))
             }
@@ -245,6 +247,7 @@ class GamesViewModel @Inject constructor(
         emulators.refresh()
         games.refreshEngine()
         pocket.refresh()
+        fulldex.refresh()
         // the ROM folders, read again quietly (at most every two minutes): new games join, deleted ones go
         roms.refresh()
     }

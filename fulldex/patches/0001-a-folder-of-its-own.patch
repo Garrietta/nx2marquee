@@ -1,0 +1,52 @@
+--- a/io/github/mamesj/pokemonds/GameActivity.java
++++ b/io/github/mamesj/pokemonds/GameActivity.java
+@@ -42,6 +42,14 @@ public class GameActivity extends SDLActivity {
+     private static volatile boolean playing3dsOpenGl;
+     private static volatile GameActivity self;
+     private boolean resumed;
++
++    // Marquee: the folder all of the program's files are in, its settings, its log and the saves. SDL asks this for it too.
++    @Override public File getExternalFilesDir(String type) {
++        return type == null ? FulldexEmbed.home(this) : super.getExternalFilesDir(type);
++    }
++
++    // Marquee: the program under a name that says whose it is among the app's other libraries.
++    @Override protected String[] getLibraries() { return new String[] { "SDL2", "fulldex" }; }
+     private final Handler fullscreenHandler = new Handler(Looper.getMainLooper());
+     private String fullscreenReason = "resume";
+     private final Runnable restoreFullscreen = () -> {
+@@ -314,12 +322,12 @@ public class GameActivity extends SDLActivity {
+     }
+ 
+     private static SharedPreferences prefs() {
+-        return self.getSharedPreferences("settings", MODE_PRIVATE);
++        return self.getSharedPreferences(FulldexEmbed.PREFS, MODE_PRIVATE);
+     }
+ 
+     // The ROM folder's path, "" until one is chosen.
+     public static String romFolder() {
+-        return self == null ? "" : prefs().getString("roms", "");
++        return self == null ? "" : FulldexEmbed.roms(self).getPath(); // (Marquee: the game it plays, alone in a folder)
+     }
+ 
+     private static boolean broadFileAccess() {
+--- a/io/github/mamesj/pokemonds/SecondScreen.java
++++ b/io/github/mamesj/pokemonds/SecondScreen.java
+@@ -48,7 +48,7 @@ final class SecondScreen implements DisplayManager.DisplayListener {
+     SecondScreen(GameActivity host) {
+         this.host = host;
+         displays = (DisplayManager) host.getSystemService(GameActivity.DISPLAY_SERVICE);
+-        mode = host.getSharedPreferences("settings", 0).getInt("ds_second_screen", OFF);
++        mode = host.getSharedPreferences(FulldexEmbed.PREFS, 0).getInt("ds_second_screen", OFF);
+         if (mode < OFF || mode > COMPANION) mode = OFF;
+         if (displays != null) displays.registerDisplayListener(this, ui);
+     }
+@@ -71,7 +71,7 @@ final class SecondScreen implements DisplayManager.DisplayListener {
+         mode = Math.max(OFF, Math.min(COMPANION, next));
+         ui.post(() -> {
+             if (closed) return;
+-            host.getSharedPreferences("settings", 0).edit().putInt("ds_second_screen", mode).apply();
++            host.getSharedPreferences(FulldexEmbed.PREFS, 0).edit().putInt("ds_second_screen", mode).apply();
+             failedDisplay = -1;
+             sync();
+         });

@@ -30,6 +30,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
         fun art(): GameArt
         fun recomp(): com.nx.android.data.recomp.RecompBuilds
         fun pocket(): com.nx.android.data.recomp.PocketBuilds
+        fun fulldex(): com.nx.android.data.recomp.FulldexPlayer
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -60,6 +61,11 @@ class LibraryTestReceiver : BroadcastReceiver() {
             // `--es path <file>`: builds a 3DS game, also on a phone the engine calls too weak; then `n3ds-play` starts it
             "n3ds-build" -> entry.pocket().buildAnyway(intent.getStringExtra("path").orEmpty())
             "n3ds-play" -> CoroutineScope(Dispatchers.Main).launch { resultNote(context, "n3ds-play ${entry.pocket().play(intent.getStringExtra("path").orEmpty())}") }
+            // `--es path <file> --es system <nds or gba>`: starts a game in Fulldex
+            "fulldex-play" -> CoroutineScope(Dispatchers.Main).launch {
+                val started = entry.fulldex().play(intent.getStringExtra("path").orEmpty(), intent.getStringExtra("system").orEmpty())
+                resultNote(context, "fulldex-play $started")
+            }
             "refresh" -> entry.roms().refresh(force = true)
             "onboarded" -> {
                 // written at once (commit, not apply): the shell stops the app right after

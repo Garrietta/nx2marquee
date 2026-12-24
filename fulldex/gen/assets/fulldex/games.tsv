@@ -1,0 +1,64 @@
+# v1.9.3: the games it plays: system, game code (its first letters for a GBA game), name, save, how it runs
+nds	IRBO	Pokémon Black	black.sav	
+nds	IRBS	Pokémon Black	black-es.sav	
+nds	IRBF	Pokémon Black	black-fr.sav	
+nds	IRAO	Pokémon White	white.sav	
+nds	IRAS	Pokémon White	white-es.sav	
+nds	IRAF	Pokémon White	white-fr.sav	
+nds	IREO	Pokémon Black 2	black2.sav	
+nds	IRES	Pokémon Black 2	black2-es.sav	
+nds	IREF	Pokémon Black 2	black2-fr.sav	
+nds	IRDO	Pokémon White 2	white2.sav	
+nds	IRDS	Pokémon White 2	white2-es.sav	
+nds	IRDF	Pokémon White 2	white2-fr.sav	
+nds	IPKE	Pokémon HeartGold	heartgold.sav	
+nds	IPKF	Pokémon HeartGold	heartgold-fr.sav	
+nds	IPGE	Pokémon SoulSilver	soulsilver.sav	
+nds	IPGF	Pokémon SoulSilver	soulsilver-fr.sav	
+nds	CPUE	Pokémon Platinum	platinum.sav	
+nds	ADAE	Pokémon Diamond	diamond.sav	experimental
+nds	APAE	Pokémon Pearl	pearl.sav	experimental
+nds	CPUS	Pokémon Platinum	platinum-es.sav	
+nds	IPGS	Pokémon SoulSilver	soulsilver-es.sav	
+nds	IPKS	Pokémon HeartGold	heartgold-es.sav	
+nds	ADAS	Pokémon Diamond	diamond-es.sav	experimental
+nds	APAF	Pokémon Pearl	pearl-fr.sav	experimental
+nds	APAS	Pokémon Pearl	pearl-es.sav	experimental
+nds	APAD	Pokémon Pearl	pearl-de.sav	experimental
+nds	ADAD	Pokémon Diamond	diamond-de.sav	experimental
+nds	ADAI	Pokémon Diamond	diamond-it.sav	experimental
+nds	IPKI	Pokémon HeartGold	heartgold-it.sav	
+nds	CPUF	Pokémon Platinum	platinum-fr.sav	
+nds	IRBJ	Pokémon Black	black-jp.sav	beta
+nds	IRBK	Pokémon Black	black-ko.sav	beta
+nds	IRBD	Pokémon Black	black-de.sav	beta
+nds	IRBI	Pokémon Black	black-it.sav	beta
+nds	IREJ	Pokémon Black 2	black2-jp.sav	beta
+nds	IREK	Pokémon Black 2	black2-ko.sav	beta
+nds	IRED	Pokémon Black 2	black2-de.sav	beta
+nds	IREI	Pokémon Black 2	black2-it.sav	beta
+nds	IPKJ	Pokémon HeartGold	heartgold-jp.sav	beta
+nds	IPKK	Pokémon HeartGold	heartgold-ko.sav	beta
+nds	IPKD	Pokémon HeartGold	heartgold-de.sav	beta
+nds	CPUJ	Pokémon Platinum	platinum-jp.sav	beta
+nds	CPUD	Pokémon Platinum	platinum-de.sav	beta
+nds	CPUI	Pokémon Platinum	platinum-it.sav	beta
+nds	IPGJ	Pokémon SoulSilver	soulsilver-jp.sav	beta
+nds	IPGK	Pokémon SoulSilver	soulsilver-ko.sav	beta
+nds	IPGD	Pokémon SoulSilver	soulsilver-de.sav	beta
+nds	IPGI	Pokémon SoulSilver	soulsilver-it.sav	beta
+nds	IRAJ	Pokémon White	white-jp.sav	beta
+nds	IRAK	Pokémon White	white-ko.sav	beta
+nds	IRAI	Pokémon White	white-it.sav	beta
+nds	IRAD	Pokémon White	white-de.sav	beta
+nds	IRDJ	Pokémon White 2	white2-jp.sav	beta
+nds	IRDK	Pokémon White 2	white2-ko.sav	beta
+nds	IRDI	Pokémon White 2	white2-it.sav	beta
+nds	IRDD	Pokémon White 2	white2-de.sav	beta
+nds	CPUK	Pokémon Platinum	platinum-ko.sav	beta
+nds	APAK	Pokémon Pearl	pearl-ko.sav	experimental
+gba	AXV	Pokémon Ruby	ruby.sav	
+gba	AXP	Pokémon Sapphire	sapphire.sav	
+gba	BPE	Pokémon Emerald	emerald.sav	
+gba	BPR	Pokémon FireRed	firered.sav	
+gba	BPG	Pokémon LeafGreen	leafgreen.sav	

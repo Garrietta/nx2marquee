@@ -28,9 +28,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.nx.android.R
+import com.nx.android.data.recomp.SaveBridge
 import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.emulation.BuiltInSystem
 import com.nx.android.domain.emulation.PadKind
+import com.nx.android.domain.recomp.FulldexGames
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.ScreenRect
 import com.swordfish.libretrodroid.ScreenRegion
@@ -39,6 +41,7 @@ import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.NxLog
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
+import io.github.mamesj.pokemonds.FulldexEmbed
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -216,6 +219,7 @@ class RetroActivity : ComponentActivity() {
                     if (!rom.isFile) throw IllegalStateException(getString(R.string.player_no_game))
                     files.prepareSystem(rom)
                     val game = files.gameFile(rom)
+                    bringProgress()
                     val sram = files.sramFile(stem).takeIf { it.isFile }?.readBytes()
                     val resume = if (system.core.resume) files.resumeFile(stem).takeIf { it.isFile }?.readBytes() else null
                     Triple(game, sram, resume)
@@ -232,6 +236,18 @@ class RetroActivity : ComponentActivity() {
                 loading = false
             }
         }
+    }
+
+    /**
+     * A DS or GBA game may have been played on in Fulldex since: its newer save takes the place of this one ([SaveBridge]), and the
+     * place the player left the game here, which would bring the older one back, is not returned to.
+     */
+    private fun bringProgress() {
+        if (system.systemId !in FulldexGames.EXTENSIONS) return
+        if (!SaveBridge.toPlayer(files.sramFile(stem), FulldexEmbed.saves(this, stem))) return
+        val resume = files.resumeFile(stem)
+        if (resume.isFile) resume.renameTo(File(resume.path + ".old"))
+        NxLog.i(LOG, "the save is Fulldex's: it is newer")
     }
 
     // ---- diagnostics: the player's log and crash notes in Marquee/Logs (PlayerCrashes) ----

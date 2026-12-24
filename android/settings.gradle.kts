@@ -27,3 +27,5 @@ include(":libretrodroid")
 include(":peanuts")
 // The Pocket Native engine for 3DS games (pocket/README.md): its release's Java, its compiled engine from the release APK
 include(":pocket")
+// The Fulldex program for the DS and GBA Pokémon games (fulldex/README.md): its release's Java, its compiled program from the release APK
+include(":fulldex")

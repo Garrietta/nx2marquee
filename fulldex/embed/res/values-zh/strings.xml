@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fulldex_game">Fulldex</string>
+    <string name="fulldex_gone">这款游戏已不在此处</string>
+    <string name="fulldex_cannot">Fulldex 无法启动这款游戏。仍可用模拟器游玩：在游戏页面切换。</string>
+    <string name="fulldex_no_song_names">在 Marquee 中，此栏不显示歌曲名，按钮仍可使用。</string>
+    <string name="fulldex_other_runs">%1$s 仍在运行</string>
+    <string name="fulldex_other_runs_note">开始这款游戏会结束它，未保存的进度将丢失。</string>
+    <string name="fulldex_end_it">结束并开始</string>
+</resources>

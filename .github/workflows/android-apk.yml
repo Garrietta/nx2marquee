@@ -159,9 +159,15 @@ jobs:
         run: |
           python3 pocket/stage.py
           ls -la packaging/android-apk/.cache/pocket/jniLibs/arm64-v8a; du -sh packaging/android-apk/.cache/pocket/*
-          # one name twice would quietly be one engine's file in the other's place
-          both=$(cat <(cd packaging/android-apk/.cache/peanuts && find . -type f) <(cd packaging/android-apk/.cache/pocket && find . -type f) | sort | uniq -d)
-          [ -z "$both" ] || { echo "::error::in both engines: $both"; exit 1; }
+      - name: the Fulldex program (the DS and GBA Pokémon games), staged for the APK
+        # The release fulldex/release.properties names (fulldex/README.md): its compiled program and tables, from its own APK,
+        # checked against the SHA-256 the vendoring recorded, without its 3DS kit.
+        run: |
+          python3 fulldex/stage.py
+          ls -la packaging/android-apk/.cache/fulldex/jniLibs/arm64-v8a; du -sh packaging/android-apk/.cache/fulldex/*
+          # one name twice would quietly be one engine's file in another's place
+          twice=$(for engine in peanuts pocket fulldex; do (cd packaging/android-apk/.cache/$engine && find . -type f); done | sort | uniq -d)
+          [ -z "$twice" ] || { echo "::error::in two engines: $twice"; exit 1; }
       - name: the payload's base ref
         # The APK's payload is staged from the frozen arm branch (the trunk every release shares), not
         # from the tag's checkout - and a tag's checkout has no branches, so arm is fetched by name.
