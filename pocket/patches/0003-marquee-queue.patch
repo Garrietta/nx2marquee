@@ -1,7 +1,7 @@
 diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
 --- a/io/github/pocketnative/Builder.java
 +++ b/io/github/pocketnative/Builder.java
-@@ -86,6 +86,9 @@ public final class Builder extends Service {
+@@ -75,6 +75,9 @@ public final class Builder extends Service {
  
      @Override
      public int onStartCommand(Intent intent, int flags, int startId) {
@@ -11,7 +11,7 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
          ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
          if (busy || roms == null || roms.isEmpty()) {
              return START_NOT_STICKY;
-@@ -201,6 +204,129 @@ public final class Builder extends Service {
+@@ -181,6 +184,127 @@ public final class Builder extends Service {
          if (receiver != null) {
              receiver.send(code, data);
          }
@@ -61,7 +61,9 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
 +            List<String> built = new ArrayList<>(), failed = new ArrayList<>();
 +            PocketEmbed.prepare(this);
 +            File root = PocketEmbed.root(this), games = Folders.games(root), record = new File(games, "build.log");
-+            String[] verdict = (judge() + "\n\n").split("\n", -1);
++            int jobs = PocketEmbed.jobsAtOnce(judge());
++            // the compiler games were built with before
++            Launcher.deleteAll(new File(getFilesDir(), "llvm-18.1.8"));
 +            count = 1;
 +            while (true) {
 +                PocketJob next;
@@ -86,18 +88,14 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
 +                note("== " + name);
 +                String error;
 +                try {
-+                    error = "blocked".equals(verdict[0]) && !next.anyway ? verdict[2] : null;
-+                    if (error == null) {
-+                        File tools = toolchain(), keys = PocketEmbed.keys(this);
-+                        // a game built again from its own copy takes what playing it taught along
-+                        boolean again = next.rom.getParentFile() != null && next.rom.getParentFile().equals(new File(root, Folders.ROMS));
-+                        error = run(Uri.fromFile(next.rom), name, null, tools, keys.isFile() ? keys.getPath() : null,
-+                                PocketEmbed.jobsAtOnce(Integer.parseInt(verdict[1])), again ? root : null, root);
-+                    }
++                    File keys = PocketEmbed.keys(this);
++                    // a game built again from its own copy takes what playing it taught along
++                    boolean again = next.rom.getParentFile() != null && next.rom.getParentFile().equals(new File(root, Folders.ROMS));
++                    error = run(Uri.fromFile(next.rom), name, null, keys.isFile() ? keys.getPath() : null, jobs, again ? root : null, root);
 +                    if (error == null) {
 +                        error = PocketEmbed.takeBuilt(this, next.rom);
 +                    }
-+                } catch (IOException | ErrnoException | RuntimeException thrown) {
++                } catch (RuntimeException thrown) {
 +                    error = String.valueOf(thrown.getMessage() == null ? thrown : thrown.getMessage());
 +                }
 +                if (error != null) {
@@ -141,7 +139,7 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
      }
  
      /** a game built onto a root, a game built again from home, the root it is on. */
-@@ -550,6 +676,12 @@ public final class Builder extends Service {
+@@ -470,6 +594,12 @@ public final class Builder extends Service {
  
      /** a file the build needs, the system font and the Mii placeholder; null when it can't be had. */
      byte[] fetch(String url) {

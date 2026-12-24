@@ -465,10 +465,11 @@ public final class Launcher extends Activity {
     /** a game's parts on a root, what playing made, its ROM, and its build last, the one that lists it. */
     private static File[] parts(File root, String id) {
         File[] played = Folders.played(root, id);
-        File[] all = java.util.Arrays.copyOf(played, played.length + 3);
+        File[] all = java.util.Arrays.copyOf(played, played.length + 4);
         all[played.length] = Folders.update(root, id);
-        all[played.length + 1] = Folders.rom(root, id);
-        all[played.length + 2] = Folders.game(root, id);
+        all[played.length + 1] = Folders.dlc(root, id);
+        all[played.length + 2] = Folders.rom(root, id);
+        all[played.length + 3] = Folders.game(root, id);
         return all;
     }
 
@@ -592,6 +593,14 @@ public final class Launcher extends Activity {
 
     private File codeFor(String id) {
         return new File(new File(getFilesDir(), "code"), id + ".so");
+    }
+
+    /** deletes a game's code and what the engine has beside it, but for the files of these endings. */
+    private void dropCode(String id, String... kept) {
+        File[] files = codeFor(id).getParentFile().listFiles((folder, name) -> name.startsWith(id + ".") && !java.util.Arrays.asList(kept).contains(name.substring(id.length())));
+        for (File file : files == null ? new File[0] : files) {
+            file.delete();
+        }
     }
 
     /** whether a game is here: its build, and its ROM where Folders keeps it. */
@@ -1033,6 +1042,8 @@ public final class Launcher extends Activity {
                     deleteAll(game);
                     deleteAll(Folders.rom(root, game.getName()));
                     deleteAll(Folders.update(root, game.getName()));
+                    deleteAll(Folders.dlc(root, game.getName()));
+                    dropCode(game.getName());
                     for (File part : Folders.played(root, game.getName())) {
                         deleteAll(part);
                     }
@@ -1899,9 +1910,7 @@ public final class Launcher extends Activity {
     private static final String[] ROM_KINDS = {".3ds", ".cci", ".cia", ".zcci", ".zcia"};
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
     private ScrollView buildPage;
-    /** the phone check passed, or built on anyway, not asked again. */
-    private boolean buildChecked;
-    /** how many files a build compiles at once, from the phone check. */
+    /** how many threads a build takes, from the phone check. */
     private int buildJobs = 1;
     private boolean building;
     private Uri buildFolder;
@@ -1926,39 +1935,19 @@ public final class Launcher extends Activity {
     private ProgressBar currentBar, totalBar;
     private Button folderButton, selectAll, startButton;
 
-    /** the phone check, then the build page: refused on a phone too weak, warned on one that may struggle. */
+    /** the build page. */
     private void buildGames() {
         if (tab == BUILD) {
             return;
         }
-        if (buildChecked || building || busyBuilding()) {
-            showBuild();
-            return;
-        }
-        String[] verdict;
         try {
-            verdict = Builder.judge().split("\n", 3);
+            buildJobs = Integer.parseInt(Builder.judge().split("\n", 2)[1]);
         } catch (LinkageError error) {
             android.util.Log.w("PocketNative", "no building", error);
             new AlertDialog.Builder(this).setTitle("Building isn't in this version of the app").setMessage(String.valueOf(error)).setPositiveButton("OK", null).show();
             return;
         }
-        buildJobs = Integer.parseInt(verdict[1]);
-        if ("blocked".equals(verdict[0])) {
-            new AlertDialog.Builder(this).setTitle("This phone can't build games")
-                    .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then use Add game.")
-                    .setPositiveButton("OK", null).show();
-        } else if ("warned".equals(verdict[0])) {
-            new AlertDialog.Builder(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
-                    .setPositiveButton("Build anyway", (dialog, which) -> {
-                        buildChecked = true;
-                        showBuild();
-                    })
-                    .setNegativeButton("Cancel", null).show();
-        } else {
-            buildChecked = true;
-            showBuild();
-        }
+        showBuild();
     }
 
     private void showBuild() {
@@ -2219,12 +2208,12 @@ public final class Launcher extends Activity {
                 String uri = DocumentsContract.buildDocumentUriUsingTree(tree, file.id).toString();
                 extra.line = parts[1] + "\t" + parts[2] + "\t" + uri + "\t" + parts[4] + "\t" + parts[5];
                 extra.name = parts[5];
-                extra.on = parts[2].startsWith("update");
+                extra.on = parts[2].startsWith("update") || parts[2].startsWith("dlc");
                 extra.detail = extra.on ? file.name : "Mod \u00b7 " + file.name;
                 extras.computeIfAbsent(rom, key -> new ArrayList<>()).add(extra);
             }
             roms.removeIf(rom -> skipped.contains(rom.path));
-            extras.values().forEach(list -> list.sort((a, b) -> Boolean.compare(!a.line.split("\t")[1].startsWith("update"), !b.line.split("\t")[1].startsWith("update"))));
+            extras.values().forEach(list -> list.sort((a, b) -> Boolean.compare(!a.on, !b.on)));
         } catch (RuntimeException | UnsatisfiedLinkError error) {
             // the games without their updates and mods
         } finally {
@@ -2695,15 +2684,21 @@ public final class Launcher extends Activity {
         List<List<Document>> found = new ArrayList<>();
         findGames(tree, DocumentsContract.getTreeDocumentId(tree), 0, found);
         for (List<Document> game : found) {
-            Document rom = null, code = null, font = null, update = null;
+            Document rom = null, code = null, whole = null, built = null, font = null, update = null, dlc = null;
             List<Document> mii = new ArrayList<>();
             for (Document document : game) {
                 if ("game.3ds".equals(document.name)) {
                     rom = document;
                 } else if ("game.update.3ds".equals(document.name)) {
                     update = document;
+                } else if ("game.dlc.cia".equals(document.name)) {
+                    dlc = document;
                 } else if ("title.so".equals(document.name)) {
                     code = document;
+                } else if ("title.whole".equals(document.name)) {
+                    whole = document;
+                } else if ("built.txt".equals(document.name)) {
+                    built = document;
                 } else if ("shared_font.bin".equals(document.name)) {
                     font = document;
                 } else if (miiParts(document.name)) {
@@ -2713,11 +2708,20 @@ public final class Launcher extends Activity {
             File incoming = incoming();
             copy(open(tree, rom.id), new File(incoming, "game.3ds"), "game.3ds", rom.size, progress);
             copy(open(tree, code.id), new File(incoming, "title.so"), "title.so", code.size, progress);
+            if (whole != null) {
+                copy(open(tree, whole.id), new File(incoming, "title.whole"), "title.so", whole.size, progress);
+            }
+            if (built != null) {
+                copy(open(tree, built.id), new File(incoming, "built.txt"), "title.so", built.size, progress);
+            }
             if (font != null) {
                 copy(open(tree, font.id), new File(new File(incoming, "sysdata"), "shared_font.bin"), "system font", font.size, progress);
             }
             if (update != null) {
                 copy(open(tree, update.id), new File(incoming, "game.update.3ds"), "its update", update.size, progress);
+            }
+            if (dlc != null) {
+                copy(open(tree, dlc.id), new File(incoming, "game.dlc.cia"), "its DLC", dlc.size, progress);
             }
             for (Document document : game) {
                 if (document.name.startsWith("vertex/")) {
@@ -2779,14 +2783,16 @@ public final class Launcher extends Activity {
                 named.name = "game.3ds";
                 named.size = image.size;
                 files.add(named);
-                // its update beside its ROM, and the mods it was built with
+                // its update and DLC beside its ROM, and the mods it was built with
                 for (Document file : romFiles) {
-                    if (!file.folder && (build.name + ".update.3ds").equals(file.name)) {
-                        Document update = new Document();
-                        update.id = file.id;
-                        update.name = "game.update.3ds";
-                        update.size = file.size;
-                        files.add(update);
+                    for (String kind : new String[] {".update.3ds", ".dlc.cia"}) {
+                        if (!file.folder && (build.name + kind).equals(file.name)) {
+                            Document extra = new Document();
+                            extra.id = file.id;
+                            extra.name = "game" + kind;
+                            extra.size = file.size;
+                            files.add(extra);
+                        }
                     }
                 }
                 for (Document folder : mods == null ? Collections.<Document>emptyList() : children(tree, mods.id)) {
@@ -2839,9 +2845,13 @@ public final class Launcher extends Activity {
         putTree(tree, folder(tree, top, Folders.ENGINE), engine, null, progress);
         String into = folder(tree, folder(tree, top, Folders.GAMES), id);
         put(tree, into, "title.so", new FileInputStream(code), code.length(), progress);
+        File whole = new File(code.getParentFile(), id + ".whole");
+        if (whole.isFile()) {
+            put(tree, into, "title.whole", new FileInputStream(whole), whole.length(), progress);
+        }
         // what the handheld reads, and of what playing made the saves, the
         // shaders it learned and its settings, not logs or this phone's leftovers
-        List<String> kept = new ArrayList<>(java.util.Arrays.asList("sysdata", "vertex", "title.hints", "name.txt", "icon.png"));
+        List<String> kept = new ArrayList<>(java.util.Arrays.asList("sysdata", "vertex", "title.hints", "name.txt", "icon.png", "built.txt"));
         for (String name : GAME_FILES) {
             if (name.startsWith("banner.")) {
                 kept.add(name);
@@ -2853,12 +2863,19 @@ public final class Launcher extends Activity {
         if (update.isFile()) {
             put(tree, folder(tree, top, Folders.ROMS), id + ".update.3ds", new FileInputStream(update), update.length(), progress);
         }
+        File dlc = Folders.dlc(root, id);
+        if (dlc.isFile()) {
+            put(tree, folder(tree, top, Folders.ROMS), id + ".dlc.cia", new FileInputStream(dlc), dlc.length(), progress);
+        }
         if (saves.isDirectory()) {
             putTree(tree, folder(tree, folder(tree, top, Folders.SAVES), id), saves, java.util.Arrays.asList("user", "shaders.txt", "settings.toml"), progress);
         }
         String named = name(game).replace(": ", " - ").replaceAll("[\\\\/:*?\"<>|'!$`]", "");
-        byte[] launcher = ("#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec bash \"$d/engine/run\" " + id + "\n").getBytes(StandardCharsets.UTF_8);
-        put(tree, top, (named.trim().isEmpty() ? id : named.trim()) + ".sh", new java.io.ByteArrayInputStream(launcher), launcher.length, progress);
+        String[][] launchers = {{named.trim().isEmpty() ? id : named.trim(), id}, {"Pocket Native", "manage"}};
+        for (String[] of : launchers) {
+            byte[] launcher = ("#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec bash \"$d/engine/run\" " + of[1] + "\n").getBytes(StandardCharsets.UTF_8);
+            put(tree, top, of[0] + ".sh", new java.io.ByteArrayInputStream(launcher), launcher.length, progress);
+        }
         return "Copied, the Pocket Native folder goes in the handheld's ports";
     }
 
@@ -2886,6 +2903,7 @@ public final class Launcher extends Activity {
                 String to = name.startsWith("titles/") ? name
                         : name.startsWith("bin/aarch64/") ? name.substring("bin/aarch64/".length())
                         : name.matches("scripts/device/(run|migrate|power|3ds)\\.sh") ? name.substring("scripts/device/".length(), name.length() - ".sh".length())
+                        : name.equals("assets/logo/pocket-native.png") ? "icon.png"
                         : name.equals("LICENSE") || name.equals("CREDITS.md") || name.equals("assets/fonts/OFL.txt") ? name.substring(name.lastIndexOf('/') + 1)
                         : "";
                 File file = new File(engine, to);
@@ -3002,6 +3020,8 @@ public final class Launcher extends Activity {
                 } else if ("title.so".equals(name)) {
                     copy(zip, new File(incoming, name), name, entry.getSize(), progress);
                     code = true;
+                } else if ("title.whole".equals(name) || "built.txt".equals(name)) {
+                    copy(zip, new File(incoming, name), "title.so", entry.getSize(), progress);
                 } else if ("shared_font.bin".equals(name)) {
                     copy(zip, new File(new File(incoming, "sysdata"), name), "system font", entry.getSize(), progress);
                 } else if (entry.getName().contains("/vertex/") && !entry.isDirectory()) {
@@ -3109,11 +3129,20 @@ public final class Launcher extends Activity {
             copy(in, part, "title.so", copied.length(), null);
         }
         part.setReadOnly();
+        // what the engine translated beside the old code goes
+        dropCode(id, ".so", ".so.part", ".hints");
         if (!part.renameTo(code)) {
             part.delete();
             throw new IOException("could not put the game's code in place");
         }
         copied.delete();
+        File mark = new File(incoming, "title.whole");
+        if (mark.isFile()) {
+            try (InputStream in = new FileInputStream(mark)) {
+                copy(in, new File(code.getParentFile(), id + ".whole"), mark.getName(), mark.length(), null);
+            }
+            mark.delete();
+        }
         File rom = new File(incoming, "game.3ds");
         banner(rom, incoming);
         File root = Folders.root(incoming), folder = Folders.game(root, id);
@@ -3127,12 +3156,17 @@ public final class Launcher extends Activity {
         }
         File roms = Folders.rom(root, id);
         roms.getParentFile().mkdirs();
-        // its update beside its ROM, one from before gone with a build
+        // its update and DLC beside its ROM, one from before gone with a build
         // without; the mods it was built with put in, the ones it had kept
         File update = new File(incoming, "game.update.3ds"), beside = Folders.update(root, id);
         beside.delete();
         if (update.isFile() && !update.renameTo(beside)) {
             throw new IOException("could not move its update");
+        }
+        File dlc = new File(incoming, "game.dlc.cia"), dlcBeside = Folders.dlc(root, id);
+        dlcBeside.delete();
+        if (dlc.isFile() && !dlc.renameTo(dlcBeside)) {
+            throw new IOException("could not move its DLC");
         }
         File[] mods = new File(incoming, "mods").listFiles();
         for (File mod : mods == null ? new File[0] : mods) {
@@ -3199,6 +3233,7 @@ public final class Launcher extends Activity {
             deleteAll(old);
             Folders.rom(Folders.root(old), id).delete();
             Folders.update(Folders.root(old), id).delete();
+            Folders.dlc(Folders.root(old), id).delete();
             for (File gone : taken) {
                 deleteAll(gone);
             }
@@ -3573,15 +3608,16 @@ public final class Launcher extends Activity {
                 new String[] {"Original", "Integer scale", "4:3", "16:10", "16:9", "Stretch"},
                 indexOf(aspects, setting("aspect", "\"Original\"").replace("\"", "")), true,
                 which -> putSetting("aspect", "\"" + aspects[which] + "\"")));
-        String[] resolutions = {"Native", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x", "10x"};
-        int resolution = 0;
+        String[] resolutions = {"0.5x", "0.75x", "Native", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x", "10x"};
+        String[] times = {"0.5", "0.75", "1.0", "2.0", "3.0", "4.0", "5.0", "6.0", "7.0", "8.0", "9.0", "10.0"};
+        int resolution = 2;
         try {
-            resolution = (int) Math.round(Double.parseDouble(setting("resolution", "1.0"))) - 1;
+            double set = Double.parseDouble(setting("resolution", "1.0"));
+            resolution = set < 0.625 ? 0 : set < 1 ? 1 : (int) Math.min(Math.round(set) + 1, times.length - 1);
         } catch (NumberFormatException ignored) {
         }
         page.addView(choice("Resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
-                resolutions, Math.max(0, Math.min(resolution, resolutions.length - 1)), true,
-                which -> putSetting("resolution", String.valueOf(1.0 + which))));
+                resolutions, resolution, true, which -> putSetting("resolution", times[which])));
         page.addView(choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 new String[] {"On", "Off"}, "false".equals(setting("smooth", "true")) ? 1 : 0, true,
                 which -> putSetting("smooth", which == 0 ? "true" : "false")));

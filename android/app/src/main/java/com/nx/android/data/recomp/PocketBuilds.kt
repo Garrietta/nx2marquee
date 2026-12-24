@@ -195,9 +195,6 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
 
     fun build(path: String, name: String) = act { PocketEmbed.build(ctx, File(path), name) }
 
-    /** The same on a phone the engine calls too weak: the emulator of the app's tests. */
-    fun buildAnyway(path: String) = act { PocketEmbed.build(ctx, File(path), File(path).nameWithoutExtension, true) }
-
     /** Builds a built game again, for a newer engine's fixes and with what playing it taught. */
     fun rebuild(game: PocketBuilt) = act { PocketEmbed.rebuild(ctx, game.titleId, game.name) }
 

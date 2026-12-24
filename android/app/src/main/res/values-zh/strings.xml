@@ -1418,7 +1418,7 @@
     <!-- 3DS games built in the app (pocket/README.md) -->
     <string name="pocket_section">3DS 构建</string>
     <string name="pocket_offer">不用模拟器直接玩</string>
-    <string name="pocket_offer_note">Marquee 会为你的手机把这款游戏重新编译一次，需要 5 到 30 分钟，关闭 Marquee 也会继续。</string>
+    <string name="pocket_offer_note">Marquee 会为你的手机重新编译这款游戏，只需一次。通常最多几分钟，关闭 Marquee 后也会继续。</string>
     <string name="pocket_status_good">测试者反馈：运行良好</string>
     <string name="pocket_status_playable">测试者反馈：可以玩，有掉速或小问题</string>
     <string name="pocket_status_slow">测试者反馈：能运行，但较慢</string>

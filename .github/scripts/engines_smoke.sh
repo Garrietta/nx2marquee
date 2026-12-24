@@ -27,6 +27,19 @@ PY
 }
 # a game's page, from the library
 page() { home 3; tap Home; sleep 2; tap Library; sleep 5; taplast "$1"; sleep 5; }
+# waits for the 3DS queue to end; $1 names a picture of the home while it goes on
+queue() {
+  began=$(date +%s)
+  for i in $(seq 1 400); do
+    jobs=$(adb shell "cat $data/pocket/builds/*.run $data/pocket/builds/*.job $data/pocket/builds/*.err 2>/dev/null" | tr -d '\r')
+    [ $((i % 10)) = 1 ] && echo "$(date +%T) $(echo "$jobs" | cut -c1-300)"
+    [ -z "$jobs" ] && break
+    echo "$jobs" | grep -q '"code":"[a-z]' && break
+    [ -n "${1:-}" ] && [ "$i" = 3 ] && { home 2; shot "$1"; }
+    sleep 2
+  done
+  echo "-- the queue ended after $(($(date +%s) - began)) s: $(adb shell "ls -la $data/pocket/builds" | tail -3)"
+}
 echo "== phone"
 adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb shell cat /proc/meminfo | head -2; adb shell df -h /data | tail -1
 adb shell wm size 1502x950; adb shell wm density 320; adb shell settings put system accelerometer_rotation 0
@@ -41,29 +54,33 @@ echo "== 3ds"
 real=/storage/emulated/0/ROMs/3ds/Emberclutch.cia
 page Emberclutch; shot e1-page
 adb shell input swipe 900 800 900 200 300; sleep 3; shot e2-page-down
-$recv n3ds-build --es path "$real" > /dev/null; sleep 8; shot e3-building
-for i in $(seq 1 180); do
-  jobs=$(adb shell "cat $data/pocket/builds/*.run $data/pocket/builds/*.job $data/pocket/builds/*.err 2>/dev/null" | tr -d '\r')
-  [ $((i % 6)) = 1 ] && echo "$(date +%T) $(echo "$jobs" | cut -c1-300)"
-  [ -z "$jobs" ] && break
-  echo "$jobs" | grep -q '"code":"[a-z]' && break
-  [ "$i" = 30 ] && { home 3; shot e4-home-while-building; }
-  sleep 10
-done
-echo "-- the queue at the end: $(adb shell "ls -la $data/pocket/builds" | tail -3)"
+$recv n3ds-build --es path "$real" > /dev/null; sleep 1; shot e3-building
+queue e4-home-while-building
 echo "-- build log:"; adb shell "tail -40 /sdcard/Marquee/Logs/3ds-build.log" | cut -c1-240
 echo "-- the build:"; adb shell "ls -la $data/pocket/home $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; du -sh $data/pocket/*; cat $data/pocket/config/settings.toml"
 page Emberclutch; shot e5-built
 adb shell input swipe 900 800 900 200 300; sleep 3; shot e6-built-down
+# a save where the emulator keeps this game's: the build takes it along as it starts
+id=$(adb shell "ls $data/pocket/home/games" | tr -d '\r' | grep -E '^[0-9A-F]{16}$' | head -1); low=$(echo "$id" | tr A-F a-f)
+none=00000000000000000000000000000000; emu="/sdcard/Marquee/Saves/3ds/Azahar/sdmc/Nintendo 3DS/$none/$none/title/${low:0:8}/${low:8}/data"
+printf '\000\000\010\000\012\000\000\000\012\000\000\000\000\000\000\000' > "$out/format"
+adb shell "mkdir -p '$emu/00000001'; echo 'written in the emulator' > '$emu/00000001/mark.txt'"; adb push "$out/format" "$emu/00000001.metadata" > /dev/null
 $recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e7-game-start
 sleep 40; shot e8-game
 adb shell input keyevent BUTTON_A; sleep 8; shot e9-game-a
 adb shell input keyevent BUTTON_START; sleep 8; shot e10-game-start-key
 adb shell wm size 1864x1408; sleep 12; shot e11-game-unfolded
 adb shell wm size 1502x950; sleep 8
+echo "-- the save it goes on from: $(adb shell "cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"; adb shell "ls -la /sdcard/Marquee/3DS/saves/$id /sdcard/Marquee/3DS/saves/$id/user/savedata")"
 echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240
 adb shell input keyevent BACK; sleep 5; shot e12-back
+adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
+# the same game built again, as after an update of the engine
+$recv n3ds-again --es path "$real" > /dev/null; sleep 1; queue
+echo "-- built again:"; adb shell "ls -la $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"
+$recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e13-built-again
+adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
 echo "== ds and gba"
 # None of the games Marquee offers it for is free: here it gets a free GBA game it does not know, which it plays as it is.
 adb push "$games/pong.gba" /sdcard/ROMs/gba/Pong.gba > /dev/null

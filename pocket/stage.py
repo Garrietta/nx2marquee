@@ -23,7 +23,7 @@ ENGINE = "lib/arm64-v8a/libpocketnative.so"
 # where the logo is in the release's own files: its size, 110 x 112, then a byte a pixel
 LOGO_SHA256 = "948a30a8173329c6f546baa157379b61e3a44b7feeefd8d3eb5f21045118c6bc"
 OLD, NEW = b"libadrenotools.so", b"libpocketadren.so"
-ASSETS = ("assets/titles/", "assets/drivers/", "assets/adrenotools/", "assets/llvm-")
+ASSETS = ("assets/titles/", "assets/drivers/", "assets/adrenotools/")
 NOTICES = ("assets/THIRD_PARTY_LICENSES.txt",)
 
 

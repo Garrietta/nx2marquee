@@ -1,10 +1,10 @@
 diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
 --- a/io/github/pocketnative/Builder.java
 +++ b/io/github/pocketnative/Builder.java
-@@ -58,8 +58,8 @@ public final class Builder extends Service {
-     static final String LLVM = "18.1.8";
-     /** the archive's SHA-256, it being a program the app runs, packed in the app. */
-     private static final String LLVM_SHA256 = "4231acf7da2a290502cf2296f16fb27bb45531be0f692c9a91536a595b6b0116";
+@@ -47,8 +47,8 @@ public final class Builder extends Service {
+     /** the updates and mods beside games, from a folder listed: see builder.rs. */
+     static native String extras(String[] roms, String[] entries);
+ 
 -    private static final String CHANNEL = "build";
 -    private static final int SHOWN = 1;
 +    private static final String CHANNEL = "pocket-build";
@@ -15,7 +15,7 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
 diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launcher.java
 --- a/io/github/pocketnative/Launcher.java
 +++ b/io/github/pocketnative/Launcher.java
-@@ -821,13 +821,7 @@ public final class Launcher extends Activity {
+@@ -830,13 +830,7 @@ public final class Launcher extends Activity {
  
      /** the game process's id, 0 when none runs. */
      private int gameProcess() {
@@ -30,7 +30,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      /**
-@@ -2399,7 +2393,7 @@ public final class Launcher extends Activity {
+@@ -2388,7 +2382,7 @@ public final class Launcher extends Activity {
          ActivityManager manager = getSystemService(ActivityManager.class);
          for (ActivityManager.RunningAppProcessInfo process : manager.getRunningAppProcesses()) {
              // a process left cached after a build isn't building

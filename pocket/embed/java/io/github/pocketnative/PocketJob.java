@@ -30,7 +30,6 @@ public final class PocketJob {
     /** The game's file, and what the player's library calls it. */
     public final File rom;
     public final String name;
-    final boolean anyway;
 
     public String state = WAITING;
     /** The game's title ID, once the build has read it. */
@@ -44,11 +43,10 @@ public final class PocketJob {
     /** The process that builds it. */
     int pid;
 
-    private long began, written;
-    private int from;
+    private long written;
 
-    private PocketJob(File dir, int id, File rom, String name, boolean anyway) {
-        this.dir = dir; this.id = id; this.rom = rom; this.name = name; this.anyway = anyway;
+    private PocketJob(File dir, int id, File rom, String name) {
+        this.dir = dir; this.id = id; this.rom = rom; this.name = name;
     }
 
     // ---- the files
@@ -79,7 +77,7 @@ public final class PocketJob {
     private static PocketJob read(File dir, String file) {
         try {
             JSONObject json = new JSONObject(PocketEmbed.text(new File(dir, file)));
-            PocketJob job = new PocketJob(dir, Integer.parseInt(file.substring(0, 6)), new File(json.getString("rom")), json.getString("name"), json.optBoolean("anyway"));
+            PocketJob job = new PocketJob(dir, Integer.parseInt(file.substring(0, 6)), new File(json.getString("rom")), json.getString("name"));
             job.state = file.endsWith(".job") ? WAITING : file.endsWith(".run") ? RUNNING : STOPPED;
             job.titleId = json.optString("titleId");
             job.percent = json.optInt("percent");
@@ -97,7 +95,7 @@ public final class PocketJob {
 
     private void write() {
         try {
-            JSONObject json = new JSONObject().put("rom", rom.getPath()).put("name", name).put("anyway", anyway).put("titleId", titleId)
+            JSONObject json = new JSONObject().put("rom", rom.getPath()).put("name", name).put("titleId", titleId)
                     .put("percent", percent).put("step", step).put("detail", detail).put("leftMs", leftMs)
                     .put("code", code).put("message", message).put("pid", pid);
             PocketEmbed.write(file(), json.toString());
@@ -107,14 +105,14 @@ public final class PocketJob {
         }
     }
 
-    static PocketJob add(Context context, File rom, String name, boolean anyway, String titleId) {
+    static PocketJob add(Context context, File rom, String name, String titleId) {
         File dir = dir(context);
         int last = 0;
         String[] names = dir.list();
         for (String each : names == null ? new String[0] : names) {
             if (each.matches("[0-9]{6}\\..*")) last = Math.max(last, Integer.parseInt(each.substring(0, 6)));
         }
-        PocketJob job = new PocketJob(dir, last + 1, rom, name, anyway);
+        PocketJob job = new PocketJob(dir, last + 1, rom, name);
         job.titleId = titleId;
         job.write();
         return job;
@@ -167,51 +165,24 @@ public final class PocketJob {
         return count;
     }
 
-    /** What the kit says as it goes: a step's name with 0 of 0, or how many files are compiled. */
+    /**
+     * What the kit says as it goes: the name of a step, with 0 of 0. It counts nothing any more, since a step takes seconds; where in
+     * the whole each one stands is a rough word, with the most left for the last, which writes the game's own copy.
+     */
     synchronized void progress(int done, int of, String note) {
-        long now = SystemClock.elapsedRealtime();
         int before = step;
-        if (of > 0) {
-            if (step == FINISH) {
-                // a game that hands one out through Download Play: that one is compiled after the game's own end
-                detail = done + " / " + of;
-                if (now - written > 900) write();
-                return;
-            }
-            if (step != CODE || began == 0) {
-                began = now;
-                from = done;
-            }
-            step = CODE;
-            percent = Math.max(percent, 6 + (int) (84L * done / of));
-            detail = done + " / " + of;
-            long took = now - began;
-            int made = done - from;
-            // the longest files are started first and done last: a rough word, once there is enough to go by, and never less than a minute
-            leftMs = took > 30_000 && made * 20 >= of ? took * (of - done) / made + 60_000 : -1;
-        } else {
-            String said = note == null ? "" : note;
-            if (said.matches("[0-9A-F]{16}( .*)?")) titleId = said.substring(0, 16);
-            if (said.startsWith("decompressing") || said.startsWith("decrypting") || step < 0) {
-                step = READ;
-                percent = Math.max(percent, 1);
-            }
-            if (said.startsWith("recompiling") && step < CODE) {
-                step = CODE;
-                percent = Math.max(percent, 3);
-            } else if (said.startsWith("finding the game's shaders") && step < SHADERS) {
-                step = SHADERS;
-                percent = Math.max(percent, 91);
-            } else if (said.startsWith("putting") || said.startsWith("copying the game")) {
-                step = FINISH;
-                percent = Math.max(percent, 96);
-            }
-            if (step != CODE) {
-                detail = "";
-                leftMs = -1;
-            }
-        }
-        if (step != before || now - written > 900) write();
+        String said = note == null ? "" : note;
+        if (said.matches("[0-9A-F]{16}( .*)?")) titleId = said.substring(0, 16);
+        if (said.startsWith("decompressing") || said.startsWith("decrypting") || step < 0) at(READ, 3);
+        if (said.startsWith("recompiling")) at(CODE, 25);
+        if (said.startsWith("finding the game's shaders")) at(SHADERS, 45);
+        if (said.startsWith("putting") || said.startsWith("copying the game")) at(FINISH, 65);
+        if (step != before || SystemClock.elapsedRealtime() - written > 900) write();
+    }
+
+    private void at(int step, int percent) {
+        this.step = Math.max(this.step, step);
+        this.percent = Math.max(this.percent, percent);
     }
 
     /** The build's end: gone from the queue, or stopped with the engine's reason, sorted by what helps. */

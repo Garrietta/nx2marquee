@@ -1,7 +1,7 @@
 diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builder.java
 --- a/io/github/pocketnative/Builder.java
 +++ b/io/github/pocketnative/Builder.java
-@@ -68,6 +68,17 @@ public final class Builder extends Service {
+@@ -57,6 +57,17 @@ public final class Builder extends Service {
      private Writer log;
      private long logged;
  
@@ -19,7 +19,7 @@ diff --git a/io/github/pocketnative/Builder.java b/io/github/pocketnative/Builde
      @Override
      public IBinder onBind(Intent intent) {
          return null;
-@@ -279,8 +290,7 @@ public final class Builder extends Service {
+@@ -259,8 +270,7 @@ public final class Builder extends Service {
              // which Pocket Native built it, for Update games to tell, there
              // before the launcher can take it
              try (OutputStream stamp = new FileOutputStream(new File(built[0], "built.txt"))) {
@@ -83,7 +83,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          "banner.bin", "banner.cgfx", "banner.bcwav", "banner.wav"));
      static {
          for (String region : REGIONS) {
-@@ -717,7 +727,7 @@ public final class Launcher extends Activity {
+@@ -726,7 +736,7 @@ public final class Launcher extends Activity {
          }
      }
  
@@ -92,7 +92,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          try (FileInputStream in = new FileInputStream(file)) {
              byte[] bytes = new byte[(int) file.length()];
              int at = 0;
-@@ -3258,7 +3268,7 @@ public final class Launcher extends Activity {
+@@ -3293,7 +3303,7 @@ public final class Launcher extends Activity {
      }
  
      /** the title id in a decrypted .3ds's header, as 16 hex digits. */
@@ -101,7 +101,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          try (RandomAccessFile in = new RandomAccessFile(rom, "r")) {
              byte[] header = new byte[0x110];
              in.readFully(header);
-@@ -3274,7 +3284,7 @@ public final class Launcher extends Activity {
+@@ -3309,7 +3319,7 @@ public final class Launcher extends Activity {
      }
  
      /** name.txt and icon.png from the game's SMDH, and its 3D banner and jingle, when it has them. */
@@ -110,7 +110,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          try (RandomAccessFile in = new RandomAccessFile(rom, "r")) {
              long first = u32(in, 0x120) * 0x200;
              byte[] magic = new byte[4];
-@@ -3493,17 +3503,7 @@ public final class Launcher extends Activity {
+@@ -3528,17 +3538,7 @@ public final class Launcher extends Activity {
  
      /** the profiles in the app, unpacked into its own storage once a version. */
      private void unpackProfiles() {
@@ -129,7 +129,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      /** the assets in path, folders and all, into to. */
-@@ -3523,7 +3523,7 @@ public final class Launcher extends Activity {
+@@ -3558,7 +3558,7 @@ public final class Launcher extends Activity {
      // ---- settings
  
      private SharedPreferences prefs() {
@@ -138,7 +138,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      private File oneScreen() {
-@@ -4253,11 +4253,7 @@ public final class Launcher extends Activity {
+@@ -4289,11 +4289,7 @@ public final class Launcher extends Activity {
      // ---- updating
  
      private String version() {

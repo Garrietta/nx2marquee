@@ -32,8 +32,9 @@ pull requests:
 - **AeolusUX**: the RG52 Mini's stick and screen rotation, the RK3566
   right stick and profile names ([#31](https://github.com/whovian64/pocket-native/pull/31)),
   the battery on Knulli, the Pokémon profiles ([#9](https://github.com/whovian64/pocket-native/pull/9)),
-  README fixes ([#13](https://github.com/whovian64/pocket-native/pull/13))
-  and the Windows kit's icon ([#138](https://github.com/whovian64/pocket-native/pull/138))
+  README fixes ([#13](https://github.com/whovian64/pocket-native/pull/13)),
+  the Windows kit's icon ([#138](https://github.com/whovian64/pocket-native/pull/138))
+  and test builds for pull requests ([#139](https://github.com/whovian64/pocket-native/pull/139))
 - **iArti**: the RG DS under ROCKNIX, both panels, both touch screens and
   its pad ([#17](https://github.com/whovian64/pocket-native/pull/17)),
   every toggle shown in the advanced settings ([#16](https://github.com/whovian64/pocket-native/pull/16))
@@ -59,7 +60,12 @@ pull requests:
   vertex buffers kept alive through index uploads ([#87](https://github.com/whovian64/pocket-native/pull/87)),
   stale textures from overlapping rows ([#79](https://github.com/whovian64/pocket-native/pull/79)),
   Mario Kart 7's Time Trials ghosts ([#116](https://github.com/whovian64/pocket-native/pull/116))
-  and the guides to restoring a Pokémon save and Emerald 3DS's map tiles ([#117](https://github.com/whovian64/pocket-native/pull/117), [#118](https://github.com/whovian64/pocket-native/pull/118))
+  the guides to restoring a Pokémon save and Emerald 3DS's map tiles ([#117](https://github.com/whovian64/pocket-native/pull/117), [#118](https://github.com/whovian64/pocket-native/pull/118)),
+  and textures and files read with less copying
+- **itsaldrincr**: games translated with no compiler ([#178](https://github.com/whovian64/pocket-native/pull/178)),
+  also while they run ([#179](https://github.com/whovian64/pocket-native/pull/179)),
+  and small files written off the game's thread ([#177](https://github.com/whovian64/pocket-native/pull/177))
+- **lavilao**: games reading their DLC
 - **jacob-sl**: draws merged on Panfrost handhelds ([#151](https://github.com/whovian64/pocket-native/pull/151)),
   less memory used there ([#150](https://github.com/whovian64/pocket-native/pull/150)),
   right eye skipping that lasts a whole session ([#153](https://github.com/whovian64/pocket-native/pull/153)),
@@ -84,8 +90,10 @@ made by [citra_system_archives](https://github.com/B3n30/citra_system_archives)
 by **B3n30** (GPL-2.0), as kept in [Azahar](https://github.com/azahar-emu/azahar).
 It is drawn from [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL
 Open Font License 1.1) and [GNU Unifont](https://unifoundry.com/unifont/)
-(GPL-2.0-or-later with the GNU font embedding exception). The build
-downloads it; it is not part of this repository.
+(GPL-2.0-or-later with the GNU font embedding exception). It's not part of
+this repository: the kit and the handheld's tools come with it, made from
+Azahar's file by `tools/make_shared_font.py`, with its license in
+`tools/LICENSES.txt`.
 
 ## Rust crates
 

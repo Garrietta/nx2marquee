@@ -1,7 +1,7 @@
 name: Engines (fork)
 
 # This fork (nx2marquee): the engines in the app at work, on an arm64 Android - a container on an arm64 runner, whose processor runs
-# their code and the C compiler they bring, as a phone does and the x86 emulator of the other checks cannot. Only when a commit's
+# their code and the code they make of a game, as a phone does and the x86 emulator of the other checks cannot. Only when a commit's
 # message asks for it with [engines]. The games are free ones, from their own releases; everything goes into the job's log.
 on:
   workflow_dispatch:

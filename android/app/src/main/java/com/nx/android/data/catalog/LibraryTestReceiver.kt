@@ -58,8 +58,12 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "keys" -> entry.prefs().writeKeys(intent.getStringExtra("path").orEmpty())
             // a build of each kind on the pages, for a screenshot (the engine's own queue takes their place when it next moves)
             "recomp" -> entry.recomp().showSamples()
-            // `--es path <file>`: builds a 3DS game, also on a phone the engine calls too weak; then `n3ds-play` starts it
-            "n3ds-build" -> entry.pocket().buildAnyway(intent.getStringExtra("path").orEmpty())
+            // `--es path <file>`: builds a 3DS game; then `n3ds-play` starts it, and `n3ds-again` builds it again
+            "n3ds-build" -> intent.getStringExtra("path").orEmpty().let { entry.pocket().build(it, java.io.File(it).nameWithoutExtension) }
+            "n3ds-again" -> CoroutineScope(Dispatchers.Main).launch {
+                val path = intent.getStringExtra("path").orEmpty()
+                entry.pocket().let { pocket -> pocket.builtOf(path, pocket.look(path))?.let(pocket::rebuild) }
+            }
             "n3ds-play" -> CoroutineScope(Dispatchers.Main).launch { resultNote(context, "n3ds-play ${entry.pocket().play(intent.getStringExtra("path").orEmpty())}") }
             // `--es path <file> --es system <nds or gba>`: starts a game in Fulldex
             "fulldex-play" -> CoroutineScope(Dispatchers.Main).launch {

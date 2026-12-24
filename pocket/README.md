@@ -21,7 +21,7 @@ there.
 | `update.py`, `stage.py` | Vendors a release; takes its compiled engine and assets out of its APK for ours |
 
 The library module is `android/pocket` (namespace `io.github.pocketnative`, Pocket Native's own). The compiled engine and the
-assets (the games' profiles, the C compiler that builds a game on the phone, the Turnip driver) come from the release's APK:
+assets (the games' profiles, the Turnip driver) come from the release's APK:
 `stage.py` checks its SHA-256 and stages them in `packaging/android-apk/.cache/pocket`. A build without them compiles and offers
 nothing that works.
 
@@ -45,10 +45,13 @@ In the Java, by `patches/`:
 
 | Where | What |
 |---|---|
-| `files/pocket/` in the app's storage | The profiles, the settings, the compiler, the games' code, the queue, `aes_keys.txt` if the player gave one |
+| `files/pocket/` in the app's storage | The profiles, the settings, the games' code, the queue, `aes_keys.txt` if the player gave one |
 | `files/pocket/home/` | The folder the engine calls its own: `games/`, `roms/` and links to the ones below |
 | `Marquee/3DS/` on the shared storage | `saves/`, `mods/`, `cheats/`, `textures/`, `amiibo/`, `filters/`: they stay when Marquee is uninstalled |
 | `Marquee/Logs/3ds-build.log` | The last build's log |
+
+A build translates the game's code to the phone's own, without a compiler since 0.7.5: seconds for most games, and then the game's file is
+copied where a copy is needed. What a build does not reach the engine translates as the game is played, beside the build's code.
 
 A game's file is not kept twice: where the player's own is the one the engine would keep, byte for byte, `roms/` has a link to it.
 An encrypted, installable or compressed dump needs the copy the build makes.

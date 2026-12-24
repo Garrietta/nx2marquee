@@ -1422,7 +1422,7 @@
     <!-- 3DS games built in the app (pocket/README.md) -->
     <string name="pocket_section">3DS builds</string>
     <string name="pocket_offer">Play it without an emulator</string>
-    <string name="pocket_offer_note">Marquee recompiles this game for your phone, once. That takes 5 to 30 minutes and goes on with Marquee closed.</string>
+    <string name="pocket_offer_note">Marquee recompiles this game for your phone, once. It usually takes a few minutes at most, and goes on with Marquee closed.</string>
     <string name="pocket_status_good">Testers: plays well</string>
     <string name="pocket_status_playable">Testers: playable, with slowdowns or small glitches</string>
     <string name="pocket_status_slow">Testers: runs, but slowly</string>

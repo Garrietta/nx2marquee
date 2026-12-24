@@ -1,4 +1,4 @@
-# v0.7.2: the games of docs/compatibility.md: name, status, title IDs known, notes
+# v0.7.5: the games of docs/compatibility.md: name, status, title IDs known, notes
 1001 Spikes	Plays well	000400000008FE00	60 fps at full speed
 2048	Plays well		30 fps, 60 with the frame cap at 60. If one of its two pictures flickers or goes black, turn Skip right eye off
 6180 the Moon	Slow	000400000F70A500	Mostly over 25 fps, dipping to 15 to 20. The level select runs at 10 fps with choppy sound. The bottom screen sometimes disappears for a moment

@@ -18,7 +18,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      /** a bar's page shown, the others hidden, its button lit. */
-@@ -679,7 +680,7 @@ public final class Launcher extends Activity {
+@@ -688,7 +689,7 @@ public final class Launcher extends Activity {
          Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
          empty.setText(!Environment.isExternalStorageManager() && prefs().getBoolean("pocket_native_folder", false)
                  ? "Your games are in the PocketNative folder. To see them again, let Pocket Native manage all files: Settings, Games and storage, Keep games in a PocketNative folder."
@@ -27,7 +27,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          empty.setVisibility(games.isEmpty() ? View.VISIBLE : View.GONE);
          // Download Play, always there after the games, on the storage new games go on
          if (!volumes().isEmpty()) {
-@@ -693,19 +694,7 @@ public final class Launcher extends Activity {
+@@ -702,19 +703,7 @@ public final class Launcher extends Activity {
              }
          }
          list.notifyDataSetChanged();
@@ -48,7 +48,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      /** the game's name: its profile's, or the one its banner gives. */
-@@ -2438,10 +2427,8 @@ public final class Launcher extends Activity {
+@@ -2427,10 +2416,8 @@ public final class Launcher extends Activity {
              folderButton.setEnabled(true);
              updateStart();
          }
@@ -61,7 +61,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
          // back from letting the app manage all files
          if (askedForFiles) {
              askedForFiles = false;
-@@ -3546,7 +3533,7 @@ public final class Launcher extends Activity {
+@@ -3581,7 +3568,7 @@ public final class Launcher extends Activity {
                  new Category("Display", "Orientation, aspect ratio, resolution, smooth scaling, screens, filters", this::display),
                  new Category("Device", "Touch controls and graphics", this::device),
                  new Category("Games and storage", "Where games are kept, the games' logs", this::storage),
@@ -70,7 +70,7 @@ diff --git a/io/github/pocketnative/Launcher.java b/io/github/pocketnative/Launc
      }
  
      /** Settings, the list of its pages, or the one named. */
-@@ -3908,57 +3895,23 @@ public final class Launcher extends Activity {
+@@ -3944,57 +3931,23 @@ public final class Launcher extends Activity {
      }
  
      private void storage(LinearLayout page) {

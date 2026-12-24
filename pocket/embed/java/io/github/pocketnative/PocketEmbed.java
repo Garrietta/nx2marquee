@@ -213,6 +213,12 @@ public final class PocketEmbed {
 
     private static File code(Context context, String id) { return new File(new File(files(context), "code"), id + ".so"); }
 
+    /** Deletes a game's code and what the engine has beside it, but for the files of these endings. */
+    private static void dropCode(Context context, String id, String... kept) {
+        File[] all = code(context, id).getParentFile().listFiles((dir, name) -> name.startsWith(id + ".") && !Arrays.asList(kept).contains(name.substring(id.length())));
+        for (File each : all == null ? new File[0] : all) each.delete();
+    }
+
     public static List<Built> built(Context context) {
         File root = root(context);
         List<Built> out = new ArrayList<>();
@@ -244,20 +250,24 @@ public final class PocketEmbed {
     /** Takes a build away; the saves, mods and cheats stay, and so does the player's own file. */
     public static void delete(Context context, String id) {
         File root = root(context);
-        code(context, id).delete();
+        dropCode(context, id);
         Launcher.deleteAll(Folders.game(root, id));
         try {
             Files.deleteIfExists(Folders.rom(root, id).toPath());   // the link, or the copy made of an encrypted dump
         } catch (IOException ignored) {
         }
         Folders.update(root, id).delete();
+        Folders.dlc(root, id).delete();
     }
 
     /** What a build takes up, the player's own file not counted. */
     public static long size(Context context, String id) {
         File root = root(context), rom = Folders.rom(root, id);
         long copy = Files.isSymbolicLink(rom.toPath()) ? 0 : rom.length();
-        return code(context, id).length() + sizeOf(Folders.game(root, id)) + copy + Folders.update(root, id).length();
+        long size = copy + sizeOf(Folders.game(root, id)) + Folders.update(root, id).length() + Folders.dlc(root, id).length();
+        File[] code = code(context, id).getParentFile().listFiles((dir, name) -> name.startsWith(id + "."));
+        for (File each : code == null ? new File[0] : code) size += each.length();
+        return size;
     }
 
     private static long sizeOf(File file) {
@@ -287,16 +297,13 @@ public final class PocketEmbed {
     // ---- building
 
     /** Builds a game from its file, or queues it behind the one that builds. The one it has in the queue already is not queued twice. */
-    public static void build(Context context, File rom, String name) { build(context, rom, name, false); }
-
-    /** @param anyway also on a phone the engine says is too weak for it */
-    public static void build(Context context, File rom, String name, boolean anyway) {
+    public static void build(Context context, File rom, String name) {
         for (PocketJob each : PocketJob.all(context)) {
             if (!each.rom.equals(rom)) continue;
             if (each.state.equals(PocketJob.STOPPED)) each.remove();
             else return;
         }
-        PocketJob.add(context, rom, name, anyway, "");
+        PocketJob.add(context, rom, name, "");
         start(context);
     }
 
@@ -307,7 +314,7 @@ public final class PocketEmbed {
             if (each.state.equals(PocketJob.STOPPED)) each.remove();
             else return;
         }
-        PocketJob.add(context, Folders.rom(root(context), id), name, false, id);
+        PocketJob.add(context, Folders.rom(root(context), id), name, id);
         start(context);
     }
 
@@ -322,7 +329,7 @@ public final class PocketEmbed {
         return all;
     }
 
-    /** A stopped build again: it goes on with what is compiled already. */
+    /** A stopped build again: it goes on with what is translated already. */
     public static void again(Context context, int id) {
         for (PocketJob each : PocketJob.all(context)) if (each.id == id && each.state.equals(PocketJob.STOPPED)) each.again();
         start(context);
@@ -336,10 +343,9 @@ public final class PocketEmbed {
                 each.remove();
                 continue;
             }
-            // the kit has no way to be asked: its process ends, with the compilers it started
+            // the kit has no way to be asked: its process ends
             android.os.Process.killProcess(each.pid);
             for (int tries = 0; tries < 40 && process(context, BUILDER) != 0; tries++) android.os.SystemClock.sleep(50);
-            compilers();
             each.stop("cancelled", "");
             resume(context);
         }
@@ -369,19 +375,14 @@ public final class PocketEmbed {
         }
     }
 
-    /** Ends the compilers a build left behind; the app sees its own processes only. */
-    private static void compilers() {
-        File[] all = new File("/proc").listFiles((dir, name) -> name.matches("[0-9]+"));
-        for (File each : all == null ? new File[0] : all) {
-            if (text(new File(each, "cmdline")).contains("/llvm-" + Builder.LLVM + "/")) {
-                android.os.Process.killProcess(Integer.parseInt(each.getName()));
-            }
+    /** How many threads a build takes: the engine's count ({@code verdict}'s second line), or for processors newer than its table their fast cores, with 1.5 GB of memory for each. */
+    static int jobsAtOnce(String verdict) {
+        int said = 1, fast = 0;
+        try {
+            said = Integer.parseInt(verdict.split("\n", -1)[1].trim());
+        } catch (RuntimeException ignored) {
+            // no count: the cores say it
         }
-    }
-
-    /** How many files to compile at once: the engine's count, or for processors newer than its table their fast cores, with 1.5 GB of memory for each. */
-    static int jobsAtOnce(int said) {
-        int fast = 0;
         for (int core = 0; core < 32; core++) {
             String most = text(new File("/sys/devices/system/cpu/cpu" + core + "/cpufreq/cpuinfo_max_freq"));
             if (most.isEmpty()) continue;
@@ -435,15 +436,27 @@ public final class PocketEmbed {
             }
         }
         part.setReadOnly();
+        // what the engine translated beside the old code goes
+        dropCode(context, id, ".so", ".so.part", ".hints");
         if (!part.renameTo(code)) {
             part.delete();
             throw new IOException("could not put the game's code in place");
         }
         copied.delete();
+        // the mark that all of the game is in it
+        File whole = new File(coming, "title.whole");
+        if (whole.isFile()) {
+            try (InputStream in = new FileInputStream(whole)) {
+                Launcher.copyFile(in, new File(code.getParentFile(), id + ".whole"));
+            }
+            whole.delete();
+        }
         Launcher.banner(rom, coming);
-        File update = new File(coming, "game.update.3ds"), beside = Folders.update(root, id);
-        beside.delete();
-        if (update.isFile() && !update.renameTo(beside)) throw new IOException("could not move its update");
+        // its update and DLC beside its ROM: one from before goes with a build without
+        for (File[] extra : new File[][] {{new File(coming, "game.update.3ds"), Folders.update(root, id)}, {new File(coming, "game.dlc.cia"), Folders.dlc(root, id)}}) {
+            extra[1].delete();
+            if (extra[0].isFile() && !extra[0].renameTo(extra[1])) throw new IOException("could not move its update or DLC");
+        }
         File[] mods = new File(coming, "mods").listFiles();
         for (File mod : mods == null ? new File[0] : mods) {
             File there = new File(Folders.mods(root, id), mod.getName());
