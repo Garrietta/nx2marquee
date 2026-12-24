@@ -235,7 +235,7 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
         return ready && runCatching { ctx.startActivity(PocketEmbed.play(ctx, game.titleId)) }.isSuccess
     }
 
-    fun setScreens(to: PocketScreens) {
+    fun showAs(to: PocketScreens) {
         screens = to
         scope.launch { withContext(Dispatchers.IO) { runCatching { PocketEmbed.setScreens(ctx, to.id) } } }
     }

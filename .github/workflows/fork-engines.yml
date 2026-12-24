@@ -1,0 +1,89 @@
+name: Engines (fork)
+
+# This fork (nx2marquee): the engines in the app at work, on an arm64 Android - a container on an arm64 runner, whose processor runs
+# their code and the C compiler they bring, as a phone does and the x86 emulator of the other checks cannot. Only when a commit's
+# message asks for it with [engines]. The games are free ones, from their own releases; everything goes into the job's log.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['nx2marquee-next']
+
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[engines]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: the SDK parts the build needs
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          yes | sdkmanager --licenses > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: nx2a-gradle-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: nx2a-gradle-
+      - name: the engines' compiled parts
+        run: python3 pocket/stage.py
+      - name: the app, as it is shipped but for the payload
+        run: |
+          cd android && ./gradlew :app:assembleRelease -PnoPayload --console=plain
+          cp app/build/outputs/apk/release/app-release.apk ../engines.apk
+          ls -la ../engines.apk
+        env:
+          NX2A_FORK_BUILD: 999999
+      - name: what native code looks up by name is still there after R8
+        run: python3 .github/scripts/native_names.py engines.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engines-apk
+          path: engines.apk
+          retention-days: 3
+
+  phone:
+    needs: app
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: engines-apk
+      - name: the free games
+        run: |
+          mkdir -p games
+          curl -fsSL -o games/emberclutch.cia https://github.com/RedLynx101/emberclutch/releases/download/v1.0.2/emberclutch.cia
+          echo "e4a25251dfb81b824a1638fea59159406ef1d1d4e77d523d23c70a08b34e0160  games/emberclutch.cia" | sha256sum -c -
+      - name: Android in a container
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" adb python3-pil
+          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder" || { lsmod | grep binder; zcat /proc/config.gz 2>/dev/null | grep -i binder || grep -i binder "/boot/config-$(uname -r)"; }
+          docker run -itd --name android --privileged -v "$PWD/data:/data" -p 5555:5555 redroid/redroid:14.0.0_64only-latest \
+            androidboot.redroid_width=1502 androidboot.redroid_height=950 androidboot.redroid_dpi=320 androidboot.redroid_gpu_mode=guest
+          sleep 20; docker ps -a; docker logs android 2>&1 | tail -20
+          adb connect localhost:5555
+          for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; adb connect localhost:5555 > /dev/null; done
+          adb root; sleep 5; adb connect localhost:5555; adb shell getprop sys.boot_completed; adb shell id
+      - name: the engines
+        run: bash .github/scripts/engines_smoke.sh engines.apk games
+      - name: the container's end
+        if: always()
+        run: docker logs android 2>&1 | tail -40; sudo dmesg | tail -30

@@ -184,7 +184,7 @@ fun ScreensRow(pocket: PocketBuilds) {
         Box {
             QuietButton(stringResource(R.string.games_change), { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (each in PocketScreens.entries) DropdownMenuItem(text = { Text(stringResource(word(each))) }, onClick = { open = false; pocket.setScreens(each) })
+                for (each in PocketScreens.entries) DropdownMenuItem(text = { Text(stringResource(word(each))) }, onClick = { open = false; pocket.showAs(each) })
             }
         }
     }
