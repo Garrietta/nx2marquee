@@ -1279,6 +1279,11 @@
     <string name="player_load_state">Load state</string>
     <string name="player_reset">Reset</string>
     <string name="player_show_pad">Show touch controls</string>
+    <!-- a DS or 3DS game: one of its two screens large, the other small over its corner -->
+    <string name="player_swap">Swap the screens</string>
+    <string name="player_both_screens">Both screens</string>
+    <string name="player_one_screen">One large screen</string>
+    <string name="player_swap_hint">L2 swaps the two screens. The menu has both side by side.</string>
     <string name="player_hide_pad">Hide touch controls</string>
     <string name="player_quit">Quit game</string>
     <string name="player_close">Close</string>

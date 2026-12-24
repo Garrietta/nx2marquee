@@ -86,6 +86,12 @@ sealed interface PadControl {
         override fun moved(dx: Float, dy: Float) = copy(x = x + dx, y = y + dy)
     }
 
+    /** Swaps a two-screen console's screens, where one of them is shown large ([PadLayouts.skin]'s `one`). */
+    data class Swap(override val x: Float, override val y: Float, val radius: Float) : PadControl {
+        override val reach: Float get() = radius * 1.4f
+        override fun moved(dx: Float, dy: Float) = copy(x = x + dx, y = y + dy)
+    }
+
     companion object {
         val DPAD = listOf(RetroKeys.UP, RetroKeys.DOWN, RetroKeys.LEFT, RetroKeys.RIGHT)
     }
@@ -113,6 +119,8 @@ data class SkinLayout(
     val grille: Box?,
     /** A two-screen console's touch screen, apart from and smaller than the top one ([screen]); null for one screen. */
     val second: Box? = null,
+    /** Where a two-screen console shows one screen large ([screen]): the other one, small over its corner. */
+    val inset: Box? = null,
 )
 
 /**
@@ -131,10 +139,28 @@ object PadLayouts {
     private const val GAP = 10f
     private const val BAR_H = 30f
 
-    fun skin(kind: PadKind, aspect: Float, w: Float, h: Float, dual: DualScreens? = null): SkinLayout {
+    /**
+     * @param one a two-screen console ([dual]) shows one screen as large as it can, the other small over its corner; [swapped]: the
+     *   touch screen is the large one
+     */
+    fun skin(
+        kind: PadKind, aspect: Float, w: Float, h: Float, dual: DualScreens? = null, one: Boolean = false, swapped: Boolean = false,
+    ): SkinLayout {
         // every arrangement at every size of the controls; the largest picture wins, weighed against smaller controls
         val options = ArrayList<Pair<SkinLayout, Float>>()
-        for (s in listOf(1.15f, 1f, 0.9f, 0.8f, 0.72f)) {
+        if (dual != null && one) {
+            val large = if (swapped) dual.bottomAspect else dual.topAspect
+            val small = if (swapped) dual.topAspect else dual.bottomAspect
+            for (s in SIZES) {
+                stacked(kind, large, w, h, s, swap = true)?.let { options += it to s }
+                wings(kind, large, w, h, s, swap = true)?.let { options += it to s }
+            }
+            // (the large screen is what this is for: the controls give way sooner than where both are shown)
+            val best = options.maxByOrNull { (skin, s) -> skin.screen.width * skin.screen.height * Math.pow(s.toDouble(), 0.6).toFloat() }?.first
+                ?: stacked(kind, large, w, h, 0.6f, force = true, swap = true)!!
+            return best.copy(inset = DualView.corner(best.screen, small))
+        }
+        for (s in SIZES) {
             if (dual != null) {
                 dualStacked(kind, dual, w, h, s, between = true)?.let { options += it to s }
                 dualStacked(kind, dual, w, h, s, between = false)?.let { options += it to s }
@@ -148,6 +174,9 @@ object PadLayouts {
         return options.maxByOrNull { (skin, s) -> (area(skin.screen) + area(skin.second)) * Math.pow(s.toDouble(), 0.75).toFloat() }?.first
             ?: stacked(kind, aspect, w, h, 0.6f, force = true)!!
     }
+
+    /** How large the controls may be, the first the largest. */
+    private val SIZES = listOf(1.15f, 1f, 0.9f, 0.8f, 0.72f)
 
     /** The touch screen's width against the top screen's: small, as asked (the top screen is the game's picture). */
     private const val SMALL = 0.5f
@@ -368,6 +397,7 @@ object PadLayouts {
         is PadControl.Stick -> Box(c.x - c.radius, c.y - c.radius, c.x + c.radius, c.y + c.radius)
         is PadControl.StickButton -> Box(c.x - c.radius, c.y - c.radius, c.x + c.radius, c.y + c.radius)
         is PadControl.Menu -> Box(c.x - c.radius, c.y - c.radius, c.x + c.radius, c.y + c.radius)
+        is PadControl.Swap -> Box(c.x - c.radius, c.y - c.radius, c.x + c.radius, c.y + c.radius)
         is PadControl.Bar -> {
             // a leaning bar's box: its corners turned
             val rad = Math.toRadians(c.tilt.toDouble())
@@ -395,7 +425,7 @@ object PadLayouts {
 
     // ---- under the picture ----
 
-    private fun stacked(kind: PadKind, aspect: Float, w: Float, h: Float, s: Float, force: Boolean = false): SkinLayout? {
+    private fun stacked(kind: PadKind, aspect: Float, w: Float, h: Float, s: Float, force: Boolean = false, swap: Boolean = false): SkinLayout? {
         val left = leftCluster(kind, s)
         val right = rightCluster(kind, s)
         val lb = boundsOf(left)
@@ -417,12 +447,15 @@ object PadLayouts {
         val rowY = screen.bottom + BEZEL + GAP + ROW / 2f
         val (ls, rs) = shoulders(kind)
         val perSide = maxOf(ls.size, rs.size)
+        // in the middle the menu, and beside it what swaps the screens
+        val middle = if (swap) 54f else 32f
         if (perSide > 0) {
-            val barW = minOf(88f, (w / 2f - EDGE - 32f - 10f * perSide) / perSide)
+            val barW = minOf(88f, (w / 2f - EDGE - middle - 10f * perSide) / perSide)
             out += shoulderBars(ls, EDGE, 1f, rowY, barW)
             out += shoulderBars(rs, w - EDGE, -1f, rowY, barW)
         }
-        out += PadControl.Menu(w / 2f, rowY, 17f)
+        out += PadControl.Menu(if (swap) w / 2f - 23f else w / 2f, rowY, 17f)
+        if (swap) out += PadControl.Swap(w / 2f + 23f, rowY, 17f)
 
         val areaTop = rowY + ROW / 2f + GAP
         val barsY = h - EDGE - BAR_H / 2f
@@ -446,7 +479,7 @@ object PadLayouts {
 
     // ---- on both sides ----
 
-    private fun wings(kind: PadKind, aspect: Float, w: Float, h: Float, s: Float): SkinLayout? {
+    private fun wings(kind: PadKind, aspect: Float, w: Float, h: Float, s: Float, swap: Boolean = false): SkinLayout? {
         val left = leftCluster(kind, s)
         val right = rightCluster(kind, s)
         val lb = boundsOf(left)
@@ -476,6 +509,8 @@ object PadLayouts {
         out += shoulderBars(ls, lw.left, 1f, rowY, barW)
         out += shoulderBars(rs, rw.right, -1f, rowY, barW)
         out += PadControl.Menu(rw.left + menuR, rowY, menuR)
+        // (across from the menu: the two wings are as wide as each other)
+        if (swap) out += PadControl.Swap(lw.right - menuR, rowY, menuR)
 
         val barsY = h - EDGE - BAR_H / 2f
         val areaTop = rowY + ROW / 2f + GAP

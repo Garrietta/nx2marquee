@@ -31,6 +31,7 @@ import com.nx.android.R
 import com.nx.android.data.recomp.SaveBridge
 import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.emulation.BuiltInSystem
+import com.nx.android.domain.emulation.DualView
 import com.nx.android.domain.emulation.PadKind
 import com.nx.android.domain.recomp.FulldexGames
 import com.swordfish.libretrodroid.GLRetroView
@@ -70,6 +71,13 @@ class RetroActivity : ComponentActivity() {
         private const val EXTRA_TITLE = "title"
         private const val PREFS = "retro"
         private const val PREF_PAD = "pad.visible"
+
+        /** A two-screen console shows one screen large: with the touch pad (off at first), and while a controller is played (on at first). */
+        private const val PREF_ONE_PAD = "dual.one.pad"
+        private const val PREF_ONE_CONTROLLER = "dual.one.controller"
+
+        /** Players told that L2 swaps the screens. */
+        private const val PREF_SWAP_SAID = "dual.swap.said"
         private const val LOG = "MarqueePlayer"
 
         /** The battery save is looked at this often while the game is played ([SaveWatch]). */
@@ -110,11 +118,19 @@ class RetroActivity : ComponentActivity() {
     private var padWanted by mutableStateOf(true)
     private var hasSlot by mutableStateOf(false)
 
+    /** How a two-screen console's screens are shown now; null for the others. */
+    private var oneScreen by mutableStateOf<Boolean?>(null)
+    /** With one screen large: that is the touch screen. */
+    private var swapped = false
+    /** L2 is held down; [l2Axis]: this controller tells of it by an axis, whatever keys it sends beside that. */
+    private var l2Held = false
+    private var l2Axis = false
+
     /** The touch pad is out of the way because a controller is being played. */
     private var padHiddenForController = false
-    /** Where the skin puts the game's picture, in pixels (the pad's own size is the root's). */
+    /** Where the skin puts the game's picture, in pixels (the pad's own size is the root's): a two-screen console's top screen, or its large one. */
     private var skinScreen: RectF? = null
-    /** A two-screen console's touch screen in the skin, in pixels. */
+    /** A two-screen console's other screen in the skin, in pixels. */
     private var skinSecond: RectF? = null
     private val heldMenuKeys = HashSet<Int>()
 
@@ -175,12 +191,15 @@ class RetroActivity : ComponentActivity() {
                     error = error,
                     menuOpen = menuOpen,
                     padShown = padWanted,
+                    oneScreen = oneScreen,
                     hasSlot = hasSlot,
                     onResume = ::closeMenu,
                     onSaveState = ::saveSlot,
                     onLoadState = ::loadSlot,
                     onReset = ::resetGame,
                     onTogglePad = ::togglePad,
+                    onToggleOne = ::toggleOne,
+                    onSwap = { swapScreens(); closeMenu() },
                     onQuit = ::quit,
                 )
             }
@@ -302,6 +321,7 @@ class RetroActivity : ComponentActivity() {
                 view.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0)
             override fun stick(source: Int, x: Float, y: Float) = view.sendMotionEvent(source, x, y, 0)
             override fun menu() = openMenu()
+            override fun swap() = swapScreens()
             override fun touch(x: Float, y: Float, down: Boolean) = view.hostTouch(x, y, down)
         }) { screen, second ->
             skinScreen = screen
@@ -353,8 +373,9 @@ class RetroActivity : ComponentActivity() {
     // ---- the picture and the pad ----
 
     /**
-     * With the touch pad: the picture in the skin's screen — a two-screen console's two screens cut from the core's one
-     * frame and drawn apart, the touch screen taking the touches; without it (a controller is played): the whole screen.
+     * With the touch pad: the picture in the skin's screen; without it (a controller is played): the whole screen. A two-screen
+     * console's two screens are cut from the core's one frame and drawn apart, or one large and the other small over its corner; the
+     * touch screen takes the touches.
      */
     private fun placePicture() {
         val view = retroView ?: return
@@ -367,12 +388,23 @@ class RetroActivity : ComponentActivity() {
         val dual = if (::system.isInitialized) system.dual else null
         fun norm(r: RectF) = ScreenRect(r.left / w, r.top / h, r.right / w, r.bottom / h)
         fun src(b: com.nx.android.domain.emulation.Box) = ScreenRect(b.left, b.top, b.right, b.bottom)
-        if (padOn && s != null && second != null && dual != null) {
+        if (dual != null && (!padOn || s != null && second != null)) {
             val full = RectF(0f, 0f, 1f, 1f)
             if (view.viewport != full) view.viewport = full
+            val one = oneScreen == true
+            val touchFirst = one && swapped
+            val (first, other) = if (padOn) s!! to second!! else {
+                val (a, b) = when {
+                    !one -> DualView.both(dual.topAspect, dual.bottomAspect, w, h)
+                    touchFirst -> DualView.one(dual.bottomAspect, dual.topAspect, w, h)
+                    else -> DualView.one(dual.topAspect, dual.bottomAspect, w, h)
+                }
+                RectF(a.left, a.top, a.right, a.bottom) to RectF(b.left, b.top, b.right, b.bottom)
+            }
+            // back to front: a small screen lies over the large one
             view.screenRegions = listOf(
-                ScreenRegion(src(dual.topSrc), norm(s), shaded = true, touch = false),
-                ScreenRegion(src(dual.bottomSrc), norm(second), shaded = true, touch = true),
+                ScreenRegion(src(if (touchFirst) dual.bottomSrc else dual.topSrc), norm(first), shaded = true, touch = touchFirst),
+                ScreenRegion(src(if (touchFirst) dual.topSrc else dual.bottomSrc), norm(other), shaded = true, touch = !touchFirst),
             )
             return
         }
@@ -386,6 +418,26 @@ class RetroActivity : ComponentActivity() {
         val on = padWanted && !padHiddenForController
         pad.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) pad.releaseAll()
+        if (system.dual != null) {
+            oneScreen = getSharedPreferences(PREFS, MODE_PRIVATE).run { if (on) getBoolean(PREF_ONE_PAD, false) else getBoolean(PREF_ONE_CONTROLLER, true) }
+            pad.show(oneScreen == true, swapped)
+        }
+        placePicture()
+    }
+
+    private fun toggleOne() {
+        val key = if (padView?.visibility == View.VISIBLE) PREF_ONE_PAD else PREF_ONE_CONTROLLER
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(key, oneScreen != true).apply()
+        swapped = false
+        showPad()
+        closeMenu()
+    }
+
+    /** The large screen and the small one change places. */
+    private fun swapScreens() {
+        if (oneScreen != true) return
+        swapped = !swapped
+        padView?.show(true, swapped)
         placePicture()
     }
 
@@ -401,6 +453,11 @@ class RetroActivity : ComponentActivity() {
         if (!padHiddenForController && padWanted) {
             padHiddenForController = true
             showPad()
+        }
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (oneScreen == true && !prefs.getBoolean(PREF_SWAP_SAID, false)) {
+            prefs.edit().putBoolean(PREF_SWAP_SAID, true).apply()
+            toast(getString(R.string.player_swap_hint))
         }
     }
 
@@ -437,6 +494,11 @@ class RetroActivity : ComponentActivity() {
             if (e.action == KeyEvent.ACTION_DOWN) openMenu()
             return true
         }
+        // with one of two screens large, L2 is the player's: it swaps them
+        if (oneScreen == true && e.keyCode == KeyEvent.KEYCODE_BUTTON_L2) {
+            if (!l2Axis) pressedL2(e.action == KeyEvent.ACTION_DOWN)
+            return true
+        }
         // Select and Start together open the menu (a controller with no Home button)
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT || e.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
             if (e.action == KeyEvent.ACTION_DOWN) heldMenuKeys += e.keyCode else heldMenuKeys -= e.keyCode
@@ -469,11 +531,19 @@ class RetroActivity : ComponentActivity() {
             if (port >= 0) {
                 val l2 = maxOf(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE))
                 val r2 = maxOf(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS))
-                view.sendTriggers(port, l2, r2)
+                if (l2 > 0.05f) l2Axis = true
+                if (oneScreen == true && l2Axis) pressedL2(l2 > if (l2Held) 0.1f else 0.6f)
+                view.sendTriggers(port, if (oneScreen == true) 0f else l2, r2)
             }
             return true
         }
         return super.dispatchGenericMotionEvent(e)
+    }
+
+    /** One press is one swap, however the controller tells of it: by a key, by an axis, or by both, each at a point of its own. */
+    private fun pressedL2(down: Boolean) {
+        if (down && !l2Held) swapScreens()
+        l2Held = down
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {

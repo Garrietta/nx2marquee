@@ -23,9 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -66,12 +68,16 @@ fun PlayerOverlay(
     error: String?,
     menuOpen: Boolean,
     padShown: Boolean,
+    /** Whether a two-screen console shows one screen large; null for the others. */
+    oneScreen: Boolean?,
     hasSlot: Boolean,
     onResume: () -> Unit,
     onSaveState: () -> Unit,
     onLoadState: () -> Unit,
     onReset: () -> Unit,
     onTogglePad: () -> Unit,
+    onToggleOne: () -> Unit,
+    onSwap: () -> Unit,
     onQuit: () -> Unit,
 ) {
     when {
@@ -104,6 +110,10 @@ fun PlayerOverlay(
                 MenuRow(Icons.Filled.Save, stringResource(R.string.player_save_state), onClick = onSaveState)
                 if (hasSlot) MenuRow(Icons.Filled.Download, stringResource(R.string.player_load_state), onClick = onLoadState)
                 MenuRow(Icons.Filled.RestartAlt, stringResource(R.string.player_reset), onClick = onReset)
+                if (oneScreen != null) {
+                    if (oneScreen) MenuRow(Icons.Filled.SwapVert, stringResource(R.string.player_swap), onClick = onSwap)
+                    MenuRow(Icons.Filled.PictureInPicture, stringResource(if (oneScreen) R.string.player_both_screens else R.string.player_one_screen), onClick = onToggleOne)
+                }
                 MenuRow(
                     Icons.Filled.Gamepad,
                     stringResource(if (padShown) R.string.player_hide_pad else R.string.player_show_pad),

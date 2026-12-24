@@ -1276,6 +1276,11 @@
     <string name="player_load_state">读取即时存档</string>
     <string name="player_reset">重置</string>
     <string name="player_show_pad">显示触屏按键</string>
+    <!-- a DS or 3DS game: one of its two screens large, the other small over its corner -->
+    <string name="player_swap">交换两个屏幕</string>
+    <string name="player_both_screens">同时显示两个屏幕</string>
+    <string name="player_one_screen">一个大屏幕</string>
+    <string name="player_swap_hint">L2 交换两个屏幕。菜单中可以改为并排显示。</string>
     <string name="player_hide_pad">隐藏触屏按键</string>
     <string name="player_quit">退出游戏</string>
     <string name="player_close">关闭</string>

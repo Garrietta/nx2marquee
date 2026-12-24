@@ -25,14 +25,15 @@ import kotlin.math.sqrt
  * picture ([SkinPainter], [SkinStyles]), with the controls [PadLayouts] places for the screen's shape, played with
  * several fingers at once. A finger can slide from one button to the next. The picture's rectangle is left empty
  * (the game shows through, [onScreen] tells the player where it goes); a touch that starts there reaches the game
- * (the DS and 3DS touch screen), one on the shell does nothing.
+ * (the DS and 3DS touch screen), one on the shell does nothing. A two-screen console shows its screens apart, or one of
+ * them large with the other small over its corner ([show]).
  */
 @SuppressLint("ViewConstructor")
 class PadView(
     context: Context,
     private val system: BuiltInSystem,
     private val out: Output,
-    /** Where the skin puts the game's screens, in pixels: the picture (a two-screen console's top screen) and its touch screen. */
+    /** Where the skin puts the game's screens, in pixels: the picture (a two-screen console's top screen, or its large one) and the other. */
     private val onScreen: (RectF, RectF?) -> Unit,
 ) : View(context) {
 
@@ -41,6 +42,9 @@ class PadView(
         fun key(code: Int, down: Boolean)
         fun stick(source: Int, x: Float, y: Float)
         fun menu()
+
+        /** The two screens change places. */
+        fun swap()
 
         /** A finger on the game's touch screen while others hold the pad, in this view's pixels; lifted when not [down]. */
         fun touch(x: Float, y: Float, down: Boolean)
@@ -52,6 +56,10 @@ class PadView(
     private var skin: SkinLayout? = null
     private var controls: List<PadControl> = emptyList()
 
+    /** One screen large, the other small over its corner; [swapped]: the touch screen is the large one. */
+    private var one = false
+    private var swapped = false
+
     /** The control each finger holds (sticks and the D-pad keep their finger until it lifts). */
     private val held = HashMap<Int, PadControl>()
     private val fingerAt = HashMap<Int, Pair<Float, Float>>()
@@ -62,14 +70,29 @@ class PadView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        lay(w, h)
+    }
+
+    /** How a two-screen console's screens are shown from now on. */
+    fun show(one: Boolean, swapped: Boolean) {
+        if (one == this.one && swapped == this.swapped) return
+        this.one = one
+        this.swapped = swapped
+        if (width > 0 && height > 0) lay(width, height)
+    }
+
+    private fun lay(w: Int, h: Int) {
         releaseAll()
-        val layout = PadLayouts.skin(kind, system.aspect, w / density, h / density, system.dual)
+        val layout = PadLayouts.skin(kind, system.aspect, w / density, h / density, system.dual, one, swapped)
         skin = layout
         controls = layout.controls
         fun px(b: com.nx.android.domain.emulation.Box) = RectF(b.left * density, b.top * density, b.right * density, b.bottom * density)
-        onScreen(px(layout.screen), layout.second?.let(::px))
+        onScreen(px(layout.screen), (layout.second ?: layout.inset)?.let(::px))
         invalidate()
     }
+
+    /** The screen that takes touches: the one, or a two-screen console's touch screen (its top screen is a picture only). */
+    private fun touchScreen(): com.nx.android.domain.emulation.Box? = skin?.let { it.second ?: if (swapped) it.screen else it.inset ?: it.screen }
 
     /** Lets go of everything (the pad is hidden, the game paused). */
     fun releaseAll() {
@@ -109,11 +132,16 @@ class PadView(
                 val y = e.getY(i) / density
                 val c = hit(x, y)
                 if (c == null) {
+                    fun on(b: com.nx.android.domain.emulation.Box?) = b != null && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+                    // the top screen, small over the touch screen's corner: a tap brings it back to its place
+                    if (swapped && on(skin?.inset)) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        out.swap()
+                        return true
+                    }
                     // the first finger on the picture: the touch belongs to the game under the pad; on the shell,
                     // to nothing
-                    // a two-screen console's touches go to its touch screen; its top screen is a picture only
-                    val pic = skin?.let { it.second ?: it.screen }
-                    val onPicture = pic != null && x >= pic.left && x <= pic.right && y >= pic.top && y <= pic.bottom
+                    val onPicture = on(touchScreen())
                     if (e.actionMasked == MotionEvent.ACTION_DOWN && onPicture) return false
                     // a button is held already, so the gesture is this view's: the finger is handed on to the game
                     if (onPicture && gameFinger < 0) {
@@ -124,6 +152,11 @@ class PadView(
                     if (c is PadControl.Menu) {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         out.menu()
+                        return true
+                    }
+                    if (c is PadControl.Swap) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        out.swap()
                         return true
                     }
                     held[e.getPointerId(i)] = c
@@ -197,7 +230,7 @@ class PadView(
                     val (sx, sy) = sticks[c.source] ?: (0f to 0f)
                     sticks[c.source] = (sx + c.dx).coerceIn(-1f, 1f) to (sy + c.dy).coerceIn(-1f, 1f)
                 }
-                is PadControl.Menu -> Unit
+                is PadControl.Menu, is PadControl.Swap -> Unit
             }
         }
         for (k in keysDown - keys) out.key(k, false)

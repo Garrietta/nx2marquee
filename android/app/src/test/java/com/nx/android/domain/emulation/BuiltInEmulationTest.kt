@@ -52,17 +52,29 @@ class BuiltInEmulationTest {
         val screens = listOf(
             445f to 704f, 704f to 445f, 411f to 920f, 920f to 411f, 840f to 760f, 760f to 840f, 360f to 780f, 780f to 360f,
         )
-        for (system in BuiltInCores.SYSTEM_IDS.mapNotNull { BuiltInCores.forSystem(it) }) for ((w, h) in screens) {
+        // a two-screen console also shows one screen large, the top one or the touch screen
+        val shown = BuiltInCores.SYSTEM_IDS.mapNotNull { BuiltInCores.forSystem(it) }.flatMap { s ->
+            listOf(Triple(s, false, false)) + if (s.dual == null) emptyList() else listOf(Triple(s, true, false), Triple(s, true, true))
+        }
+        for ((system, one, swapped) in shown) for ((w, h) in screens) {
             val kind = system.pad
-            val skin = PadLayouts.skin(kind, system.aspect, w, h, system.dual)
-            val where = "${system.systemId} ${w}x$h (${if (skin.wings) "wings" else "band"})"
+            val skin = PadLayouts.skin(kind, system.aspect, w, h, system.dual, one, swapped)
+            val where = "${system.systemId} ${w}x$h (${if (skin.wings) "wings" else "band"}${if (one) ", one screen" else ""})"
             val controls = skin.controls
             val pic = skin.screen
             assertTrue("$where has a menu", controls.any { it is PadControl.Menu })
             val screens = listOfNotNull(pic, skin.second)
             for (p in screens) assertTrue("$where: $p is on the screen", p.left >= 0f && p.top >= 0f && p.right <= w && p.bottom <= h)
             val dual = system.dual
-            if (dual == null) {
+            assertEquals("$where: what swaps the screens", one, controls.any { it is PadControl.Swap })
+            if (dual != null && one) {
+                val inset = skin.inset!!
+                assertEquals("$where: the large screen's shape", if (swapped) dual.bottomAspect else dual.topAspect, pic.width / pic.height, 0.01f)
+                assertEquals("$where: the small screen's shape", if (swapped) dual.topAspect else dual.bottomAspect, inset.width / inset.height, 0.01f)
+                assertTrue("$where: the small one is in the large one's corner", inset.right == pic.right && inset.bottom == pic.bottom && inset.width < pic.width / 3f)
+                val apart = PadLayouts.skin(kind, system.aspect, w, h, dual).screen
+                if (!swapped) assertTrue("$where: no smaller than beside the other", pic.width * pic.height >= apart.width * apart.height * 0.98f)
+            } else if (dual == null) {
                 assertEquals("$where keeps the picture's shape", system.aspect, pic.width / pic.height, 0.01f)
                 assertTrue("$where: the picture is not tiny ($pic)", pic.width * pic.height >= w * h * 0.14f)
             } else {
@@ -118,12 +130,47 @@ class BuiltInEmulationTest {
         assertNotNull(PadLayouts.skin(PadKind.N3DS, n3ds.aspect, 445f, 704f, n3ds.dual).controls.firstOrNull { it is PadControl.Stick })
     }
 
+    @Test
+    fun `with a controller one of two screens fills the phone, and the other is beside it, under it or over its corner`() {
+        val ds = BuiltInCores.forSystem("nds")!!.dual!!
+        val n3ds = BuiltInCores.forSystem("3ds")!!.dual!!
+        fun apart(a: Box, b: Box) = a.right <= b.left + 0.5f || b.right <= a.left + 0.5f || a.bottom <= b.top + 0.5f || b.bottom <= a.top + 0.5f
+        // (the shape, the screen, whether the small one has a place of its own)
+        val cases = listOf(
+            Triple(ds, 2520f to 1080f, true), Triple(ds, 1864f to 1408f, false), Triple(ds, 1408f to 1864f, true),
+            Triple(n3ds, 2520f to 1080f, false), Triple(n3ds, 1864f to 1408f, true), Triple(n3ds, 1080f to 2520f, true),
+        )
+        for ((dual, size, room) in cases) for (swapped in listOf(false, true)) {
+            val (w, h) = size
+            val large = if (swapped) dual.bottomAspect else dual.topAspect
+            val small = if (swapped) dual.topAspect else dual.bottomAspect
+            val (a, b) = DualView.one(large, small, w, h)
+            val where = "${w}x$h $large: $a $b"
+            assertTrue(where, kotlin.math.abs(a.width - w) < 1f || kotlin.math.abs(a.height - h) < 1f)
+            assertEquals(where, large, a.width / a.height, 0.01f)
+            assertEquals(where, small, b.width / b.height, 0.01f)
+            for (each in listOf(a, b)) assertTrue(where, each.left >= -0.5f && each.top >= -0.5f && each.right <= w + 0.5f && each.bottom <= h + 0.5f)
+            assertTrue("$where: the small one can be read", b.width >= w * 0.14f)
+            if (!swapped) assertEquals(where, room, apart(a, b))
+        }
+    }
+
+    @Test
+    fun `both screens are side by side on a wide phone and one over the other on a tall one`() {
+        val ds = BuiltInCores.forSystem("nds")!!.dual!!
+        val (a, b) = DualView.both(ds.topAspect, ds.bottomAspect, 2520f, 1080f)
+        assertTrue("$a $b", a.right <= b.left + 0.5f && a.height > 900f && kotlin.math.abs(a.height - b.height) < 1f)
+        val (c, d) = DualView.both(ds.topAspect, ds.bottomAspect, 1080f, 2520f)
+        assertTrue("$c $d", c.bottom <= d.top + 0.5f && c.width > 1000f)
+    }
+
     private fun radius(c: PadControl): Float? = when (c) {
         is PadControl.Dpad -> c.radius
         is PadControl.Button -> c.radius
         is PadControl.Stick -> c.radius
         is PadControl.StickButton -> c.radius
         is PadControl.Menu -> c.radius
+        is PadControl.Swap -> c.radius
         is PadControl.Bar -> null
     }
 

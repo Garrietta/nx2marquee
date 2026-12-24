@@ -61,6 +61,7 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
         if (layout.second != null && !layout.wings) hinge(pen, layout.screen, w)
         bezel(pen, layout.screen)
         layout.second?.let { bezel(pen, it, led = false) }
+        layout.inset?.let { edge(pen, it) }
         layout.grille?.let { grille(pen, it) }
         for (c in layout.controls) wells(pen, c)
         for (c in layout.controls) control(pen, c, state)
@@ -119,6 +120,12 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
             pen.fill(Shape().circle(x, y, dp(8f)), Fill.Radial(x, y, dp(8f), intArrayOf(withAlpha(led, 110), withAlpha(led, 0)), floatArrayOf(0f, 1f)))
             pen.fill(Shape().circle(x, y, dp(2.6f)), Fill.Radial(x - dp(0.8f), y - dp(0.8f), dp(3f), intArrayOf(lighten(led, 0.5f), led), floatArrayOf(0f, 1f)))
         }
+    }
+
+    /** A thin dark line that sets a small screen off from the large one it lies over. */
+    private fun edge(pen: Pen, screen: Box) {
+        val s = px(screen)
+        pen.stroke(Shape().roundRect(s.left - dp(0.75f), s.top - dp(0.75f), s.right, s.bottom, 0f), dp(1.5f), argb(200, 0, 0, 0))
     }
 
     private fun Box.height() = bottom - top
@@ -209,6 +216,18 @@ class SkinPainter(private val style: SkinStyle, private val density: Float) {
                     val ly = y + k * r * 0.28f + (if (down) dp(1.5f) else 0f)
                     pen.fill(Shape().roundRect(x - half, ly - dp(1f), x + half, ly + dp(1f), dp(1f)), Fill.Solid(argb(210, 236, 236, 241)))
                 }
+            }
+            is PadControl.Swap -> {
+                val x = dp(c.x)
+                val y = dp(c.y) + (if (down) dp(1.5f) else 0f)
+                val r = dp(c.radius)
+                round(pen, x, dp(c.y), r, mix(style.shellBottom, 0xFF000000.toInt(), 0.35f), down)
+                // the large screen, and the small one over its corner
+                val ink = argb(210, 236, 236, 241)
+                val hw = r * 0.46f
+                val hh = r * 0.34f
+                pen.stroke(Shape().roundRect(x - hw, y - hh, x + hw, y + hh, dp(1.5f)), dp(1.5f), ink)
+                pen.fill(Shape().roundRect(x + hw * 0.08f, y + hh * 0.05f, x + hw, y + hh, dp(1f)), Fill.Solid(ink))
             }
         }
     }
