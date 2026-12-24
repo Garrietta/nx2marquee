@@ -1,0 +1,65 @@
+--- a/main/java/dev/swap2nat/android/TouchControls.java
++++ b/main/java/dev/swap2nat/android/TouchControls.java
+@@ -296,19 +296,6 @@ final class TouchControls extends View {
+                 // (zelda_icon_<action>@<title ID>, kept stored) address only the old atlas and are not used
+                 icons[index] = skin == null ? c.icon : -1; actions[index] = c.action;
+             }
+-            int wantedAtlas = TouchProfile.BANANZA.equals(profile) ? dev.swap2nat.android.R.drawable.swap2_s2_bananza_controls
+-                    : TouchProfile.RACING.equals(profile) ? dev.swap2nat.android.R.drawable.swap2_s2_racing_controls : 0;
+-            if (wantedAtlas != 0 && (atlas == null || atlasResource != wantedAtlas)) {
+-                BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
+-                atlas = BitmapFactory.decodeResource(getResources(), wantedAtlas, options);
+-                atlasResource = wantedAtlas;
+-                Native.note("touch artwork: profile=" + profile + ", loaded=" + (atlas != null));
+-            }
+-            if (TouchProfile.RACING.equals(profile) && racingActions == null) {
+-                BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
+-                racingActions = BitmapFactory.decodeResource(getResources(), dev.swap2nat.android.R.drawable.swap2_s2_bananza_controls, options);
+-                controllerArtwork = BitmapFactory.decodeResource(getResources(), dev.swap2nat.android.R.drawable.swap2_s2_controller_controls, options);
+-            }
+         } else {
+         // Shoulders in the band's top corners, ZL / ZR outside, L / R inside, minus / plus next to them
+         float shY = y0 + m + 0.7f * rSh;
+@@ -636,12 +623,7 @@ final class TouchControls extends View {
+ 
+     /** The atlas resource of a skin: each of the new games' skins its own, Zelda the anniversary atlas, Classic the standard skin v2 */
+     private static int skinResource(TouchProfile.Skin s) {
+-        if (s == TouchProfile.RAIDERS_SKIN) return dev.swap2nat.android.R.drawable.swap2_s2_splatoon_raiders_controls_v1;
+-        if (s == TouchProfile.STARFOX_SKIN) return dev.swap2nat.android.R.drawable.swap2_s2_star_fox_controls_v1;
+-        if (s == TouchProfile.FORTUNES_WEAVE_SKIN) return dev.swap2nat.android.R.drawable.swap2_s2_fire_emblem_fortunes_weave_controls_v1;
+-        if (s == TouchProfile.TENNIS_SKIN) return dev.swap2nat.android.R.drawable.swap2_s2_mario_tennis_fever_controls_v1;
+-        if (s == TouchProfile.MYSTERIOUS_BOOK_SKIN) return dev.swap2nat.android.R.drawable.swap2_s2_yoshi_mysterious_book_controls_v1;
+-        return s == TouchProfile.ZELDA40_SKIN ? dev.swap2nat.android.R.drawable.swap2_s2_zelda40_controls : dev.swap2nat.android.R.drawable.swap2_s2_standard_controls_v2;
++        return dev.swap2nat.android.R.drawable.swap2_s2_standard_controls_v2;   // (Marquee: TouchProfile.resolve gives no other)
+     }
+     /** The current skin's decoded atlas; null without a skin or when it did not decode (the controls are then drawn as plain shapes) */
+     private Bitmap skinBitmap() { return skin == null || atlasSkin != skin ? null : skinAtlas; }
+--- a/main/java/dev/swap2nat/android/TouchProfile.java
++++ b/main/java/dev/swap2nat/android/TouchProfile.java
+@@ -20,24 +20,8 @@ final class TouchProfile {
+         return id != null && id.matches("(?i)[0-9a-f]{16}") ? id.toUpperCase(Locale.ROOT) : "generic";
+     }
+ 
+-    static String resolve(String id, String choice) {
+-        if (CLASSIC.equals(choice)) return CLASSIC;
+-        String game = gameProfile(gameKey(id));
+-        if (game != null) return game;
+-        return DK.equals(gameKey(id)) ? BANANZA : MKW.equals(gameKey(id)) ? RACING : OOT.equals(gameKey(id)) ? ZELDA : CLASSIC;
+-    }
+-
+-    /** The profile of a game with its own new-games skin, null for every other title. */
+-    private static String gameProfile(String key) {
+-        switch (key) {
+-            case SPLATOON_RAIDERS: return RAIDERS;
+-            case STAR_FOX: return STARFOX;
+-            case FIRE_EMBLEM_FW: return FORTUNES_WEAVE;
+-            case MARIO_TENNIS_FEVER: return TENNIS;
+-            case YOSHI_BOOK: return MYSTERIOUS_BOOK;
+-            default: return null;
+-        }
+-    }
++    // Marquee: every game has the standard controls, whose place and size the player sets; the ones drawn after a game's own look are left out
++    static String resolve(String id, String choice) { return CLASSIC; }
+ 
+     /** Whether a resolved profile is one of the new games' skins: drawn like Classic (the sprite renderer and its skin geometry), never as an action layout. */
+     static boolean gameSkinProfile(String profile) { return gameSkin(profile) != null; }

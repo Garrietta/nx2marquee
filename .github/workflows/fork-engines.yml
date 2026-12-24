@@ -41,7 +41,7 @@ jobs:
           key: nx2a-gradle-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: nx2a-gradle-
       - name: the engines' compiled parts
-        run: python3 pocket/stage.py && python3 fulldex/stage.py
+        run: python3 pocket/stage.py && python3 fulldex/stage.py && python3 swap2/stage.py
       - name: the app, as it is shipped but for the payload
         run: |
           cd android && ./gradlew :app:assembleRelease -PnoPayload --console=plain

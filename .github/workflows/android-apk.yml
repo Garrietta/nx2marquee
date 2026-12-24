@@ -165,8 +165,15 @@ jobs:
         run: |
           python3 fulldex/stage.py
           ls -la packaging/android-apk/.cache/fulldex/jniLibs/arm64-v8a; du -sh packaging/android-apk/.cache/fulldex/*
+      - name: the Swap2-Native engine (Switch 2), staged for the APK
+        # The release swap2/release.properties names (swap2/README.md): its compiled engine and assets, from its own APK, checked
+        # against the SHA-256 the vendoring recorded, under names of their own and without Qualcomm's NPU runtime. After the Switch
+        # engine's: the two share one Python.
+        run: |
+          python3 swap2/stage.py
+          ls -la packaging/android-apk/.cache/swap2/jniLibs/arm64-v8a; du -sh packaging/android-apk/.cache/swap2/*
           # one name twice would quietly be one engine's file in another's place
-          twice=$(for engine in peanuts pocket fulldex; do (cd packaging/android-apk/.cache/$engine && find . -type f); done | sort | uniq -d)
+          twice=$(for engine in peanuts pocket fulldex swap2; do (cd packaging/android-apk/.cache/$engine && find . -type f); done | sort | uniq -d)
           [ -z "$twice" ] || { echo "::error::in two engines: $twice"; exit 1; }
       - name: the payload's base ref
         # The APK's payload is staged from the frozen arm branch (the trunk every release shares), not

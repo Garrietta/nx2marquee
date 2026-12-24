@@ -24,8 +24,8 @@ val BuildQueue.running: RecompBuild? get() = builds.firstOrNull { it.state == Re
 
 /** Every engine's queue. They build side by side: one engine's builds do not wait for another's. */
 @Singleton
-class BuildQueues @Inject constructor(val switch: RecompBuilds, val n3ds: PocketBuilds) {
-    val all: List<BuildQueue> = listOf(switch, n3ds)
+class BuildQueues @Inject constructor(val switch: RecompBuilds, val switch2: Swap2Builds, val n3ds: PocketBuilds) {
+    val all: List<BuildQueue> = listOf(switch, switch2, n3ds)
 
     val running: RecompBuild? get() = all.firstNotNullOfOrNull { it.running }
 }

@@ -1,0 +1,7 @@
+# The one library built here for the Switch 2 engine (names.c); the engine's own come from its release (swap2/stage.py)
+cmake_minimum_required(VERSION 3.22)
+project(swap2names C)
+add_library(s2names SHARED names.c)
+target_compile_options(s2names PRIVATE -O2 -Wall -Wextra)
+target_link_options(s2names PRIVATE -Wl,-z,max-page-size=16384)
+target_link_libraries(s2names PRIVATE dl)

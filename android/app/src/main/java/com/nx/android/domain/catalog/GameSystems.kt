@@ -52,7 +52,7 @@ object GameSystems {
             "Nintendo - Game Boy Advance", "mgba", listOf("myboy", "pizzaboygba")),
         GameSystem("nds", "Nintendo DS", setOf("NDS", "DS", "NINTENDODS"), setOf("nds", "dsi"), ARCHIVES, 15, 8,
             "Nintendo - Nintendo DS", "melonds", listOf("melonds", "drastic")),
-        GameSystem("3ds", "Nintendo 3DS", setOf("3DS", "N3DS", "NINTENDO3DS"), setOf("3ds", "cci", "cxi", "3dsx", "cia"), emptySet(), 17, 4912,
+        GameSystem("3ds", "Nintendo 3DS", setOf("3DS", "N3DS", "NINTENDO3DS"), setOf("3ds", "cci", "cxi", "3dsx", "cia", "zcci", "zcia"), emptySet(), 17, 4912,
             "Nintendo - Nintendo 3DS", null, listOf("azahar", "lime3ds", "citra", "mandarine")),
         GameSystem("vb", "Virtual Boy", setOf("VB", "VIRTUALBOY"), setOf("vboy"), ARCHIVES + setOf("vb"), 11, 4918, "Nintendo - Virtual Boy", "mednafen_vb"),
         GameSystem("gc", "GameCube", setOf("GC", "NGC", "GAMECUBE", "NINTENDOGAMECUBE"), setOf("gcm", "gcz", "dol"), DISC + setOf("rvz", "ciso"), 13, 2,
@@ -63,6 +63,8 @@ object GameSystems {
             listOf("cemu")),
         GameSystem("switch", "Switch", setOf("SWITCH", "NSW", "NX", "NINTENDOSWITCH"), setOf("nsp", "xci", "nsz", "xcz"), emptySet(), 225, 4971,
             null, null, listOf("eden", "citron", "sudachi", "yuzu", "strato")),
+        // built in the app (domain/recomp/Swap2Games.kt): no emulator plays these
+        GameSystem("switch2", "Switch 2", setOf("SWITCH2", "NSW2", "NS2", "NINTENDOSWITCH2"), setOf("nup")),
         GameSystem("pokemini", "Pokémon mini", setOf("POKEMINI", "PKM", "POKEMONMINI"), setOf("min"), ARCHIVES, 211, null, "Nintendo - Pokemon Mini", "pokemini"),
         GameSystem("sms", "Master System", setOf("SMS", "MASTERSYSTEM", "SEGAMASTERSYSTEM", "MARKIII"), setOf("sms"), ARCHIVES, 2, 35,
             "Sega - Master System - Mark III", "genesis_plus_gx"),

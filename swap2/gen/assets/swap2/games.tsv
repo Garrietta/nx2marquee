@@ -1,0 +1,22 @@
+# v0.2.7-beta: the games the engine knows: title ID, name, how far it got, the version of the dump, what was seen, the frame rate measured
+040074A01BF12000	Donkey Kong Bananza	plays	update v458752	Plays the first level	about 30 fps in the first level (measured on an Adreno 840 phone; not yet measured on the POCO)
+040015100B514001	Super Mario Bros. Wonder - Nintendo Switch 2 Edition	untried			
+0400245021D2C000	Yoshi and the Mysterious Book	early	update v131072 (Ver. 1.0.2)	In bring-up: the first chapter's opening; colours over-exposed	52-60 fps at the title and the first chapter's opening (891.14 and Turnip)
+040032B023CA4000	Orbitals	untried			
+0400380020056000	Splatoon Raiders	early	update v65536	In bring-up: menus and the hub; use Turnip (the 3D scenes come out white on 891.14)	60 fps in menus; 27-56 fps in the hub (Turnip Gen8 V39)
+04003F40232DE000	Hyrule Warriors: Age of Imprisonment	early	update v196608	In bring-up: the opening and the first field; battles not reached	60 fps in the opening, 30 fps in the first field (891.14)
+040041E0212AE000	Fast Fusion	untried			
+0400486024DEC000	The Legend of Zelda: Ocarina of Time	early	update v131072	In bring-up, gets into gameplay: Link's house, Kokiri Forest, Hyrule Field. Open: heavy scenes limited by the GPU, memory pressure	about 30 fps in Kokiri Forest (the 30 fps cap); 17-18 fps in its heaviest views (Qualcomm 891.14)
+04004D300C5AE001	Kirby and the Forgotten Land - Nintendo Switch 2 Edition	untried			
+0400569027BF4000	Resident Evil 4	untried			
+040057C02159A000	Nintendo Switch 2 Welcome Tour	untried			
+040077201BE50000	Kirby Air Riders	untried			
+04007EF01F8AE000	Fire Emblem Fortune's Weave	early	v131072	In bring-up: the opening's dialogue scenes; the opening movie is black	30 fps, the game's own rate (891.14)
+04008E001F098000	Nintendo Switch Sports Resort	untried			
+0400921025B32000	Sonic Frontiers Definitive Edition	untried			
+0400A3A01EE4C000	Pokemon Pokopia	early	updates v655360 (Ver. 2.0.1), v720896 (3.0.0)	Experimental: the opening and the first area; a long pause while one shader compiles	60 fps in the first area (891.14)
+0400C3F00006E000	Mario Kart World	plays	1.8.0	Plays races with Turnip; Qualcomm's 891.x drivers crash in it	26-51 fps in Time Trials (Turnip Gen8 V39)
+0400C76024710000	PRAGMATA	untried			
+0400D1D02399A000	The Duskbloods Network Test	untried			
+0400D4201C6EA000	Mario Tennis Fever	early	update v327680 (1.1.1)	In bring-up: the title and the practice court; matches not checked yet	60 fps on the practice court (891.14)
+0400E88025B1A000	Star Fox	early	update v131072	In bring-up: up to the first mission; the picture is too bright	60 fps at the title and menus, 30 fps in cutscenes (891.14)

@@ -460,13 +460,19 @@ private fun GameSheet(
                     if (item is GameItem.Ported) QuietButton(stringResource(R.string.games_on_discover), { onOpenOnDiscover("port:${item.game.key}"); onClose() })
                 }
                 if (item is GameItem.Rom) {
-                    val n3ds = item.rom.systemId == "3ds"
-                    // what Play starts instead of the emulator: the 3DS game's build, or Fulldex for a DS or GBA game it plays
-                    val native = if (n3ds) com.nx.android.feature.recomp.playsBuilt(viewModel.pocket, item.rom.path)
-                    else com.nx.android.feature.recomp.playsWide(viewModel.fulldex, item.rom.path, item.rom.systemId)
+                    // what Play starts instead of the emulator: the 3DS game's build, or Fulldex for a DS or GBA game it plays; a
+                    // Switch 2 game has no emulator to speak of
+                    val native = when (item.rom.systemId) {
+                        "switch2" -> true
+                        "3ds" -> com.nx.android.feature.recomp.playsBuilt(viewModel.pocket, item.rom.path)
+                        else -> com.nx.android.feature.recomp.playsWide(viewModel.fulldex, item.rom.path, item.rom.systemId)
+                    }
                     if (!native) EmulatorLine(viewModel, item)
-                    if (n3ds) com.nx.android.feature.recomp.PocketCard(viewModel.pocket, item.rom.path, item.title, onPick)
-                    else com.nx.android.feature.recomp.FulldexCard(viewModel.fulldex, item.rom.path, item.rom.systemId)
+                    when (item.rom.systemId) {
+                        "switch2" -> com.nx.android.feature.recomp.Swap2Card(viewModel.swap2, item.rom.path)
+                        "3ds" -> com.nx.android.feature.recomp.PocketCard(viewModel.pocket, item.rom.path, item.title, onPick)
+                        else -> com.nx.android.feature.recomp.FulldexCard(viewModel.fulldex, item.rom.path, item.rom.systemId)
+                    }
                 }
                 info?.synopsis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

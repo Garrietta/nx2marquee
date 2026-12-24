@@ -29,3 +29,5 @@ include(":peanuts")
 include(":pocket")
 // The Fulldex program for the DS and GBA Pokémon games (fulldex/README.md): its release's Java, its compiled program from the release APK
 include(":fulldex")
+// The Swap2-Native engine for Switch 2 games (swap2/README.md): its release's Java and resources, its compiled engine from the release APK
+include(":swap2")

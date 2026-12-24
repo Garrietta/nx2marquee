@@ -1458,6 +1458,26 @@
     <string name="fulldex_screens_one">一个宽屏</string>
     <string name="fulldex_menu_note">游戏中点击顶部的 Menu 打开设置；使用手柄时按 Start。</string>
     <string name="fulldex_use">用 Fulldex 玩</string>
+    <!-- Switch 2 games built in the app (swap2/README.md); the engine's own words have names that begin with swap2_ -->
+    <string name="swap2card_section">Switch 2 构建</string>
+    <string name="swap2card_offer_note">Marquee 会为你的手机重新编译这款游戏，只需一次。开始之前会先说明在这部手机上需要多长时间和多少存储空间。大型游戏可能需要几个小时，关闭 Marquee 后仍会继续。</string>
+    <string name="swap2card_plays">引擎作者已经玩过</string>
+    <string name="swap2card_early">早期阶段：能启动，但会有问题</string>
+    <string name="swap2card_untried">还没有人说明它能运行到哪一步</string>
+    <string name="swap2card_dump">你的转储必须是这个版本：%1$s</string>
+    <string name="swap2card_unknown">暂不支持</string>
+    <string name="swap2card_unknown_note">Switch 2 引擎不认识这款游戏，因此无法构建。</string>
+    <string name="swap2card_unreadable">无法读取此文件</string>
+    <string name="swap2card_unreadable_note">文件已损坏、仍在复制中，或不是完整的游戏。一款 Switch 2 游戏是一个 .nup 文件。</string>
+    <string name="swap2card_not_here">这部手机无法运行</string>
+    <string name="swap2card_not_here_note">Switch 2 游戏需要 Android 13 或更新版本的 64 位手机。</string>
+    <string name="swap2card_pages">设置、模组与存档</string>
+    <!-- games that recompilers build, on their pages in Ports (domain/ports/EnginePorts.kt) -->
+    <string name="engine_here">在 Marquee 中</string>
+    <string name="engine_here_file">Marquee 会为你的手机构建并直接运行这款游戏，但首先需要你自己的游戏文件。</string>
+    <string name="engine_other_apps">其他能玩它的应用</string>
+    <string name="engine_in_marquee">由 Marquee 构建</string>
+    <string name="engine_tag_build">可以构建</string>
     <string name="engine_banana_note">Banana Native 是独立的应用，作者只在自己的网站发布，所以 Marquee 会打开那个页面：在那里下载最新的 APK 并安装。之后你的游戏可以从这里在其中启动。</string>
     <string name="engine_banana_play_note">第一次启动会准备游戏，可能需要很长时间和大量内存（测试机为 12 GB）。</string>
     <string name="engine_fulldex_note">FullDex 从它自己的 ROM 文件夹读取 3DS 游戏。在 FullDex 中打开 ROMs › Choose ROMs Folder，选择此文件所在的文件夹。它会提示构建一次（约 25 分钟），之后从这里会打开 FullDex，再按 Continue 开始：它目前还不能由其他应用直接启动 3DS 游戏。</string>

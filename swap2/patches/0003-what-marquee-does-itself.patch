@@ -1,0 +1,11 @@
+--- a/main/java/dev/swap2nat/android/Updater.java
++++ b/main/java/dev/swap2nat/android/Updater.java
+@@ -104,7 +104,7 @@ final class Updater {
+ 
+     /** The source this app asks: UpdateCheck.SOURCE in the release app, update.txt's repo in a test app, else null (no check) */
+     static UpdateCheck.Source source(Context c) {
+-        if (BuildConfig.NX_PLAY) return UpdateCheck.SOURCE;
++        if (BuildConfig.NX_PLAY) return null;   // (Marquee brings a newer engine with its own updates)
+         String repo = override(c).get("repo");
+         return repo != null && repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") ? UpdateCheck.github(repo) : null;
+     }

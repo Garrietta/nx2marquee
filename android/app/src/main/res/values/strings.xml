@@ -1462,6 +1462,26 @@
     <string name="fulldex_screens_one">One wide screen</string>
     <string name="fulldex_menu_note">While you play, Menu at the top opens its settings. On a controller that is Start.</string>
     <string name="fulldex_use">Play in Fulldex</string>
+    <!-- Switch 2 games built in the app (swap2/README.md); the engine's own words have names that begin with swap2_ -->
+    <string name="swap2card_section">Switch 2 builds</string>
+    <string name="swap2card_offer_note">Marquee recompiles this game for your phone, once. Before it starts, it says how long that takes on this phone and how much storage it needs. A big game can take hours, and goes on with Marquee closed.</string>
+    <string name="swap2card_plays">The engine\'s makers have played it</string>
+    <string name="swap2card_early">Early: it starts, but expect faults</string>
+    <string name="swap2card_untried">Nobody has said yet how far it gets</string>
+    <string name="swap2card_dump">Your dump has to be this version: %1$s</string>
+    <string name="swap2card_unknown">Not supported yet</string>
+    <string name="swap2card_unknown_note">The Switch 2 engine does not know this game, so it cannot build it.</string>
+    <string name="swap2card_unreadable">This file cannot be read</string>
+    <string name="swap2card_unreadable_note">It is damaged, still being copied, or not a whole game. A Switch 2 game is one .nup file.</string>
+    <string name="swap2card_not_here">Not on this phone</string>
+    <string name="swap2card_not_here_note">Switch 2 games need Android 13 or newer and a 64-bit phone.</string>
+    <string name="swap2card_pages">Settings, mods and saves</string>
+    <!-- games that recompilers build, on their pages in Ports (domain/ports/EnginePorts.kt) -->
+    <string name="engine_here">In Marquee</string>
+    <string name="engine_here_file">Marquee builds this game for your phone and plays it itself. It needs your own file of the game first.</string>
+    <string name="engine_other_apps">Other apps that play it</string>
+    <string name="engine_in_marquee">Built in Marquee</string>
+    <string name="engine_tag_build">Ready to build</string>
     <string name="engine_banana_note">Banana Native is a separate app that its maker gives out only on its own site, so Marquee opens that page: download the newest APK there and install it. Then your games start in it from here.</string>
     <string name="engine_banana_play_note">The first start prepares the game, which can take a long while and a lot of memory (it was tested on a phone with 12 GB).</string>
     <string name="engine_fulldex_note">FullDex reads 3DS games from its own ROMs folder. In FullDex, open ROMs › Choose ROMs Folder and pick the folder this file is in. It offers to build the game once, in about 25 minutes. Play here then opens FullDex, where you press Continue: it cannot start a 3DS game from another app yet.</string>

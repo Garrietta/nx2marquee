@@ -173,6 +173,9 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
     fun builtOf(path: String, file: N3dsFile?): PocketBuilt? =
         file?.titleId?.takeIf { it.isNotEmpty() }?.let { return built[it] } ?: built.values.firstOrNull { it.from == path }
 
+    /** Whether Play starts a build of the game in this file, for a page that has not read the file. */
+    fun isBuilt(path: String): Boolean = built.values.any { it.from == path && playsBuilt(it) }
+
     /** This file's place in the queue, or its stopped build. */
     fun of(path: String, titleId: String?): RecompBuild? =
         builds.firstOrNull { it.file == path || !titleId.isNullOrEmpty() && it.titleId == titleId }

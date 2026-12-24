@@ -18,6 +18,9 @@ enum class RecompEngine {
 
     /** Pocket Native (pocket/README.md). */
     N3DS,
+
+    /** Swap2-Native (swap2/README.md). */
+    SWITCH2,
 }
 
 /** What the player can do about a build that stopped. */

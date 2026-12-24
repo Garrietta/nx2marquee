@@ -217,6 +217,8 @@ android {
         implementation(project(":pocket"))
         // The Fulldex program: the DS and GBA Pokémon games on one wide screen (fulldex/README.md)
         implementation(project(":fulldex"))
+        // The Swap2-Native engine: Switch 2 games prepared on the phone and played natively (swap2/README.md)
+        implementation(project(":swap2"))
         implementation(platform("androidx.compose:compose-bom:2026.09.00"))
         implementation("androidx.compose.ui:ui")
         implementation("androidx.compose.ui:ui-tooling-preview")

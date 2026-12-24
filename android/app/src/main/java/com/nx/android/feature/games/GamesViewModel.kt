@@ -60,6 +60,8 @@ class GamesViewModel @Inject constructor(
     val recomp: com.nx.android.data.recomp.RecompBuilds,
     /** The 3DS games built in the app. */
     val pocket: com.nx.android.data.recomp.PocketBuilds,
+    /** The Switch 2 games built in the app. */
+    val swap2: com.nx.android.data.recomp.Swap2Builds,
     /** The DS and GBA games Fulldex plays. */
     val fulldex: com.nx.android.data.recomp.FulldexPlayer,
     private val scans: com.nx.android.data.catalog.BoxScans,
@@ -224,13 +226,14 @@ class GamesViewModel @Inject constructor(
     }
 
     /**
-     * Play: a ROM as the native build there is of it or in Fulldex, else in its emulator; an app or a port opened. Finding the way to
-     * an emulator reads files: it is done off the main thread.
+     * Play: a ROM as the native build there is of it or in Fulldex, else in its emulator; an app or a port opened. A Switch 2 game
+     * has no emulator: one that is not built yet opens where it is. Finding the way to an emulator reads files: it is done off the
+     * main thread.
      */
     fun play(item: GameItem, words: (LaunchResult) -> String?) {
         when (item) {
             is GameItem.Rom -> viewModelScope.launch {
-                if (pocket.play(item.rom.path) || fulldex.play(item.rom.path, item.rom.systemId)) return@launch
+                if (pocket.play(item.rom.path) || swap2.play(item.rom.path) || fulldex.play(item.rom.path, item.rom.systemId)) return@launch
                 val result = withContext(Dispatchers.IO) { emulators.launch(item.rom, item.title) }
                 say(words(result))
             }
@@ -247,6 +250,7 @@ class GamesViewModel @Inject constructor(
         emulators.refresh()
         games.refreshEngine()
         pocket.refresh()
+        swap2.refresh()
         fulldex.refresh()
         // the ROM folders, read again quietly (at most every two minutes): new games join, deleted ones go
         roms.refresh()
@@ -264,6 +268,7 @@ class GamesViewModel @Inject constructor(
     init {
         games.start()
         pocket.start()
+        swap2.start()
         // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
         viewModelScope.launch {
             snapshotFlow { art.ready && items.isNotEmpty() }.first { it }

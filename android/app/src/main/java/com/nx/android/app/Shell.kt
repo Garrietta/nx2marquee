@@ -62,10 +62,10 @@ class Shell(val parts: AppParts, val nav: Navigator, val covers: Covers, val gam
         nav.open(Route.Ports)
     }
 
-    /** The page of the game a build is of: a Switch game's is in the shop, a 3DS game's with the player's games. */
+    /** The page of the game a build is of: a Switch game's is in the shop, a Switch 2 or 3DS game's with the player's games. */
     fun showBuild(build: com.nx.android.domain.recomp.RecompBuild) = when (build.engine) {
         com.nx.android.domain.recomp.RecompEngine.SWITCH -> showInShop(build.titleId)
-        com.nx.android.domain.recomp.RecompEngine.N3DS -> games.showBuild(build)
+        com.nx.android.domain.recomp.RecompEngine.N3DS, com.nx.android.domain.recomp.RecompEngine.SWITCH2 -> games.showBuild(build)
     }
 
     fun settings(section: SettingsSection) = nav.open(Route.Settings(section))

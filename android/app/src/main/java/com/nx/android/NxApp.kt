@@ -32,6 +32,8 @@ class NxApp : Application() {
         AppProcess.markStarted()
         // The Peanuts Native engine Marquee carries (peanuts/README.md): its application's start, in every process
         dev.nxnative.android.PeanutsEmbed.install(this)
+        // The Swap2-Native engine's (swap2/README.md), in its own processes and in this one
+        dev.swap2nat.android.Swap2Embed.install(this, Application.getProcessName())
         if (isMainProcess) {
             AdbPairing.attach(this, locale)
             warmCatalog()

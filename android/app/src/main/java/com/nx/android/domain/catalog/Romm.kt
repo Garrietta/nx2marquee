@@ -146,7 +146,7 @@ object RommSystems {
         "sfam" to "snes", "snes" to "snes", "super-famicom" to "snes",
         "n64" to "n64", "gb" to "gb", "gbc" to "gbc", "gba" to "gba", "nds" to "nds", "nintendo-dsi" to "nds",
         "3ds" to "3ds", "new-nintendo-3ds" to "3ds", "virtualboy" to "vb", "ngc" to "gc", "wii" to "wii",
-        "wiiu" to "wiiu", "switch" to "switch", "pokemon-mini" to "pokemini",
+        "wiiu" to "wiiu", "switch" to "switch", "switch-2" to "switch2", "pokemon-mini" to "pokemini",
         "sms" to "sms", "genesis-slash-megadrive" to "md", "gamegear" to "gg", "sg1000" to "sg1000",
         "segacd" to "segacd", "sega32" to "32x", "saturn" to "saturn", "dc" to "dc",
         "psx" to "psx", "ps2" to "ps2", "psp" to "psp", "psvita" to "vita",

@@ -1,0 +1,20 @@
+--- a/main/java/dev/swap2nat/android/Native.java
++++ b/main/java/dev/swap2nat/android/Native.java
+@@ -25,6 +25,7 @@ final class Native {
+         try {
+             System.loadLibrary("s2host");
+             System.loadLibrary("s2launch");
++            Swap2Embed.bind(Native.class, "libs2launch.so");   // (Marquee: the library knows this class by the release's name)
+         } catch (UnsatisfiedLinkError e) {
+             throw new IllegalStateException(c != null ? c.getString(R.string.swap2_s2g_native_load_failed, titleId, e.getMessage()) : "The host of " + titleId + " cannot be loaded: " + e.getMessage());
+         }
+--- a/ondevice/java/dev/swap2nat/android/PackEngine.java
++++ b/ondevice/java/dev/swap2nat/android/PackEngine.java
+@@ -269,6 +269,7 @@ final class PackNative {
+         try {
+             if (!loaded) {
+                 System.loadLibrary("s2pack");   // its dependency libpython3.14.so comes from the APK too
++                Swap2Embed.bind(PackNative.class, "libs2pack.so");   // (Marquee: the library knows this class by the release's name)
+                 loaded = true;
+             }
+         } catch (UnsatisfiedLinkError e) {

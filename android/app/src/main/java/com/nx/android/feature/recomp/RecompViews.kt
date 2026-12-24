@@ -72,7 +72,7 @@ internal fun stepWord(step: Int): String = stringResource(
     },
 )
 
-/** What kept a build from going on, as a player reads it: the 3DS engine's reasons in words of ours, the Switch engine's in its own. */
+/** What kept a build from going on, as a player reads it: the 3DS engine's reasons in words of ours, the Switch engines' in their own. */
 @Composable
 private fun stoppedWord(build: RecompBuild): String = when {
     build.code == "cancelled" -> stringResource(R.string.recomp_you_stopped)
@@ -222,7 +222,12 @@ fun RecompSection(queues: BuildQueues, onOpen: (RecompBuild) -> Unit) {
     for (queue in queues.all) {
         val rows = queue.builds.filter { it.state != RecompState.READY }.sortedBy { it.state }
         if (rows.isEmpty()) continue
-        Section(stringResource(if (queue === queues.n3ds) R.string.pocket_section else R.string.recomp_section)) {
+        val title = when (queue) {
+            queues.n3ds -> R.string.pocket_section
+            queues.switch2 -> R.string.swap2card_section
+            else -> R.string.recomp_section
+        }
+        Section(stringResource(title)) {
             for (build in rows) {
                 val shape = RoundedCornerShape(12.dp)
                 Column(
