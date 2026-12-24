@@ -3,7 +3,9 @@
 # (localhost:<port>). The kernel's binder module is all it needs of the machine; its screen is drawn by the processor.
 set -eu
 port="${ANDROID_SERIAL#*:}"
-command -v adb > /dev/null || { sudo apt-get update -q > /dev/null; sudo apt-get install -y -q adb > /dev/null; }
+sudo apt-get update -q > /dev/null
+# (Pillow: the test finds what it taps, and makes its pictures small enough for the log)
+sudo apt-get install -y -q adb python3-pil > /dev/null
 sudo modprobe binder_linux devices="binder,hwbinder,vndbinder" || {
   sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" > /dev/null
   sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"; }
