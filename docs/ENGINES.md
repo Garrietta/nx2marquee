@@ -56,6 +56,9 @@ stops when they do.
 - A game is a `.3ds`, `.cci`, `.cia`, `.zcci` or `.zcia` file. `domain/recomp/N3dsFile.kt` reads its header: which game it is, whether it
   is a game at all or an update, and whether it is encrypted (then `aes_keys.txt` of the console is needed).
 - One screen is the default: the top one large, the bottom one small over its corner, swapped by a button. `PocketScreens` are the choices.
+- The save follows the player between a build and the built-in player (`N3dsSaves`): the two keep a game's files in the same shape. Every
+  3DS game writes a save as it first starts, so the newer one is not taken for the right one: a save goes only to where there is none, or
+  to one that was the same when it last changed hands and was not written since. Where each has one of its own, the game's page asks.
 - Log: `Marquee/Logs/3ds-build.log`. Saves, mods, cheats and textures: `Marquee/3DS/`.
 
 ## DS and GBA

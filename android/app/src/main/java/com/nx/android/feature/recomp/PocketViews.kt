@@ -42,6 +42,8 @@ import com.nx.android.domain.recomp.PocketStatus
 import com.nx.android.feature.filepicker.PickerMode
 import com.nx.android.feature.filepicker.PickerRequest
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 
 private fun word(status: PocketStatus): Int = when (status) {
     PocketStatus.GOOD -> R.string.pocket_status_good
@@ -145,6 +147,7 @@ private fun Built(pocket: PocketBuilds, game: PocketBuilt) {
     var delete by remember(game.titleId) { mutableStateOf(false) }
     Title(stringResource(R.string.recomp_built))
     Hint(stringResource(if (native) R.string.pocket_plays_built else R.string.pocket_plays_emulator))
+    Saves(pocket, game)
     if (game.outdated) Hint(stringResource(R.string.pocket_outdated))
     ScreensRow(pocket)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -159,6 +162,30 @@ private fun Built(pocket: PocketBuilds, game: PocketBuilt) {
         text = { Text(stringResource(R.string.pocket_delete_text)) },
         confirmButton = { TextButton({ delete = false; pocket.delete(game) }) { Text(stringResource(R.string.pocket_delete), color = NxPalette.Danger) } },
         dismissButton = { TextButton({ delete = false }) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}
+
+/** The game's save goes between the build and the emulator by itself; where each has one of its own, the player says which counts. */
+@Composable
+private fun Saves(pocket: PocketBuilds, game: PocketBuilt) {
+    val other by produceState<Long?>(null, game.titleId, pocket.seen) { value = pocket.otherSave(game) }
+    var ask by remember(game.titleId) { mutableStateOf(false) }
+    val at = other
+    if (at == null) {
+        Hint(stringResource(R.string.pocket_saves_follow))
+        return
+    }
+    val day = remember(at) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Hint(stringResource(R.string.pocket_other_save, day), Modifier.weight(1f))
+        TextButton({ ask = true }) { Text(stringResource(R.string.pocket_take)) }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text(stringResource(R.string.pocket_take_title)) },
+        text = { Text(stringResource(R.string.pocket_take_text, day)) },
+        confirmButton = { TextButton({ ask = false; pocket.takeSave(game) }) { Text(stringResource(R.string.pocket_take)) } },
+        dismissButton = { TextButton({ ask = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

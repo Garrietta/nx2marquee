@@ -1428,6 +1428,11 @@
     <string name="pocket_plays_built">“开始”会启动原生构建。</string>
     <string name="pocket_plays_emulator">“开始”会启动模拟器，构建会保留。</string>
     <string name="pocket_use_emulator">用模拟器玩</string>
+    <string name="pocket_saves_follow">存档会在构建版与模拟器之间跟随你。</string>
+    <string name="pocket_other_save">模拟器中有这款游戏的另一个存档，日期为 %1$s。</string>
+    <string name="pocket_take">使用那个</string>
+    <string name="pocket_take_title">从模拟器的存档继续？</string>
+    <string name="pocket_take_text">构建版将从 %1$s 的存档继续。它现在的存档会保留在 Marquee/3DS/saves 中该游戏文件夹的 replaced 里。</string>
     <string name="pocket_use_build">玩原生构建</string>
     <string name="pocket_engine_pages">金手指、模组和存档</string>
     <string name="pocket_outdated">引擎比这个构建更新，重新构建可获得修复。</string>

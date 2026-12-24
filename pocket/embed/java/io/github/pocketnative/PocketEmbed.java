@@ -274,6 +274,11 @@ public final class PocketEmbed {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
+    /** The title ID of the game whose process runs, on the screen or behind it; "" when none does. */
+    public static String playing(Context context) {
+        return process(context, GAME) == 0 ? "" : new File(text(new File(files(context), "playing"))).getName();
+    }
+
     /** The engine's own pages: each game's cheats, mods, textures, buttons and saves, and its settings. */
     public static Intent open(Context context) {
         return new Intent(context, Launcher.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -3,10 +3,12 @@ package com.nx.android.data.recomp
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nx.android.core.storage.MarqueeLog
 import com.nx.android.data.PrefsStore
+import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.recomp.N3dsFile
 import com.nx.android.domain.recomp.N3dsFiles
 import com.nx.android.domain.recomp.PocketGame
@@ -14,6 +16,7 @@ import com.nx.android.domain.recomp.PocketGames
 import com.nx.android.domain.recomp.RecompBuild
 import com.nx.android.domain.recomp.RecompEngine
 import com.nx.android.domain.recomp.RecompState
+import com.nx.android.feature.player.RetroFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.pocketnative.PocketEmbed
 import io.github.pocketnative.PocketJob
@@ -74,6 +77,10 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
     var built by mutableStateOf<Map<String, PocketBuilt>>(emptyMap())
         private set
 
+    /** Goes up whenever the builds were looked at again: what a page read of a game's files may have changed. */
+    var seen by mutableIntStateOf(0)
+        private set
+
     /** What testers said of the games they tried, the engine's own list. */
     var games by mutableStateOf<List<PocketGame>>(emptyList())
         private set
@@ -120,6 +127,7 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
                 Triple(all, PocketEmbed.hasKeys(ctx), PocketEmbed.screens(ctx))
             }
             built = found.first
+            seen++
             hasKeys = found.second
             screens = PocketScreens.entries.firstOrNull { it.id == (found.third ?: PocketEmbed.ONE) }
         }
@@ -235,7 +243,25 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
         if (!playsBuilt(game)) return false
         // a file that was moved: the build takes it from where it is now
         val ready = game.ready || withContext(Dispatchers.IO) { PocketEmbed.relink(ctx, game.titleId, File(path)) }
-        return ready && runCatching { ctx.startActivity(PocketEmbed.play(ctx, game.titleId)) }.isSuccess
+        if (!ready) return false
+        // the player's progress in the emulator comes along (a build that is still open has its save in its hands)
+        withContext(Dispatchers.IO) {
+            runCatching { if (PocketEmbed.playing(ctx) != game.titleId && N3dsSaves.toBuild(marquee, game.titleId)) note("${game.titleId} goes on from the emulator's save") }
+                .onFailure { note("${game.titleId}: the emulator's save did not come along: $it") }
+        }
+        return runCatching { ctx.startActivity(PocketEmbed.play(ctx, game.titleId)) }.isSuccess
+    }
+
+    /** Marquee's folder on the shared storage, where the built-in player and the builds keep their saves. */
+    private val marquee: File by lazy { RetroFiles(ctx, BuiltInCores.forSystem("3ds")!!).root }
+
+    /** When the emulator's save of the game was written, where it and the build's went their own ways ([N3dsSaves]); null else. */
+    suspend fun otherSave(game: PocketBuilt): Long? = withContext(Dispatchers.IO) { runCatching { N3dsSaves.other(marquee, game.titleId) }.getOrNull() }
+
+    /** The build goes on from the emulator's save; its own is put aside. */
+    fun takeSave(game: PocketBuilt) = act {
+        val taken = PocketEmbed.playing(ctx) != game.titleId && N3dsSaves.take(marquee, game.titleId)
+        note("${game.titleId}: the emulator's save ${if (taken) "is the build's now" else "was not taken"}")
     }
 
     fun showAs(to: PocketScreens) {

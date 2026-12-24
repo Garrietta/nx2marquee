@@ -1432,6 +1432,11 @@
     <string name="pocket_plays_built">Play starts the native build.</string>
     <string name="pocket_plays_emulator">Play starts the emulator. The build is kept.</string>
     <string name="pocket_use_emulator">Play in the emulator</string>
+    <string name="pocket_saves_follow">Your save goes with you between the build and the emulator.</string>
+    <string name="pocket_other_save">The emulator has another save of this game, from %1$s.</string>
+    <string name="pocket_take">Use that one</string>
+    <string name="pocket_take_title">Go on from the emulator\'s save?</string>
+    <string name="pocket_take_text">The build then plays on from the save of %1$s. The save it has now is kept in Marquee/3DS/saves, in the game\'s folder, under replaced.</string>
     <string name="pocket_use_build">Play the build</string>
     <string name="pocket_engine_pages">Cheats, mods and saves</string>
     <string name="pocket_outdated">The engine is newer than this build. Build it again for its fixes.</string>

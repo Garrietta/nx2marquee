@@ -28,12 +28,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.nx.android.R
+import com.nx.android.data.recomp.N3dsSaves
 import com.nx.android.data.recomp.SaveBridge
 import com.nx.android.domain.emulation.BuiltInCores
 import com.nx.android.domain.emulation.BuiltInSystem
 import com.nx.android.domain.emulation.DualView
 import com.nx.android.domain.emulation.PadKind
 import com.nx.android.domain.recomp.FulldexGames
+import com.nx.android.domain.recomp.N3dsFiles
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.ScreenRect
 import com.swordfish.libretrodroid.ScreenRegion
@@ -43,7 +45,9 @@ import com.swordfish.libretrodroid.NxLog
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import io.github.mamesj.pokemonds.FulldexEmbed
+import io.github.pocketnative.PocketEmbed
 import java.io.File
+import java.io.RandomAccessFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -262,11 +266,23 @@ class RetroActivity : ComponentActivity() {
      * place the player left the game here, which would bring the older one back, is not returned to.
      */
     private fun bringProgress() {
+        if (system.systemId == "3ds") bring3dsProgress()
         if (system.systemId !in FulldexGames.EXTENSIONS) return
         if (!SaveBridge.toPlayer(files.sramFile(stem), FulldexEmbed.saves(this, stem))) return
         val resume = files.resumeFile(stem)
         if (resume.isFile) resume.renameTo(File(resume.path + ".old"))
         NxLog.i(LOG, "the save is Fulldex's: it is newer")
+    }
+
+    /** A 3DS game may have been played on in its native build: its save follows ([N3dsSaves]), unless the build is still open. */
+    private fun bring3dsProgress() {
+        val id = runCatching {
+            RandomAccessFile(File(romPath), "r").use { f ->
+                N3dsFiles.read { at, size -> if (at + size > f.length()) null else ByteArray(size).also { f.seek(at); f.readFully(it) } }
+            }
+        }.getOrNull()?.titleId.orEmpty()
+        if (id.isEmpty() || PocketEmbed.playing(this) == id) return
+        if (runCatching { N3dsSaves.toPlayer(files.root, id) }.getOrDefault(false)) NxLog.i(LOG, "the save is the native build's")
     }
 
     // ---- diagnostics: the player's log and crash notes in Marquee/Logs (PlayerCrashes) ----
