@@ -160,6 +160,17 @@ class BuiltInEmulationTest {
     }
 
     @Test
+    fun `the two screens are cut out of the core's frame with nothing of the other`() {
+        val ds = BuiltInCores.forSystem("nds")!!.dual!!
+        assertEquals(Box(0.5f / 256, 0.5f / 384, 255.5f / 256, 191.5f / 384), ds.topSrc)
+        assertEquals(Box(0.5f / 256, 192.5f / 384, 255.5f / 256, 383.5f / 384), ds.bottomSrc)
+        val n3ds = BuiltInCores.forSystem("3ds")!!.dual!!
+        assertEquals(Box(0.5f / 400, 0.5f / 480, 399.5f / 400, 239.5f / 480), n3ds.topSrc)
+        assertEquals(Box(40.5f / 400, 240.5f / 480, 359.5f / 400, 479.5f / 480), n3ds.bottomSrc)
+        assertEquals(listOf(4f / 3f, 4f / 3f, 5f / 3f, 4f / 3f), listOf(ds.topAspect, ds.bottomAspect, n3ds.topAspect, n3ds.bottomAspect))
+    }
+
+    @Test
     fun `both screens are side by side on a wide phone and one over the other on a tall one`() {
         val ds = BuiltInCores.forSystem("nds")!!.dual!!
         val (a, b) = DualView.both(ds.topAspect, ds.bottomAspect, 2520f, 1080f)

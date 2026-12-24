@@ -76,6 +76,9 @@ sleep 25; shot e8-game
 # with a controller: the touch controls go, and L2 swaps the screens, and back
 pad() { adb shell input gamepad keyevent "$1"; }
 pad BUTTON_L2; sleep 4; shot e9-controller-swapped; pad BUTTON_L2; sleep 3; shot e10-controller
+# its menu, by both ways the game's page names
+adb shell input gamepad keycombination BUTTON_THUMBL BUTTON_R2; sleep 3; shot e10b-menu; adb shell input keyevent BACK; sleep 3
+adb shell input keyevent BACK; sleep 3; shot e10c-menu-back; adb shell input keyevent BACK; sleep 3
 # by touch: ZL does; "New game" is a button on the small screen (pocket/README.md has where things are)
 finger 102 71; sleep 4; shot e11-touch-swapped; finger 102 71; sleep 3
 adb shell wm size 1864x1408; sleep 10; shot e12-unfolded
@@ -108,15 +111,15 @@ echo "== a ds game in the built-in player"
 # the game on the top screen, the score on the bottom one: by touch both are there, with a controller one is large
 adb shell mkdir -p /sdcard/ROMs/nds; adb push "$games/pong.nds" /sdcard/ROMs/nds/PongDS.nds > /dev/null
 adb shell am start -W -n $pkg/com.nx.android.feature.player.RetroTest --es path /sdcard/ROMs/nds/PongDS.nds --es system nds --es title PongDS
-sleep 15; shot j1-touch
-pad BUTTON_START; sleep 4; shot j2-controller
-pad BUTTON_L2; sleep 3; shot j3-controller-swapped; pad BUTTON_L2; sleep 2
-adb shell wm size 1864x1408; sleep 6; shot j4-controller-unfolded
-adb shell wm size 950x1502; sleep 6; shot j5-controller-upright
-adb shell wm size 1502x950; sleep 6
-finger 750 400; sleep 3; adb shell input keyevent BACK; sleep 3; shot j6-menu
-taplast "One large screen"; sleep 4; shot j7-touch-one
-adb shell wm size 950x1502; sleep 6; shot j8-touch-one-upright; adb shell wm size 1502x950; sleep 4
+sleep 15; finger 1284 891; sleep 3; shot j1-touch
+adb shell input keyevent BACK; sleep 3; shot j2-menu
+taplast "One large screen"; sleep 4; shot j3-touch-one
+adb shell wm size 950x1502; sleep 6; shot j4-touch-one-upright; adb shell wm size 1502x950; sleep 6
+pad BUTTON_X; sleep 4; shot j5-controller
+pad BUTTON_L2; sleep 3; shot j6-controller-swapped; pad BUTTON_L2; sleep 2
+adb shell wm size 1864x1408; sleep 6; shot j7-controller-unfolded
+adb shell wm size 950x1502; sleep 6; shot j8-controller-upright
+adb shell wm size 1502x950; sleep 4
 echo "-- player: $(adb shell ps -A | grep -c ':retro')"; adb logcat -d | grep -E "MarqueePlayer|LibretroDroid" | tail -20 | cut -c1-220
 adb shell "ps -A | grep ':retro' | awk '{print \$2}' | xargs -r kill"
 echo "== switch 2"
@@ -137,8 +140,8 @@ page "Not a game"; shot g5-not-a-game
 echo "== ports"
 $recv look --es look switch2 > /dev/null; sleep 2
 home 8; tap Ports; sleep 12; shot h1-ports
-taplast "Nintendo 3DS*"; sleep 8; shot h2-ports-3ds
-taplast "Switch 2*"; sleep 8; shot h3-ports-switch2
+taplast "Nintendo 3DS*"; sleep 5; adb shell input swipe 750 500 750 250 300; sleep 6; shot h2-ports-3ds
+taplast "2048*"; sleep 8; shot h3-port-3ds
 echo "== the end"
 echo "-- library log:"; adb shell "tail -30 /sdcard/Marquee/Logs/library.log"
 echo "-- crashes:"; adb logcat -d -b crash | tail -80

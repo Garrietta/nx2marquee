@@ -55,7 +55,22 @@ data class BuiltInSystem(
  * A two-screen console's screens in the core's one frame (the top screen over the touch screen): each screen's shape
  * and where it is in the frame (0..1 of the frame each way, y down). The skin draws them apart ([PadLayouts]).
  */
-data class DualScreens(val topAspect: Float, val bottomAspect: Float, val topSrc: Box, val bottomSrc: Box)
+data class DualScreens(val topAspect: Float, val bottomAspect: Float, val topSrc: Box, val bottomSrc: Box) {
+    companion object {
+
+        /**
+         * The top screen, [tw] x [th] pixels, over the touch screen of [bw] x [bh], both centred in the frame. Each is cut half a pixel in
+         * from its edge: the picture is smoothed, and one screen's first row would show as a faint line along the other.
+         */
+        fun stacked(tw: Int, th: Int, bw: Int, bh: Int): DualScreens {
+            val w = maxOf(tw, bw).toFloat()
+            val h = (th + bh).toFloat()
+            fun cut(width: Int, from: Int, height: Int) =
+                Box(((w - width) / 2f + 0.5f) / w, (from + 0.5f) / h, ((w + width) / 2f - 0.5f) / w, (from + height - 0.5f) / h)
+            return DualScreens(tw.toFloat() / th, bw.toFloat() / bh, cut(tw, 0, th), cut(bw, th, bh))
+        }
+    }
+}
 
 object BuiltInCores {
 
@@ -170,7 +185,7 @@ object BuiltInCores {
         BuiltInSystem(
             "nds", MELONDSDS, PadKind.DS, tall = true, aspect = 256f / 384f,
             // melonDS DS's top-bottom frame, no gap: two 256 x 192 screens
-            dual = DualScreens(4f / 3f, 4f / 3f, Box(0f, 0f, 1f, 0.5f), Box(0f, 0.5f, 1f, 1f)),
+            dual = DualScreens.stacked(256, 192, 256, 192),
         ),
         BuiltInSystem("n64", MUPEN64PLUS_NEXT, PadKind.N64),
         BuiltInSystem("vb", MEDNAFEN_VB, PadKind.VB, aspect = 384f / 224f),
@@ -179,7 +194,7 @@ object BuiltInCores {
             "3ds", AZAHAR, PadKind.N3DS, tall = true, aspect = 400f / 480f,
             // Azahar's Default layout at proportion 1, unswapped: the 400 x 240 top screen over the 320 x 240 touch
             // screen, centred (NX Redux cuts the same rects)
-            dual = DualScreens(5f / 3f, 4f / 3f, Box(0f, 0f, 1f, 0.5f), Box(0.1f, 0.5f, 0.9f, 1f)),
+            dual = DualScreens.stacked(400, 240, 320, 240),
         ),
         BuiltInSystem("gc", DOLPHIN.copy(), PadKind.GC, port0Device = JOYPAD),
         BuiltInSystem("wii", DOLPHIN.copy(

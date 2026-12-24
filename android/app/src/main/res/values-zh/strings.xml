@@ -1442,7 +1442,7 @@
     <string name="pocket_screens_beside">左右并排</string>
     <string name="pocket_screens_stacked">上下排列</string>
     <string name="pocket_screens_own">按你在游戏菜单中的设置</string>
-    <string name="pocket_screens_note">适用于你构建的所有 3DS 游戏。游戏中按 L2 交换屏幕，按 L3 打开游戏菜单；使用触屏按键时为 ZL 和 Menu。</string>
+    <string name="pocket_screens_note">适用于你构建的所有 3DS 游戏。游戏中按 L2 交换屏幕，按返回键（或同时按 L3 和 R2）打开游戏菜单；使用触屏按键时为 ZL 和 Menu。</string>
     <string name="pocket_delete">删除构建</string>
     <string name="pocket_delete_title">删除 %1$s 的构建？</string>
     <string name="pocket_delete_text">存档和游戏文件会保留，以后可以重新构建。</string>

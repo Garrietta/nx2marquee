@@ -1446,7 +1446,7 @@
     <string name="pocket_screens_beside">Side by side</string>
     <string name="pocket_screens_stacked">One above the other</string>
     <string name="pocket_screens_own">As you set them in a game\'s menu</string>
-    <string name="pocket_screens_note">For every 3DS game you build. While you play, L2 swaps the screens and L3 opens the game\'s menu. On the touch controls, that\'s ZL and Menu.</string>
+    <string name="pocket_screens_note">For every 3DS game you build. While you play, L2 swaps the screens, and Back (or L3 with R2) opens the game\'s menu. On the touch controls, that\'s ZL and Menu.</string>
     <string name="pocket_delete">Delete the build</string>
     <string name="pocket_delete_title">Delete the build of %1$s?</string>
     <string name="pocket_delete_text">Your saves and the game\'s own file stay. You can build it again.</string>
