@@ -235,14 +235,16 @@ object PortMatcher {
         if (port.fileNameHints.any { hint -> hintMatchesFileName(hint, words) }) return true
         val regex = port.fileNameRegex
         if (regex != null) {
-            return try {
-                Regex(regex, RegexOption.IGNORE_CASE).containsMatchIn(fileName)
-            } catch (e: Exception) {
-                false
-            }
+            return pattern(regex)?.containsMatchIn(fileName) == true
         }
         return false
     }
+
+    /** The ports' patterns, compiled once each: a full pairing asks each of them of hundreds of files. Null for one that is none. */
+    private val patterns = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Regex>>()
+    private fun pattern(regex: String): Regex? = patterns.getOrPut(regex) {
+        java.util.Optional.ofNullable(runCatching { Regex(regex, RegexOption.IGNORE_CASE) }.getOrNull())
+    }.orElse(null)
 
     /**
      * Name-based match kind. DIRECT for a ROM file, ARCHIVE_PROVISIONAL
@@ -397,12 +399,7 @@ object PortMatcher {
             return MatchKind.ARCHIVE_PROVISIONAL
         }
         if (port.fileNameRegex != null) {
-            val regexHits = try {
-                Regex(port.fileNameRegex, RegexOption.IGNORE_CASE)
-                    .containsMatchIn(baseName)
-            } catch (e: Exception) {
-                false
-            }
+            val regexHits = pattern(port.fileNameRegex)?.containsMatchIn(baseName) == true
             if (regexHits) return MatchKind.ARCHIVE_PROVISIONAL
         }
         if (nameHitsTwoHints(baseName, port.fileNameHints)) {
@@ -623,6 +620,9 @@ object PortMatcher {
  * regex, neither of which occurs in the live catalog (every port has
  * hints, none has a regex) — but they are kept as [alwaysCandidates]
  * so the index stays correct if a future catalog ever adds one. The
+ * recompilers' games ([EnginePorts]) all have a regex, and there are
+ * well over a hundred: they are asked only of files in one of their own
+ * formats, or that share a word with the title. The
  * index is a prefilter only: every candidate it returns is still
  * verified by the unchanged [PortMatcher.matchKind], so the results
  * are identical to the old full scan.
@@ -664,12 +664,20 @@ class PortIndex(ports: List<Port>) {
      * catalog changes.
      */
     private val alwaysCandidates: List<Port> =
-        ports.filter { it.fileNameHints.isEmpty() || it.fileNameRegex != null }
+        ports.filter { it.engine.isEmpty() && (it.fileNameHints.isEmpty() || it.fileNameRegex != null) }
+
+    /** The recompilers' games by the formats they read, without the dot. */
+    private val byFormat: Map<String, List<Port>> = buildMap<String, MutableList<Port>> {
+        for (port in ports) if (port.engine.isNotEmpty()) {
+            for (format in port.fileExtensions) getOrPut(format.trimStart('.').lowercase()) { mutableListOf() }.add(port)
+        }
+    }
 
     /** The ports that could match this file name (a superset). */
-    fun candidatesFor(fileName: String): List<Port> {
+    fun candidatesFor(fileName: String, fileUrl: String? = null): List<Port> {
         val out = LinkedHashSet<Port>()
         out.addAll(alwaysCandidates)
+        for (format in setOfNotNull(extensionOf(fileName), fileUrl?.let(::extensionOf))) byFormat[format]?.let { out.addAll(it) }
         for (word in fileNameWords(fileName)) {
             wordToPorts[word]?.let { out.addAll(it) }
             // Prefix rule: a hint of 5+ letters may be a prefix of

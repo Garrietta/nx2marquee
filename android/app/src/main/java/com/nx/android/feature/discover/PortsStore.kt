@@ -204,10 +204,11 @@ internal fun storeTag(viewModel: DiscoverViewModel, entry: DiscoverEntry): Store
         val files = viewModel.portFilesOf(game).isNotEmpty()
         when {
             installed && viewModel.localPortFile(game) != null ->
-                StoreTagSpec(stringResource(R.string.store_tag_play), TagGreen, filled = true)
+                StoreTagSpec(stringResource(if (viewModel.toBuildHere(game)) R.string.engine_tag_build else R.string.store_tag_play), TagGreen, filled = true)
             files -> StoreTagSpec(stringResource(R.string.discover_filter_files), NxPalette.Brand, filled = false)
             viewModel.portMagnetsOf(game).isNotEmpty() -> StoreTagSpec(stringResource(R.string.store_tag_magnet), NxPalette.Brand, filled = false)
-            installed -> StoreTagSpec(stringResource(R.string.port_app_installed), NxPalette.Accent, filled = false)
+            // (an engine in the app is always there: nothing to say of it)
+            installed && viewModel.portHere(game) == null -> StoreTagSpec(stringResource(R.string.port_app_installed), NxPalette.Accent, filled = false)
             else -> null
         }
     }

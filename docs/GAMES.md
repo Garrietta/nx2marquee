@@ -157,11 +157,19 @@ Azahar and Dolphin. melonDS DS draws in software (its GL renderer gave white scr
 - A `.zip` of a cartridge game is opened inside (the largest file the core reads); GameCube, Wii and 3DS
   games must be unzipped. Wii games play with a sideways Wii Remote.
 
-## Peanuts Native
+## Games built for the phone
 
-Marquee's Switch recompiler (igawa6/peanuts-native, GPL-3.0), driven from Marquee's own pages: see
-[ENGINES.md](ENGINES.md); what is embedded and how it is updated: `peanuts/README.md`. Its built games are on the
-home (`GameItem.Peanuts`, the **Switch** chip) with Marquee's art and names; one that is not built yet opens its page.
+Switch, Switch 2 and 3DS games can be recompiled on the phone, once, and then play with no emulator, and the DS and
+GBA Pokémon games play on one wide screen, all inside the app: see [ENGINES.md](ENGINES.md).
+
+- **Switch** (Peanuts Native, `peanuts/README.md`): its built games are on the home (`GameItem.Peanuts`, the **Switch**
+  chip) with Marquee's art and names; one that is not built yet opens its page.
+- **Switch 2** (Swap2-Native, `swap2/README.md`): a `.nup` file is a game of the library like any ROM. Play starts it
+  once it is built, and opens the engine's question before that.
+- **3DS** (Pocket Native, `pocket/README.md`): Build is on the game's page. Play starts the build once there is one, in the
+  built-in emulator's place, unless the player wants the emulator.
+- **DS and GBA** (Fulldex, `fulldex/README.md`): the Pokémon games it knows start in it, with their saves, unless the
+  player wants the emulator.
 
 ## Names
 

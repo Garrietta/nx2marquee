@@ -19,6 +19,7 @@ import com.nx.android.domain.catalog.byTitle
 import com.nx.android.domain.catalog.renamed
 import com.nx.android.domain.discover.CatalogGame
 import com.nx.android.domain.discover.SourceKind
+import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.PortGame
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.nxnative.android.PeanutsEmbed
@@ -66,7 +67,7 @@ class PlayerGames @Inject constructor(
     var ready by mutableStateOf(false)
         private set
 
-    /** The files on this phone for the games of the recompiler apps (EnginePorts), by the game's key: a game with none is not the player's. */
+    /** The files on this phone for the games recompilers build (EnginePorts), by the game's key: a game with none is not the player's. */
     var engineFiles by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
@@ -118,6 +119,7 @@ class PlayerGames @Inject constructor(
 
     private fun made(p: Parts): Made {
         val titles = p.switchGames.associate { it.titleId.uppercase() to it.name }
+        val library = p.roms.mapTo(HashSet()) { it.path }
         val files = p.ports.filter { g -> g.ports.any { it.engine.isNotEmpty() } }.mapNotNull { g ->
             p.files.portLinks[g.key].orEmpty().firstOrNull { it.file.kind == SourceKind.LOCAL && !it.archive }?.let { g.key to it.file.location }
         }.toMap()
@@ -126,9 +128,10 @@ class PlayerGames @Inject constructor(
         p.roms.mapTo(list) { GameItem.Rom(it) }
         p.apps.mapTo(list) { GameItem.App(it) }
         for (g in p.ports) {
-            // one app plays many games: only those the player has a file for are the player's
-            if (g.ports.all { it.engine.isNotEmpty() } && g.key !in files) continue
-            g.ports.firstNotNullOfOrNull { port -> p.installed[port.id]?.let { GameItem.Ported(g, port, it) } }?.let(list::add)
+            // one recompiler plays many games: only those the player has a file for are the player's, and a file the library has
+            // is there already, as the game it is
+            if (g.ports.all { it.engine.isNotEmpty() } && files[g.key].let { it == null || it in library }) continue
+            g.ports.firstNotNullOfOrNull { port -> if (EnginePorts.inApp(port)) null else p.installed[port.id]?.let { GameItem.Ported(g, port, it) } }?.let(list::add)
         }
         p.engine.mapTo(list) { GameItem.Peanuts(it.titleId, titles[it.titleId.uppercase()] ?: it.name, it.ready) }
         val named = if (p.names.isEmpty()) list else list.map { item -> p.names[item.key]?.let(item::renamed) ?: item }

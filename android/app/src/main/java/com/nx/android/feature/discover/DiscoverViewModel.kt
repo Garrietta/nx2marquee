@@ -27,6 +27,7 @@ import com.nx.android.domain.discover.EshopArt
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.catalog.PosterNames
 import com.nx.android.domain.ports.CardArt
+import com.nx.android.domain.ports.EnginePorts
 import com.nx.android.domain.ports.PortSystems
 import com.nx.android.domain.ports.StoreArt
 import com.nx.android.domain.ports.SystemFamily
@@ -679,8 +680,26 @@ class DiscoverViewModel @Inject constructor(
 
     fun cancelPort(link: PortFileLink) = downloads.cancel(link.file.key)
 
-    /** Opens a port's app; a word when it is gone. */
+    /** The engine in the app that plays [game], as a port; null when none does, or this phone does not run it. */
+    fun portHere(game: PortGame): Port? = game.ports.firstOrNull { EnginePorts.inApp(it) && it.id in apps.installed }
+
+    /** An engine in the app could build [game] from its file on this phone, and has not yet. */
+    fun toBuildHere(game: PortGame): Boolean {
+        val port = portHere(game) ?: return false
+        val path = localPortFile(game)?.file?.location ?: return false
+        return if (port.engine == EnginePorts.N3DS) !queues.n3ds.isBuilt(path) else path !in queues.switch2.built
+    }
+
+    /** Opens a port's app; a word when it is gone. A game built in the app starts, or its page shows what building it takes. */
     fun openApp(port: Port, pkg: String, file: String? = null) {
+        if (EnginePorts.inApp(port)) {
+            if (file == null) return
+            viewModelScope.launch {
+                val plays = if (port.engine == EnginePorts.N3DS) queues.n3ds.play(file) else file in queues.switch2.built && queues.switch2.play(file)
+                if (!plays) portGames.firstOrNull { g -> g.ports.any { it.id == port.id } }?.let { openGame(PortGames.ENTRY_PREFIX + it.key) }
+            }
+            return
+        }
         if (!apps.open(port, pkg, file)) {
             say(Notice.AppGone(port.title))
             refreshInstalled()

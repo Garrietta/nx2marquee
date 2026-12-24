@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nx.android.R
+import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.components.Hint
 import com.nx.android.core.ui.components.QuietButton
 import com.nx.android.core.ui.components.StatusDot
@@ -46,6 +47,8 @@ import com.nx.android.domain.ports.MatchKind
 import com.nx.android.domain.ports.Port
 import com.nx.android.domain.ports.PortFileLink
 import com.nx.android.domain.ports.PortGame
+import com.nx.android.feature.recomp.PocketCard
+import com.nx.android.feature.recomp.Swap2Card
 
 /** The colour of a port game's dot: green when a file for it is on this phone, cream when one is elsewhere. */
 internal fun portColor(local: Boolean, files: Boolean): Color = when {
@@ -103,7 +106,8 @@ internal fun PortGameRow(
                     maxLines = 1,
                 )
                 Text(
-                    if (installed) stringResource(R.string.port_app_installed)
+                    if (viewModel.portHere(game) != null) stringResource(R.string.engine_in_marquee)
+                    else if (installed) stringResource(R.string.port_app_installed)
                     else stringResource(portTypeLabel(game.type)),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (installed) NxPalette.Ready else NxPalette.Brand,
@@ -161,11 +165,17 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
                 )
             }
 
-            SectionTitle(stringResource(R.string.port_apps_title))
-            for (port in game.ports) PortAppRow(viewModel, port)
-            when (game.ports.firstOrNull { it.engine.isNotEmpty() }?.engine) {
-                EnginePorts.BANANA -> Hint(stringResource(if (installed == null) R.string.engine_banana_note else R.string.engine_banana_play_note))
-                EnginePorts.FULLDEX -> Hint(stringResource(R.string.engine_fulldex_note))
+            val here = viewModel.portHere(game)
+            if (here != null) HerePart(viewModel, game, here, local)
+            val apps = game.ports.filterNot(EnginePorts::inApp)
+            if (apps.isNotEmpty()) {
+                SectionTitle(stringResource(if (here == null) R.string.port_apps_title else R.string.engine_other_apps))
+                for (port in apps) PortAppRow(viewModel, port)
+                val engine = apps.firstOrNull { it.engine.isNotEmpty() }
+                if (engine != null) when (engine.engine) {
+                    EnginePorts.BANANA -> Hint(stringResource(if (engine.id in viewModel.apps.installed) R.string.engine_banana_play_note else R.string.engine_banana_note))
+                    EnginePorts.FULLDEX -> Hint(stringResource(R.string.engine_fulldex_note))
+                }
             }
 
             SectionTitle(stringResource(R.string.discover_files_title))
@@ -176,7 +186,7 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
                 for (link in files) {
                     PortFileRow(
                         link = link,
-                        appInstalled = installed != null,
+                        appInstalled = installed != null && !viewModel.toBuildHere(game),
                         progress = viewModel.downloads.progressOf(link.file.key),
                         onAct = { viewModel.actPort(game, link) },
                         onCancel = { viewModel.cancelPort(link) },
@@ -200,11 +210,26 @@ internal fun PortGameDetail(viewModel: DiscoverViewModel, game: PortGame, onOpen
             }
 
             SectionTitle(stringResource(R.string.discover_steps_title))
-            ReadyStep(installed != null, stringResource(R.string.port_step_app))
+            if (here == null) ReadyStep(installed != null, stringResource(R.string.port_step_app))
             ReadyStep(local != null, stringResource(R.string.port_step_file))
-            ReadyStep(false, stringResource(if (game.ports.any { it.engine.isNotEmpty() }) R.string.engine_step_play else R.string.port_step_open))
+            if (here != null) ReadyStep(local != null && !viewModel.toBuildHere(game), stringResource(R.string.recomp_step_built))
+            else ReadyStep(false, stringResource(if (game.ports.any { it.engine.isNotEmpty() }) R.string.engine_step_play else R.string.port_step_open))
         }
     }
+}
+
+/** What Marquee itself does with the game: Play once it is built, the offer to build it, or the file it needs first. */
+@Composable
+private fun HerePart(viewModel: DiscoverViewModel, game: PortGame, here: Port, local: PortFileLink?) {
+    SectionTitle(stringResource(R.string.engine_here))
+    val path = local?.file?.location
+    if (path == null) {
+        Hint(stringResource(R.string.engine_here_file))
+        return
+    }
+    if (!viewModel.toBuildHere(game)) CapsuleButton(stringResource(R.string.port_play), { viewModel.openApp(here, "", path) }, Modifier.fillMaxWidth())
+    if (here.engine == EnginePorts.N3DS) PocketCard(viewModel.queues.n3ds, path, game.title, onPick = null)
+    else Swap2Card(viewModel.queues.switch2, path)
 }
 
 @Composable

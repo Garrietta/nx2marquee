@@ -1,15 +1,30 @@
 package com.nx.android.domain.ports
 
+import com.nx.android.domain.recomp.PocketGame
+import com.nx.android.domain.recomp.PocketStatus
+import com.nx.android.domain.recomp.Swap2Game
+import com.nx.android.domain.recomp.Swap2State
+
 /**
- * Two recompilers that build a game on the phone from the player's own dump, each in an app of its own: Banana Native (Switch 2)
- * and Pokémon FullDex (the 3DS Pokémon games). Neither can be compiled into Marquee the way the Switch engine is: Banana Native
- * shares that engine's Java package and library names, and FullDex's 3DS part is not in its public source. So Marquee lists their
- * games with everything else, gets the app, finds the player's file, and starts that very game in it.
+ * The games recompilers build on the phone from the player's own dump, as ports among the catalog's.
+ *
+ * Two of the recompilers are in the app: Swap2-Native for Switch 2 games (swap2/README.md) and Pocket Native for 3DS games
+ * (pocket/README.md), each with a list of the games it knows. Two are apps of their own, for the games they have beside those:
+ * Banana Native (Switch 2), which its maker gives out only on its own site, and Pokémon FullDex (the 3DS Pokémon games), whose 3DS
+ * part is not in its public source. Marquee gets such an app, finds the player's file, and starts that very game in it.
  */
 object EnginePorts {
 
+    /** The engines in the app. */
+    const val SWITCH2 = "switch2"
+    const val N3DS = "3ds"
+
+    /** The apps of their own. */
     const val BANANA = "banana"
     const val FULLDEX = "fulldex"
+
+    /** Whether Marquee itself builds and plays the port's game. */
+    fun inApp(port: Port): Boolean = port.engine == SWITCH2 || port.engine == N3DS
 
     const val BANANA_SITE = "https://git.eden-emu.dev/Wick3dPhant0m/BananaNative/releases"
     const val FULLDEX_REPO = "mamesj/fulldex"
@@ -32,7 +47,7 @@ object EnginePorts {
     private class Row(val id: String, val name: String, val file: String, val supported: Boolean = false, val titleId: String = id)
 
     // Banana Native's own list (its README and the r0.4.0-preview notes); [supported]: its word for a game that was played
-    private val SWITCH2 = listOf(
+    private val BANANA_GAMES = listOf(
         Row("040074A01BF12000", "Donkey Kong Bananza", "donkey.?kong.?bananza", supported = true),
         Row("04007EF01F8AE000", "Fire Emblem: Fortune's Weave", "fortune.?s.?weave", supported = true),
         Row("04003F40232DE000", "Hyrule Warriors: Age of Imprisonment", "age.of.imprisonment", supported = true),
@@ -59,7 +74,7 @@ object EnginePorts {
     )
 
     // FullDex's 3DS games and its codes for them (frontend/n3ds.h)
-    private val N3DS = listOf(
+    private val FULLDEX_GAMES = listOf(
         Row("EKJA", "Pokémon X", "$POKE.?x\\b", titleId = "0004000000055D00"),
         Row("EK2A", "Pokémon Y", "$POKE.?y\\b", titleId = "0004000000055E00"),
         Row("ECRA", "Pokémon Omega Ruby", "omega.?ruby", titleId = "000400000011C400"),
@@ -69,7 +84,69 @@ object EnginePorts {
     )
 
     /** Every game of the two apps as a port each. [fulldex]: its newest release, when one was asked for. */
-    fun ports(fulldex: PortFork? = null): List<Port> = SWITCH2.map(::banana) + N3DS.map { fulldexPort(it, fulldex ?: FULLDEX_RELEASE) }
+    fun ports(fulldex: PortFork? = null): List<Port> = BANANA_GAMES.map(::banana) + FULLDEX_GAMES.map { fulldexPort(it, fulldex ?: FULLDEX_RELEASE) }
+
+    /** Every game of the engines in the app as a port each: those [switch2] has a profile for, and those of [n3ds] that testers got into. */
+    fun here(switch2: List<Swap2Game>, n3ds: List<PocketGame>): List<Port> {
+        val tried = n3ds.filter { it.status != PocketStatus.BROKEN }
+        val words = tried.map { TitlePattern.words(it.name) }
+        return switch2.map(::switch2Here) + tried.map { n3dsHere(it, words) }
+    }
+
+    private fun switch2Here(game: Swap2Game): Port {
+        val row = BANANA_GAMES.firstOrNull { it.id == game.titleId }
+        return Port(
+            id = "here:${game.titleId}",
+            title = HERE,
+            game = row?.name ?: game.name,
+            system = "Nintendo Switch 2",
+            type = "recomp",
+            repo = "",
+            releasesUrl = "",
+            fileExtensions = listOf(".nup"),
+            fileNameRegex = row?.let(::pattern) ?: "(?:${game.titleId})|${TitlePattern.of(game.name)}",
+            requiredDump = "Your own dump as a .nup file" + (if (game.dump.isEmpty()) "" else " of this version: ${game.dump}") + ". It needs no keys.",
+            minAndroid = 33,
+            platformId = "switch2",
+            platformName = "Nintendo Switch 2",
+            archiveOk = false,
+            description = when (game.state) {
+                Swap2State.UNTRIED -> "The engine knows this game, but nobody has said how far it gets. "
+                else -> sentence(game.note)
+            } + "Marquee recompiles it on the phone from your own dump, once, and then it plays without an emulator.",
+            engine = SWITCH2,
+            engineGame = game.titleId,
+        )
+    }
+
+    private fun n3dsHere(game: PocketGame, others: List<Set<String>>) = Port(
+        id = "here:" + (game.titleIds.firstOrNull() ?: game.name),
+        title = HERE,
+        game = game.name,
+        system = "Nintendo 3DS",
+        type = "recomp",
+        repo = "",
+        releasesUrl = "",
+        fileExtensions = listOf(".3ds", ".cci", ".cia", ".zcci", ".zcia"),
+        fileNameRegex = (game.titleIds + TitlePattern.of(game.name, others)).joinToString("|") { "(?:$it)" },
+        requiredDump = "Your own dump as a .3ds, .cci or .cia file. An encrypted one also needs the aes_keys.txt of your console.",
+        minAndroid = 28,
+        platformId = "3ds",
+        platformName = "Nintendo 3DS",
+        archiveOk = false,
+        description = when (game.status) {
+            PocketStatus.GOOD -> "Testers say it plays well. "
+            PocketStatus.PLAYABLE -> "Testers call it playable. "
+            PocketStatus.SLOW -> "Testers say it runs, but slowly on their devices. "
+            PocketStatus.STARTS, PocketStatus.BROKEN -> "It starts, but testers have not played far yet. "
+        } + sentence(game.note) + "Marquee recompiles it on the phone from your own dump, once, and then it plays without an emulator.",
+        engine = N3DS,
+        engineGame = game.titleIds.firstOrNull().orEmpty(),
+    )
+
+    private const val HERE = "Marquee"
+
+    private fun sentence(note: String) = note.trim().let { if (it.isEmpty()) "" else if (it.last() in ".!?") "$it " else "$it. " }
 
     private fun banana(row: Row) = Port(
         id = "banana:" + row.id.ifEmpty { row.name },
@@ -116,15 +193,17 @@ object EnginePorts {
     private fun pattern(row: Row) = listOf(row.titleId, row.file).filter { it.isNotEmpty() }.joinToString("|") { "(?:$it)" }
 
     /**
-     * The catalog's [ports] with the two apps' games: where the catalog has a Switch 2 or 3DS port of the same game its art goes to
-     * ours and the row is not listed twice.
+     * The catalog's [ports] with the recompilers' games, those built in the app ([here]) first: where the catalog has a Switch 2 or 3DS
+     * port of the same game its art goes to ours and the row is not listed twice.
      */
-    fun merge(ports: List<Port>, fulldex: PortFork? = null): List<Port> {
-        val own = ports(fulldex)
+    fun merge(ports: List<Port>, fulldex: PortFork? = null, here: List<Port> = emptyList()): List<Port> {
+        val own = here + ports(fulldex)
+        val byName = HashMap<Pair<String, String>, Port>()
+        for (port in own) byName.putIfAbsent(port.platformId to bare(port.game), port)
         val same = HashMap<Port, Port>()
         for (port in ports) {
             if (port.platformId != "switch2" && port.platformId != "3ds") continue
-            own.firstOrNull { it.platformId == port.platformId && bare(it.game) == bare(port.game.ifBlank { port.title }) }?.let { same[it] = port }
+            byName[port.platformId to bare(port.game.ifBlank { port.title })]?.let { same[it] = port }
         }
         val taken = same.values.toSet()
         return ports.filter { it !in taken } + own.map { p ->

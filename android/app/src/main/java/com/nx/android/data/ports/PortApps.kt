@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 class PortApps @Inject constructor(@ApplicationContext private val ctx: Context) {
 
-    /** The installed package of each port that has one, by the port's id. */
+    /** The installed package of each port that has one, by the port's id: Marquee's own for a game built in the app. */
     var installed by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
@@ -48,6 +48,11 @@ class PortApps @Inject constructor(@ApplicationContext private val ctx: Context)
             val banana = if (ports.any { it.engine == EnginePorts.BANANA }) bananaPackages(launchable) else emptyList()
             buildMap {
                 for (port in ports) {
+                    // Marquee itself plays these; they are only listed on a phone that runs their engine
+                    if (EnginePorts.inApp(port)) {
+                        put(port.id, ctx.packageName)
+                        continue
+                    }
                     val packages = if (port.engine == EnginePorts.BANANA) banana
                     else (port.packageNames + port.forks.mapNotNull { it.packageName }).distinct()
                     packages.firstOrNull { it in launchable }?.let { put(port.id, it) }

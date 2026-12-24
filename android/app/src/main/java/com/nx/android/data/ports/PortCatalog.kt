@@ -12,7 +12,11 @@ import com.nx.android.domain.ports.groupPortsByGame
 import com.nx.android.domain.ports.mapCatalogPort
 import com.nx.android.domain.ports.mergeCatalogs
 import com.nx.android.domain.ports.withDistinctiveHints
+import com.nx.android.domain.recomp.PocketGames
+import com.nx.android.domain.recomp.Swap2Games
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.swap2nat.android.Swap2Embed
+import io.github.pocketnative.PocketEmbed
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,9 +62,16 @@ class PortCatalog @Inject constructor(
     private val fulldexFile = File(folder, "fulldex-release.json")
     private val mutex = Mutex()
 
-    private val curated: List<Port> by lazy {
-        val text = runCatching { ctx.assets.open(CURATED_ASSET).bufferedReader().use { it.readText() } }.getOrDefault("")
-        RecompaJson.parseCurated(text)
+    private fun asset(name: String): String = runCatching { ctx.assets.open(name).bufferedReader().use { it.readText() } }.getOrDefault("")
+
+    private val curated: List<Port> by lazy { RecompaJson.parseCurated(asset(CURATED_ASSET)) }
+
+    /** The games the engines in the app build, on a phone that runs them. */
+    private val here: List<Port> by lazy {
+        EnginePorts.here(
+            if (Swap2Embed.runsHere()) Swap2Games.parse(asset("swap2/games.tsv")) else emptyList(),
+            if (PocketEmbed.runsHere()) PocketGames.parse(asset("pocket/games.tsv")) else emptyList(),
+        )
     }
 
     /** The kept index (or the curated ports alone). */
@@ -122,11 +133,11 @@ class PortCatalog @Inject constructor(
 
     private fun build(indexText: String?): PortCatalogState {
         val index = indexText?.let(RecompaJson::parseIndex)
-            ?: return PortCatalogState(groupPortsByGame(EnginePorts.merge(withDistinctiveHints(curated), fulldex())))
+            ?: return PortCatalogState(groupPortsByGame(EnginePorts.merge(withDistinctiveHints(curated), fulldex(), here)))
         val names = index.platforms.associate { it.id to it.name }
         val ports = index.ports.map { mapCatalogPort(it, names[it.original_platform].orEmpty()) }
         val merged = mergeCatalogs(curated, ports).merged
-        return PortCatalogState(groupPortsByGame(EnginePorts.merge(merged, fulldex())), index.generated_at)
+        return PortCatalogState(groupPortsByGame(EnginePorts.merge(merged, fulldex(), here)), index.generated_at)
     }
 
     /** FullDex's newest release with an Android app, as GitHub last said; null: the one the app was built with. */

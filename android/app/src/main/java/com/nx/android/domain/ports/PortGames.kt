@@ -37,8 +37,8 @@ fun isEmulator(port: Port): Boolean = port.type.equals("emulator", ignoreCase = 
 /**
  * Group ports into games by (game title, platform), as Marquee's `groupPortsByGame`: a port with no
  * game title falls back to its own title; the platform is the catalog's platform name, falling back to
- * the port's system name. Games sort by title, then platform; ports within a game by catalog downloads
- * (descending, none last), then title.
+ * the port's system name. Games sort by title, then platform; ports within a game with the one built in the app
+ * first, then by catalog downloads (descending, none last), then title.
  */
 fun groupPortsByGame(ports: List<Port>): List<PortGame> {
     val groups = linkedMapOf<Pair<String, String>, MutableList<Port>>()
@@ -54,7 +54,7 @@ fun groupPortsByGame(ports: List<Port>): List<PortGame> {
                 title = key.first,
                 platform = key.second,
                 ports = gamePorts.sortedWith(
-                    compareByDescending<Port> { it.catalogDownloads ?: -1L }.thenBy { it.title.lowercase() },
+                    compareByDescending<Port> { EnginePorts.inApp(it) }.thenByDescending { it.catalogDownloads ?: -1L }.thenBy { it.title.lowercase() },
                 ),
             )
         }
@@ -100,7 +100,7 @@ object PortGames {
             // URI is not a file's address: it is matched by its name alone, as Marquee does)
             val url = file.location.takeIf { file.kind == SourceKind.SERVER && !file.magnet }
             val byGame = LinkedHashMap<String, PortFileLink>()
-            for (port in index.candidatesFor(file.name)) {
+            for (port in index.candidatesFor(file.name, url)) {
                 val game = gameOf[port.id] ?: continue
                 val kind = PortMatcher.matchKind(file.name, port, url) ?: continue
                 val held = byGame[game.key]

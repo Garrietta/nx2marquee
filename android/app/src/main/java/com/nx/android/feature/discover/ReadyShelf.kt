@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -160,6 +161,7 @@ private fun PortTile(viewModel: DiscoverViewModel, entry: DiscoverEntry.Ported, 
         else -> null
     }
     val play = installed != null && local != null
+    val build = play && viewModel.toBuildHere(game)
     ReadyTile(
         statusColor = portColor(local != null, true),
         status = game.platform,
@@ -167,11 +169,13 @@ private fun PortTile(viewModel: DiscoverViewModel, entry: DiscoverEntry.Ported, 
         file = file?.file,
         primary = play,
         icon = when {
+            build -> Icons.Filled.Build
             play -> Icons.Filled.PlayArrow
             else -> Icons.Filled.Download
         },
         actionLabel = stringResource(
             when {
+                build -> R.string.recomp_build
                 play -> R.string.port_play
                 remote != null -> R.string.common_download
                 else -> R.string.port_get_app

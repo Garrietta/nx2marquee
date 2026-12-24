@@ -86,9 +86,9 @@ data class Port(
      * instructions) and still have no formats.
      */
     val hasFileInfo: Boolean = true,
-    /** The recompiler app that Marquee starts this very game in ([EnginePorts]), "" for every other port. */
+    /** The recompiler that plays this very game, in the app or in one of its own ([EnginePorts]), "" for every other port. */
     val engine: String = "",
-    /** The game as that app knows it: a title ID, or its own code. */
+    /** The game as that recompiler knows it: a title ID, or its own code. */
     val engineGame: String = "",
 )
 data class PortCatalog(

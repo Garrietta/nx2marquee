@@ -8,8 +8,25 @@ source <(sed -n '/^out=/,/^echo "== looks"/p' .github/scripts/looks_smoke.sh | s
 adb() { timeout 120 "$(type -P adb)" "$@"; }
 data=/data/data/$pkg/files
 home() { adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; sleep "${1:-5}"; }
+# taps the last thing that carries the words $1: the home stays beneath the page that lies over it, and comes first
+taplast() {
+  rm -f "$out/ui.xml"; adb shell rm -f /sdcard/ui.xml
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1
+  at=$(python3 - "$out/ui.xml" "$1" <<'PY'
+import re, sys
+try: t = open(sys.argv[1], encoding="utf-8").read()
+except OSError: t = ""
+found = [n for n in re.findall(r"<node [^>]*>", t) if any(re.search(k + '="' + re.escape(sys.argv[2]) + '"', n) for k in ("text", "content-desc"))]
+if found:
+    a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', found[-1]).groups())
+    print((a + c) // 2, (b + d) // 2)
+PY
+)
+  echo "last tap '$1': ${at:-not found}"
+  [ -n "$at" ] && adb shell input tap $at
+}
 # a game's page, from the library
-page() { home 3; tap Home; sleep 2; tap Library; sleep 5; tap "$1"; sleep 5; }
+page() { home 3; tap Home; sleep 2; tap Library; sleep 5; taplast "$1"; sleep 5; }
 echo "== phone"
 adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb shell cat /proc/meminfo | head -2; adb shell df -h /data | tail -1
 adb shell wm size 1502x950; adb shell wm density 320; adb shell settings put system accelerometer_rotation 0
@@ -48,18 +65,38 @@ echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240
 adb shell input keyevent BACK; sleep 5; shot e12-back
 echo "== ds and gba"
-# There is no free game among those Fulldex plays: here it gets one it does not know. It must load, find its folders, say that it
-# cannot, and leave Marquee on the screen with its process gone.
+# None of the games Marquee offers it for is free: here it gets a free GBA game it does not know, which it plays as it is.
 adb push "$games/pong.gba" /sdcard/ROMs/gba/Pong.gba > /dev/null
 home 4
 adb shell am start -W -n $pkg/io.github.mamesj.pokemonds.Start --es rom /storage/emulated/0/ROMs/gba/Pong.gba --es game Pong
-sleep 3; shot f1-start; sleep 12; shot f2-back-in-marquee
+sleep 12; shot f1-game
+adb shell input keyevent BUTTON_A; sleep 4; shot f2-game-a
+adb shell input keyevent BACK; sleep 4; shot f3-back
 echo "-- process: $(adb shell ps -A | grep -c ':fulldex')"; adb shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" | head -3
 echo "-- its folder:"; adb shell "ls -laR /sdcard/Marquee/Fulldex | grep -v 'funcs\|\.txt$' | head -40; cat /sdcard/Marquee/Fulldex/settings.cfg; ls -la $data/fulldex/roms"
 echo "-- its log:"; adb shell "cat /sdcard/Marquee/Fulldex/startup.log; head -60 /sdcard/Marquee/Fulldex/game.log"
+adb shell "ps -A | grep ':fulldex' | awk '{print \$2}' | xargs -r kill"
+echo "== switch 2"
+# There is no free game for it either. What can be tried without one: its pages, its host (a graphics test of its own, which loads the
+# library that plays games), its packer (Python and one tool, which has to say that there is no such file), and a file that is no game.
+s2=dev.swap2nat.android
+own="/sdcard/Android/data/$pkg/files/swap2/files"
+adb shell am start -W -n $pkg/$s2.MainActivity > /dev/null; sleep 12; shot g1-pages
+adb shell am start -W -n $pkg/$s2.ReadinessActivity > /dev/null; sleep 15; shot g2-readiness
+adb shell am start -W -n $pkg/$s2.SelftestActivity > /dev/null; sleep 8; shot g3-selftest; sleep 12; shot g4-selftest-end
+adb shell am startservice -n $pkg/$s2.SceneService --es title_id 0000000000000000 --es romfs /sdcard/none.nup --es scale 0.5 --es version test > /dev/null; sleep 40
+echo "-- its processes: $(adb shell ps -A | grep -o ':swap2[a-z]*' | sort -u | tr '\n' ' ')"
+echo "-- its files:"; adb shell "ls -laR $own | head -60"
+echo "-- its logs:"; adb shell "for f in \$(find $own -name '*.log' | head -5); do echo \"-- \$f\"; tail -40 \$f | cut -c1-240; done"
+adb shell mkdir -p /sdcard/ROMs/switch2; adb shell "echo 'this is no game' > '/sdcard/ROMs/switch2/Not a game.nup'"
+home 4; $recv scan > /dev/null; sleep 12
+page "Not a game"; shot g5-not-a-game
+echo "== ports"
+home 3; tap Ports; sleep 12; shot h1-ports
+taplast "Nintendo 3DS"; sleep 6; shot h2-ports-3ds
 echo "== the end"
 echo "-- library log:"; adb shell "tail -30 /sdcard/Marquee/Logs/library.log"
 echo "-- crashes:"; adb logcat -d -b crash | tail -80
-echo "-- engine:"; adb logcat -d | grep -iE "pocketnative|pocket native|zakuro|PokemonDS|Fulldex|SDL|linker  *:|DEBUG  *:" | tail -80 | cut -c1-260
+echo "-- engine:"; adb logcat -d | grep -iE "pocketnative|pocket native|zakuro|PokemonDS|Fulldex|SDL|swap2|nxhost|nxpack|nxscene|linker  *:|DEBUG  *:|UnsatisfiedLink" | grep -v "PlayerBase::stop" | tail -120 | cut -c1-260
 adb shell pidof $pkg || echo "the app is not running"
 true
