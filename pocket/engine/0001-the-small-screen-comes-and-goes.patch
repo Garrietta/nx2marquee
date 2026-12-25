@@ -634,10 +634,10 @@ index 161ed85..b1b9d5f 100644
          ];
 diff --git a/frontend/src/rest.rs b/frontend/src/rest.rs
 new file mode 100644
-index 0000000..49388bc
+index 0000000..8e628cf
 --- /dev/null
 +++ b/frontend/src/rest.rs
-@@ -0,0 +1,948 @@
+@@ -0,0 +1,1014 @@
 +//! Overlay's small screen where it isn't always there: the bottom screen
 +//! comes up as something new is on it, and goes again a while after, the big
 +//! one by itself the rest of the time. what came up twice for nothing, the
@@ -690,9 +690,10 @@ index 0000000..49388bc
 +
 +/// how much of a picture is another one: a tenth of it, or less where a
 +/// button did it, a menu's cursor gone on. the least of it counts while the
-+/// small screen is there to pick something on, a bit more with the stick, for
-+/// that many seconds after more of it was new: something blinking there is no
-+/// reason to stay.
++/// small screen is there to pick something on, a bit more with the stick, and
++/// for those that aren't the d-pad's as many seconds after more of it was new:
++/// something that blinks under a player who keeps pressing A is no reason to
++/// stay.
 +const NEW: f32 = 0.1;
 +const ANSWER: f32 = 0.025;
 +const PICKED: f32 = 0.005;
@@ -703,11 +704,12 @@ index 0000000..49388bc
 +
 +/// how long the player did nothing before a picture went by itself, and how
 +/// long after they pushed the stick what comes is where that led. how long
-+/// one is there before the same one brighter is something new: a menu whose
-+/// turn it is.
++/// one is there before the same one brighter is something new, and how long
++/// it is dark before the same one again is: a menu whose turn it is.
 +const ALONE: Duration = Duration::from_secs(3);
 +const LED: Duration = Duration::from_millis(500);
 +const DIM: Duration = Duration::from_secs(1);
++const DARK: Duration = Duration::from_millis(1500);
 +/// how often a picture is there for nothing before it doesn't come up any
 +/// more, less how often it wasn't, where one that was used is for the while,
 +/// and how many pictures that is kept of.
@@ -756,7 +758,14 @@ index 0000000..49388bc
 +    at: Instant,
 +    picture: Glimpse,
 +    moving: f32,
-+    stick: bool,
++    by: By,
++}
++
++#[derive(Clone, Copy, PartialEq)]
++enum By {
++    Button,
++    Dpad,
++    Stick,
 +}
 +
 +#[derive(Default)]
@@ -782,8 +791,9 @@ index 0000000..49388bc
 +    /// the picture as the player knows it, before it went dark or got new.
 +    known: Option<Glimpse>,
 +    /// when it was last dark, or got darker or brighter as a whole, until it
-+    /// is held against that one.
++    /// is held against that one, and from when until when it was dark.
 +    faded: Option<Instant>,
++    dark: Option<(Instant, Instant)>,
 +    /// the one that is there, when something new last came, and whether that
 +    /// may be for nothing: not with a stick that goes from one thing to the
 +    /// next.
@@ -820,12 +830,17 @@ index 0000000..49388bc
 +            (_, true) => if across > 0.0 { PadState::RIGHT } else { PadState::LEFT },
 +            (_, false) => if up > 0.0 { PadState::UP } else { PadState::DOWN },
 +        };
-+        let (pressed, pushed) = (buttons.intersection(PICKERS).intersects(!self.buttons), stick.intersects(!self.stick));
-+        if pressed || (pushed && self.pressed.is_none()) {
++        let fresh = buttons.intersection(PICKERS).difference(self.buttons);
++        let by = match (fresh.is_empty(), stick.intersects(!self.stick)) {
++            (false, _) => Some(if fresh.intersects(DPAD) { By::Dpad } else { By::Button }),
++            (true, true) if self.pressed.is_none() => Some(By::Stick),
++            _ => None,
++        };
++        if let Some(by) = by {
 +            let moving = self.changes.iter().rev().take(LATELY).map(|(_, [_, moving])| *moving).fold(0.0, f32::max);
-+            self.pressed = self.looks.back().map(|(_, look)| Pressed { at: now, picture: look.clone(), moving, stick: !pressed });
++            self.pressed = self.looks.back().map(|(_, look)| Pressed { at: now, picture: look.clone(), moving, by });
 +        }
-+        if pressed || buttons.intersects(DPAD) {
++        if !fresh.is_empty() || buttons.intersects(DPAD) {
 +            self.picked = Some(now);
 +        }
 +        if !buttons.is_empty() || across.abs().max(up.abs()) > 0.2 || touches {
@@ -898,9 +913,11 @@ index 0000000..49388bc
 +            self.changes.pop_front();
 +        }
 +        if blank(&picture) {
-+            if self.looks.back().is_some_and(|(_, last)| !blank(last)) {
++            if self.looks.back().is_none_or(|(_, last)| !blank(last)) {
 +                self.looks.clear();
++                self.went();
 +            }
++            self.dark.get_or_insert((at, at)).1 = at;
 +            self.faded = Some(at);
 +            self.looks.push_back((at, picture));
 +            return if self.looks[0].0 + OFF <= at { News::Off } else { News::Nothing };
@@ -937,26 +954,28 @@ index 0000000..49388bc
 +        // was moving anyway
 +        let mut picks = false;
 +        self.pressed.take_if(|pressed| pressed.at + DOING < at);
-+        if let Some(Pressed { picture: before, moving, stick, .. }) = self.pressed.as_ref().filter(|pressed| !blank(&pressed.picture)) {
-+            let (new, most) = (change(before, &picture, STEPS).new, usually.max(*moving) * 1.5);
-+            let (stick, least) = (*stick, if *stick { PUSHED } else { PICKED });
-+            let answers = new >= ANSWER.max(most + 0.02) && !stick;
-+            picks = new >= least.max(most + 0.005) && self.there > 0.0 && self.since < PICKS;
++        if let Some(Pressed { picture: before, moving, by, .. }) = self.pressed.as_ref().filter(|pressed| !blank(&pressed.picture)) {
++            let (by, new, most) = (*by, change(before, &picture, STEPS).new, usually.max(*moving) * 1.5);
++            let answers = new >= ANSWER.max(most + 0.02) && by != By::Stick;
++            let least = if by == By::Stick { PUSHED } else { PICKED };
++            picks = new >= least.max(most + 0.005) && self.there > 0.0 && (by != By::Button || self.since < PICKS);
 +            news |= answers;
 +            // the rest of it as it was: the player is at something on it,
 +            // unless that is a map they walk about in
 +            if let Some(settled) = self.settled.as_mut().filter(|settled| (answers || picks) && same(&settled.picture, &picture)) {
 +                settled.counts = false;
-+                if !stick {
++                if by != By::Stick {
 +                    self.used();
 +                }
 +            }
 +        }
-+        // back from the dark and still: another one than before?
++        // back from the dark and still: another one than before, or the same
++        // after a while?
 +        let mut dark = false;
 +        if self.faded.is_some_and(|faded| still || faded + WAITS <= at) {
++            let long = self.dark.take().is_some_and(|(from, until)| from + DARK <= until);
++            news |= long || self.known.as_ref().is_none_or(|known| change(known, &picture, SCROLLS).new >= NEW);
 +            (self.faded, still, dark) = (None, true, true);
-+            news |= self.known.as_ref().is_none_or(|known| change(known, &picture, SCROLLS).new >= NEW);
 +        }
 +        if self.faded.is_none() || news {
 +            self.known = Some(picture.clone());
@@ -982,6 +1001,7 @@ index 0000000..49388bc
 +        let dull = |pictures: &[(Glimpse, i32)]| pictures.iter().any(|(other, times)| *times >= DULL && same(other, picture));
 +        if let Some(settled) = self.settled.as_mut().filter(|settled| same(&settled.picture, picture)) {
 +            (settled.last, settled.played, settled.picked) = (at, self.played, self.picked);
++            settled.counts |= news && dark;
 +            return news && dull(&self.pictures);
 +        }
 +        if news {
@@ -991,14 +1011,8 @@ index 0000000..49388bc
 +            if self.came.is_none_or(|(came, _)| came + BACK < at) || dark {
 +                self.came = Some((at, dark || !stick));
 +            }
-+            if let Some(Settled { picture, last, played, picked, counts, .. }) = self.settled.take() {
-+                let with = |did: Option<Instant>, long: Duration| did.is_some_and(|did| did + long >= last);
-+                if with(picked, DOING) {
-+                    self.note(picture, -1);
-+                } else if counts && !with(played, ALONE) {
-+                    self.note(picture, 1);
-+                }
-+            }
++            self.went();
++            self.settled = None;
 +        }
 +        // the next one, once it is all there
 +        let settles = still || self.came.is_some_and(|(came, _)| came + WAITS <= at) && self.settled.is_none();
@@ -1009,10 +1023,26 @@ index 0000000..49388bc
 +        (news || settles) && dull(&self.pictures)
 +    }
 +
++    /// the picture that is there goes, with a button or by itself.
++    fn went(&mut self) {
++        let Some(settled) = self.settled.as_mut() else { return };
++        let with = |did: Option<Instant>, long: Duration| did.is_some_and(|did| did + long >= settled.last);
++        let by = match (with(settled.picked, DOING), settled.counts && !with(settled.played, ALONE)) {
++            (true, _) => -1,
++            (_, true) => 1,
++            _ => return,
++        };
++        settled.counts = false;
++        let picture = settled.picture.clone();
++        self.note(picture, by);
++    }
++
 +    /// the player does something with the picture that is there.
 +    pub fn used(&mut self) {
-+        if let Some(settled) = self.settled.as_mut() {
-+            settled.counts = false;
++        let Some(settled) = self.settled.as_mut() else { return };
++        settled.counts = false;
++        // for as long as a finger is on it
++        if !self.pictures.first().is_some_and(|(picture, times)| *times == USED && same(picture, &settled.picture)) {
 +            let picture = settled.picture.clone();
 +            self.note(picture, USED - DULL * 2);
 +        }
@@ -1479,6 +1509,42 @@ index 0000000..49388bc
 +        for turn in 0..5 {
 +            assert_eq!(game.play(2.0, |_| icons[4].clone())[2], 1.0, "turn {turn}");
 +            game.press(6.0, PadState::A, |at| if at < 1.5 { icons[4].clone() } else { waits.clone() });
++        }
++    }
++
++    /// a menu that is dark while the turn goes on comes up each turn, however
++    /// long the player thinks, and the field behind a door that takes a while
++    /// twice.
++    #[test]
++    fn one_back_from_a_long_dark_comes_up() {
++        let (menu, field) = (buttons(0), map(0.0, 0.0));
++        let mut game = Game::new();
++        game.walks = false;
++        for turn in 0..5 {
++            assert_eq!(game.play(1.5, |_| menu.clone())[2], 1.0, "turn {turn}");
++            game.play(if turn < 2 { 33.0 } else { 3.0 }, |_| menu.clone());
++            game.press(5.0, PadState::A, |at| if at < 0.1 { menu.clone() } else { plain(0) });
++        }
++        let mut game = Game::new();
++        game.settle(|_| field.clone());
++        let doors: Vec<f32> = (0..5).map(|_| game.play(10.0, |at| if at < 2.0 { plain(0) } else { field.clone() })[1]).collect();
++        assert_eq!(doors, [1.0, 0.0, 0.0, 0.0, 0.0]);
++    }
++
++    /// a thin line around one thing after another, for as long as that goes
++    /// on.
++    #[test]
++    fn a_grid_gone_through_for_long_stays() {
++        let grid = |picked: i32| picture(move |x, y| match (x / 40 + y / 40 * 8, x % 40, y % 40) {
++            (icon, x, y) if icon == picked && (!(3..37).contains(&x) || !(3..37).contains(&y)) => [250, 230, 90],
++            (icon, x, y) => if (8..32).contains(&x) && (8..32).contains(&y) { [[180, 90, 90], [90, 160, 90], [90, 100, 190], [170, 150, 80]][icon as usize % 4] } else { [40, 50, 80] },
++        });
++        let grid: Vec<Glimpse> = (0..8).map(grid).collect();
++        let mut game = Game::new();
++        game.walks = false;
++        game.play(1.0, |_| grid[0].clone());
++        for press in 0..40 {
++            assert_eq!(game.press(1.2, PadState::RIGHT, |at| grid[(press + (at > 0.05) as usize) % 8].clone()), [1.0; 3], "press {press}");
 +        }
 +    }
 +

@@ -74,9 +74,9 @@ with `small_shows = "Changes"`, a setting of `engine/`'s. L2 swaps the two, and 
 
 What brings it up, and for how long (`frontend/src/rest.rs` in the patch, with a test for each):
 
-- Another picture on it, or another menu. Not a map that scrolls as the player walks, a screen that fades out and in, or something
-  that blinks: twenty times a second a small look at it is held against the ones before. A screen of one color is taken for one
-  that is off.
+- Another picture on it, or another menu, and the same one again after it was dark or dim for a while, as a menu is when its turn
+  comes. Not a map that scrolls as the player walks, a screen that fades out and in, or something that blinks: twenty times a second
+  a small look at it is held against the ones before. A screen of one color is taken for one that is off.
 - A button that changed some of it, as the next row of a menu does.
 - A finger in its corner, which touches nothing in the game the first time, or the right stick, which is the touch cursor. With
   the touch controls up, a faint frame marks the corner while it is gone.
