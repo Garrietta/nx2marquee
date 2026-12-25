@@ -110,8 +110,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # nx2marquee's 3DS engine, compiled from its release's source with the fork's change to it, and kept the same way.
+  pocket-engine:
+    if: github.ref != 'refs/heads/nx2marquee-next' || github.event_name != 'push' || contains(github.event.head_commit.message, '[preview]')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fork-pocket-engine.yml
+
   apk:
-    needs: cores
+    needs: [cores, pocket-engine]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -153,11 +160,15 @@ jobs:
           done
           cp -R /tmp/peanuts/assets/. "$dest/assets/"
           ls -la "$dest/jniLibs/arm64-v8a"; du -sh "$dest"/*
+      - uses: actions/download-artifact@v7
+        with:
+          name: pocket-engine
+          path: packaging/android-apk/.cache/pocket-engine
       - name: the Pocket Native engine (3DS), staged for the APK
-        # The release pocket/release.properties names (pocket/README.md): its compiled engine and assets, from its own APK,
-        # checked against the SHA-256 the vendoring recorded, without its logo.
+        # The release pocket/release.properties names (pocket/README.md): its assets from its own APK, checked against the SHA-256
+        # the vendoring recorded, and the engine compiled above, without its logo.
         run: |
-          python3 pocket/stage.py
+          python3 pocket/stage.py --engine packaging/android-apk/.cache/pocket-engine/libpocketnative.so
           ls -la packaging/android-apk/.cache/pocket/jniLibs/arm64-v8a; du -sh packaging/android-apk/.cache/pocket/*
       - name: the Fulldex program (the DS and GBA Pokémon games), staged for the APK
         # The release fulldex/release.properties names (fulldex/README.md): its compiled program and tables, from its own APK,

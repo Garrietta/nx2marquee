@@ -1437,7 +1437,9 @@
     <string name="pocket_engine_pages">金手指、模组和存档</string>
     <string name="pocket_outdated">引擎比这个构建更新，重新构建可获得修复。</string>
     <string name="pocket_screens">屏幕</string>
-    <string name="pocket_screens_one">一个大屏，另一个缩在角落</string>
+    <string name="pocket_screens_new">一个大屏，另一个有新内容时才出现在角落</string>
+    <string name="pocket_screens_new_note">游戏更新小屏内容时，小屏会自动出现，继续游戏后又会消失。想随时查看，可触摸右上角或推动右摇杆。</string>
+    <string name="pocket_screens_one">一个大屏，另一个始终显示在角落</string>
     <string name="pocket_screens_single">只显示一个屏幕</string>
     <string name="pocket_screens_beside">左右并排</string>
     <string name="pocket_screens_stacked">上下排列</string>

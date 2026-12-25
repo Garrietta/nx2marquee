@@ -71,8 +71,9 @@ id=$(adb shell "ls $data/pocket/home/games" | tr -d '\r' | grep -E '^[0-9A-F]{16
 none=00000000000000000000000000000000; emu="/sdcard/Marquee/Saves/3ds/Azahar/sdmc/Nintendo 3DS/$none/$none/title/${low:0:8}/${low:8}/data"
 printf '\000\000\010\000\012\000\000\000\012\000\000\000\000\000\000\000' > "$out/format"
 adb shell "mkdir -p '$emu/00000001'; echo 'written in the emulator' > '$emu/00000001/mark.txt'"; adb push "$out/format" "$emu/00000001.metadata" > /dev/null
-$recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e7-game-start
-sleep 25; shot e8-game
+# the small screen comes with the game's first menu, and goes: after half a minute, as nothing is pressed
+$recv n3ds-play --es path "$real" > /dev/null; sleep 20; shot e7-game-start
+sleep 35; shot e8-game
 # with a controller: the touch controls go, and L2 swaps the screens, and back
 pad() { adb shell input gamepad keyevent "$1"; }
 pad BUTTON_L2; sleep 4; shot e9-controller-swapped; pad BUTTON_L2; sleep 3; shot e10-controller
@@ -83,8 +84,9 @@ adb shell input keyevent BACK; sleep 3; shot e10c-menu-back; adb shell input key
 finger 102 71; sleep 4; shot e11-touch-swapped; finger 102 71; sleep 3
 adb shell wm size 1864x1408; sleep 10; shot e12-unfolded
 adb shell wm size 950x1502; sleep 10; shot e13-upright
-adb shell wm size 1502x950; sleep 8
-finger 1290 141; sleep 8; shot e14-touch-small-screen
+# it goes again; the first finger in its corner only brings it back, and the next one is the game's
+adb shell wm size 1502x950; sleep 42; shot e13b-gone
+finger 1290 141; sleep 2; shot e13c-called; finger 1290 141; sleep 8; shot e14-touch-small-screen
 echo "-- the save it goes on from: $(adb shell "cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"; adb shell "ls -la /sdcard/Marquee/3DS/saves/$id /sdcard/Marquee/3DS/saves/$id/user/savedata")"
 echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240

@@ -27,8 +27,8 @@ changed in it, and how to take a newer release.
   file. The player can have the emulator all the same, game by game.
 
 `packaging/android-apk/.cache/<engine>` is where each engine's `stage.py` (Peanuts: the Android app workflow) puts its compiled files,
-out of its release's APK, checked against the SHA-256 the vendoring recorded. No two may have a file of the same name: the workflow
-stops when they do.
+out of its release's APK, checked against the SHA-256 the vendoring recorded; the 3DS engine itself is compiled here (below). No two may
+have a file of the same name: the workflow stops when they do.
 
 ## Switch
 
@@ -55,8 +55,10 @@ stops when they do.
 
 - A game is a `.3ds`, `.cci`, `.cia`, `.zcci` or `.zcia` file. `domain/recomp/N3dsFile.kt` reads its header: which game it is, whether it
   is a game at all or an update, and whether it is encrypted (then `aes_keys.txt` of the console is needed).
-- One screen is the default: the top one large, the bottom one small in the upper corner, off a game's text and clear of the touch
-  controls, swapped by a button (`PocketEmbed.arrange`, pocket/README.md). `PocketScreens` are the choices.
+- One screen is the default: the top one large, the bottom one small in the upper corner while a game shows something new on it, off a
+  game's text and clear of the touch controls, swapped by a button (pocket/README.md, "One screen"). `PocketScreens` are the choices.
+- The engine is compiled from its release's source for that, with the patch in `pocket/engine`: `fork-pocket-engine.yml`, which the app's
+  builds call.
 - The save follows the player between a build and the built-in player (`N3dsSaves`): the two keep a game's files in the same shape. Every
   3DS game writes a save as it first starts, so the newer one is not taken for the right one: a save goes only to where there is none, or
   to one that was the same when it last changed hands and was not written since. Where each has one of its own, the game's page asks.

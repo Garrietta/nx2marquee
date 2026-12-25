@@ -13,6 +13,7 @@ there.
 | `release.properties` | The release embedded: its tag and commit, and its APK's URL and SHA-256 |
 | `src/` | That release's Java, unchanged but for `patches/` |
 | `patches/` | nx2marquee's changes to it, applied in order (see below) |
+| `engine/` | nx2marquee's change to the engine itself, which is Rust, and `build.sh`, which compiles it with that |
 | `gen/` | `Release.java`, and the games of the release's compatibility list as an asset, both generated |
 | `embed/` | Marquee's side: `PocketEmbed` (the folders, the screens, the built games, starting and stopping builds), `PocketJob` (the queue, small files both processes read), `Start` (the way into a game), and their words |
 | `mark.alpha` | Marquee's gamepad, drawn from `ic_stat_marquee.xml` at the size of the engine's own logo: two 16-bit numbers, its width and height, then a byte a pixel |
@@ -20,12 +21,21 @@ there.
 | `LICENSE`, `CREDITS.md`, `OFL.txt` | The release's own |
 | `update.py`, `stage.py` | Vendors a release; takes its compiled engine and assets out of its APK for ours |
 
-The library module is `android/pocket` (namespace `io.github.pocketnative`, Pocket Native's own). The compiled engine and the
-assets (the games' profiles, the Turnip driver) come from the release's APK:
-`stage.py` checks its SHA-256 and stages them in `packaging/android-apk/.cache/pocket`. A build without them compiles and offers
-nothing that works.
+The library module is `android/pocket` (namespace `io.github.pocketnative`, Pocket Native's own).
+
+The engine, `libpocketnative.so`, is compiled from the release's own source, at the commit in `release.properties`, with the
+patches in `engine/`: `engine/build.sh` does it as its makers do, and the workflow `fork-pocket-engine.yml` runs that for the
+workflows that build the app, once for each release and change. The assets (the games' profiles, the Turnip driver,
+libadrenotools) come from the release's APK: `stage.py` checks its SHA-256 and stages all of it in
+`packaging/android-apk/.cache/pocket`. Without `--engine` it takes the release's own engine too, which works the same but for the
+small screen: that is always there. A build with neither compiles and offers nothing that works.
 
 ## What is changed
+
+In the engine's source, by `engine/`:
+
+- `0001-the-small-screen-comes-and-goes`: with one big screen, the other can be there only while something new is on it ("One screen"
+  below). The engine's own ways are all still there, and are its defaults.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 
@@ -58,8 +68,24 @@ An encrypted, installable or compressed dump needs the copy the build makes.
 
 ## One screen
 
-A game starts with the top screen across the display and the touch screen small in a corner (`[screens]` in `settings.toml`,
-`PocketEmbed.setScreens`): the engine's own Overlay layout. L2 swaps the two, and the game's menu has the rest.
+A game starts with the top screen across the display by itself. The touch screen comes up small in a corner while a game shows
+something new on it, and goes again (`[screens]` in `settings.toml`, `PocketEmbed.setScreens`): the engine's own Overlay layout
+with `small_shows = "Changes"`, a setting of `engine/`'s. L2 swaps the two, and the game's menu has the rest.
+
+What brings it up, and for how long (`frontend/src/rest.rs` in the patch, with a test for each):
+
+- Another picture on it, or another menu. Not a map that scrolls as the player walks, a screen that fades out and in, or something
+  that blinks: twenty times a second a small look at it is held against the ones before. A screen of one color is taken for one
+  that is off.
+- A button that changed some of it, as the next row of a menu does.
+- A finger in its corner, which touches nothing in the game the first time, or the right stick, which is the touch cursor. With
+  the touch controls up, a faint frame marks the corner while it is gone.
+- It stays for six seconds of playing (`small_stays`), and five times as long while the player presses nothing: a menu is being
+  read.
+
+It is there all the time where it covers none of the game (upright, over the touch controls), while a keyboard or the game's menu
+is up, and with the screens swapped. No rule fits every game: Marquee's page of a 3DS game and the game's own menu have the small
+screen that is always there, and the menu has one that comes only when it is touched.
 
 `PocketEmbed.arrange` sets the rest of it up for two hands, once, and only while there is no `touch.toml`:
 
@@ -80,5 +106,6 @@ python3 pocket/update.py --repo /tmp/pocket-native --tag <tag> --apk pocket-nati
 python3 pocket/stage.py --apk pocket-native.apk
 ```
 
-The sources, `gen/` and `release.properties` are rewritten together. A patch that no longer applies stops the update, and an
-engine whose logo or library name is not where it was stops the staging.
+The sources, `gen/` and `release.properties` are rewritten together. A patch that no longer applies, to the Java or to the engine,
+stops the update, and an engine whose logo or library name is not where it was stops the staging. Before a changed patch goes in,
+the engine's own tests run on any computer with Rust: `cargo test --workspace --features zakuro-gpu/gles`.

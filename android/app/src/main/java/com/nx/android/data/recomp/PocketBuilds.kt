@@ -36,7 +36,10 @@ import org.json.JSONArray
 
 /** How the 3DS's two screens are shown: [id] is the engine's word for it (PocketEmbed.setScreens). */
 enum class PocketScreens(val id: String) {
-    /** One big screen, the other small over its corner. */
+    /** One big screen, the other small over its corner while a game shows something new on it. */
+    NEW(PocketEmbed.NEW),
+
+    /** The same, the small one always there. */
     ONE(PocketEmbed.ONE),
 
     /** One screen alone; a button turns to the other. */
@@ -90,7 +93,7 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
         private set
 
     /** How the screens are shown in every game without a layout of its own; null for one the player made in a game's menu. */
-    var screens by mutableStateOf<PocketScreens?>(PocketScreens.ONE)
+    var screens by mutableStateOf<PocketScreens?>(PocketScreens.NEW)
         private set
 
     private var emulated by mutableStateOf(prefs.array(EMULATED).let { a -> (0 until a.length()).mapTo(HashSet<String>()) { a.optString(it) } }.toSet())
@@ -129,7 +132,7 @@ class PocketBuilds @Inject constructor(@ApplicationContext private val ctx: Cont
             built = found.first
             seen++
             hasKeys = found.second
-            screens = PocketScreens.entries.firstOrNull { it.id == (found.third ?: PocketEmbed.ONE) }
+            screens = PocketScreens.entries.firstOrNull { it.id == (found.third ?: PocketEmbed.NEW) }
         }
     }
 

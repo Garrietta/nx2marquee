@@ -2,7 +2,10 @@
 """Stages the Pocket Native engine for the APK (pocket/README.md): out of its release's APK, checked against the SHA-256 the
 vendoring recorded, into packaging/android-apk/.cache/pocket, which android/pocket packs.
 
-    python3 pocket/stage.py [--apk <the release's APK, already here>]
+    python3 pocket/stage.py [--apk <the release's APK, already here>] [--engine <libpocketnative.so, as pocket/engine/build.sh makes it>]
+
+With --engine the engine is that one, compiled from the same release's source with nx2marquee's change to it, and only the rest comes out
+of the APK. Without, it is the release's own, which has the small screen always there.
 
 Two things in the compiled engine are changed on the way, each in place and at its own length:
   - its logo, which is not under its licence and which a fork must leave out, is Marquee's gamepad (mark.alpha) instead;
@@ -23,6 +26,8 @@ ENGINE = "lib/arm64-v8a/libpocketnative.so"
 # where the logo is in the release's own files: its size, 110 x 112, then a byte a pixel
 LOGO_SHA256 = "948a30a8173329c6f546baa157379b61e3a44b7feeefd8d3eb5f21045118c6bc"
 OLD, NEW = b"libadrenotools.so", b"libpocketadren.so"
+# a setting that nx2marquee's change adds (pocket/engine)
+SHOWS = b"small_shows"
 ASSETS = ("assets/titles/", "assets/drivers/", "assets/adrenotools/")
 NOTICES = ("assets/THIRD_PARTY_LICENSES.txt",)
 
@@ -54,6 +59,7 @@ def without_logo(engine):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apk")
+    ap.add_argument("--engine")
     a = ap.parse_args()
     release = properties()
     with tempfile.TemporaryDirectory() as tmp:
@@ -72,7 +78,13 @@ def main():
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "wb") as f:
                     f.write(data)
-            engine = replaced(without_logo(z.read(ENGINE)), OLD, NEW, "libadrenotools' name")
+            engine = z.read(ENGINE)
+            if a.engine:
+                with open(a.engine, "rb") as f:
+                    engine = f.read()
+                if SHOWS not in engine:
+                    sys.exit(f"{a.engine} is not the engine with nx2marquee's change: it does not know {SHOWS.decode()}")
+            engine = replaced(without_logo(engine), OLD, NEW, "libadrenotools' name")
             put("jniLibs/arm64-v8a/libpocketnative.so", engine)
             put("jniLibs/arm64-v8a/" + NEW.decode(), z.read("lib/arm64-v8a/" + OLD.decode()))
             count = 0
@@ -85,7 +97,7 @@ def main():
             for name in ("LICENSE", "CREDITS.md", "OFL.txt"):
                 with open(os.path.join(HERE, name), "rb") as f:
                     put("assets/pocket/" + name, f.read())
-    print(f"Pocket Native {release['tag']}: the engine and {count} assets staged")
+    print(f"Pocket Native {release['tag']}: the engine{', our own build of it,' if a.engine else ''} and {count} assets staged")
 
 
 if __name__ == "__main__":

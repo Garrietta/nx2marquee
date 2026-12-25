@@ -1,0 +1,1422 @@
+Overlay's small screen comes and goes: the bottom screen is there while something new is on it, or once it is touched, and the top one
+has the display to itself the rest of the time.
+
+Under [screens] in the settings, and in a game's menu: small_shows, "Always" (the engine's own way, and the default here), "Changes" or
+"Touched"; and small_stays, how many seconds of playing it stays. Where it would cover none of the game, as upright over the touch
+controls, it is always there, and so it is with the screens swapped.
+
+  engine/gpu    glimpse.rs: a look at the bottom screen's picture, 64 by 48, twenty times a second, read back without waiting for it.
+  frontend      rest.rs: what is new on it and what only scrolls, fades or blinks; settings.rs, layout.rs, menu.rs, touch.rs, lib.rs.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, and under its licence, MIT. By nx2marquee, 2026-12-25.
+
+diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
+index 28001f9..0c689ce 100644
+--- a/engine/gpu/src/lib.rs
++++ b/engine/gpu/src/lib.rs
+@@ -127,7 +127,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
+ }
+ 
+ #[cfg(feature = "gles")]
+-pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate};
++pub use raster::gles::{glimpse_bottom, glimpsed, Glimpse, GLIMPSE, set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate};
+ 
+ /// when a present goes up, for the top screen's pictures between its last
+ /// two: the game's frame it goes up in, with the fraction of that frame
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 4ff9bbe..1dc06bc 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -29,6 +29,7 @@ use crate::{GpuMemory, Picture, ScreenRef};
+ mod between;
+ mod display;
+ mod filter;
++mod glimpse;
+ mod lists;
+ mod packed;
+ mod prepare;
+@@ -93,6 +94,7 @@ pub fn shown() -> u64 {
+ }
+ 
+ use display::*;
++pub use glimpse::{glimpse_bottom, glimpsed, Glimpse, GLIMPSE};
+ use prepare::Precache;
+ use programs::*;
+ use sources::*;
+@@ -3245,7 +3247,7 @@ impl Worker {
+                     if let Some(output) = output {
+                         let ((width, height), turn) = panel_shape(&output);
+                         set_layout(if turn.is_some_and(|turn| turn != 2) { (height, width) } else { (width, height) });
+-                        PANEL.with(|screen| *screen.borrow_mut() = Some(Panel { egl, output, program: None, fast_program: None, shrink_program: None, textures: [None, None], empty: None, linear: None, overlay: None, overlay_textures: HashMap::new(), between: Between::default(), canvas: None, second: None, filter: None, pictures: Default::default() }));
++                        PANEL.with(|screen| *screen.borrow_mut() = Some(Panel { egl, output, program: None, fast_program: None, shrink_program: None, textures: [None, None], empty: None, linear: None, overlay: None, overlay_textures: HashMap::new(), between: Between::default(), canvas: None, second: None, filter: None, pictures: Default::default(), glimpses: None }));
+                     }
+                     // SAFETY: on the GL thread, its context current
+                     let _ = programs::RENDERER.set(unsafe { format!("{} ({})", gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) });
+diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
+index 369f9fb..e1a7732 100644
+--- a/engine/gpu/src/raster/gles/display.rs
++++ b/engine/gpu/src/raster/gles/display.rs
+@@ -177,8 +177,8 @@ pub(super) static SECOND_STRETCHED: std::sync::atomic::AtomicBool = std::sync::a
+ pub(super) static TOP_CROP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+ 
+ /// how the screens are drawn where a layout overlaps them: how solid the top
+-/// one and the bottom one are, 1 for not see-through, and an area each is
+-/// drawn in again, smaller, beside the big one.
++/// one and the bottom one are, 1 for not see-through and 0 for not there, and
++/// an area each is drawn in again, smaller, beside the big one.
+ #[derive(Clone, Copy, PartialEq, Debug)]
+ pub struct Look {
+     pub solid: [f32; 2],
+@@ -1319,6 +1319,13 @@ pub(super) unsafe fn draw_parts(
+                         (texture, [width as i32, height as i32, 0, 0], 1, fit.area(area), smooth, index == 0, true)
+                     }
+                 };
++                if !top {
++                    glimpse::glimpse(gl, &mut panel.glimpses, program, linear, texture, screen, upright)?;
++                    gl.bind_framebuffer(glow::FRAMEBUFFER, framebuffer);
++                }
++                if look.solid[!top as usize] <= 0.0 {
++                    continue;
++                }
+                 if filtered {
+                     let (copy, [w, h]) = panel.screen_for_filter(gl, top, [screen[0], screen[1]])?;
+                     let turned = panel.pictures.turned(gl)?;
+@@ -1369,7 +1376,7 @@ pub(super) unsafe fn draw_parts(
+ 
+ /// a screen's picture with the present program over an area of what is bound,
+ /// its bottom row first.
+-unsafe fn present_one(gl: &glow::Context, program: glow::Program, texture: glow::Texture, area: [i32; 4], screen: [i32; 4], upright: i32, linear: Option<glow::Sampler>) {
++pub(super) unsafe fn present_one(gl: &glow::Context, program: glow::Program, texture: glow::Texture, area: [i32; 4], screen: [i32; 4], upright: i32, linear: Option<glow::Sampler>) {
+     gl.use_program(Some(program));
+     gl.viewport(area[0], area[1], area[2], area[3]);
+     gl.uniform_4_i32(gl.get_uniform_location(program, "area").as_ref(), area[0], area[1], area[2], area[3]);
+@@ -1797,6 +1804,8 @@ pub(super) struct Panel {
+     /// and the pictures it keeps.
+     pub(super) filter: Option<(String, Option<filter::Filter>)>,
+     pub(super) pictures: filter::Pictures,
++    /// the small looks at the bottom screen.
++    pub(super) glimpses: Option<glimpse::Glimpses>,
+ }
+ 
+ thread_local! {
+diff --git a/engine/gpu/src/raster/gles/glimpse.rs b/engine/gpu/src/raster/gles/glimpse.rs
+new file mode 100644
+index 0000000..f1c3afe
+--- /dev/null
++++ b/engine/gpu/src/raster/gles/glimpse.rs
+@@ -0,0 +1,167 @@
++//! small looks at the bottom screen's picture as it goes up, for a layout
++//! that has it there only while something new is on it.
++
++use super::*;
++use std::sync::atomic::Ordering;
++use std::time::{Duration, Instant};
++
++/// how wide and high one is, each of its pixels the middle of 5 by 5 of the
++/// console's, and how much bigger it is drawn first, for thin lines to count
++/// in that wherever they are.
++pub const GLIMPSE: [usize; 2] = [64, 48];
++const FINER: i32 = 2;
++
++/// a picture that small, red, green and blue, its bottom row first.
++pub type Glimpse = Vec<[u8; 3]>;
++
++/// whether any are wanted, and the last one taken, with when it was drawn.
++static WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static TAKEN: std::sync::Mutex<Option<(Instant, Glimpse)>> = std::sync::Mutex::new(None);
++
++/// how long there is between two at least: twenty a second tell a menu that
++/// came up from the one before.
++const APART: Duration = Duration::from_millis(45);
++
++/// takes looks at the bottom screen from now on, or no more.
++pub fn glimpse_bottom(on: bool) {
++    WANTED.store(on, Ordering::Relaxed);
++}
++
++/// the last look taken, once.
++pub fn glimpsed() -> Option<(Instant, Glimpse)> {
++    TAKEN.lock().unwrap().take()
++}
++
++/// what they are drawn into and read through. the GPU copies one into the
++/// buffer by itself, and it is read from there once it has: nothing waits.
++pub(super) struct Glimpses {
++    texture: glow::Texture,
++    /// into it at its full size, and out of it at a glimpse's.
++    framebuffers: [glow::Framebuffer; 2],
++    buffer: glow::Buffer,
++    /// the copy on its way, and when it was asked for.
++    coming: Option<(glow::Fence, Instant)>,
++    drawn: Option<Instant>,
++}
++
++const BYTES: usize = GLIMPSE[0] * GLIMPSE[1] * 4;
++
++impl Glimpses {
++    unsafe fn new(gl: &glow::Context) -> Result<Glimpses, String> {
++        let texture = gl.create_texture()?;
++        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
++        gl.tex_storage_2d(glow::TEXTURE_2D, 1 + FINER, glow::RGBA8, (GLIMPSE[0] as i32) << FINER, (GLIMPSE[1] as i32) << FINER);
++        let framebuffers = [gl.create_framebuffer()?, gl.create_framebuffer()?];
++        for (framebuffer, level) in framebuffers.into_iter().zip([0, FINER]) {
++            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), level);
++        }
++        let buffer = gl.create_buffer()?;
++        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(buffer));
++        gl.buffer_data_size(glow::PIXEL_PACK_BUFFER, BYTES as i32, glow::STREAM_READ);
++        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
++        Ok(Glimpses { texture, framebuffers, buffer, coming: None, drawn: None })
++    }
++
++    /// hands on the copy asked for last once the GPU made it, whether there
++    /// is none on its way any more.
++    unsafe fn arrive(&mut self, gl: &glow::Context) -> bool {
++        let Some((fence, at)) = self.coming else { return true };
++        let state = gl.client_wait_sync(fence, 0, 0);
++        if state == glow::TIMEOUT_EXPIRED {
++            return false;
++        }
++        gl.delete_sync(fence);
++        self.coming = None;
++        if state == glow::WAIT_FAILED {
++            return true;
++        }
++        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(self.buffer));
++        let mapped = gl.map_buffer_range(glow::PIXEL_PACK_BUFFER, 0, BYTES as i32, glow::MAP_READ_BIT);
++        if !mapped.is_null() {
++            let bytes = std::slice::from_raw_parts(mapped, BYTES);
++            *TAKEN.lock().unwrap() = Some((at, bytes.chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect()));
++            gl.unmap_buffer(glow::PIXEL_PACK_BUFFER);
++        }
++        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
++        true
++    }
++}
++
++/// a look at the bottom screen's picture, where any are wanted and the last
++/// is long enough ago. leaves a framebuffer of its own bound.
++/// SAFETY: on the GL thread, the texture and the program as present_one has them
++pub(super) unsafe fn glimpse(gl: &glow::Context, kept: &mut Option<Glimpses>, program: glow::Program, linear: glow::Sampler, texture: glow::Texture, screen: [i32; 4], upright: i32) -> Result<(), String> {
++    if !WANTED.load(Ordering::Relaxed) {
++        return Ok(());
++    }
++    let glimpses = match kept {
++        Some(glimpses) => glimpses,
++        None => kept.insert(Glimpses::new(gl)?),
++    };
++    if !glimpses.arrive(gl) || glimpses.drawn.is_some_and(|drawn| drawn.elapsed() < APART) {
++        return Ok(());
++    }
++    let now = Instant::now();
++    let [into, out] = glimpses.framebuffers;
++    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(into));
++    display::present_one(gl, program, texture, [0, 0, (GLIMPSE[0] as i32) << FINER, (GLIMPSE[1] as i32) << FINER], screen, upright, Some(linear));
++    gl.bind_texture(glow::TEXTURE_2D, Some(glimpses.texture));
++    gl.generate_mipmap(glow::TEXTURE_2D);
++    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(out));
++    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(glimpses.buffer));
++    gl.read_pixels(0, 0, GLIMPSE[0] as i32, GLIMPSE[1] as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::BufferOffset(0));
++    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
++    glimpses.coming = Some((gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)?, now));
++    glimpses.drawn = Some(now);
++    Ok(())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// a screen's picture comes small, its colors where they were, and none
++    /// before the GPU has it or while nobody asked.
++    #[test]
++    fn a_glimpse_is_the_picture_small() {
++        let Ok((_egl, gl)) = Egl::new() else { return };
++        // SAFETY: the offscreen context is current on this test's thread
++        unsafe {
++            let program = link(&gl, PACK_VERTEX_SOURCE, PRESENT_SOURCE).unwrap();
++            gl.bind_vertex_array(Some(gl.create_vertex_array().unwrap()));
++            gl.active_texture(glow::TEXTURE0);
++            let linear = gl.create_sampler().unwrap();
++            for parameter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
++                gl.sampler_parameter_i32(linear, parameter, glow::LINEAR as i32);
++            }
++            // the picture upright, red in its left half and green in its right
++            let pixels: Vec<u8> = (0..240).flat_map(|_| (0..320).flat_map(|x| if x < 160 { [200, 0, 0, 255] } else { [0, 100, 0, 255] })).collect();
++            let texture = gl.create_texture().unwrap();
++            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
++            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, 320, 240);
++            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, 320, 240, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&pixels)));
++            let mut kept = None;
++            let mut look = || glimpse(&gl, &mut kept, program, linear, texture, [320, 240, 0, 0], 1).unwrap();
++            look();
++            assert!(glimpsed().is_none());
++            glimpse_bottom(true);
++            look();
++            let until = Instant::now() + Duration::from_secs(5);
++            let taken = loop {
++                gl.finish();
++                look();
++                match glimpsed() {
++                    Some((_, taken)) => break taken,
++                    None => assert!(Instant::now() < until, "none came"),
++                }
++            };
++            glimpse_bottom(false);
++            assert_eq!(taken.len(), GLIMPSE[0] * GLIMPSE[1]);
++            for row in taken.chunks(GLIMPSE[0]) {
++                assert!(row[..31].iter().all(|pixel| *pixel == [200, 0, 0]) && row[33..].iter().all(|pixel| *pixel == [0, 100, 0]), "{row:?}");
++            }
++            assert!(glimpsed().is_none());
++        }
++    }
++}
+diff --git a/frontend/src/layout.rs b/frontend/src/layout.rs
+index 2bbfa25..bd3f24f 100644
+--- a/frontend/src/layout.rs
++++ b/frontend/src/layout.rs
+@@ -6,7 +6,7 @@ use std::sync::Arc;
+ 
+ use crate::font::{rgba, Canvas, Font};
+ use crate::input;
+-use crate::settings::{Aspect, Corner, Layout, Screens, Settings, Spot, Stretch, Widescreen};
++use crate::settings::{Aspect, Corner, Layout, Screens, Settings, Shows, Spot, Stretch, Widescreen};
+ use zakuro_gpu::Look;
+ 
+ /// whether a gamepad has been used, which hides the touch controls.
+@@ -80,10 +80,7 @@ fn places(settings: &crate::settings::Settings, size: (u32, u32)) -> Places {
+         return (stacked(settings, size), Look::default());
+     }
+     if !zakuro_gpu::second_window() {
+-        // a portrait window with the touch controls under the screens keeps
+-        // them to its top part, until a gamepad hides the controls
+-        let portrait = settings.touch_controls && !PAD_USED.load(std::sync::atomic::Ordering::Relaxed) && size.1 > size.0;
+-        return on_one(settings, size, portrait);
++        return on_one(settings, size, over_controls(settings, size));
+     }
+     zakuro_gpu::set_second_shows_top(settings.screens.swapped);
+     let (width, height) = (size.0 as f32, size.1 as f32);
+@@ -102,10 +99,35 @@ fn places(settings: &crate::settings::Settings, size: (u32, u32)) -> Places {
+     (if settings.screens.swapped { [alone, filled] } else { [filled, alone] }, Look::default())
+ }
+ 
++/// whether the screens are in a portrait window over the touch controls,
++/// which keep them to its top part until a gamepad hides the controls.
++fn over_controls(settings: &Settings, size: (u32, u32)) -> bool {
++    settings.touch_controls && !PAD_USED.load(std::sync::atomic::Ordering::Relaxed) && size.1 > size.0
++}
++
++/// the part of the panel the screens have.
++fn room(size: (u32, u32), controls: bool) -> (u32, u32) {
++    if controls { (size.0, size.1 * 11 / 20) } else { size }
++}
++
++/// whether the small screen comes and goes as the settings and the panel are
++/// now, rather than being there always.
++pub fn comes_and_goes(settings: &Settings) -> bool {
++    let size = zakuro_gpu::layout_size();
++    !zakuro_gpu::stacked() && !zakuro_gpu::second_window() && settings.screens.layout == Layout::Overlay && in_corner(settings, room(size, over_controls(settings, size))).2
++}
++
++/// where in an area a place is, in parts of it across and down, none outside.
++pub fn within(area: Option<[i32; 4]>, (x, y): (f32, f32)) -> Option<(f32, f32)> {
++    let [left, top, width, height] = area?;
++    let (across, down) = ((x - left as f32) / width as f32, (y - top as f32) / height as f32);
++    ((0.0..1.0).contains(&across) && (0.0..1.0).contains(&down)).then_some((across, down))
++}
++
+ /// both screens on the one panel, at its top with the touch controls under
+ /// them.
+ fn on_one(settings: &Settings, size: (u32, u32), controls: bool) -> Places {
+-    let room = if controls { (size.0, size.1 * 11 / 20) } else { size };
++    let room = room(size, controls);
+     let (mut shown, mut look) = match settings.screens.layout {
+         Layout::Overlay => overlaid(settings, room),
+         Layout::Hybrid => hybrid(settings, room),
+@@ -215,21 +237,33 @@ pub fn areas(layout: Layout, swapped: bool, aspect: Aspect, (width, height): (u3
+ }
+ 
+ /// the big screen as big as fits, the small one in a corner of the display,
+-/// the big one over on the other side, where it covers the least of it.
++/// the big one over on the other side, where it covers the least of it, or in
++/// the middle while the small one comes and goes.
+ fn overlaid(settings: &Settings, room: (u32, u32)) -> Places {
+-    let mut shown = areas(Layout::TopOnly, settings.screens.swapped, aspect(settings), room);
+-    let (big, small) = if settings.screens.swapped { (1, 0) } else { (0, 1) };
+-    let shape = if small == 0 { TOP[0] / TOP[1] } else { BOTTOM[0] / BOTTOM[1] };
++    let (big, small, goes) = in_corner(settings, room);
++    let (first, second) = if settings.screens.swapped { (1, 0) } else { (0, 1) };
++    let mut shown = [None; 2];
++    (shown[first], shown[second]) = (Some(big), Some(small));
++    let mut look = Look::default();
++    look.solid[second] = settings.screens.small_solid as f32 / 100.0 * if goes { crate::rest::there() } else { 1.0 };
++    (shown, look)
++}
++
++/// where the big screen and the small one go, and whether the small one comes
++/// and goes: the bottom screen, where it would cover some of the big one.
++fn in_corner(settings: &Settings, room: (u32, u32)) -> ([i32; 4], [i32; 4], bool) {
++    let middle = areas(Layout::TopOnly, settings.screens.swapped, aspect(settings), room)[settings.screens.swapped as usize].unwrap_or_default();
++    let shape = if settings.screens.swapped { TOP[0] / TOP[1] } else { BOTTOM[0] / BOTTOM[1] };
+     let (width, height) = (room.0 as i32, room.1 as i32);
+-    let [_, _, wide, tall] = shown[big].unwrap_or_default();
++    let [_, _, wide, tall] = middle;
+     let h = tall * settings.screens.small_size as i32 / 100;
+     let w = (h as f32 * shape).round() as i32;
+     let (right, low) = (matches!(settings.screens.small_corner, Corner::TopRight | Corner::BottomRight), matches!(settings.screens.small_corner, Corner::BottomRight | Corner::BottomLeft));
+-    shown[small] = Some([if right { width - w } else { 0 }, if low { height - h } else { 0 }, w, h]);
+-    shown[big] = Some([if right { 0 } else { width - wide }, if low { 0 } else { height - tall }, wide, tall]);
+-    let mut look = Look::default();
+-    look.solid[small] = settings.screens.small_solid as f32 / 100.0;
+-    (shown, look)
++    let small = [if right { width - w } else { 0 }, if low { height - h } else { 0 }, w, h];
++    let covers = wide + w > width && tall + h > height;
++    let goes = covers && !settings.screens.swapped && settings.screens.small_shows != Shows::Always;
++    let big = if goes { middle } else { [if right { 0 } else { width - wide }, if low { 0 } else { height - tall }, wide, tall] };
++    (big, small, goes)
+ }
+ 
+ /// the big screen, and beside it both at half its size, one over the other.
+@@ -522,6 +556,25 @@ mod tests {
+         assert_eq!(Aspect::Crop.crop(), 0.1);
+     }
+ 
++    /// the small screen that comes and goes leaves the big one in the middle,
++    /// and is there always where it covers none of it, or shows the game.
++    #[test]
++    fn the_small_screen_goes_only_where_it_covers() {
++        let mut settings = Settings { screens: Screens { layout: Layout::Overlay, small_corner: Corner::TopRight, small_shows: Shows::Changes, ..Default::default() }, ..Settings::default() };
++        let goes = |settings: &Settings, room| in_corner(settings, room);
++        // a phone folded and unfolded, the small screen where it always was
++        assert_eq!(goes(&settings, (1502, 950)), ([0, 24, 1502, 901], [1082, 0, 420, 315], true));
++        assert_eq!(goes(&settings, (1864, 1408)), ([0, 145, 1864, 1118], [1343, 0, 521, 391], true));
++        // upright over the touch controls, and a wide phone's band beside it
++        assert_eq!(goes(&settings, (950, 826)), ([0, 256, 950, 570], [685, 0, 265, 199], false));
++        assert_eq!(goes(&settings, (2400, 1080)), ([0, 0, 1800, 1080], [1896, 0, 504, 378], false));
++        settings.screens.swapped = true;
++        assert!(!goes(&settings, (1502, 950)).2);
++        settings.screens.swapped = false;
++        settings.screens.small_shows = Shows::Always;
++        assert_eq!(goes(&settings, (1502, 950)), ([0, 49, 1502, 901], [1082, 0, 420, 315], false));
++    }
++
+     #[test]
+     fn custom_screens_swap_spots() {
+         let r36s = (640, 480);
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index 7703a05..9eff48a 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -46,6 +46,7 @@ mod profile;
+ mod profiler;
+ mod readahead;
+ mod report;
++mod rest;
+ mod settings;
+ pub use settings::drew_vulkan;
+ mod sound;
+@@ -65,7 +66,7 @@ use crate::font::{Canvas, Font};
+ use crate::input::{Pad, Shortcut, B, FN, START};
+ use crate::menu::{Action, Menu, Status};
+ use crate::profile::Profile;
+-use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, RoomMode, Rotation, Settings};
++use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, RoomMode, Rotation, Settings, Shows};
+ 
+ /// the exit code that asks the launcher to start the game again.
+ const RESET: i32 = 3;
+@@ -579,6 +580,8 @@ pub fn run(mut args: Vec<String>) {
+     let mut cursor = (160.0f32, 120.0f32);
+     // when the stick or the d-pad last moved the cursor
+     let mut cursor_moved: Option<Instant> = None;
++    // Overlay's small screen where it comes and goes
++    let mut rest = rest::Rest::default();
+     let mut held = HashSet::new();
+     let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
+     let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
+@@ -753,7 +756,6 @@ pub fn run(mut args: Vec<String>) {
+             None => fingers.first().map(|&(_, x, y)| (x, y)),
+         };
+         controls.solid(settings.touch_solid);
+-        let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
+         tick += 1;
+         input::stick_keys(&mut keys, &held, &axes, &settings);
+         let tilt = match on_screen.as_ref().and_then(|held| held.tilt) {
+@@ -770,6 +772,30 @@ pub fn run(mut args: Vec<String>) {
+         // FN pressed and let go on its own opens and closes the menu, as its
+         // shortcut does, L3 and R2 unless changed
+         let tapped = shortcuts.contains(&Shortcut::Menu);
++        // the small screen comes with something new on it, with a button that
++        // changes some of it, and with the finger or the cursor that goes
++        // there, the finger touching nothing the first time. it is there
++        // under the menu, which has its settings, and under a keyboard
++        let goes = layout::comes_and_goes(&settings);
++        zakuro_gpu::glimpse_bottom(goes && settings.screens.small_shows == Shows::Changes);
++        let screen_touch = if goes {
++            let small = layout::shown(&settings)[1];
++            let on_it = screen_touch.is_some_and(|at| layout::within(small, at).is_some());
++            let screen_touch = rest.finger(screen_touch, on_it);
++            let stays = settings.screens.small_stays.clamp(1, 60) as f32;
++            if menu.open || tapped || typing.is_some() {
++                rest.call(began, stays);
++            } else {
++                rest.frame(began, settings.screens.small_shows, stays, zakuro_gpu::glimpsed());
++            }
++            controls.small_screen(small.filter(|_| rest::there() == 0.0));
++            screen_touch
++        } else {
++            rest.stop();
++            controls.small_screen(None);
++            screen_touch
++        };
++        let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
+ 
+         zakuro_gpu::set_typing(typing.is_some());
+         if let Some(open) = typing.as_mut() {
+@@ -1243,14 +1269,9 @@ pub fn run(mut args: Vec<String>) {
+             cursor = ((across * 320.0).clamp(0.0, 319.0), (down * 240.0).clamp(0.0, 239.0));
+             touching = true;
+         }
+-        if let Some((x, y)) = screen_touch.filter(|_| !bottom_alone) {
+-            if let Some([left, top, width, height]) = layout::shown(&settings)[1] {
+-                let (across, down) = ((x - left as f32) / width as f32, (y - top as f32) / height as f32);
+-                if (0.0..1.0).contains(&across) && (0.0..1.0).contains(&down) {
+-                    cursor = (across * 320.0, down * 240.0);
+-                    touching = true;
+-                }
+-            }
++        if let Some((across, down)) = screen_touch.filter(|_| !bottom_alone).and_then(|at| layout::within(layout::shown(&settings)[1], at)) {
++            cursor = (across * 320.0, down * 240.0);
++            touching = true;
+         }
+         let input = if menu.open {
+             InputState::default()
+@@ -1262,6 +1283,10 @@ pub fn run(mut args: Vec<String>) {
+             scripted_input(&script, console as u64)
+         };
+         let pad = input.buttons.bits();
++        if goes {
++            let moves = [input.circle_x, input.circle_y, input.c_stick_x, input.c_stick_y].iter().any(|along| along.abs() > 0.2);
++            rest.plays(began, input.buttons, moves, input.touch.is_some() || cursor != was);
++        }
+         console += 1.0 / vblank_rate;
+         system.set_input(input);
+         input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
+@@ -1436,9 +1461,9 @@ pub fn run(mut args: Vec<String>) {
+                 let cursor_shown = match settings.cursor {
+                     Cursor::Shown => true,
+                     Cursor::Hidden => false,
+-                    Cursor::Auto => !two_screens || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2)),
++                    Cursor::Auto => (!two_screens && !goes) || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2)),
+                 };
+-                let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
++                let pointer = areas[1].filter(|_| cursor_shown && rest::there() == 1.0).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
+                 let timing = interpolating.then(|| zakuro_gpu::Timing { at: frame_number as f64 + at, step: if per_frame > 1.0 { 1.0 / per_frame } else if filling { 1.0 } else { every as f64 } });
+                 let shown_over = if menu.open && menu_shown.is_some() { &menu_shown } else { &overlay };
+                 system.present_panel(areas, pointer, overlays(shown_over, &controls_overlay), settings.smooth, timing, skipped_one);
+diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
+index 161ed85..b1b9d5f 100644
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -11,7 +11,7 @@ use crate::profile::{Profile, Under};
+ use crate::Typing;
+ use zakuro_core::services::dlp::{Download, Session};
+ use zakuro_core::wireless::{mac_string, parse_mac, Found, Mac};
+-use crate::settings::{defaults, Advanced, Aspect, Buttons, Corner, Crashed, Cursor, Dpad, GameSettings, Invert, Key, Layout, Power, Renderer, RightStick, RoomMode, Rotation, Settings, Speed, Stick, Stretch, Widescreen, CRASHED_NOTE};
++use crate::settings::{defaults, Advanced, Aspect, Buttons, Corner, Crashed, Cursor, Dpad, GameSettings, Invert, Key, Layout, Power, Renderer, RightStick, RoomMode, Rotation, Settings, Shows, Speed, Stick, Stretch, Widescreen, CRASHED_NOTE};
+ 
+ pub const PANEL: [u8; 3] = [13, 20, 32];
+ pub const EDGE: [u8; 3] = [40, 110, 210];
+@@ -44,6 +44,8 @@ enum Field {
+     SmallCorner,
+     SmallSize,
+     SmallSolid,
++    SmallShows,
++    SmallStays,
+     Stretch,
+     Interpolate,
+     ShowFps,
+@@ -412,7 +414,8 @@ fn useful(field: Field, settings: &Settings) -> bool {
+         // the app copies its logs out itself
+         Field::SaveReport => !cfg!(target_os = "android"),
+         Field::Stretch => zakuro_gpu::second_window() || zakuro_gpu::stacked(),
+-        Field::SmallCorner | Field::SmallSize | Field::SmallSolid => settings.screens.layout == Layout::Overlay,
++        Field::SmallCorner | Field::SmallSize | Field::SmallSolid | Field::SmallShows => settings.screens.layout == Layout::Overlay,
++        Field::SmallStays => settings.screens.layout == Layout::Overlay && settings.screens.small_shows != Shows::Always,
+         Field::EditLayout => settings.screens.layout == Layout::Custom,
+         Field::Rotation => crate::input::shared().is_none(),
+         Field::Power => std::env::var_os("POCKET_NATIVE_POWER").is_some(),
+@@ -500,13 +503,13 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+             ("", vec![Field::Reset, Field::Quit]),
+         ],
+         Page::OneGame => vec![
+-            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::Open(Page::Filters), Field::OwnScreens]),
++            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::SmallShows, Field::SmallStays, Field::Open(Page::Filters), Field::OwnScreens]),
+             ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Toggle(38), Field::Power, Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
+             ("Options", (0..profile.options.len()).map(Field::Option).collect()),
+             ("", vec![Field::Open(Page::Advanced), Field::Usual]),
+         ],
+         Page::Settings if profile.under == Under::AllGames => vec![
+-            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::Open(Page::Filters)]),
++            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::SmallShows, Field::SmallStays, Field::Open(Page::Filters)]),
+             ("Screens", vec![Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::Rotation]),
+             ("Overlay", vec![Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving]),
+             ("", vec![Field::Usual]),
+@@ -531,7 +534,7 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+             ("Tilt", vec![Field::ReverseTiltX, Field::ReverseTiltY]),
+         ],
+         Page::Settings => vec![
+-            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::EditLayout, Field::Open(Page::Filters), Field::OwnScreens, Field::SetDefault]),
++            ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::SmallShows, Field::SmallStays, Field::EditLayout, Field::Open(Page::Filters), Field::OwnScreens, Field::SetDefault]),
+             ("Screens", vec![Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::Rotation]),
+             ("Overlay", vec![Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving]),
+             ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Toggle(38), Field::Power, Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip, Field::FastForward]),
+@@ -827,6 +830,16 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+         ),
+         Field::SmallSize => ("Small screen size", format!("{}%", settings.screens.small_size)),
+         Field::SmallSolid => ("Small screen opacity", format!("{}%", settings.screens.small_solid)),
++        Field::SmallShows => (
++            "Small screen shows",
++            match settings.screens.small_shows {
++                Shows::Always => "Always",
++                Shows::Changes => "When it changes",
++                Shows::Touched => "When touched",
++            }
++            .into(),
++        ),
++        Field::SmallStays => ("Small screen stays", format!("{} s", settings.screens.small_stays)),
+         Field::Resume => ("Resume", String::new()),
+         Field::StateSlot => ("State slot", String::new()),
+         Field::SaveState => ("Save state", String::new()),
+@@ -1033,6 +1046,8 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
+         Field::SmallSize => settings.screens.small_size = step(&[20, 25, 30, 35, 40, 45, 50], settings.screens.small_size, by),
+         Field::TouchSolid => settings.touch_solid = step(&[10, 20, 40, 60, 80, 100], settings.touch_solid, by),
+         Field::SmallSolid => settings.screens.small_solid = step(&[25, 50, 75, 100], settings.screens.small_solid, by),
++        Field::SmallShows => settings.screens.small_shows = step(&Shows::ALL, settings.screens.small_shows, by),
++        Field::SmallStays => settings.screens.small_stays = step(&[3, 6, 10, 20], settings.screens.small_stays, by),
+         Field::Stretch => {
+             let at = Stretch::ALL.iter().position(|&stretch| stretch == settings.stretched).unwrap_or(0) as isize;
+             settings.stretched = Stretch::ALL[(at + by).rem_euclid(Stretch::ALL.len() as isize) as usize];
+@@ -1196,6 +1211,8 @@ fn help(field: Field, profile: &Profile) -> &str {
+         Field::SmallCorner => "Where the small screen goes.",
+         Field::SmallSize => "The small screen's size.",
+         Field::SmallSolid => "Lower shows more of the game behind it.",
++        Field::SmallShows => "The touch screen always there, or only while something new is on it. A touch in its corner calls it.",
++        Field::SmallStays => "How long it stays there as you play. It waits longer while you press nothing.",
+         Field::EditControls => "Add, remove, move and resize controls for this orientation.",
+         Field::Resume => "Return to the game.",
+         Field::StateSlot => "Experimental. The slot Save state and Load state use.",
+@@ -2410,7 +2427,7 @@ pub mod tests {
+     fn every_setting_has_its_place() {
+         let fields = everywhere(&Profile::default());
+         let settings = [
+-            Field::Layout, Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::OwnScreens, Field::SetDefault, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::EditLayout, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation,
++            Field::Layout, Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::OwnScreens, Field::SetDefault, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::SmallShows, Field::SmallStays, Field::EditLayout, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation,
+             Field::FrameCap, Field::FastForward, Field::Power, Field::FrameSkip, Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY,
+             Field::TouchControls, Field::TouchSolid, Field::EditControls, Field::SaveReport, Field::Language, Field::Region, Field::Name, Field::PlayCoins, Field::Wireless, Field::WirelessStatus, Field::Port, Field::AddPeer, Field::Identity, Field::Room, Field::Amiibo, Field::Renderer, Field::GpuDriver, Field::GlDriver, Field::ImportDriver, Field::Resume, Field::StateSlot, Field::SaveState, Field::LoadState, Field::Reset, Field::Quit, Field::Restart, Field::Compatible, Field::Defaults, Field::Unmap,
+         ];
+diff --git a/frontend/src/rest.rs b/frontend/src/rest.rs
+new file mode 100644
+index 0000000..2646d3b
+--- /dev/null
++++ b/frontend/src/rest.rs
+@@ -0,0 +1,707 @@
++//! Overlay's small screen where it isn't always there: the bottom screen
++//! comes up as something new is on it, and goes again a while after, the big
++//! one by itself the rest of the time.
++
++use std::collections::VecDeque;
++use std::sync::atomic::{AtomicU32, Ordering};
++use std::time::{Duration, Instant};
++
++use crate::settings::Shows;
++use zakuro_core::services::hid::PadState;
++use zakuro_gpu::{Glimpse, GLIMPSE};
++
++/// how much of it is there, as f32 bits, all of it where it never goes.
++static THERE: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
++
++/// from 0, gone, to 1, as solid as the settings have it.
++pub fn there() -> f32 {
++    f32::from_bits(THERE.load(Ordering::Relaxed))
++}
++
++/// how many seconds it takes to come and to go.
++const COMES: f32 = 0.12;
++const GOES: f32 = 0.35;
++
++/// how long after they last did something a player no longer plays but reads
++/// what is there, or thinks, and how many times longer it stays for that.
++const PLAYS: Duration = Duration::from_secs(1);
++const READING: f32 = 5.0;
++
++/// how long before it the picture is that one is held against: a menu
++/// sliding in is there by then.
++const BACK: Duration = Duration::from_millis(400);
++/// how long a picture that stands still did so, and how long one that never
++/// does is waited for.
++const STILL: Duration = Duration::from_millis(250);
++const WAITS: Duration = Duration::from_millis(600);
++/// how long one is dark, or one color, before it is off.
++const OFF: Duration = Duration::from_millis(300);
++/// how long after a button what changes is its doing, and how long after one
++/// nothing that changes says what the picture does by itself.
++const DOING: Duration = Duration::from_millis(350);
++const CALM: Duration = Duration::from_millis(750);
++/// how long what it did by itself is kept, how many looks of it, how many of
++/// them say something at all, and how many what it does lately.
++const USUAL: Duration = Duration::from_secs(60);
++const KEPT: usize = 400;
++const SAYS: usize = 80;
++const LATELY: usize = 20;
++
++/// how much of a picture is another one: a tenth of it, or less where a
++/// button did it, a menu's cursor gone on. the least of it counts while the
++/// small screen is there to pick something on, for that many seconds after
++/// more of it was new: something blinking there is no reason to stay.
++const NEW: f32 = 0.1;
++const ANSWER: f32 = 0.025;
++const PICKED: f32 = 0.005;
++const PICKS: f32 = 20.0;
++/// how far a color is from another one.
++const OTHER: f32 = 20.0;
++
++/// how many of its pixels a map scrolls between the pictures held against
++/// each other, and by the time a button did something: less than from one
++/// row of a menu to the next.
++const SCROLLS: i32 = 5;
++const STEPS: i32 = 2;
++
++/// the buttons that pick something in a menu, and those that go through one
++/// for as long as they are held.
++const DPAD: PadState = PadState::UP.union(PadState::DOWN).union(PadState::LEFT).union(PadState::RIGHT);
++const PICKERS: PadState = DPAD.union(PadState::A).union(PadState::B).union(PadState::X).union(PadState::Y).union(PadState::L).union(PadState::R).union(PadState::START).union(PadState::SELECT);
++
++/// what a look at the picture says.
++#[derive(Debug, Clone, Copy, PartialEq)]
++enum News {
++    New,
++    /// one color all over: the screen off, or between two pictures.
++    Off,
++    Nothing,
++}
++
++#[derive(Default)]
++pub struct Rest {
++    there: f32,
++    /// the last frame, how many seconds of playing it stays after that, and
++    /// how many it is since something new called it.
++    frame: Option<Instant>,
++    left: f32,
++    since: f32,
++    /// what the game has from the player, and when it last had anything, and
++    /// a button that picks.
++    buttons: PadState,
++    touches: bool,
++    played: Option<Instant>,
++    picked: Option<Instant>,
++    /// the looks of the last while, the oldest first, BACK before the last.
++    looks: VecDeque<(Instant, Glimpse)>,
++    /// how much of each was new, and how much was moving, with no button
++    /// that did it.
++    changes: VecDeque<(Instant, [f32; 2])>,
++    /// the picture as the player knows it, before it went dark or got new.
++    known: Option<Glimpse>,
++    /// when it was last dark, or got darker or brighter as a whole, until it
++    /// is held against that one.
++    faded: Option<Instant>,
++    /// the last button, the picture it was pressed over and how much of that
++    /// was moving then.
++    pressed: Option<(Instant, Glimpse, f32)>,
++    /// whether the finger that is down called it, and touches nothing.
++    called: bool,
++}
++
++impl Rest {
++    /// the finger that is down on no control, whether it is where the small
++    /// screen goes: the first one there only calls it, and touches the game
++    /// from the next time on.
++    pub fn finger(&mut self, at: Option<(f32, f32)>, on_it: bool) -> Option<(f32, f32)> {
++        if at.is_none() {
++            self.called = false;
++        } else if on_it && self.there < 0.5 {
++            self.called = true;
++        }
++        at.filter(|_| !self.called)
++    }
++
++    /// what the game has from the player in a frame: the buttons, whether a
++    /// stick is pushed, and whether its screen is touched or the cursor goes
++    /// over it.
++    pub fn plays(&mut self, now: Instant, buttons: PadState, moves: bool, touches: bool) {
++        if buttons.intersection(PICKERS).intersects(!self.buttons) {
++            let moving = self.changes.iter().rev().take(LATELY).map(|(_, [_, moving])| *moving).fold(0.0, f32::max);
++            self.pressed = self.looks.back().map(|(_, look)| (now, look.clone(), moving));
++            self.picked = Some(now);
++        } else if buttons.intersects(DPAD) {
++            self.picked = Some(now);
++        }
++        if !buttons.is_empty() || moves || touches {
++            self.played = Some(now);
++        }
++        (self.buttons, self.touches) = (buttons, touches);
++    }
++
++    /// a frame of the game, with the last look at the bottom screen if there
++    /// is a new one. it stays for that many seconds of playing, and longer
++    /// while the player does nothing.
++    pub fn frame(&mut self, now: Instant, shows: Shows, stays: f32, look: Option<(Instant, Glimpse)>) {
++        let passed = self.frame.map_or(Duration::ZERO, |then| now.saturating_duration_since(then));
++        self.frame = Some(now);
++        // the menu was up, or the app away
++        if passed > Duration::from_millis(500) {
++            self.pressed = None;
++            self.looks.clear();
++            self.changes.clear();
++        }
++        let news = match look.filter(|_| shows == Shows::Changes) {
++            Some((at, look)) => self.look(at, look),
++            None => News::Nothing,
++        };
++        let step = passed.as_secs_f32().min(0.1);
++        self.since += step;
++        let plays = self.played.is_some_and(|played| now.saturating_duration_since(played) < PLAYS);
++        self.left = if news == News::New || self.touches || self.called {
++            stays
++        } else if news == News::Off {
++            0.0
++        } else {
++            (self.left - if plays { step } else { step / READING }).max(0.0)
++        };
++        self.there = if self.left > 0.0 { self.there + step / COMES } else { self.there - step / GOES }.clamp(0.0, 1.0);
++        THERE.store(self.there.to_bits(), Ordering::Relaxed);
++    }
++
++    /// all of it there from now on for as long as it stays, for the game's
++    /// menu over it or a keyboard on it.
++    pub fn call(&mut self, now: Instant, stays: f32) {
++        (self.there, self.left, self.frame) = (1.0, stays, Some(now));
++        THERE.store(self.there.to_bits(), Ordering::Relaxed);
++    }
++
++    /// a layout it is always there in.
++    pub fn stop(&mut self) {
++        if self.frame.is_some() || there() < 1.0 {
++            *self = Rest::default();
++            THERE.store(1.0f32.to_bits(), Ordering::Relaxed);
++        }
++    }
++
++    fn look(&mut self, at: Instant, picture: Glimpse) -> News {
++        while self.looks.len() > 1 && self.looks[1].0 + BACK <= at {
++            self.looks.pop_front();
++        }
++        while self.changes.front().is_some_and(|(then, _)| *then + USUAL < at) {
++            self.changes.pop_front();
++        }
++        if blank(&picture) {
++            if self.looks.back().is_some_and(|(_, last)| !blank(last)) {
++                self.looks.clear();
++            }
++            self.faded = Some(at);
++            self.looks.push_back((at, picture));
++            return if self.looks[0].0 + OFF <= at { News::Off } else { News::Nothing };
++        }
++        if self.known.is_none() {
++            self.faded.get_or_insert(at);
++        }
++        let mut news = false;
++        // against a while before, but for a blank one, which anything is new
++        // after: what comes then is held against the one before it
++        let [usual, usually] = self.usual();
++        if let Some((_, before)) = self.looks.front().filter(|(_, before)| !blank(before)) {
++            let Change { new, moving, fades } = change(before, &picture, SCROLLS);
++            if fades {
++                self.faded = Some(at);
++            }
++            if self.picked.is_none_or(|picked| picked + CALM < at) {
++                self.changes.push_back((at, [new, moving]));
++                self.changes.drain(..self.changes.len().saturating_sub(KEPT));
++            }
++            // one that never stands still says nothing by it, but where all
++            // of it goes, a video or the game itself
++            news = new >= if usual > 0.5 { NEW } else { NEW.max(usual * 2.0 + 0.05) };
++        }
++        // a button's doing, however little of the picture it is, but for what
++        // was moving anyway
++        let mut picks = false;
++        self.pressed.take_if(|(pressed, ..)| *pressed + DOING < at);
++        if let Some((_, before, moving)) = self.pressed.as_ref().filter(|(_, before, _)| !blank(before)) {
++            let (new, most) = (change(before, &picture, STEPS).new, usually.max(*moving) * 1.5);
++            news |= new >= ANSWER.max(most + 0.02);
++            picks = new >= PICKED.max(most + 0.005) && self.there > 0.0 && self.since < PICKS;
++        }
++        // back from the dark and still, or as still as it gets: another one
++        // than before?
++        if let Some(faded) = self.faded {
++            let then = self.looks.iter().rev().find(|(then, _)| *then + STILL <= at);
++            if faded + WAITS <= at || then.is_some_and(|(_, then)| !blank(then) && change(then, &picture, 0).new < 0.01) {
++                news |= self.known.as_ref().is_none_or(|known| change(known, &picture, SCROLLS).new >= NEW);
++                self.faded = None;
++            }
++        }
++        if self.faded.is_none() || news {
++            self.known = Some(picture.clone());
++        }
++        self.looks.push_back((at, picture));
++        if news {
++            self.since = 0.0;
++        }
++        if news || picks {
++            self.pressed = None;
++            News::New
++        } else {
++            News::Nothing
++        }
++    }
++
++    /// how much of the picture is new and how much moves most of the time,
++    /// none before there is a while of it to tell.
++    fn usual(&self) -> [f32; 2] {
++        if self.changes.len() < SAYS {
++            return [0.0; 2];
++        }
++        std::array::from_fn(|which| {
++            let mut parts: Vec<f32> = self.changes.iter().map(|(_, parts)| parts[which]).collect();
++            let middle = parts.len() / 2;
++            *parts.select_nth_unstable_by(middle, f32::total_cmp).1
++        })
++    }
++}
++
++/// the middle color of a picture.
++fn average(picture: &Glimpse) -> [f32; 3] {
++    let mut sums = [0u32; 3];
++    picture.iter().for_each(|pixel| (0..3).for_each(|c| sums[c] += pixel[c] as u32));
++    sums.map(|sum| sum as f32 / picture.len().max(1) as f32)
++}
++
++/// whether a picture is one color but for a few of its pixels.
++fn blank(picture: &Glimpse) -> bool {
++    let middle = average(picture);
++    let others = picture.iter().filter(|pixel| (0..3).any(|c| (pixel[c] as f32 - middle[c]).abs() > 10.0)).count();
++    others * 50 <= picture.len()
++}
++
++/// how much of a picture is something else than it was, from 0 to 1.
++struct Change {
++    /// but for what only moved, or got darker or brighter with the rest.
++    new: f32,
++    /// and all of it.
++    moving: f32,
++    /// whether it got darker or brighter as a whole: a screen fading out and
++    /// in, or behind a dialog.
++    fades: bool,
++}
++
++/// what became of a picture, one that scrolled by up to so many of its
++/// pixels being the same.
++fn change(before: &Glimpse, now: &Glimpse, scrolls: i32) -> Change {
++    let part = |other: &dyn Fn(usize, usize) -> f32| {
++        let moved = (0..now.len()).filter(|&at| (0..3).any(|c| (now[at][c] as f32 - other(at, c)).abs() > OTHER)).count();
++        moved as f32 / now.len().max(1) as f32
++    };
++    let moving = part(&|at, c| before[at][c] as f32);
++    if moving < 0.02 {
++        return Change { new: moving, moving, fades: false };
++    }
++    // the line that takes the one before nearest to this one, and how near
++    let (was, is) = (average(before), average(now));
++    let (mut both, mut own, mut other) = (0.0f32, 0.0f32, 0.0f32);
++    for (old, new) in before.iter().zip(now) {
++        for c in 0..3 {
++            let (from, to) = (old[c] as f32 - was[c], new[c] as f32 - is[c]);
++            (both, own, other) = (both + from * to, own + from * from, other + to * to);
++        }
++    }
++    let gain = both / own.max(1.0);
++    let alike = both * both / (own * other).max(1.0);
++    // any picture is near a line that is nearly flat: one with much less to
++    // it than before has to be alike, or as good as black or white
++    let gone = is.iter().all(|&c| c <= 24.0) || is.iter().all(|&c| c >= 231.0);
++    if gain >= 0.5 || (gain > 0.0 && (alike >= 0.8 || gone)) {
++        let left = part(&|at, c| is[c] + gain * (before[at][c] as f32 - was[c]));
++        if left * 3.0 < moving {
++            return Change { new: left, moving, fades: true };
++        }
++    }
++    // the thin lines and the names on a map are a bit off where it stops
++    // between two pixels, the more the more there is on it
++    let left = if scrolls > 0 { scrolled(before, now, scrolls) } else { moving };
++    Change { new: if left * 2.0 < moving { (left - moving / 4.0).max(0.0) } else { moving }, moving, fades: false }
++}
++
++/// a picture for its pixels to be looked up in where they are between two of
++/// another: each color by itself, and the least and the most of a pixel and
++/// the next ones across and down, as far as a color is still the same.
++struct Between {
++    colors: [Vec<u8>; 3],
++    least: [Vec<u8>; 3],
++    most: [Vec<u8>; 3],
++}
++
++const WIDTH: usize = GLIMPSE[0];
++const HEIGHT: usize = GLIMPSE[1];
++
++impl Between {
++    fn new(picture: &Glimpse) -> Between {
++        let colors: [Vec<u8>; 3] = std::array::from_fn(|c| picture.iter().map(|pixel| pixel[c]).collect());
++        let of = |c: usize, pick: fn(u8, u8) -> u8| {
++            let color: &Vec<u8> = &colors[c];
++            let at = |x: usize, y: usize| color[y.min(HEIGHT - 1) * WIDTH + x.min(WIDTH - 1)];
++            (0..WIDTH * HEIGHT).map(|i| (i % WIDTH, i / WIDTH)).map(|(x, y)| pick(pick(at(x, y), at(x + 1, y)), pick(at(x, y + 1), at(x + 1, y + 1)))).collect::<Vec<u8>>()
++        };
++        let least = std::array::from_fn(|c| of(c, u8::min).into_iter().map(|value| value.saturating_sub(OTHER as u8)).collect());
++        let most = std::array::from_fn(|c| of(c, u8::max).into_iter().map(|value| value.saturating_add(OTHER as u8)).collect());
++        Between { colors, least, most }
++    }
++
++    /// how much of a picture isn't in this one that far on, across and down,
++    /// or up to one of its pixels further, of what both of them have.
++    fn misses(&self, picture: &Between, across: i32, down: i32) -> f32 {
++        let span = |by: i32, size: usize| ((-by).max(0) as usize, (size as i32 - 1 - by).clamp(0, size as i32) as usize);
++        let ((left, right), (top, bottom)) = (span(across, WIDTH), span(down, HEIGHT));
++        let mut missed = 0usize;
++        for y in top..bottom {
++            let row = y * WIDTH + left..y * WIDTH + right;
++            let from = (y as i32 + down) as usize * WIDTH + (left as i32 + across) as usize;
++            let mut out = [0u8; WIDTH];
++            for c in 0..3 {
++                let (least, most) = (&self.least[c][from..from + row.len()], &self.most[c][from..from + row.len()]);
++                for (((out, &color), &least), &most) in out.iter_mut().zip(&picture.colors[c][row.clone()]).zip(least).zip(most) {
++                    *out |= (color < least) as u8 | (color > most) as u8;
++                }
++            }
++            missed += out.iter().map(|&out| out as usize).sum::<usize>();
++        }
++        missed as f32 / ((right - left) * (bottom - top)).max(1) as f32
++    }
++}
++
++/// how much of a picture is something else than it was if all of it moved
++/// the way that leaves the least, up to so many of its pixels. what one has
++/// the other must have: a plain dialog is between the colors of any map.
++fn scrolled(before: &Glimpse, now: &Glimpse, most: i32) -> f32 {
++    let (before, now) = (Between::new(before), Between::new(now));
++    let ways = (-most..most).flat_map(|down| (-most..most).map(move |across| (across, down)));
++    ways.map(|(across, down)| before.misses(&now, across, down).max(now.misses(&before, -across - 1, -down - 1))).fold(1.0, f32::min)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const STAYS: f32 = 6.0;
++
++    /// a game at 60 frames a second with a look at every third.
++    struct Game {
++        rest: Rest,
++        start: Instant,
++        frames: u32,
++        /// whether the player walks about all the while.
++        walks: bool,
++    }
++
++    impl Game {
++        fn new() -> Game {
++            Game { rest: Rest::default(), start: Instant::now(), frames: 0, walks: true }
++        }
++
++        /// plays that long, the picture painted by the seconds since then,
++        /// and says how much of the small screen was there, the least and
++        /// the most of it, and is at the end.
++        fn play(&mut self, seconds: f32, paint: impl Fn(f32) -> Glimpse) -> [f32; 3] {
++            self.press(seconds, PadState::empty(), paint)
++        }
++
++        /// the same with a button held for the first of it.
++        fn press(&mut self, seconds: f32, button: PadState, paint: impl Fn(f32) -> Glimpse) -> [f32; 3] {
++            let (mut least, mut most) = (1.0f32, 0.0f32);
++            for frame in 0..(seconds * 60.0).round() as u32 {
++                self.frames += 1;
++                let now = self.start + Duration::from_secs_f64(self.frames as f64 / 60.0);
++                let look = self.frames.is_multiple_of(3).then(|| (now, paint(frame as f32 / 60.0)));
++                self.rest.frame(now, Shows::Changes, STAYS, look);
++                self.rest.plays(now, if frame < 6 { button } else { PadState::empty() }, self.walks, false);
++                (least, most) = (least.min(self.rest.there), most.max(self.rest.there));
++            }
++            [least, most, self.rest.there]
++        }
++
++        /// plays on until the small screen is gone.
++        fn settle(&mut self, paint: impl Fn(f32) -> Glimpse) {
++            assert_eq!(self.play(8.0, paint)[2], 0.0);
++        }
++    }
++
++    const GONE: [f32; 3] = [0.0; 3];
++
++    /// a look at a picture painted for each of the console's pixels.
++    fn picture(paint: impl Fn(i32, i32) -> [u8; 3]) -> Glimpse {
++        (0..WIDTH * HEIGHT)
++            .map(|at| {
++                let mut sums = [0u32; 3];
++                for i in 0..25 {
++                    let pixel = paint((at % WIDTH * 5 + i % 5) as i32, (at / WIDTH * 5 + i / 5) as i32);
++                    (0..3).for_each(|c| sums[c] += pixel[c] as u32);
++                }
++                sums.map(|sum| (sum / 25) as u8)
++            })
++            .collect()
++    }
++
++    /// something that looks like chance for a place.
++    fn chance(x: i32, y: i32) -> u32 {
++        let mixed = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
++        (mixed ^ (mixed >> 15)).wrapping_mul(0x2c1b_3c6d) >> 16
++    }
++
++    /// what a line of text is made of, dark on the color.
++    fn text(x: i32, y: i32, on: [u8; 3]) -> [u8; 3] {
++        if (6..15).contains(&y.rem_euclid(24)) && chance(x / 2, y / 2).is_multiple_of(2) && !chance(x / 40, y / 24).is_multiple_of(4) { [30, 30, 40] } else { on }
++    }
++
++    /// a map of fields and roads with names on it, that far on, the player's
++    /// mark in the middle and a bar with text over it.
++    fn map(across: f32, down: f32) -> Glimpse {
++        picture(move |x, y| {
++            if y < 24 {
++                return text(x, y, [210, 200, 170]);
++            }
++            if (x - 160).pow(2) + (y - 130).pow(2) < 30 {
++                return [230, 40, 40];
++            }
++            let (x, y) = (x + across as i32 + 4000, y + down as i32 + 4000);
++            let field = [[90, 150, 80], [120, 170, 90], [80, 130, 160], [170, 160, 110]][chance(x / 44, y / 36) as usize % 4];
++            if x % 88 < 5 || y % 72 < 5 {
++                [225, 215, 190]
++            } else if chance(x / 88, y / 72).is_multiple_of(3) && y % 72 > 40 {
++                text(x, y, field)
++            } else {
++                field
++            }
++        })
++    }
++
++    /// a list of eight rows, one of them picked.
++    fn list(picked: i32) -> Glimpse {
++        picture(move |x, y| if y < 24 { text(x, y, [70, 90, 140]) } else if y >= 216 || !(20..300).contains(&x) { [40, 45, 60] } else { text(x + 640, y, if y / 24 - 1 == picked { [240, 200, 90] } else { [205, 210, 220] }) })
++    }
++
++    /// four big buttons, one of them with a line around it.
++    fn buttons(picked: i32) -> Glimpse {
++        picture(move |x, y| {
++            let (button, x, y) = (x / 160 + y / 120 * 2, x % 160, y % 120);
++            if !(10..150).contains(&x) || !(10..110).contains(&y) {
++                [25, 60, 60]
++            } else if button == picked && (!(14..146).contains(&x) || !(14..106).contains(&y)) {
++                [255, 90, 60]
++            } else {
++                text(x + button * 160, y, [[230, 120, 110], [120, 150, 230], [130, 200, 120], [220, 200, 110]][button as usize])
++            }
++        })
++    }
++
++    fn darker(picture: Glimpse, by: f32) -> Glimpse {
++        picture.into_iter().map(|pixel| pixel.map(|c| (c as f32 * by.clamp(0.0, 1.0)) as u8)).collect()
++    }
++
++    fn plain(color: u8) -> Glimpse {
++        picture(|_, _| [color; 3])
++    }
++
++    #[test]
++    fn it_comes_with_a_menu_and_goes_after() {
++        let mut game = Game::new();
++        let (map, buttons) = (map(0.0, 0.0), buttons(0));
++        // the first picture is something new
++        assert_eq!(game.play(2.0, |_| map.clone())[2], 1.0);
++        game.settle(|_| map.clone());
++        assert_eq!(game.play(0.5, |_| buttons.clone())[2], 1.0);
++        assert_eq!(game.play(5.0, |_| buttons.clone()), [1.0; 3]);
++        game.settle(|_| buttons.clone());
++        assert_eq!(game.play(0.5, |_| map.clone())[2], 1.0);
++    }
++
++    /// a menu to choose something in stays for longer while nothing is
++    /// pressed.
++    #[test]
++    fn it_waits_for_a_player_who_reads() {
++        let mut game = Game::new();
++        let buttons = buttons(0);
++        game.walks = false;
++        game.play(1.0, |_| buttons.clone());
++        assert_eq!(game.play(27.0, |_| buttons.clone()), [1.0; 3]);
++        assert_eq!(game.play(4.0, |_| buttons.clone())[2], 0.0);
++    }
++
++    /// walking about scrolls the map, from standing still too, which is
++    /// nothing new, and a menu over it is, and so is another map.
++    #[test]
++    fn a_map_that_scrolls_is_nothing_new() {
++        for speed in [12.0f32, 40.0, 62.0] {
++            let mut game = Game::new();
++            game.settle(|_| map(0.0, 0.0));
++            for turn in 0..3 {
++                let far = turn as f32 * speed * 1.5;
++                assert_eq!(game.play(1.5, |at| map(far + at * speed, 0.0)), GONE, "{speed} across");
++                let far = far + speed * 1.5;
++                assert_eq!(game.play(1.0, |_| map(far, 0.0)), GONE);
++                // a button that does nothing to it while it goes on
++                assert_eq!(game.play(1.5, |at| map(far, at * speed)), GONE, "{speed} down");
++                assert_eq!(game.press(1.5, PadState::A, |at| map(far - at * speed * 0.7, speed * 1.5 - at * speed * 0.7)), GONE, "{speed} back");
++                game.settle(|_| map(far, 0.0));
++            }
++            assert_eq!(game.play(0.5, |_| buttons(1))[2], 1.0);
++            game.settle(|_| map(9.0, 9.0));
++            assert_eq!(game.play(0.5, |_| map(3000.0, 1000.0))[2], 1.0);
++        }
++    }
++
++    /// a menu that went shows up again with the button that goes on in it,
++    /// a list's next row or the line around another button, and stays for
++    /// as long as they do.
++    #[test]
++    fn a_button_that_picks_something_calls_it() {
++        for menu in [list as fn(i32) -> Glimpse, buttons] {
++            let mut game = Game::new();
++            game.settle(|_| menu(0));
++            assert_eq!(game.press(0.6, PadState::DOWN, |at| menu(if at < 0.1 { 0 } else { 1 }))[2], 1.0);
++            for turn in 0..6 {
++                assert_eq!(game.play(4.0, |_| menu(1 + turn % 2)), [1.0; 3]);
++                assert_eq!(game.press(0.6, PadState::DOWN, |at| menu(if at < 0.05 { 1 + turn % 2 } else { 2 - turn % 2 })), [1.0; 3]);
++            }
++            // nothing came of these
++            game.settle(|_| menu(1));
++            assert_eq!(game.press(2.0, PadState::A, |_| menu(1)), GONE);
++        }
++    }
++
++    /// going through a menu fast, or with a button held, is no picture that
++    /// never stands still.
++    #[test]
++    fn it_stays_for_a_player_in_a_hurry() {
++        let pages: Vec<Glimpse> = (0..8).map(list).collect();
++        let mut game = Game::new();
++        game.settle(|_| pages[0].clone());
++        game.press(0.4, PadState::DOWN, |_| pages[1].clone());
++        for press in 0..90 {
++            assert_eq!(game.press(0.3, PadState::DOWN, |at| pages[(press + 1 + (at > 0.05) as usize) % 8].clone()), [1.0; 3], "{press}");
++        }
++    }
++
++    /// something that blinks on it counts for nothing, whatever the player
++    /// presses meanwhile.
++    #[test]
++    fn what_blinks_is_no_news() {
++        for (wide, every) in [(30, 0.8f32), (110, 2.3)] {
++            let blinks = [false, true].map(|on| picture(move |x, y| if on && (200..200 + wide).contains(&x) && (100..130).contains(&y) { [250, 250, 90] } else { text(x, y, [60, 90, 80]) }));
++            let mut game = Game::new();
++            game.play(1.0, |_| blinks[0].clone());
++            let mut at = 0.0;
++            for press in 0..60 {
++                let there = game.press(every, PadState::A, |now| blinks[((at + now) % 1.0 < 0.5) as usize].clone())[2];
++                at += every;
++                assert!(at < 32.0 || there == 0.0, "{wide} wide: there after {at} s, the {press}th press");
++            }
++        }
++    }
++
++    /// through a door the map goes dark and comes back the same, or another.
++    #[test]
++    fn fading_is_nothing_new_unless_the_picture_is() {
++        let mut game = Game::new();
++        let (map, buttons) = (map(0.0, 0.0), buttons(0));
++        game.settle(|_| map.clone());
++        let fade = |game: &mut Game, from: &Glimpse, to: &Glimpse, seconds: f32| {
++            let out = game.play(seconds, |at| darker(from.clone(), 1.0 - at / seconds))[1];
++            let dark = game.play(0.5, |_| plain(0))[1];
++            let back = game.play(seconds, |at| darker(to.clone(), at / seconds))[1];
++            out.max(dark).max(back).max(game.play(1.0, |_| to.clone())[1])
++        };
++        for seconds in [0.25, 0.5, 1.0] {
++            assert_eq!(fade(&mut game, &map, &map, seconds), 0.0, "{seconds}");
++        }
++        // darkened behind a dialog on the other screen, and back
++        assert_eq!(game.play(0.6, |at| darker(map.clone(), 1.0 - at)), GONE);
++        assert_eq!(game.play(2.0, |_| darker(map.clone(), 0.4)), GONE);
++        assert_eq!(game.play(0.6, |at| darker(map.clone(), 0.4 + at)), GONE);
++        assert_eq!(game.play(1.0, |_| map.clone()), GONE);
++        assert_eq!(fade(&mut game, &map, &buttons, 0.5), 1.0);
++    }
++
++    /// a screen that is off is nothing to look at, and what comes after is,
++    /// but for the same again. one between two menus is no reason to go.
++    #[test]
++    fn a_screen_that_is_off_goes() {
++        let mut game = Game::new();
++        let (map, buttons) = (map(0.0, 0.0), buttons(0));
++        assert_eq!(game.play(1.0, |_| plain(0)), GONE);
++        assert_eq!(game.play(1.0, |_| buttons.clone())[2], 1.0);
++        assert_eq!(game.play(0.2, |_| plain(255)), [1.0; 3]);
++        assert_eq!(game.play(1.0, |_| map.clone()), [1.0; 3]);
++        assert_eq!(game.play(1.0, |_| plain(255))[2], 0.0);
++        assert_eq!(game.play(1.0, |_| map.clone()), GONE);
++        assert_eq!(game.play(1.0, |_| plain(255)), GONE);
++        assert_eq!(game.play(1.0, |_| buttons.clone())[2], 1.0);
++    }
++
++    /// a part that never stands still goes too in the end, and a menu over
++    /// it still comes, where the game itself is on the screen it stays.
++    #[test]
++    fn one_that_never_stands_still_goes_too() {
++        let mut game = Game::new();
++        let radar = |at: f32| {
++            picture(move |x, y| {
++                let angle = ((y - 120) as f32).atan2((x - 100) as f32) - at * 2.0;
++                if (x - 100).pow(2) + (y - 120).pow(2) < 8000 { if angle.rem_euclid(std::f32::consts::TAU) < 1.2 { [40, 200, 90] } else { [10, 40, 20] } } else { text(x, y, [70, 60, 60]) }
++            })
++        };
++        assert_eq!(game.play(3.0, radar)[2], 1.0);
++        assert_eq!(game.play(22.0, |at| radar(at + 3.0))[2], 0.0);
++        assert_eq!(game.play(10.0, |at| radar(at + 25.0)), GONE);
++        assert_eq!(game.play(0.5, |_| buttons(2))[2], 1.0);
++        let mut game = Game::new();
++        let moves = |at: f32| picture(move |x, y| { let is = chance(x / 20, y / 20 + (at * 5.0) as i32 * 40); [is as u8, (is >> 8) as u8, 90] });
++        game.play(1.0, moves);
++        assert_eq!(game.play(39.0, |at| moves(at + 1.0)), [1.0; 3]);
++    }
++
++    /// the finger that calls it touches nothing in the game, and those after
++    /// it do.
++    #[test]
++    fn a_finger_calls_it_first() {
++        let mut rest = Rest::default();
++        let start = Instant::now();
++        let mut at = 0;
++        let mut frame = |rest: &mut Rest, finger: Option<(f32, f32)>| {
++            at += 16;
++            let now = start + Duration::from_millis(at);
++            let touches = rest.finger(finger, finger.is_some());
++            rest.frame(now, Shows::Touched, STAYS, None);
++            rest.plays(now, PadState::empty(), true, touches.is_some());
++            touches
++        };
++        assert_eq!(frame(&mut rest, None), None);
++        assert_eq!(rest.there, 0.0);
++        for _ in 0..60 {
++            assert_eq!(frame(&mut rest, Some((5.0, 5.0))), None);
++        }
++        assert_eq!((frame(&mut rest, None), rest.there), (None, 1.0));
++        assert_eq!(frame(&mut rest, Some((5.0, 5.0))), Some((5.0, 5.0)));
++        for _ in 0..500 {
++            frame(&mut rest, None);
++        }
++        assert_eq!(rest.there, 0.0);
++    }
++
++    /// the menu up over the game takes nothing from its time.
++    #[test]
++    fn it_stays_as_long_as_it_had_after_the_menu() {
++        let mut rest = Rest::default();
++        let start = Instant::now();
++        rest.call(start, STAYS);
++        for ms in [20, 60_000, 60_020] {
++            rest.frame(start + Duration::from_millis(ms), Shows::Changes, STAYS, None);
++        }
++        assert_eq!(rest.there, 1.0);
++        assert!(rest.left > STAYS - 0.2);
++    }
++}
+diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
+index 9a7fc4a..512832b 100644
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -71,6 +71,21 @@ impl Corner {
+     pub const ALL: [Corner; 4] = [Corner::TopRight, Corner::TopLeft, Corner::BottomRight, Corner::BottomLeft];
+ }
+ 
++/// when Overlay's small screen is there: always, or, where it is the bottom
++/// one and would cover some of the big one, while something new is on it or
++/// once it's touched.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
++pub enum Shows {
++    #[default]
++    Always,
++    Changes,
++    Touched,
++}
++
++impl Shows {
++    pub const ALL: [Shows; 3] = [Shows::Always, Shows::Changes, Shows::Touched];
++}
++
+ /// where the player put a screen, four numbers in the file: its middle in parts of the display, its
+ /// size in parts of the biggest that fits, and how solid it is in percent,
+ /// 0 for not shown.
+@@ -275,6 +290,9 @@ pub struct Screens {
+     pub small_corner: Corner,
+     pub small_size: u32,
+     pub small_solid: u32,
++    /// when it is there, and how many seconds it stays where it isn't always.
++    pub small_shows: Shows,
++    pub small_stays: u32,
+     /// Custom's two screens on a display on its side and upright.
+     pub custom_sideways: Option<[Spot; 2]>,
+     pub custom_upright: Option<[Spot; 2]>,
+@@ -282,7 +300,7 @@ pub struct Screens {
+ 
+ impl Default for Screens {
+     fn default() -> Self {
+-        Screens { layout: Layout::BigTop, swapped: false, filter: String::new(), small_corner: Corner::default(), small_size: 35, small_solid: 75, custom_sideways: None, custom_upright: None }
++        Screens { layout: Layout::BigTop, swapped: false, filter: String::new(), small_corner: Corner::default(), small_size: 35, small_solid: 75, small_shows: Shows::default(), small_stays: 6, custom_sideways: None, custom_upright: None }
+     }
+ }
+ 
+diff --git a/frontend/src/touch.rs b/frontend/src/touch.rs
+index 192826c..2755288 100644
+--- a/frontend/src/touch.rs
++++ b/frontend/src/touch.rs
+@@ -169,6 +169,8 @@ pub struct Controls {
+     drawn: Option<(Vec<u16>, [Option<(i8, i8)>; 3], Arc<Overlay>)>,
+     /// how solid they are drawn, in percent.
+     solid: u32,
++    /// the area of the small screen that isn't there, none otherwise.
++    small: Option<[i32; 4]>,
+     grips: HashMap<i32, Grip>,
+     custom: Custom,
+     editing: Option<Editing>,
+@@ -355,6 +357,14 @@ impl Controls {
+         held
+     }
+ 
++    /// where Overlay's small screen goes while it isn't there, which gets a
++    /// frame in its corner to touch.
++    pub fn small_screen(&mut self, area: Option<[i32; 4]>) {
++        if std::mem::replace(&mut self.small, area) != area {
++            self.drawn = None;
++        }
++    }
++
+     /// how solid the controls are drawn from now on, in percent.
+     pub fn solid(&mut self, percent: u32) {
+         if std::mem::replace(&mut self.solid, percent) != percent {
+@@ -393,6 +403,18 @@ impl Controls {
+     fn draw(&self, canvas: &mut Canvas, lit: impl Fn(&Control) -> bool, held: &Held) {
+         let shade = |on| shade(on, self.solid);
+         let label = |canvas: &mut Canvas, face, name: &str, at| label(canvas, face, name, at, if self.solid >= DARK_LABELS { [24; 3] } else { [255; 3] });
++        if let Some(area) = self.small {
++            let ((w, h), u) = (self.size(), unit(self.size()));
++            let [left, top, width, height] = area.map(|side| side as f32);
++            // at the end of the area its corner is on
++            let end = |from: f32, long: f32, size: f32, of: u32| if from + long / 2.0 > of as f32 / 2.0 { from + long - 0.4 * u - size } else { from + 0.4 * u };
++            let ([x, y], line) = ([end(left, width, 1.2 * u, w), end(top, height, 0.9 * u, h)], 0.08 * u);
++            let (right, bottom) = (x + 1.2 * u, y + 0.9 * u);
++            // see-through as the controls are, so none of its sides over another
++            for side in [[x, y, right, y + line], [x, bottom - line, right, bottom], [x, y + line, x + line, bottom - line], [right - line, y + line, right, bottom - line]] {
++                canvas.fill(side, shade(false));
++            }
++        }
+         for control in &self.placed {
+             let ([x, y], r) = (control.at, control.radius);
+             let on = lit(control);

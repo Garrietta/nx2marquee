@@ -54,6 +54,7 @@ private fun word(status: PocketStatus): Int = when (status) {
 }
 
 private fun word(screens: PocketScreens): Int = when (screens) {
+    PocketScreens.NEW -> R.string.pocket_screens_new
     PocketScreens.ONE -> R.string.pocket_screens_one
     PocketScreens.SINGLE -> R.string.pocket_screens_single
     PocketScreens.BESIDE -> R.string.pocket_screens_beside
@@ -205,5 +206,6 @@ fun ScreensRow(pocket: PocketBuilds) {
             }
         }
     }
+    if (pocket.screens == PocketScreens.NEW) Hint(stringResource(R.string.pocket_screens_new_note))
     Hint(stringResource(R.string.pocket_screens_note))
 }

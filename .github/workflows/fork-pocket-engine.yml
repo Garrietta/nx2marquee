@@ -1,0 +1,48 @@
+name: 3DS engine (fork)
+
+# This fork (nx2marquee): the Pocket Native engine for the phone, compiled from its release's own source with nx2marquee's change to it
+# (pocket/engine, pocket/README.md). The workflows that build the app call this one and take the artifact pocket-engine. It is kept by
+# everything its build reads, so it is compiled again only when the release, the change or the way it is built is another.
+# The crates it is made of bring build scripts of their own: they run in this job alone, which has no secrets and may write nothing.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NDK: 27.3.13750724   # its makers' own release series, r27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: packaging/android-apk/.cache/pocket-engine
+          key: pocket-engine-ndk${{ env.NDK }}-${{ hashFiles('pocket/release.properties', 'pocket/engine/**') }}
+      - name: the NDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+      - name: the engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
+          bash pocket/engine/build.sh
+      - name: what was built
+        run: |
+          ls -la packaging/android-apk/.cache/pocket-engine
+          sha256sum packaging/android-apk/.cache/pocket-engine/libpocketnative.so
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pocket-engine
+          path: packaging/android-apk/.cache/pocket-engine/
+          if-no-files-found: error
+          retention-days: 3
+          include-hidden-files: true

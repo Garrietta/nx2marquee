@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 JAVA = "android/app/java"
@@ -97,6 +98,14 @@ def main():
 
     commit = git(a.repo, "rev-list", "-n1", a.tag).strip()
     version = a.tag.lstrip("v")
+    # the engine's own patches, which pocket/engine/build.sh applies: looked at first, before anything here is rewritten
+    with tempfile.TemporaryDirectory() as tmp:
+        tarfile.open(fileobj=io.BytesIO(git(a.repo, "archive", "--format=tar", a.tag, "engine", "frontend", binary=True))).extractall(tmp, filter="data")
+        for patch in sorted(glob.glob(os.path.join(HERE, "engine", "*.patch"))):
+            done = subprocess.run(["git", "apply", patch], cwd=tmp, capture_output=True)
+            if done.returncode != 0:
+                sys.exit(f"engine/{os.path.basename(patch)} no longer applies to {a.tag}:\n{done.stderr.decode()}")
+            print("the engine takes", os.path.basename(patch))
     for name in ("src", "gen"):
         shutil.rmtree(os.path.join(HERE, name), ignore_errors=True)
     for path, data in tree(a.repo, a.tag, JAVA).items():

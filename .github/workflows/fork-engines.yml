@@ -16,8 +16,12 @@ permissions:
   contents: read
 
 jobs:
-  app:
+  pocket-engine:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[engines]')
+    uses: ./.github/workflows/fork-pocket-engine.yml
+
+  app:
+    needs: pocket-engine
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,8 +44,14 @@ jobs:
             ~/.gradle/wrapper
           key: nx2a-gradle-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: nx2a-gradle-
+      - uses: actions/download-artifact@v7
+        with:
+          name: pocket-engine
+          path: packaging/android-apk/.cache/pocket-engine
       - name: the engines' compiled parts
-        run: python3 pocket/stage.py && python3 fulldex/stage.py && python3 swap2/stage.py
+        run: |
+          python3 pocket/stage.py --engine packaging/android-apk/.cache/pocket-engine/libpocketnative.so
+          python3 fulldex/stage.py && python3 swap2/stage.py
       - name: the built-in player's DS core, out of the newest build
         # (the Android app workflow builds the cores; this one needs a single one of them, to see the player's two screens)
         run: |

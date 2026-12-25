@@ -1441,7 +1441,9 @@
     <string name="pocket_engine_pages">Cheats, mods and saves</string>
     <string name="pocket_outdated">The engine is newer than this build. Build it again for its fixes.</string>
     <string name="pocket_screens">Screens</string>
-    <string name="pocket_screens_one">One big screen, the other small in a corner</string>
+    <string name="pocket_screens_new">One big screen, the other in a corner when something new is on it</string>
+    <string name="pocket_screens_new_note">The small screen comes up when a game changes what\'s on it, and goes again as you play. To see it any time, touch its corner at the top right, or move the right stick.</string>
+    <string name="pocket_screens_one">One big screen, the other always in a corner</string>
     <string name="pocket_screens_single">One screen alone</string>
     <string name="pocket_screens_beside">Side by side</string>
     <string name="pocket_screens_stacked">One above the other</string>

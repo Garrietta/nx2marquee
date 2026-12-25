@@ -169,7 +169,8 @@ GBA Pokémon games play on one wide screen, all inside the app: see [ENGINES.md]
 - **Switch 2** (Swap2-Native, `swap2/README.md`): a `.nup` file is a game of the library like any ROM. Play starts it
   once it is built, and opens the engine's question before that.
 - **3DS** (Pocket Native, `pocket/README.md`): Build is on the game's page. Play starts the build once there is one, in the
-  built-in emulator's place, unless the player wants the emulator.
+  built-in emulator's place, unless the player wants the emulator. The top screen has the display to itself, and the touch
+  screen comes up in a corner when a game shows something new on it.
 - **DS and GBA** (Fulldex, `fulldex/README.md`): the Pokémon games it knows start in it, with their saves, unless the
   player wants the emulator.
 
