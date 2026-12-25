@@ -35,7 +35,7 @@ small screen: that is always there. A build with neither compiles and offers not
 In the engine's source, by `engine/`:
 
 - `0001-the-small-screen-comes-and-goes`: with one big screen, the other can be there only while something new is on it ("One screen"
-  below). The engine's own ways are all still there, and are its defaults.
+  below). The engine's own ways are all still there, and are its defaults. No touch controls lie over a keyboard any more.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 
@@ -82,6 +82,9 @@ What brings it up, and for how long (`frontend/src/rest.rs` in the patch, with a
   the touch controls up, a faint frame marks the corner while it is gone.
 - It stays for six seconds of playing (`small_stays`), and five times as long while the player presses nothing: a menu is being
   read.
+- What was there twice for nothing doesn't come up a third time: its time went by, or it went by itself, and the player did
+  nothing with it. That is the picture a fight goes on under. One the player did something with, or called, comes up as before.
+  This is kept while the game runs.
 
 It is there all the time where it covers none of the game (upright, over the touch controls), while a keyboard or the game's menu
 is up, and with the screens swapped. No rule fits every game: Marquee's page of a 3DS game and the game's own menu have the small
