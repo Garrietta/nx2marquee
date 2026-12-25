@@ -75,7 +75,9 @@ On the phone this is made for (a Galaxy Z Fold 8, 120 Hz) and on the emulator of
 |---|---|
 | `fork-compile.yml` | compiles, runs the unit tests: every push |
 | `fork-next.yml` | the release build walked through in the three looks and four window shapes; `[before]`: the base branch too; `[bench]`: the measurements |
+| `fork-engines.yml` | the engines' own code on an arm64 Android: a 3DS game built and played, a GBA and a DS game, the Switch 2 parts: `[engines]` on `nx2marquee-next` |
 | `android-apk.yml` | the signed APK, and a smoke test of the built-in player on it: `nx2marquee`, or `[preview]` on `nx2marquee-next` |
+| `fork-pocket-engine.yml` | the 3DS engine, compiled from its release's source with `pocket/engine`: called by the two above, kept until either is another |
 
 By hand, with JDK 21, the Android SDK 37, NDK 29.0.14206865 and CMake 3.22.1:
 
