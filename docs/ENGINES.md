@@ -57,7 +57,7 @@ have a file of the same name: the workflow stops when they do.
   is a game at all or an update, and whether it is encrypted (then `aes_keys.txt` of the console is needed).
 - One screen is the default: the top one large, the bottom one small in the upper corner while a game shows something new on it, off a
   game's text and clear of the touch controls, swapped by a button (pocket/README.md, "One screen"). `PocketScreens` are the choices.
-- Sun, Moon, Ultra Sun and Ultra Moon have no small screen: they are played as if they were made for one screen, their touch screen's
+- The Pokémon games, from X and Y to Ultra Sun and Ultra Moon, are played as if they were made for one screen, their touch screen's
   buttons set into the picture and its pages opening by themselves (pocket/README.md, "Made for one screen").
 - The engine is compiled from its release's source for both, with the patches in `pocket/engine`: `fork-pocket-engine.yml`, which the
   app's builds call.

@@ -1438,7 +1438,7 @@
     <string name="pocket_outdated">引擎比这个构建更新，重新构建可获得修复。</string>
     <string name="pocket_screens">屏幕</string>
     <string name="pocket_screens_new">一个屏幕，另一个只在需要时出现</string>
-    <string name="pocket_screens_made_note">《宝可梦 太阳》《月亮》《究极之日》《究极之月》如同为单屏而制作：触摸屏的按钮融入画面，各页面会自动打开。游戏菜单中的 Button size 可调大这些按钮。</string>
+    <string name="pocket_screens_made_note">《宝可梦 X》《Y》《欧米伽红宝石》《阿尔法蓝宝石》《太阳》《月亮》《究极之日》《究极之月》如同为单屏而制作：触摸屏的按钮融入画面，各页面会自动打开。游戏菜单中的 Button size 可调大这些按钮。</string>
     <string name="pocket_screens_new_note">其他游戏中，小屏有新内容时会出现在右上角，继续游戏后又会消失；你一直不用的画面之后不再出现。想随时查看，可触摸右上角或推动右摇杆。</string>
     <string name="pocket_screens_one">一个大屏，另一个始终显示在角落</string>
     <string name="pocket_screens_single">只显示一个屏幕</string>

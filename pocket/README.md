@@ -2,8 +2,8 @@
 
 nx2marquee carries **Pocket Native** ([whovian64/pocket-native](https://github.com/whovian64/pocket-native); MIT, its
 multiplayer code GPL-3.0) as its 3DS recompiler: a 3DS game's page in the library has **Build**, and once a game is built Play
-starts it natively, without the emulator, with one big screen, and Sun, Moon, Ultra Sun and Ultra Moon as if they were made for
-one ("Made for one screen" below). The queue, the progress and what to do about a stopped build are on
+starts it natively, without the emulator, with one big screen, and the Pokémon games as if they were made for one ("Made for one
+screen" below). The queue, the progress and what to do about a stopped build are on
 Marquee's own pages (docs/ENGINES.md). Pocket Native's own pages (a game's cheats, mods, textures, buttons and saves) open from
 there.
 
@@ -61,6 +61,7 @@ In the Java, by `patches/`:
 | `files/pocket/` in the app's storage | The profiles, the settings, the games' code, the queue, `aes_keys.txt` if the player gave one |
 | `files/pocket/home/` | The folder the engine calls its own: `games/`, `roms/` and links to the ones below |
 | `Marquee/3DS/` on the shared storage | `saves/`, `mods/`, `cheats/`, `textures/`, `amiibo/`, `filters/`: they stay when Marquee is uninstalled |
+| `Pictures/Marquee/` on the shared storage | What **Save both screens** in a Pokémon game's menu makes: a picture of both screens as the game has them, with a note in the file of what the engine took them for |
 | `Marquee/Logs/3ds-build.log` | The last build's log |
 
 A build translates the game's code to the phone's own, without a compiler since 0.7.5: seconds for most games, and then the game's file is
@@ -71,8 +72,9 @@ An encrypted, installable or compressed dump needs the copy the build makes.
 
 ## Made for one screen
 
-Pokémon Sun, Moon, Ultra Sun and Ultra Moon (and Prismatic Moon, which is made of Ultra Moon) are played as FullDex plays the DS
-games: the top screen all the time, and of the touch screen only what there is to do with it. `[screens]` has `one_screen`, on
+Pokémon X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon (and the hacks with a title ID of their own that are
+made of them: X and Y Legacy, Rising Ruby, Sinking Sapphire, Prismatic Moon) are played as FullDex plays the DS games: the top
+screen all the time, and of the touch screen only what there is to do with it. `[screens]` has `one_screen`, on
 unless a player turns it off in the game's menu (**Made for one screen**), and `one_size`, how big the buttons are, in percent
 (**Button size**). It takes the Overlay layout with `small_shows` other than `"Always"`, which is what `PocketEmbed` starts with;
 the first start after an update from before it sets that once.
@@ -88,19 +90,25 @@ the first start after an update from before it sets that once.
 | The Rotom Pokédex and its map while walking about | Nothing |
 | Festival Plaza, and what isn't known | The small screen of "One screen" below |
 
-What the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and one that is down
+X, Y, Omega Ruby and Alpha Sapphire have less of it (`one/six.rs`): FIGHT, BAG, RUN and POKéMON, the moves, Mega Evolution (Omega
+Ruby and Alpha Sapphire) and the X menu are the game's own buttons cut out along their edges, with the game's own cursor around
+what it is on, and the pages are pages. What else their touch screen has, which is the field's and what a battle shows during a
+turn, goes to the small screen of "One screen" below, and doesn't come up any more once it was there for nothing twice.
+
+In the later four, what the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and one that is down
 while a menu changes touches nothing in the next. The corner at the top right, marked while the touch controls are up, calls the
 whole touch screen while walking, and turns a page from by itself to beside the top screen and back; so does the right stick, the
 touch cursor. The touch controls that lie under a menu are gone while it is there. Upright, a menu is under the picture.
 
 What is on the touch screen is told by its picture (`frontend/src/one/alola.rs` in the patch), which is read back as small as the
 console has it, thirty to seventy times a second, and by which of the game's program parts are loaded, whose names are the same in
-every language and version: `Battle`, `Status`, `Zukan`, `Box` and so on (`PAGES` in `one/mod.rs`). The colors it goes by were measured
-by others, FullDex's and Ropeaway's contributors, on the English games. A page the parts name is known without any. What isn't known for
-a while goes to the small screen, so no game stops for it.
+every language and version: `Battle`, `Status`, `Zukan`, `Box` and so on (`PAGES` in `one/mod.rs`), with `Dll` before them in the
+older four. The colors it goes by were measured by others, FullDex's and Ropeaway's contributors, on the English games. A page the
+parts name is known without any. What isn't known for a while goes to the small screen, so no game stops for it.
 
 None of the games were at hand here: `one/tests.rs` has pictures drawn by hand for every one of these screens, and on every size of
-display each button is where a finger on it touches the right place.
+display each button is where a finger on it touches the right place. What a player finds isn't right is best shown by **Save both
+screens** in the game's menu.
 
 ## One screen
 

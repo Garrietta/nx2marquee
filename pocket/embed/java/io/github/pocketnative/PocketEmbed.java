@@ -100,6 +100,8 @@ public final class PocketEmbed {
             }
         }
         for (String name : SHARED) link(new File(home, name), new File(shared, name), open);
+        // a picture of both screens, saved in a game's menu, is among the phone's own: to look at, and to send on
+        link(new File(home, "pictures"), new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Marquee"), open);
         linked = open;
         return home;
     }
@@ -169,6 +171,10 @@ public final class PocketEmbed {
     /** Whether a game it knows is played as if it were made for one screen, another setting of pocket/engine's, and those games. */
     private static final String MADE = "one_screen";
     private static final List<String> KNOWN = Arrays.asList(
+            "0004000000055D00", "0004000000055E00",                       // X, Y
+            "000400000E4C3100", "000400000E4C3200",                       // X and Y Legacy
+            "000400000011C400", "000400000011C500",                       // Omega Ruby, Alpha Sapphire
+            "000400000FF5C400", "000400000FF5C500",                       // Rising Ruby, Sinking Sapphire
             "0004000000164800", "0004000000175E00",                       // Sun, Moon
             "00040000001B5000", "00040000001B5100", "000400000FF5B100");  // Ultra Sun, Ultra Moon, Prismatic Moon
 

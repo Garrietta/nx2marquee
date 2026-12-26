@@ -170,8 +170,8 @@ GBA Pokémon games play on one wide screen, all inside the app: see [ENGINES.md]
   once it is built, and opens the engine's question before that.
 - **3DS** (Pocket Native, `pocket/README.md`): Build is on the game's page. Play starts the build once there is one, in the
   built-in emulator's place, unless the player wants the emulator. The top screen has the display to itself, and the touch
-  screen comes up in a corner when a game shows something new on it. Pokémon Sun, Moon, Ultra Sun and Ultra Moon play as if
-  they were made for one screen, their buttons set into the picture.
+  screen comes up in a corner when a game shows something new on it. The Pokémon games, from X and Y to Ultra Sun and Ultra
+  Moon, play as if they were made for one screen, their buttons set into the picture.
 - **DS and GBA** (Fulldex, `fulldex/README.md`): the Pokémon games it knows start in it, with their saves, unless the
   player wants the emulator.
 
