@@ -3352,10 +3352,10 @@ index 0000000..cf73e27
 +}
 diff --git a/frontend/src/one/marks.rs b/frontend/src/one/marks.rs
 new file mode 100644
-index 0000000..968c181
+index 0000000..f84b084
 --- /dev/null
 +++ b/frontend/src/one/marks.rs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,358 @@
 +//! what is on the bottom screen by the textures the screens are drawn with:
 +//! a menu has one that nothing else has, the same in every language, and says
 +//! so with the first picture it is on.
@@ -3481,6 +3481,9 @@ index 0000000..968c181
 +const SLOW: [Mark; 4] = [Mark::Search, Mark::Camera, Mark::Holograms, Mark::HologramsToo];
 +const A_WHILE: Duration = Duration::from_millis(750);
 +
++/// how long X and Y's moves and targets take to be where they belong.
++const SETTLES: Duration = Duration::from_millis(200);
++
 +/// the most textures the bottom screen has in a battle of the older games
 +/// while there is nothing to pick on it, only the last menu, dark.
 +const WAITING: u32 = 3;
@@ -3566,6 +3569,11 @@ index 0000000..968c181
 +        })
 +    }
 +
++    /// whether one of them is there since a while.
++    fn settled<const N: usize>(&self, marks: [Mark; N]) -> bool {
++        marks.into_iter().any(|mark| self.each[mark as usize].there.is_some_and(|(from, until)| until.saturating_duration_since(from) >= SETTLES))
++    }
++
 +    fn all<const N: usize>(&self, marks: [Mark; N]) -> bool {
 +        marks.into_iter().all(|mark| self.on(mark))
 +    }
@@ -3612,11 +3620,17 @@ index 0000000..968c181
 +            return Some(Told::Page(FIGHTING));
 +        }
 +        if self.any([Targets, KalosTargets]) {
++            if !hoenn && !self.settled([Targets, KalosTargets]) {
++                return Some(Told::Nothing);
++            }
 +            let three = if hoenn { self.each[Targets as usize].times >= 5 } else { self.within(Horde, Duration::from_secs(2)) };
 +            return Some(Told::Six(Six::Targets { three }));
 +        }
 +        let moves = self.any([Moves, MovePanels, KalosMoves]);
 +        if moves && !self.waits() {
++            if !hoenn && !self.settled([Moves, MovePanels, KalosMoves]) {
++                return Some(Told::Nothing);
++            }
 +            let more = match (self.on(Turns), self.on(Mega)) {
 +                (true, _) => More::Turns,
 +                (_, true) => More::Mega,
@@ -3859,10 +3873,10 @@ index 0000000..fe0ca0a
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..86d2f55
+index 0000000..2f381ce
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1174 @@
+@@ -0,0 +1,1177 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -4148,6 +4162,8 @@ index 0000000..86d2f55
 +const OVER: Duration = Duration::from_millis(400);
 +const GONE: Duration = Duration::from_millis(1200);
 +const STRANGE: Duration = Duration::from_millis(450);
++/// X and Y take longer from one menu of a battle to the next.
++const STRANGE_IN_KALOS: Duration = Duration::from_millis(700);
 +const STRANGER: Duration = Duration::from_millis(1200);
 +/// how much of a page is as it was where something new is in it or over it,
 +/// and where it is the same page yet, whatever is loaded by now.
@@ -4651,6 +4667,7 @@ index 0000000..86d2f55
 +    /// follows the page that is up to the next one, or to none.
 +    fn turn(&mut self, now: Instant, parts: Parts, says: &Says, small: Small, arena: bool) {
 +        let strange = since(self.strange, now);
++        let long = if self.game == Game::Kalos { STRANGE_IN_KALOS } else { STRANGE };
 +        let mut turns = None;
 +        let which = match (&self.page, parts.page.unwrap_or(if parts.battle { FIGHTING } else { NAMELESS })) {
 +            (Some(page), which) if page.which != which && small.same(&page.small) >= STILL => {
@@ -4691,7 +4708,7 @@ index 0000000..86d2f55
 +            // one with no way back on it: what the game has for that is
 +            // loaded, or in a battle it isn't the arena, as when the next one
 +            // has to be picked after one fainted
-+            Says::Other if parts.page.is_some() && strange >= GLITCH || parts.battle && !arena && strange >= STRANGE => {
++            Says::Other if parts.page.is_some() && strange >= GLITCH || parts.battle && !arena && strange >= long => {
 +                self.page = page(false, small);
 +            }
 +            Says::Other => {
@@ -6400,10 +6417,10 @@ index 0000000..87bdffb
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..d778352
+index 0000000..94606b9
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,1041 @@
+@@ -0,0 +1,1044 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -7242,8 +7259,11 @@ index 0000000..d778352
 +        played.with(60, &marks).sees(&Drawn::strange(), BATTLE, 8);
 +        assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Moves(more)), many));
 +    }
-+    // who it is for, five foes at once with three next to each other
-+    played.with(60, &[(Mark::KalosTargets, 4)]).sees(&Drawn::strange(), BATTLE, 3);
++    // who it is for, once all of that is where it belongs, five foes at once
++    // with three next to each other
++    played.with(60, &[(Mark::KalosTargets, 4)]).sees(&Drawn::strange(), BATTLE, 6);
++    assert_eq!(played.one.shown, Shown::Nothing);
++    played.sees(&Drawn::strange(), BATTLE, 3);
 +    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Targets { three: false }), 5));
 +    let (x, y) = played.button([240.0, 80.0]);
 +    assert_eq!(played.touches(Some((x, y)), 10), Some((240.0, 80.0)));
@@ -7258,7 +7278,7 @@ index 0000000..d778352
 +    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
 +    played.with(40, &[]).sees(&Drawn::strange(), BATTLE, 10);
 +    assert_eq!(played.one.view, View::Game);
-+    played.sees(&Drawn::strange(), BATTLE, 10);
++    played.sees(&Drawn::strange(), BATTLE, 15);
 +    assert_eq!(played.one.view, View::Page(FIGHTING));
 +    // the Holo Caster has one to pick from, and one that is played
 +    played.with(40, &[]).sees(&Drawn::strange().area([0, 0, 320, 200], [90; 3]), &["DllHologramMail"], 60);
