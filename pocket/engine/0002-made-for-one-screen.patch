@@ -2,26 +2,30 @@ A game made for two screens played as if it were made for one: the top screen al
 do with it. For Pokemon X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon, and some hacks made of them.
 
 A battle's buttons are cut out of the bottom screen and laid over the battle, and so is the X menu over the game; its pages are there
-while they are up, by themselves or beside what the top screen has to say; a question is a card or two bars over the game; and a map
-that is only there to look at isn't. What is on it is told by its picture and by which of its parts the game has loaded. What isn't
-known goes to the small screen of 0001, as in every other game.
+while they are up, by themselves, with the top screen or with what that says about what is picked, or as a card over the game; a
+question is a card or two bars over it; and a map that is only there to look at isn't. What is on it is told by the textures it is
+drawn with, by which of its parts the game has loaded, and by its picture. What isn't known goes to the small screen of 0001, as in
+every other game.
 
 Under [screens] in the settings, and in such a game's menu: one_screen, on by default, where the layout is Overlay and small_shows is
 not "Always"; and one_size, how big the buttons are, in percent. The menu also saves a picture of both screens, with what was told by
-them, for a screen that isn't right.
+them and every texture they have, for a screen that isn't right.
 
-  engine/gpu    pieces.rs: pictures of the bottom screen kept as the game draws them and read back small, and pieces of them drawn over
-                the top one. and none of its pictures is skipped for being as the last one was while something new is awaited on it,
-                which is in a battle and after a button, so that a menu is there with the picture the game has it on first.
-  frontend      one/: what is on the bottom screen (alola.rs, see.rs), what it is cut out by (shapes.rs, outline.rs), what goes where
-                (battle.rs, menu.rs, draw.rs), all of that for the four games before (six.rs), and what is there when (mod.rs), with
-                tests on pictures drawn by hand; pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
+  engine/gpu    pieces.rs: pictures of the bottom screen kept as the game draws them and read back small, and pieces of them and of
+                the top one drawn over that. marks.rs: which textures either is drawn with, by their hash, each picture's going with
+                it. and none of the bottom one's is skipped for being as the last one was while something new is awaited on it, which
+                is in a battle and after a button, so that a menu is there with the picture the game has it on first.
+  frontend      one/: what is on the bottom screen (marks.rs, alola.rs, see.rs), what it is cut out by (shapes.rs, outline.rs), what
+                goes where (battle.rs, menu.rs, draw.rs), all of that for the four games before (six.rs), and what is there when
+                (mod.rs), with tests on pictures drawn by hand; pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
 
 The battle's buttons are FullDex's: how they look, where they go, how each is cut out and the pieces' shader, from its add-on for Ultra
 Sun and Ultra Moon (tools/pc/usum-addon in github.com/mamesj/fulldex; by CharizardMT and FullDex's contributors, GPL-3.0-or-later).
-What Sun and Moon's screens, the pages, the X menu and the game's cursor are told by is Ropeaway's (linux/n3ds in
-github.com/Ropeaway/ropeaway, GPL-3.0), and so are the points and the outlines of X's and Alpha Sapphire's. The names of Omega Ruby's
-parts are from usum-onescreen's notes (github.com/tylergraydev/usum-onescreen, GPL-3.0), and places were checked against it.
+The textures the menus are told by, their hash, which of the top screen's places some pages have, and more of Sun and Moon's battles
+are from FullDex's emulator (emu3ds, by mamesj, as of its version 2.0 in development, GPL-3.0). What Sun and Moon's screens, the pages,
+the X menu and the game's cursor are told by is Ropeaway's (linux/n3ds in github.com/Ropeaway/ropeaway, GPL-3.0), and so are the points
+and the outlines of X's and Alpha Sapphire's. The names of Omega Ruby's parts are from usum-onescreen's notes
+(github.com/tylergraydev/usum-onescreen, GPL-3.0), and places were checked against it.
 
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 before it, and under the GPL-3.0. By nx2marquee,
 2026-12-26.
@@ -57,10 +61,18 @@ index 1229ef8..4cb496e 100644
  [dependencies]
  zakuro-common.workspace = true
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 0c689ce..72d4d1b 100644
+index 0c689ce..a6cb5a6 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
-@@ -126,8 +126,10 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
+@@ -11,6 +11,7 @@ pub mod pack;
+ pub mod preset;
+ pub mod journal;
+ pub mod lighting;
++pub mod marks;
+ mod mid;
+ pub mod raster;
+ pub mod registers;
+@@ -126,8 +127,10 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
      }
  }
  
@@ -72,7 +84,7 @@ index 0c689ce..72d4d1b 100644
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
-@@ -543,6 +545,9 @@ pub struct Gpu {
+@@ -543,6 +546,9 @@ pub struct Gpu {
      /// the bottom screen drawn with every picture while it changes, not
      /// every other one.
      pub bottom_full_rate: bool,
@@ -82,7 +94,7 @@ index 0c689ce..72d4d1b 100644
      /// whether fast mode may skip the bottom screen's pictures at all.
      pub skip_bottom: bool,
      /// fast mode leaves out the right eye's pictures: top ones drawn into the
-@@ -661,6 +666,7 @@ impl Gpu {
+@@ -661,6 +667,7 @@ impl Gpu {
              misfires: 0,
              bottom_redraws: 0,
              bottom_full_rate: false,
@@ -90,7 +102,25 @@ index 0c689ce..72d4d1b 100644
              #[cfg(feature = "gles")]
              panel: None,
              skip_bottom: true,
-@@ -2160,7 +2166,7 @@ impl Gpu {
+@@ -986,6 +993,9 @@ impl Gpu {
+             }
+         }
+         let shown_on = reached.map(|(screen, _)| screen);
++        if let Some(screen) = shown_on {
++            self.resources.textures.marks.goes(screen, memory.translate(destination), !self.skipping && !right_only);
++        }
+         let mid_top = shown_on == Some(0) && !right_only && self.mid.as_ref().is_some_and(|mid| !mid.replaying);
+         if shown_on != Some(0) || right_only {
+             self.mid_record(mid::Op::Transfer(input_paddr, output_paddr, input_dimensions, output_dimensions, flags));
+@@ -2070,6 +2080,7 @@ impl Gpu {
+     fn skips<M: GpuMemory>(&mut self, memory: &mut M) -> bool {
+         let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
+         let screen = if height == 320.0 { 1 } else if height == 400.0 { 2 } else { 0 };
++        self.resources.textures.marks.draws([2, 1, 0][screen as usize]);
+         if screen == 2 && self.bottom_held {
+             log::info!("switch: bottom screen skipping back on");
+             self.bottom_held = false;
+@@ -2160,7 +2171,7 @@ impl Gpu {
          }
          let first = std::mem::replace(&mut self.bottom_first, self.picture_hash) == self.picture_hash;
          if first && self.bottom_hashes[0] == self.bottom_hashes[1] {
@@ -99,7 +129,7 @@ index 0c689ce..72d4d1b 100644
          } else {
              let behind = self.transfers.saturating_sub(self.skipped_at) < 90;
              // on a panel of its own, as the RG DS's, every change shows
-@@ -2881,6 +2887,23 @@ mod tests {
+@@ -2881,6 +2892,23 @@ mod tests {
          assert_eq!(gpu.on_screen(&memory, below, 0x100), Some((1, below)), "given once, shown all along");
      }
  
@@ -123,6 +153,256 @@ index 0c689ce..72d4d1b 100644
      /// Paper Mario works on its top picture in the bottom screen's buffers:
      /// the one shown is drawn anew after it, the other is not shown.
      #[test]
+diff --git a/engine/gpu/src/marks.rs b/engine/gpu/src/marks.rs
+new file mode 100644
+index 0000000..f36d0aa
+--- /dev/null
++++ b/engine/gpu/src/marks.rs
+@@ -0,0 +1,244 @@
++//! which of a game's own textures its screens are drawn with. a menu is told
++//! by one that nothing else has, in every language and wherever it is, however
++//! big the picture is drawn.
++//!
++//! the frontend names those it watches for, [watch], each by a hash of its
++//! bytes, and has with a picture of either screen how many textures that was
++//! drawn with and how many of those were each, [Drawn].
++//!
++//! the hash is what FullDex's 3DS games know theirs by, as its emulator works
++//! it out (emu3ds/patch_azahar.py, github.com/mamesj/fulldex, GPL-3.0), and
++//! so is this file.
++
++use std::ops::Range;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::Mutex;
++
++/// how many there may be to watch for.
++pub const MOST: usize = 96;
++
++/// how many textures of a picture are listed, and how many of the screens'
++/// buffers there are at most: two or three for either and as many for the
++/// right eye.
++const MANY: usize = 512;
++const BUFFERS: usize = 9;
++
++/// what a screen's last whole picture was drawn with.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct Drawn {
++    /// which picture it is.
++    pub picture: u64,
++    pub draws: u32,
++    /// how many textures all of its draws had, and how many of those were each
++    /// that is watched for.
++    pub textures: u32,
++    pub with: [u8; MOST],
++}
++
++impl Drawn {
++    pub const NOTHING: Drawn = Drawn { picture: 0, draws: 0, textures: 0, with: [0; MOST] };
++}
++
++/// a texture: its hash, and how wide and high it is.
++pub type Texture = (u64, [u32; 2]);
++
++/// the hashes, whether there are any, the last pictures of the top and the
++/// bottom screen, those in each of their buffers, the newest last, and all the
++/// textures of the last ones as they were drawn.
++static HASHES: Mutex<&[u64]> = Mutex::new(&[]);
++static WATCHING: AtomicBool = AtomicBool::new(false);
++static DRAWN: Mutex<[Drawn; 2]> = Mutex::new([Drawn::NOTHING; 2]);
++static KEPT: Mutex<Vec<(usize, u32, Drawn)>> = Mutex::new(Vec::new());
++static TEXTURES: Mutex<[Vec<Texture>; 2]> = Mutex::new([const { Vec::new() }; 2]);
++
++/// watches for these from now on, or for nothing any more. what was decoded
++/// already isn't looked at again, so it is before a game starts.
++pub fn watch(hashes: &'static [u64]) {
++    assert!(hashes.len() <= MOST);
++    *HASHES.lock().unwrap() = hashes;
++    WATCHING.store(!hashes.is_empty(), Ordering::Relaxed);
++    *DRAWN.lock().unwrap() = [Drawn::NOTHING; 2];
++    KEPT.lock().unwrap().clear();
++}
++
++/// the last whole pictures of the top screen and the bottom one.
++pub fn drawn() -> [Drawn; 2] {
++    *DRAWN.lock().unwrap()
++}
++
++/// the ones that are in these of the top screen's buffers and of the bottom
++/// one's, or the last ones where that isn't known: one is drawn while the one
++/// before it is shown yet.
++pub(crate) fn drawn_in(buffers: [Option<Range<u32>>; 2]) -> [Drawn; 2] {
++    let (last, kept) = (drawn(), KEPT.lock().unwrap());
++    std::array::from_fn(|screen| {
++        let there = buffers[screen].as_ref().and_then(|buffer| kept.iter().rev().find(|(of, at, _)| *of == screen && buffer.contains(at)));
++        there.map_or(last[screen], |(.., drawn)| *drawn)
++    })
++}
++
++/// every texture of either, once, to tell what a picture is of by later.
++pub fn textures() -> [Vec<Texture>; 2] {
++    let mut all = TEXTURES.lock().unwrap().clone();
++    all.iter_mut().for_each(|textures| {
++        textures.sort_unstable();
++        textures.dedup();
++    });
++    all
++}
++
++pub(crate) fn watching() -> bool {
++    WATCHING.load(Ordering::Relaxed)
++}
++
++/// four running hashes side by side, then what is left a byte at a time.
++fn hash(bytes: &[u8]) -> u64 {
++    let step = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(0x517C_C1B7_2722_0A95);
++    let mut lanes = [bytes.len() as u64, 1, 2, 3];
++    let (blocks, rest) = bytes.as_chunks::<32>();
++    for block in blocks {
++        for (lane, word) in lanes.iter_mut().zip(block.as_chunks::<8>().0) {
++            *lane = step(*lane, u64::from_le_bytes(*word));
++        }
++    }
++    let hash = lanes.into_iter().fold(0, step);
++    rest.iter().fold(hash, |hash, &byte| step(hash, byte as u64))
++}
++
++/// the hash of a texture of these bytes, and which of those watched for it is,
++/// counted from 1, or 0 for none.
++pub(crate) fn mark(bytes: &[u8]) -> (u64, u8) {
++    if !watching() {
++        return (0, 0);
++    }
++    let hash = hash(bytes);
++    (hash, HASHES.lock().unwrap().iter().position(|&other| other == hash).map_or(0, |index| index as u8 + 1))
++}
++
++/// what the draws since the last pictures were with, those on a target as big
++/// as the top screen, as the bottom one, and any other.
++pub(crate) struct Marks {
++    since: [Drawn; 3],
++    textures: [Vec<Texture>; 3],
++    on: usize,
++}
++
++impl Default for Marks {
++    fn default() -> Marks {
++        Marks { since: [Drawn::NOTHING; 3], textures: Default::default(), on: 2 }
++    }
++}
++
++impl Marks {
++    /// a draw comes, on one of the three.
++    pub(crate) fn draws(&mut self, on: usize) {
++        self.on = on;
++        self.since[on].draws += 1;
++    }
++
++    /// it has a texture, this of those watched for.
++    pub(crate) fn has(&mut self, texture: Texture, mark: u8) {
++        let textures = &mut self.textures[self.on];
++        if textures.len() < MANY && textures.last() != Some(&texture) {
++            textures.push(texture);
++        }
++        let since = &mut self.since[self.on];
++        since.textures += 1;
++        if let Some(with) = mark.checked_sub(1).and_then(|index| since.with.get_mut(index as usize)) {
++            *with = with.saturating_add(1);
++        }
++    }
++
++    /// a screen's picture goes into a buffer of its, whole, or without the
++    /// draws that were left out of it, and then it doesn't go anywhere. one
++    /// that nothing was drawn for is the last one again.
++    pub(crate) fn goes(&mut self, screen: usize, buffer: u32, whole: bool) {
++        let picture = std::mem::replace(&mut self.since[screen], Drawn::NOTHING);
++        if !whole || !watching() {
++            self.textures[screen].clear();
++            return;
++        }
++        if picture.draws > 0 {
++            self.is_there(screen, picture);
++        }
++        let (last, mut kept) = (drawn()[screen], KEPT.lock().unwrap());
++        kept.retain(|(of, at, _)| (*of, *at) != (screen, buffer));
++        kept.push((screen, buffer, last));
++        if kept.len() > BUFFERS {
++            kept.remove(0);
++        }
++    }
++
++    fn is_there(&mut self, screen: usize, picture: Drawn) {
++        // what was drawn elsewhere before is on it as far as anyone knows. the
++        // last one's list is written over with the next
++        let other = std::mem::replace(&mut self.since[2], Drawn::NOTHING);
++        let mut textures = std::mem::take(&mut self.textures[screen]);
++        textures.append(&mut self.textures[2]);
++        std::mem::swap(&mut TEXTURES.lock().unwrap()[screen], &mut textures);
++        textures.clear();
++        self.textures[screen] = textures;
++        let mut drawn = DRAWN.lock().unwrap();
++        drawn[screen] = Drawn {
++            picture: drawn[screen].picture + 1,
++            draws: picture.draws,
++            textures: picture.textures,
++            with: std::array::from_fn(|index| picture.with[index].saturating_add(other.with[index])),
++        };
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// FullDex's own code gives these for these bytes.
++    #[test]
++    fn the_hash_is_the_one_they_are_known_by() {
++        let bytes: Vec<u8> = (0..2048usize).map(|at| (at * 7 + (at >> 8)) as u8).collect();
++        for (many, is) in [(32, 0xEE04_52DE_060A_ADF4), (100, 0x8661_4A6C_A60A_7DC6), (128, 0xC81F_450D_C233_0665), (2048, 0x5DEF_3E4D_7FBA_CA29)] {
++            assert_eq!(hash(&bytes[..many]), is, "{many}");
++        }
++    }
++
++    /// what a picture was drawn with stays until the next whole one of the
++    /// same screen.
++    #[test]
++    fn a_picture_says_what_it_was_drawn_with() {
++        static HASHES: [u64; 2] = [0xEE04_52DE_060A_ADF4, 7];
++        let bytes: Vec<u8> = (0..32usize).map(|at| (at * 7) as u8).collect();
++        assert_eq!(mark(&bytes).1, 0, "nothing is watched for");
++        watch(&HASHES);
++        assert_eq!((mark(&bytes), mark(&bytes[..31]).1), ((HASHES[0], 1), 0));
++        let mut marks = Marks::default();
++        let picture = |marks: &mut Marks, on: usize, with: &[u8]| {
++            marks.draws(on);
++            with.iter().for_each(|&mark| marks.has((mark as u64, [8; 2]), mark));
++        };
++        picture(&mut marks, 1, &[1, 0, 1]);
++        picture(&mut marks, 0, &[0]);
++        marks.goes(1, 0x100, true);
++        let [top, bottom] = drawn();
++        assert_eq!((top, bottom.picture, bottom.draws, bottom.textures, bottom.with[0], bottom.with[1]), (Drawn::NOTHING, 1, 1, 3, 2, 0));
++        assert_eq!(textures(), [vec![], vec![(0, [8; 2]), (1, [8; 2])]]);
++        // sent again, and one some draws were left out of
++        marks.goes(1, 0x200, true);
++        picture(&mut marks, 1, &[2]);
++        marks.goes(1, 0x100, false);
++        assert_eq!(drawn()[1], bottom);
++        // one with nothing of it, but for what was drawn before elsewhere
++        picture(&mut marks, 2, &[2]);
++        picture(&mut marks, 1, &[]);
++        marks.goes(1, 0x100, true);
++        assert_eq!((drawn()[1].picture, drawn()[1].textures, drawn()[1].with[0], drawn()[1].with[1]), (2, 0, 0, 1));
++        assert_eq!(textures()[1], [(2, [8; 2])]);
++        // the one before it is in the other buffer yet, which begins a few
++        // rows earlier
++        assert_eq!([0x1F0..0x280, 0xF0..0x180, 0x300..0x400].map(|buffer| drawn_in([None, Some(buffer)])[1].picture), [1, 2, 2]);
++        marks.goes(0, 0x200, true);
++        assert_eq!(drawn_in([None, Some(0x1F0..0x280)])[1].picture, 1);
++        assert_eq!((drawn()[0].picture, drawn()[0].textures, drawn()[0].with[1]), (1, 1, 0));
++        watch(&[]);
++        assert_eq!((drawn(), mark(&bytes).1), ([Drawn::NOTHING; 2], 0));
++    }
++}
 diff --git a/engine/gpu/src/pack.rs b/engine/gpu/src/pack.rs
 index a39f13d..4586edb 100644
 --- a/engine/gpu/src/pack.rs
@@ -149,7 +429,7 @@ index a39f13d..4586edb 100644
  /// bottom, halved down to kept, with its smaller sizes after it.
  pub fn read_png(path: &Path, flipped: bool, kept: u32) -> Result<Picture, String> {
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 1dc06bc..2cec1f9 100644
+index 1dc06bc..700ab98 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -32,6 +32,7 @@ mod filter;
@@ -179,11 +459,46 @@ index 1dc06bc..2cec1f9 100644
                      }
                      // SAFETY: on the GL thread, its context current
                      let _ = programs::RENDERER.set(unsafe { format!("{} ({})", gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) });
+@@ -7366,6 +7370,12 @@ impl Gles {
+         if self.kept_pipelines.is_some() {
+             self.make_kept_pipelines(std::time::Duration::from_millis(100));
+         }
++        let mut drawn = crate::marks::watching().then(|| {
++            Box::new(crate::marks::drawn_in(shown.each_ref().map(|item| match item {
++                Some((crate::PanelImage::Gpu(crate::ScreenRef { addr, size: (width, height), format, .. }), _)) => Some(*addr..addr + width * height * format.bytes_per_pixel() as u32),
++                _ => None,
++            })))
++        });
+         let mut parts = Vec::new();
+         for (index, item) in shown.into_iter().enumerate() {
+             let Some((image, area)) = item else { continue };
+@@ -7383,7 +7393,8 @@ impl Gles {
+                         // the bottom screen too once it is drawn bigger, its pixels no longer the console's
+                         let smooth = smooth && (top || self.scaled());
+                         let mid = self.mids.iter().flatten().find(|mid| top && mid.addr == s.addr && mid.version == Some(s.version)).map(|mid| mid.texture);
+-                        parts.push(Part::Surface { texture: s.texture, screen, area, smooth, top, full, picture: interpolate.filter(|_| top).map(|timing| (s.version, timing)), mid });
++                        let drawn = drawn.take_if(|_| !top);
++                        parts.push(Part::Surface { texture: s.texture, screen, area, smooth, top, full, picture: interpolate.filter(|_| top).map(|timing| (s.version, timing)), mid, drawn });
+                     }
+                 }
+                 crate::PanelImage::Pixels(pixels, width, height) => parts.push(Part::Pixels { index, pixels, width, height, area, smooth: smooth && index == 0 }),
 diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
-index e1a7732..4d00d32 100644
+index e1a7732..abaac5b 100644
 --- a/engine/gpu/src/raster/gles/display.rs
 +++ b/engine/gpu/src/raster/gles/display.rs
-@@ -1217,7 +1217,21 @@ pub(super) unsafe fn draw_parts(
+@@ -953,8 +953,9 @@ impl Fit {
+ pub(super) enum Part {
+     Cursor { x: i32, y: i32 },
+     /// a screen's buffer, the top one's version and the present's time when
+-    /// it is interpolated.
+-    Surface { texture: glow::Texture, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, full: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture> },
++    /// it is interpolated, and what the pictures were drawn with the bottom
++    /// one is shown with, where that is watched for.
++    Surface { texture: glow::Texture, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, full: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture>, drawn: Option<Box<[crate::marks::Drawn; 2]>> },
+     Pixels { index: usize, pixels: Vec<u8>, width: u32, height: u32, area: [i32; 4], smooth: bool },
+     Overlay(Arc<crate::Overlay>),
+ }
+@@ -1217,7 +1218,22 @@ pub(super) unsafe fn draw_parts(
                  _ => None,
              });
              let again = |top: bool| look.again[!top as usize].map(|area| fit.area(area));
@@ -199,15 +514,20 @@ index e1a7732..4d00d32 100644
 +                Ok(())
 +            };
              for part in parts {
++                let mut with = None;
 +                if !laid.is_empty() && !matches!(part, Part::Surface { .. } | Part::Pixels { .. }) {
 +                    over(gl, panel, std::mem::take(&mut laid))?;
 +                }
                  let (texture, screen, upright, area, smooth, top, full) = match part {
                      Part::Cursor { x, y } => {
                          let (x, y) = (fit.x(x), fit.y(y));
-@@ -1232,6 +1246,10 @@ pub(super) unsafe fn draw_parts(
+@@ -1230,8 +1246,13 @@ pub(super) unsafe fn draw_parts(
+                         gl.disable(glow::SCISSOR_TEST);
+                         continue;
                      }
-                     Part::Surface { texture, screen, area, smooth, top, full, picture, mid } => {
+-                    Part::Surface { texture, screen, area, smooth, top, full, picture, mid } => {
++                    Part::Surface { texture, screen, area, smooth, top, full, picture, mid, drawn } => {
++                        with = drawn;
                          let whole = fit.area(area);
 +                        if top && !laid.is_empty() {
 +                            pieces::take_top(gl, &mut panel.pieces, &laid, program, linear, texture, screen, 0)?;
@@ -216,7 +536,7 @@ index e1a7732..4d00d32 100644
                          let step = match picture {
                              Some((version, timing)) => panel.between.step((texture, version), timing),
                              None => {
-@@ -1316,11 +1334,17 @@ pub(super) unsafe fn draw_parts(
+@@ -1316,11 +1337,17 @@ pub(super) unsafe fn draw_parts(
                          gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                          super::rest(gl);
                          gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, width as i32, height as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&pixels)));
@@ -231,11 +551,11 @@ index e1a7732..4d00d32 100644
                  };
                  if !top {
                      glimpse::glimpse(gl, &mut panel.glimpses, program, linear, texture, screen, upright)?;
-+                    pieces::take(gl, &mut panel.pieces, program, linear, texture, screen, upright)?;
++                    pieces::take(gl, &mut panel.pieces, program, linear, texture, screen, upright, with.map_or_else(crate::marks::drawn, |with| *with))?;
                      gl.bind_framebuffer(glow::FRAMEBUFFER, framebuffer);
                  }
                  if look.solid[!top as usize] <= 0.0 {
-@@ -1371,6 +1395,9 @@ pub(super) unsafe fn draw_parts(
+@@ -1371,6 +1398,9 @@ pub(super) unsafe fn draw_parts(
                  }
                  gl.disable(glow::BLEND);
              }
@@ -245,7 +565,7 @@ index e1a7732..4d00d32 100644
      Ok(())
  }
  
-@@ -1806,6 +1833,8 @@ pub(super) struct Panel {
+@@ -1806,6 +1836,8 @@ pub(super) struct Panel {
      pub(super) pictures: filter::Pictures,
      /// the small looks at the bottom screen.
      pub(super) glimpses: Option<glimpse::Glimpses>,
@@ -256,10 +576,10 @@ index e1a7732..4d00d32 100644
  thread_local! {
 diff --git a/engine/gpu/src/raster/gles/pieces.rs b/engine/gpu/src/raster/gles/pieces.rs
 new file mode 100644
-index 0000000..724dfc3
+index 0000000..33f4d72
 --- /dev/null
 +++ b/engine/gpu/src/raster/gles/pieces.rs
-@@ -0,0 +1,830 @@
+@@ -0,0 +1,834 @@
 +//! pieces of the bottom screen laid over the top one, for a game played on
 +//! one screen as if it were made for it.
 +//!
@@ -285,12 +605,14 @@ index 0000000..724dfc3
 +/// how wide and high the shapes' texture is, a byte each.
 +pub const SHAPES: [usize; 2] = [512, 1024];
 +
-+/// the bottom screen's picture as it was: which one, and its pixels, red,
-+/// green and blue, its top row first.
++/// the bottom screen's picture as it was: which one, its pixels, red, green
++/// and blue, its top row first, and what it and the top screen's were drawn
++/// with.
 +pub struct Seen {
 +    pub of: u64,
 +    pub at: Instant,
 +    pub pixels: Vec<[u8; 4]>,
++    pub drawn: [crate::marks::Drawn; 2],
 +}
 +
 +/// what a piece is filled with.
@@ -461,8 +783,8 @@ index 0000000..724dfc3
 +    /// the console's own pixels of a picture, and what they are read through.
 +    small: (glow::Texture, glow::Framebuffer),
 +    buffer: glow::Buffer,
-+    /// the ones on their way, and when they were drawn.
-+    coming: Option<(glow::Fence, u64, Instant)>,
++    /// the ones on their way, when they were drawn, and with what.
++    coming: Option<(glow::Fence, u64, Instant, [crate::marks::Drawn; 2])>,
 +    /// the last two that were read.
 +    read: [u64; 2],
 +    next: u64,
@@ -523,7 +845,7 @@ index 0000000..724dfc3
 +    /// hands on the picture on its way once the GPU has it there, whether
 +    /// there is none on its way any more.
 +    unsafe fn arrive(&mut self, gl: &glow::Context) -> bool {
-+        let Some((fence, of, at)) = self.coming else { return true };
++        let Some((fence, of, at, drawn)) = self.coming else { return true };
 +        let state = gl.client_wait_sync(fence, 0, 0);
 +        if state == glow::TIMEOUT_EXPIRED {
 +            return false;
@@ -541,7 +863,7 @@ index 0000000..724dfc3
 +            let pixels = bytes.chunks_exact(row).rev().flat_map(|row| row.chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2], 255])).collect();
 +            gl.unmap_buffer(glow::PIXEL_PACK_BUFFER);
 +            self.read = [self.read[1], of];
-+            *LAST.lock().unwrap() = Some(Seen { of, at, pixels });
++            *LAST.lock().unwrap() = Some(Seen { of, at, pixels, drawn });
 +        }
 +        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
 +        true
@@ -586,7 +908,8 @@ index 0000000..724dfc3
 +/// keeps the bottom screen's picture and has it read, where that is wanted
 +/// and the last is long enough ago. leaves a framebuffer of its own bound.
 +/// SAFETY: on the GL thread, the texture and the program as present_one has them
-+pub(super) unsafe fn take(gl: &glow::Context, pieces: &mut Option<Pieces>, program: glow::Program, linear: glow::Sampler, texture: glow::Texture, screen: [i32; 4], upright: i32) -> Result<(), String> {
++#[allow(clippy::too_many_arguments)]
++pub(super) unsafe fn take(gl: &glow::Context, pieces: &mut Option<Pieces>, program: glow::Program, linear: glow::Sampler, texture: glow::Texture, screen: [i32; 4], upright: i32, drawn: [crate::marks::Drawn; 2]) -> Result<(), String> {
 +    let apart = Duration::from_millis(APART.load(Ordering::Relaxed) as u64);
 +    if apart.is_zero() {
 +        return Ok(());
@@ -611,7 +934,7 @@ index 0000000..724dfc3
 +    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(pieces.buffer));
 +    gl.read_pixels(0, 0, SEEN[0] as i32, SEEN[1] as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::BufferOffset(0));
 +    gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-+    pieces.coming = Some((gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)?, pieces.next, now));
++    pieces.coming = Some((gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)?, pieces.next, now, drawn));
 +    pieces.drawn = Some(now);
 +    pieces.next += 1;
 +    Ok(())
@@ -628,6 +951,7 @@ index 0000000..724dfc3
 +/// keeps the top screen's picture where a piece shows it. leaves a
 +/// framebuffer of its own bound.
 +/// SAFETY: as take
++#[allow(clippy::too_many_arguments)]
 +pub(super) unsafe fn take_top(gl: &glow::Context, pieces: &mut Option<Pieces>, sheets: &[Arc<Sheet>], program: glow::Program, linear: glow::Sampler, texture: glow::Texture, screen: [i32; 4], upright: i32) -> Result<(), String> {
 +    match pieces {
 +        Some(pieces) if sheets.iter().flat_map(|sheet| &sheet.pieces).any(|piece| piece.fill() == Fill::Top as u8) => keep(gl, &mut pieces.top, program, linear, texture, screen, upright),
@@ -985,7 +1309,7 @@ index 0000000..724dfc3
 +            let mut pieces = None;
 +            let look = |pieces: &mut Option<Pieces>| {
 +                gl.bind_vertex_array(Some(empty));
-+                take(&gl, pieces, program, linear, source, [320, 240, 0, 0], 1).unwrap();
++                take(&gl, pieces, program, linear, source, [320, 240, 0, 0], 1, [crate::marks::Drawn::NOTHING; 2]).unwrap();
 +            };
 +            see_bottom(None);
 +            look(&mut pieces);
@@ -1090,6 +1414,55 @@ index 0000000..724dfc3
 +        }
 +    }
 +}
+diff --git a/engine/gpu/src/raster/textures.rs b/engine/gpu/src/raster/textures.rs
+index c55ae66..b4ad89d 100644
+--- a/engine/gpu/src/raster/textures.rs
++++ b/engine/gpu/src/raster/textures.rs
+@@ -98,6 +98,8 @@ pub struct TextureCache {
+     regions: Vec<u32>,
+     /// cube maps' faces and the six together, the last few.
+     cubes: Vec<([Arc<[[u8; 4]]>; 6], Arc<[[u8; 4]]>, Arc<()>)>,
++    /// which of those watched for the draws have.
++    pub(crate) marks: crate::marks::Marks,
+ }
+ 
+ /// address, format, size, and whether it is packed for a GPU.
+@@ -121,6 +123,9 @@ struct Decoded {
+     token: Arc<()>,
+     /// how many texels it counts for in the cache.
+     size: usize,
++    /// what it is known by, and which of the textures watched for it is, from
++    /// 1, or 0.
++    mark: (u64, u8),
+     /// the list it was last read in, how many writes that list had made by
+     /// then, the journal's stamp when it was last checked, and whether a
+     /// flush of everything went over it since it was read.
+@@ -323,7 +328,8 @@ impl TextureCache {
+         let replacement = self.pack.as_deref().and_then(|pack| pack.find(base, format, width, height, &mut self.rows));
+         let size = texels.len() + packed.as_ref().map_or(0, |(_, bytes): &Packed| bytes.len() / 4);
+         let token = Arc::new(());
+-        let decoded = Decoded { hash, texels: texels.clone(), packed: packed.clone(), replacement: replacement.clone(), token: token.clone(), size, checked };
++        let mark = crate::marks::mark(base);
++        let decoded = Decoded { hash, texels: texels.clone(), packed: packed.clone(), replacement: replacement.clone(), token: token.clone(), size, mark, checked };
+         if let Some(old) = self.entries.insert(key, decoded) {
+             self.texels -= old.size;
+         }
+@@ -575,7 +581,14 @@ pub(super) fn bind_texture<M: GpuMemory>(
+             let (texels, token) = cache.cube(faces, width, height, levels);
+             (texels, None, None, token)
+         }
+-        (None, None) => fetch(addr, packs),
++        (None, None) => {
++            let found = fetch(addr, packs);
++            if crate::marks::watching() {
++                let (hash, mark) = cache.entries.get(&(addr, format, width, height, packs, levels)).map_or((0, 0), |decoded| decoded.mark);
++                cache.marks.has((hash, [width, height]), mark);
++            }
++            found
++        }
+     };
+ 
+     // filter mode in bit 1 (magnification) and 2 (minification), the wrap
 diff --git a/frontend/Cargo.toml b/frontend/Cargo.toml
 index 8b7f953..b7e2ad8 100644
 --- a/frontend/Cargo.toml
@@ -1239,7 +1612,7 @@ index bd3f24f..c8f656d 100644
      fn custom_screens_swap_spots() {
          let r36s = (640, 480);
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 171c4f3..b1df1f7 100644
+index 171c4f3..badaff7 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -40,7 +40,9 @@ mod layout;
@@ -1343,7 +1716,7 @@ index 171c4f3..b1df1f7 100644
 -        let screen_touch = if goes {
 +        let screen_touch = if as_one {
 +            rest.stop();
-+            controls.small_screen(one.as_ref().is_some_and(|one| one.marked()).then_some(corner.2));
++            controls.small_screen(one.as_ref().is_some_and(|one| one.marked(began)).then_some(corner.2));
 +            None
 +        } else if goes {
              let small = layout::shown(&settings)[1];
@@ -1359,16 +1732,18 @@ index 171c4f3..b1df1f7 100644
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
-@@ -984,6 +1033,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -984,6 +1033,25 @@ pub fn run(mut args: Vec<String>) {
                      });
                      menu_drawn = false;
                  }
 +                Action::Picture => {
 +                    let [top, bottom] = [zakuro_common::Screen::Top, zakuro_common::Screen::Bottom].map(|screen| system.read_screen_scaled(screen));
-+                    // and by what it is told what is on them
++                    // and by what it is told what is on them, or could be
 +                    let loaded: Vec<&str> = system.cro.modules.iter().map(|module| module.name.as_str()).collect();
 +                    let note = format!("{id}, loaded: {}, {}", loaded.join(" "), one.as_ref().map(|one| one.told()).unwrap_or_default());
-+                    menu.say(match pictures::save(&folders.root().join("pictures"), &id, &note, (&top.0, top.1, top.2), (&bottom.0, bottom.1, bottom.2)) {
++                    let [above, below] = zakuro_gpu::marks::textures().map(|textures| pictures::textures(&textures));
++                    let all = format!("{note}\ntop:{above}\nbottom:{below}");
++                    menu.say(match pictures::save(&folders.root().join("pictures"), &id, &all, (&top.0, top.1, top.2), (&bottom.0, bottom.1, bottom.2)) {
 +                        Ok(path) => {
 +                            log::info!("both screens are in {}, {note}", path.display());
 +                            "Saved a picture of both screens"
@@ -1383,7 +1758,7 @@ index 171c4f3..b1df1f7 100644
                  Action::EditControls => {
                      settings::save(&settings_path, &settings);
                      (overlay, status) = (None, None);
-@@ -1278,6 +1344,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1278,6 +1346,9 @@ pub fn run(mut args: Vec<String>) {
              cursor = (across * 320.0, down * 240.0);
              touching = true;
          }
@@ -1393,7 +1768,7 @@ index 171c4f3..b1df1f7 100644
          let input = if menu.open {
              InputState::default()
          } else if probe.is_some() && script.is_empty() {
-@@ -1291,6 +1360,13 @@ pub fn run(mut args: Vec<String>) {
+@@ -1291,6 +1362,13 @@ pub fn run(mut args: Vec<String>) {
          if goes {
              rest.plays(began, input.buttons, (input.circle_x, input.circle_y), input.touch.is_some() || cursor != was);
          }
@@ -1407,7 +1782,7 @@ index 171c4f3..b1df1f7 100644
          console += 1.0 / vblank_rate;
          system.set_input(input);
          input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
-@@ -1465,9 +1541,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1465,9 +1543,9 @@ pub fn run(mut args: Vec<String>) {
                  let cursor_shown = match settings.cursor {
                      Cursor::Shown => true,
                      Cursor::Hidden => false,
@@ -1564,10 +1939,10 @@ index b1b9d5f..6e4e69e 100644
          ];
 diff --git a/frontend/src/one/alola.rs b/frontend/src/one/alola.rs
 new file mode 100644
-index 0000000..bdc8e2d
+index 0000000..3bcd98b
 --- /dev/null
 +++ b/frontend/src/one/alola.rs
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,424 @@
 +//! what is on the bottom screen in Sun and Moon and in Ultra Sun and Ultra
 +//! Moon: a battle's menus, the X menu, a page of it, or nothing to play with.
 +//!
@@ -1575,9 +1950,9 @@ index 0000000..bdc8e2d
 +//! FullDex's add-on for Ultra Sun and Ultra Moon (tools/pc/usum-addon/
 +//! usumfix.c, github.com/mamesj/fulldex); those of Sun and Moon, of the
 +//! pages and of what the game's cursor is on, and Ultra Moon's X menu, from
-+//! Ropeaway (linux/n3ds/n3ds_usum*.h, github.com/Ropeaway/ropeaway), measured
-+//! on the English games. both are GPL-3.0-or-later or GPL-3.0, and so is this
-+//! file.
++//! Ropeaway (linux/n3ds/n3ds_usum*.h, github.com/Ropeaway/ropeaway) and from
++//! FullDex's emulator (emu3ds/usum_scene.h), measured on the English games.
++//! both are GPL-3.0-or-later or GPL-3.0, and so is this file.
 +
 +use super::see::{Point, Shot, TALL, WIDE};
 +use super::outline::Outline;
@@ -1586,8 +1961,11 @@ index 0000000..bdc8e2d
 +/// or a turn goes on, and darkened behind a menu.
 +const ARENA: [Point; 8] = [(37, 1, [8, 109, 149]), (33, 9, [49, 193, 221]), (25, 2, [34, 190, 222]), (38, 13, [16, 157, 197]), (286, 9, [49, 193, 221]), (280, 0, [8, 106, 149]), (293, 3, [65, 205, 230]), (281, 23, [126, 219, 255])];
 +const ARENA_DARK: [Point; 8] = [(38, 0, [2, 31, 44]), (4, 10, [29, 46, 75]), (12, 2, [32, 45, 72]), (12, 10, [30, 47, 71]), (289, 3, [2, 33, 44]), (280, 3, [2, 32, 46]), (296, 3, [63, 75, 75]), (317, 20, [75, 74, 75])];
++/// Sun and Moon's as Ropeaway found it, and as FullDex did.
 +const SUN_ARENA: [Point; 8] = [(37, 1, [111, 145, 163]), (33, 9, [41, 166, 255]), (25, 2, [41, 199, 214]), (38, 13, [109, 144, 163]), (286, 9, [148, 189, 251]), (280, 0, [180, 227, 252]), (293, 3, [150, 189, 252]), (281, 23, [170, 224, 252])];
 +const SUN_ARENA_DARK: [Point; 8] = [(38, 0, [2, 31, 44]), (4, 10, [29, 46, 75]), (12, 2, [32, 45, 72]), (12, 10, [30, 47, 71]), (289, 3, [44, 56, 74]), (280, 3, [44, 56, 74]), (296, 3, [63, 75, 75]), (317, 20, [75, 74, 75])];
++const SUN_ARENA_TOO: [Point; 8] = [(37, 1, [171, 224, 252]), (33, 9, [168, 223, 252]), (25, 2, [170, 223, 252]), (38, 13, [169, 223, 252]), (286, 9, [148, 189, 251]), (280, 0, [180, 226, 252]), (293, 3, [150, 189, 252]), (281, 23, [170, 223, 252])];
++const SUN_ARENA_DARK_TOO: [Point; 8] = [(38, 0, [50, 66, 74]), (4, 10, [49, 65, 74]), (12, 2, [50, 66, 74]), (12, 10, [49, 65, 74]), (289, 3, [44, 56, 74]), (280, 3, [44, 56, 74]), (296, 3, [44, 56, 74]), (317, 20, [50, 66, 74])];
 +/// drawn back while a turn goes on.
 +const ARENA_FAR: [Point; 10] = [
 +    (59, 0, [160, 168, 250]),
@@ -1649,7 +2027,7 @@ index 0000000..bdc8e2d
 +}
 +
 +fn sun_bag([r, g, b]: [i32; 3]) -> bool {
-+    r > 150 && g > 120 && b < 90 && r >= g - 10
++    r > 150 && g > 120 && b < 90 && r >= g - 10 || r > 130 && g > 100 && b < 60 && (r - g).abs() < 70
 +}
 +
 +fn orange([r, g, b]: [i32; 3]) -> bool {
@@ -1738,6 +2116,14 @@ index 0000000..bdc8e2d
 +    inside + rim >= 7
 +}
 +
++/// how much of a battle's arena there is in the corners, lit and darkened.
++fn corners(shot: &Shot, sun: bool) -> [f32; 2] {
++    match sun {
++        true => [[&SUN_ARENA, &SUN_ARENA_TOO], [&SUN_ARENA_DARK, &SUN_ARENA_DARK_TOO]].map(|either| shot.either(either.map(|points| &points[..]), 36)),
++        false => [&ARENA, &ARENA_DARK].map(|points| shot.points(points, [0, 0], 36)),
++    }
++}
++
 +/// what a battle's bottom screen has, State::None where it isn't one's.
 +pub fn battle(shot: &Shot, sun: bool) -> Battle {
 +    let mut is = Battle::default();
@@ -1751,8 +2137,7 @@ index 0000000..bdc8e2d
 +    if white(&Z_DETAILS) >= 15 {
 +        return Battle { state: State::Details, z_details: true, ..is };
 +    }
-+    let lit = shot.points(if sun { &SUN_ARENA } else { &ARENA }, [0, 0], 36);
-+    let dark = shot.points(if sun { &SUN_ARENA_DARK } else { &ARENA_DARK }, [0, 0], 36);
++    let [lit, dark] = corners(shot, sun);
 +    let back = shot.points(&BACK, [0, 0], 36);
 +    if dark >= 0.75 && back >= 0.75 {
 +        is.moves = std::array::from_fn(|index| shot.points(&MOVE_INFO, [0, 50 * (index as i32 - 1)], 36) >= 0.75);
@@ -1796,6 +2181,9 @@ index 0000000..bdc8e2d
 +        let light = |places: &[[i32; 2]; 10]| places.iter().map(|[x, y]| shot.light(*x, *y)).sum::<f32>() / 10.0;
 +        if light(&FIGHT_LETTERS) - light(&FIGHT_PLATE) >= 0.12 {
 +            is.state = State::Commands;
++        } else if sun {
++            // it is so as a battle begins, and while a move goes on
++            is.state = State::Idle;
 +        }
 +    } else if shot.points(&ARENA_FAR, [0, 0], 30) >= 0.8 {
 +        is.state = State::Idle;
@@ -1822,24 +2210,29 @@ index 0000000..bdc8e2d
 +        }
 +    }
 +    is.bag = shot.share([5, 135, 55, 175], if sun { sun_bag } else { bag }) >= 0.5;
-+    // Ultra Sun and Ultra Moon have none: the command it is on gets brighter
-+    // and less so again, each a part of it here with what that is otherwise,
-+    // FIGHT's green and blue and the green of the others
-+    if is.on.is_none() && !sun && is.bag {
-+        const PARTS: [([i32; 4], f32); 4] = [([262, 130, 316, 160], 68.0), ([5, 92, 55, 120], 130.0), ([5, 135, 55, 175], 200.0), ([110, 222, 200, 238], 131.0)];
-+        let mut most = 6.0;
-+        for (index, (area, usual)) in PARTS.into_iter().enumerate() {
-+            let [_, green, blue] = shot.average(area);
-+            let more = if index == FIGHT { green + blue } else { green } - usual;
-+            if more >= most {
-+                (most, is.on) = (more, Some(index));
-+            }
-+        }
-+    }
 +    is.ball = shot.share([27, 19, 38, 30], orange) >= 0.3;
 +    is.weather = shot.share([128, 8, 191, 18], weather_blue) >= 0.5;
 +    is.run = shot.points(&RUN, [0, 0], 36) >= 0.5;
 +    is.back = back >= 0.75;
++    if sun && is.on.is_none() && shot.count([232, 104, 258, 132], red) >= 8 {
++        is.on = Some(FIGHT);
++    }
++    // where there is no arrow, the command it is on gets brighter and less so
++    // again, each a part of it here with how bright that is otherwise
++    if is.on.is_none() {
++        let green = |area| shot.average(area)[1];
++        let more = match (sun, is.bag) {
++            (false, true) => {
++                let [_, green_of_fight, blue] = shot.average([262, 130, 316, 160]);
++                vec![(FIGHT, green_of_fight + blue - 68.0), (POKEMON, green([5, 92, 55, 120]) - 130.0), (BAG, green([5, 135, 55, 175]) - 200.0), (RUN_AWAY, green([110, 222, 200, 238]) - 131.0)]
++            }
++            (false, false) => vec![(FIGHT, shot.bright([270, 100, 310, 140]) - 93.0), (POKEMON, shot.bright([10, 95, 40, 125]) - 135.0), (RUN_AWAY, shot.bright([140, 212, 180, 234]) - 93.0)],
++            (true, true) => vec![(POKEMON, shot.bright([4, 66, 48, 90]) - 153.5), (BAG, shot.bright([8, 138, 52, 172]) - 158.5), (RUN_AWAY, shot.bright([140, 212, 180, 234]) - 110.5)],
++            (true, false) => vec![(POKEMON, shot.bright([10, 95, 40, 125]) - 135.0), (RUN_AWAY, shot.bright([140, 212, 180, 234]) - 110.5)],
++        };
++        let there = more.into_iter().filter(|&(index, more)| more >= 6.0 && (index != RUN_AWAY || is.run));
++        is.on = there.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(index, _)| index);
++    }
 +    is.info = INFO_AT.map(|[x, y]| {
 +        let (x, y) = (x as i32, y as i32);
 +        shot.share([x - 7, y - 7, x + 8, y + 8], info_orange) >= 0.3 && shot.at(x, y).iter().all(|&color| color > 200)
@@ -1853,8 +2246,8 @@ index 0000000..bdc8e2d
 +
 +/// whether it is a battle's arena at all, however little of it shows.
 +pub fn arena(shot: &Shot, sun: bool) -> bool {
-+    let of = |points: &[Point], near| shot.points(points, [0, 0], near);
-+    of(if sun { &SUN_ARENA } else { &ARENA }, 36) >= 0.5 || of(if sun { &SUN_ARENA_DARK } else { &ARENA_DARK }, 36) >= 0.5 || of(&ARENA_FAR, 36) >= 0.5
++    let [lit, dark] = corners(shot, sun);
++    lit >= 0.5 || dark >= 0.5 || shot.points(&ARENA_FAR, [0, 0], 36) >= 0.5
 +}
 +
 +/// each row of the X menu: where its buttons begin and end down it, and what
@@ -1906,9 +2299,11 @@ index 0000000..bdc8e2d
 +}
 +
 +pub fn menu(shot: &Shot, sun: bool) -> Option<Menu> {
-+    if !menu_up(shot, sun) {
-+        return None;
-+    }
++    menu_up(shot, sun).then(|| menu_as_it_is(shot, sun))
++}
++
++/// the X menu on a picture that has it.
++pub fn menu_as_it_is(shot: &Shot, sun: bool) -> Menu {
 +    // the dot of the page that is there is lit, the other's has a green "!"
 +    let y = if sun { 22 } else { 15 };
 +    let page = (shot.light(144, y) <= shot.light(172, y)) as usize;
@@ -1921,7 +2316,7 @@ index 0000000..bdc8e2d
 +        shot.count([x, y, x + wide, y + wide], |[r, g, b]| r > 200 && r - g > 80 && r - b > 80)
 +    };
 +    let on = (0..6).map(|index| (arrow(index), index)).filter(|(red, _)| *red >= least).max_by_key(|&(red, index)| (red, 5 - index)).map(|(_, index)| index);
-+    Some(Menu { page, news, on })
++    Menu { page, news, on }
 +}
 +
 +/// a page all of the bottom screen has: the party, the bag and the like, or
@@ -1962,6 +2357,7 @@ index 0000000..bdc8e2d
 +    pub const SUN_LIT: &[Point] = &SUN_ARENA;
 +    pub const DARKENED: &[Point] = &ARENA_DARK;
 +    pub const SUN_DARKENED: &[Point] = &SUN_ARENA_DARK;
++    pub const SUN_TOO: [&[Point]; 2] = [&SUN_ARENA_TOO, &SUN_ARENA_DARK_TOO];
 +    pub const FAR: &[Point] = &ARENA_FAR;
 +    pub const RUNS: &[Point] = &RUN;
 +    pub const GOES_BACK: &[Point] = &BACK;
@@ -2439,10 +2835,10 @@ index 0000000..092781f
 +}
 diff --git a/frontend/src/one/draw.rs b/frontend/src/one/draw.rs
 new file mode 100644
-index 0000000..113fece
+index 0000000..cf73e27
 --- /dev/null
 +++ b/frontend/src/one/draw.rs
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,511 @@
 +//! what is laid over the top screen: panels in a thin frame filled with a
 +//! button's own picture, pieces cut out of the bottom screen, and where a
 +//! finger on each goes.
@@ -2517,6 +2913,14 @@ index 0000000..113fece
 +        piece.misc[1] = rounded;
 +        piece
 +    }
++}
++
++/// the top screen's picture where that is, as near as it is with a menu over
++/// it that leaves some of its foot out, or on the way there.
++pub fn nearer(at: [f32; 4], there: f32) -> Piece {
++    let out = (240.0 - super::six::ROWS) * there;
++    let beside = out * 400.0 / 240.0 / 2.0;
++    Piece::new(Fill::Top, at).of([beside, 0.0, 400.0 - beside, 240.0 - out])
 +}
 +
 +/// what goes around a button.
@@ -2907,9 +3311,14 @@ index 0000000..113fece
 +    piece
 +}
 +
-+/// a screen as a card: its shade, its frame and its picture, in rounded
-+/// corners.
++/// a screen as a card.
 +pub fn card(top: bool, area: [f32; 4], unit: f32) -> [Piece; 3] {
++    part(top, [0.0, 0.0, if top { 400.0 } else { WIDE as f32 }, TALL as f32], area, unit)
++}
++
++/// a part of a screen as one, from left, top, width and height of it: its
++/// shade, its frame and its picture, in rounded corners.
++pub fn part(top: bool, [left, above, wide, tall]: [f32; 4], area: [f32; 4], unit: f32) -> [Piece; 3] {
 +    let [x, y, w, h] = area;
 +    let panel = Panel::rounded(x, y, w, h, ROUND * unit);
 +    let mut shade = panel.piece(Fill::Glow, 2.0 * unit);
@@ -2918,11 +3327,10 @@ index 0000000..113fece
 +    shade.glow = [0.0, 0.0, 0.0, 0.6];
 +    let mut edge = panel.piece(Fill::Solid, 1.6 * unit);
 +    edge.color = [DARK[0], DARK[1], DARK[2], 0.9];
-+    let source = [0.0, 0.0, if top { 400.0 } else { WIDE as f32 }, TALL as f32];
-+    let (across, down) = (source[2] / w, source[3] / h);
++    let (across, down) = (wide / w, tall / h);
 +    let (outline, rounded) = panel.outline(0.0);
-+    let corners: Vec<[f32; 2]> = outline.corners().iter().map(|[a, b]| [(a - x) * across, (b - y) * down]).collect();
-+    let mut picture = Piece::new(if top { Fill::Top } else { Fill::Art }, area).of(source).outline(&corners);
++    let corners: Vec<[f32; 2]> = outline.corners().iter().map(|[a, b]| [left + (a - x) * across, above + (b - y) * down]).collect();
++    let mut picture = Piece::new(if top { Fill::Top } else { Fill::Art }, area).of([left, above, left + wide, above + tall]).outline(&corners);
 +    picture.misc[1] = rounded * across;
 +    [shade, edge, picture]
 +}
@@ -2941,6 +3349,356 @@ index 0000000..113fece
 +    let mut piece = Piece::new(Fill::Art, area).of([0.0, 0.0, WIDE as f32, TALL as f32]);
 +    piece.misc[2] = fades;
 +    piece
++}
+diff --git a/frontend/src/one/marks.rs b/frontend/src/one/marks.rs
+new file mode 100644
+index 0000000..968c181
+--- /dev/null
++++ b/frontend/src/one/marks.rs
+@@ -0,0 +1,344 @@
++//! what is on the bottom screen by the textures the screens are drawn with:
++//! a menu has one that nothing else has, the same in every language, and says
++//! so with the first picture it is on.
++//!
++//! the textures, what each of them is of, and what is up with which of them
++//! are FullDex's, as its 3DS games and its emulator know them (emu3ds/
++//! battle.h, xmenu3ds.h and menus3ds.h, github.com/mamesj/fulldex, GPL-3.0),
++//! found by its people in the games themselves, and so is this file.
++
++use std::time::{Duration, Instant};
++
++use zakuro_gpu::marks::{Drawn, MOST};
++
++use super::see::Shot;
++use super::six::{More, Six};
++use super::{Game, Parts, CAMERA, FIGHTING, KEYS, PARTY, PLAZA, RIDES, TALKS};
++
++macro_rules! marks {
++    ($($(#[$of:meta])* $name:ident = $hash:literal,)*) => {
++        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
++        #[repr(usize)]
++        pub enum Mark {
++            $($(#[$of])* $name,)*
++        }
++
++        const ALL: &[Mark] = &[$(Mark::$name,)*];
++
++        /// all of them, for the renderer to watch for.
++        pub static HASHES: [u64; ALL.len()] = [$($hash,)*];
++    };
++}
++
++marks! {
++    // X and Y, Omega Ruby and Alpha Sapphire, in a battle
++    /// FIGHT's burst.
++    Fight = 0x8535_CF19_8EC5_9946,
++    /// the moves: a small picture of theirs, their panels, and X and Y's own.
++    Moves = 0xCCFE_FC14_81FA_76C4,
++    MovePanels = 0xD1CD_F895_9350_4900,
++    KalosMoves = 0x0B26_31DF_9E5E_D538,
++    /// the plates of who a move is for, and X and Y's.
++    Targets = 0xBE86_BAF7_18A0_E94F,
++    KalosTargets = 0x1FC3_7AE1_A785_83C9,
++    /// five foes at once.
++    Horde = 0x3175_093C_EF70_0804,
++    /// a Pokémon picked from the party, two frames of it.
++    Picked = 0x85AA_8B72_DB5D_FC37,
++    PickedToo = 0xFBC8_E6E2_FC47_0E8A,
++    /// X and Y's bag, its party, a pocket's items, one of those and a
++    /// Pokémon's summary.
++    KalosBag = 0x18F4_CF98_8A69_A75E,
++    KalosParty = 0xC195_A0FC_3255_E9DE,
++    KalosItems = 0xD15C_AFD0_2F3B_8D64,
++    KalosItem = 0xCC26_24B6_9B66_19AD,
++    KalosSummary = 0xA19C_AEF0_CC6A_D1C2,
++    /// what there may be under the moves: the small buttons' frame, the two
++    /// arrows of a Rotation Battle, and Mega Evolution's or SHIFT's.
++    Small = 0x1B3F_13F4_A2CF_5C30,
++    Turns = 0x56A1_7262_764B_AED7,
++    Greyed = 0x0E52_5E4E_7335_4125,
++    Mega = 0x50B2_3E5C_09E9_2AE0,
++    Shift = 0x955B_6CCC_CE05_1C55,
++    // and outside of one: the X menu, and its Pokémon and Pokédex in either
++    // two games, which aren't there from the start
++    SixMenu = 0xD28F_E561_CC8A_93CE,
++    HoennPokemon = 0x3745_88E9_B9F8_71E9,
++    HoennPokedex = 0x9FF3_8BD5_22A3_1064,
++    KalosPokemon = 0x711A_F21C_8D24_90F1,
++    KalosPokedex = 0x8AC8_7804_8682_582C,
++    /// the DexNav's dial while a Pokémon is searched for.
++    Search = 0xC5EB_BE6E_E445_5E8F,
++    /// a photo spot's camera, and what the Holo Caster has to pick from.
++    Camera = 0x16BB_FB13_F4CD_CBED,
++    Holograms = 0x5AE6_B1A4_22AC_3102,
++    HologramsToo = 0xD896_85B3_265E_82AC,
++
++    // Sun and Moon, Ultra Sun and Ultra Moon. the X menu, of the later two and
++    // of the first
++    UltraMenu = 0xFFEF_6BB2_C033_876B,
++    SunMenu = 0x6411_0A8F_43D9_E231,
++    SunMenuToo = 0x9349_28CF_82E4_E802,
++    /// the party's list, of either.
++    UltraParty = 0x3CD1_2611_ED2D_4DB5,
++    UltraPartyToo = 0xEC29_13F6_4632_73BC,
++    SunParty = 0x7624_44C8_6087_B744,
++    SunPartyToo = 0xEA51_9F96_A666_9394,
++    /// in a battle: a Pokémon picked from it, and the bag with two of its
++    /// pockets.
++    UltraPicked = 0x4A72_8830_ACA2_3D70,
++    SunPicked = 0x9293_6632_393D_7B0C,
++    SunPickedToo = 0x50FC_FAFD_C79A_6E98,
++    UltraBag = 0x2B75_FC01_7AF8_0601,
++    UltraPocket = 0x3882_63E8_0EA3_BFE1,
++    UltraPocketToo = 0x645B_58BB_032C_818B,
++    SunBag = 0x383B_0E01_ED2B_D7EB,
++    SunBagToo = 0x87A2_D8C8_B36B_36E3,
++    /// the keyboard for a name.
++    Keyboard = 0x73D3_31BF_3FD7_35F1,
++    KeyboardToo = 0xC42E_E4AF_953C_A2EB,
++    /// the Ride Pager's list, and Quick Link's console and finger.
++    Ride = 0x5194_F715_7964_675A,
++    RideToo = 0x60AB_E6D3_11B6_BA0F,
++    Link = 0x3420_62FD_68B8_A830,
++    LinkToo = 0xA103_40FF_A26D_23E7,
++    /// Rotom has something to say, or the Roto Loto is on.
++    Rotom = 0x4580_D7DB_FBE5_0119,
++    RotomToo = 0x541B_1C8C_1286_A31E,
++    Loto = 0xCB48_077B_D473_680A,
++    LotoReel = 0x8397_6DA7_A499_C01E,
++    LotoReelToo = 0x83E0_A683_B024_A7A6,
++    LotoReelLast = 0xF8E4_2C79_EF4D_AC16,
++}
++
++const _: () = assert!(HASHES.len() <= MOST);
++
++/// how soon one that isn't on every picture of what it is of is there again,
++/// and how long it counts for without.
++const AGAIN: Duration = Duration::from_millis(250);
++const LATELY: Duration = Duration::from_millis(100);
++
++/// those that come and go more slowly, as far as is known, and how slowly at
++/// most.
++const SLOW: [Mark; 4] = [Mark::Search, Mark::Camera, Mark::Holograms, Mark::HologramsToo];
++const A_WHILE: Duration = Duration::from_millis(750);
++
++/// the most textures the bottom screen has in a battle of the older games
++/// while there is nothing to pick on it, only the last menu, dark.
++const WAITING: u32 = 3;
++
++/// what they say.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum Told {
++    /// a battle's menus and the X menu of the older games.
++    Six(Six),
++    /// the X menu of the later ones, whatever is behind it.
++    Menu,
++    /// a page, this of them.
++    Page(usize),
++    /// nothing to do with it, whatever is on it.
++    Nothing,
++}
++
++/// one of them.
++#[derive(Clone, Copy, Default)]
++struct Each {
++    /// how often the last picture was drawn with it.
++    times: u8,
++    /// from when until when it was on every picture, last or yet.
++    there: Option<(Instant, Instant)>,
++    /// the longest it was gone for and there again.
++    gone: Option<Duration>,
++}
++
++/// which there are on a picture, and were lately.
++pub struct Marks {
++    /// when that was taken.
++    at: Option<Instant>,
++    each: [Each; MOST],
++    /// how many textures the bottom screen's part of it had, unless that
++    /// isn't known.
++    bottom: Option<u32>,
++}
++
++impl Marks {
++    pub fn new() -> Marks {
++        Marks { at: None, each: [Each::default(); MOST], bottom: None }
++    }
++
++    /// a picture of both screens taken then.
++    pub fn sees(&mut self, at: Instant, [top, bottom]: [Drawn; 2]) {
++        for (index, each) in self.each.iter_mut().enumerate() {
++            let was = std::mem::replace(&mut each.times, top.with[index].saturating_add(bottom.with[index])) > 0;
++            if each.times == 0 {
++                continue;
++            }
++            let from = match each.there {
++                Some((from, _)) if was => from,
++                Some((_, until)) => {
++                    let gone = at.saturating_duration_since(until);
++                    if gone <= if SLOW.iter().any(|&mark| mark as usize == index) { A_WHILE } else { AGAIN } {
++                        each.gone = each.gone.max(Some(gone));
++                    }
++                    at
++                }
++                None => at,
++            };
++            each.there = Some((from, at));
++        }
++        (self.at, self.bottom) = (Some(at), (bottom.picture > 0).then_some(bottom.textures));
++    }
++
++    /// whether it was on a picture this long ago at most.
++    fn within(&self, mark: Mark, long: Duration) -> bool {
++        self.at.zip(self.each[mark as usize].there).is_some_and(|(at, (_, until))| at.saturating_duration_since(until) <= long)
++    }
++
++    /// whether it is there: on this picture, or on one lately where it isn't on
++    /// all of them. one that is known to be slow counts for as long as it was
++    /// gone before and a bit, or while that isn't known, for the longest.
++    fn on(&self, mark: Mark) -> bool {
++        let Each { there, gone, .. } = self.each[mark as usize];
++        let steady = there.is_some_and(|(from, until)| until.saturating_duration_since(from) >= A_WHILE);
++        self.within(mark, match (gone, SLOW.contains(&mark)) {
++            (Some(gone), true) => (gone * 3 / 2).clamp(LATELY, A_WHILE),
++            (Some(_), false) => LATELY,
++            (None, true) if !steady => A_WHILE,
++            (None, _) => Duration::ZERO,
++        })
++    }
++
++    fn all<const N: usize>(&self, marks: [Mark; N]) -> bool {
++        marks.into_iter().all(|mark| self.on(mark))
++    }
++
++    fn any<const N: usize>(&self, marks: [Mark; N]) -> bool {
++        marks.into_iter().any(|mark| self.on(mark))
++    }
++
++    /// those there are now, for whoever looks at a picture of the screens.
++    pub fn there(&self) -> Vec<Mark> {
++        ALL.iter().copied().filter(|mark| self.each[*mark as usize].times > 0).collect()
++    }
++
++    /// whether it is known how much there is on the bottom screen.
++    pub fn counts(&self) -> bool {
++        self.bottom.is_some()
++    }
++
++    /// whether the bottom screen has next to nothing on it, as an older
++    /// game's in a battle while there is nothing to pick.
++    fn waits(&self) -> bool {
++        self.bottom.is_some_and(|textures| textures <= WAITING)
++    }
++
++    /// whether the keyboard for a name is there, whose part of the game is
++    /// there for questions on the top screen as well.
++    pub fn keyboard(&self) -> bool {
++        self.any([Mark::Keyboard, Mark::KeyboardToo])
++    }
++
++    /// what is on the bottom screen in the picture, none where they don't
++    /// say.
++    pub fn told(&self, game: Game, parts: &Parts, shot: &Shot) -> Option<Told> {
++        match game.six() {
++            Some(hoenn) => if parts.battle { self.six_battle(hoenn, parts, shot) } else { self.six_field(hoenn, parts, shot) },
++            None => if parts.battle { self.battle(parts) } else { self.field(game, parts) },
++        }
++    }
++
++    fn six_battle(&self, hoenn: bool, parts: &Parts, shot: &Shot) -> Option<Told> {
++        use Mark::*;
++        // the pages first: what of a menu is behind one may be drawn yet
++        if !parts.keys && (self.any([KalosBag, KalosParty, KalosItems, KalosItem, KalosSummary]) || self.all([Picked, PickedToo])) {
++            return Some(Told::Page(FIGHTING));
++        }
++        if self.any([Targets, KalosTargets]) {
++            let three = if hoenn { self.each[Targets as usize].times >= 5 } else { self.within(Horde, Duration::from_secs(2)) };
++            return Some(Told::Six(Six::Targets { three }));
++        }
++        let moves = self.any([Moves, MovePanels, KalosMoves]);
++        if moves && !self.waits() {
++            let more = match (self.on(Turns), self.on(Mega)) {
++                (true, _) => More::Turns,
++                (_, true) => More::Mega,
++                _ if self.any([Small, Greyed, Shift]) => More::Shift,
++                _ => More::Nothing,
++            };
++            return Some(Told::Six(Six::Moves(more)));
++        }
++        // the burst is there on its way in and out as well, not as red, and
++        // while the other side picks all of it is one dark picture
++        let red = |(x, y): &(i32, i32)| matches!(shot.at(*x, *y), [r, g, b] if r > 190 && g < 90 && b < 80);
++        let fight = self.on(Fight);
++        if fight && [(95, 126), (114, 114), (192, 105), (221, 103)].iter().filter(|place| red(place)).count() >= 3 {
++            return Some(Told::Six(Six::Commands));
++        }
++        ((moves || fight || self.waits()) && !super::six::page(shot, hoenn)).then_some(Told::Nothing)
++    }
++
++    fn six_field(&self, hoenn: bool, parts: &Parts, shot: &Shot) -> Option<Told> {
++        use Mark::*;
++        if self.on(SixMenu) && parts.field {
++            let more = [HoennPokemon, HoennPokedex, KalosPokemon, KalosPokedex].into_iter().filter(|mark| self.on(*mark)).count();
++            return Some(Told::Six(Six::Menu { many: 4 + more.min(2) }));
++        }
++        if parts.field && self.on(Search) {
++            return Some(Told::Page(TALKS));
++        }
++        // one that is played is on the top screen
++        if parts.mail && !self.any([Holograms, HologramsToo]) {
++            return Some(Told::Nothing);
++        }
++        if parts.field && self.on(Camera) {
++            return Some(Told::Page(CAMERA));
++        }
++        // the PlayNav or the PSS while the player walks about, unless it is the
++        // question whether to save
++        (parts.field && self.counts() && !super::six::page(shot, hoenn)).then_some(Told::Nothing)
++    }
++
++    /// not the moves and the like, which a picture says more about.
++    fn battle(&self, parts: &Parts) -> Option<Told> {
++        use Mark::*;
++        if parts.keys && self.keyboard() {
++            return Some(Told::Page(KEYS));
++        }
++        let picked = self.on(UltraPicked) || self.all([SunPicked, SunPickedToo]);
++        let bag = self.on(UltraBag) && self.any([UltraPocket, UltraPocketToo]) || self.all([SunBag, SunBagToo]);
++        (picked || bag || self.party()).then_some(Told::Page(FIGHTING))
++    }
++
++    fn party(&self) -> bool {
++        use Mark::*;
++        self.all([UltraParty, UltraPartyToo]) || self.all([SunParty, SunPartyToo])
++    }
++
++    fn field(&self, game: Game, parts: &Parts) -> Option<Told> {
++        use Mark::*;
++        if self.on(UltraMenu) || self.all([SunMenu, SunMenuToo]) {
++            return Some(Told::Menu);
++        }
++        if parts.keys && self.keyboard() {
++            return Some(Told::Page(KEYS));
++        }
++        // what is asked as a game begins is on the top screen, and so is a
++        // shop but for Sun and Moon's
++        if parts.keys && !parts.menu || parts.shop && game == Game::Ultra {
++            return Some(Told::Nothing);
++        }
++        if parts.plaza {
++            return Some(Told::Page(PLAZA));
++        }
++        if parts.page.is_some() {
++            return None;
++        }
++        if self.all([Ride, RideToo]) || self.all([Link, LinkToo]) {
++            return Some(Told::Page(RIDES));
++        }
++        if self.all([Rotom, RotomToo]) || self.any([Loto, LotoReel, LotoReelToo, LotoReelLast]) {
++            return Some(Told::Page(TALKS));
++        }
++        self.party().then_some(Told::Page(PARTY))
++    }
 +}
 diff --git a/frontend/src/one/menu.rs b/frontend/src/one/menu.rs
 new file mode 100644
@@ -3101,10 +3859,10 @@ index 0000000..fe0ca0a
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..f88db88
+index 0000000..86d2f55
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,938 @@
+@@ -0,0 +1,1174 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -3112,17 +3870,18 @@ index 0000000..f88db88
 +//! themselves or beside what the top screen has to say; and a map that is
 +//! only there to look at isn't.
 +//!
-+//! what is on it is told by its picture, and by which of its parts the game
-+//! has loaded, which are named the same in every language and version.
++//! what is on it is told by the textures it is drawn with and by which of its
++//! parts the game has loaded, both of them the same in every language, and by
++//! its picture: what that says is measured on the English games.
 +//!
-+//! for Sun and Moon and Ultra Sun and Ultra Moon, and with less of it for X
-+//! and Y and Omega Ruby and Alpha Sapphire. all that is told by their
-+//! pictures is measured on the English games by others, who the files here
-+//! name.
++//! for Sun and Moon and Ultra Sun and Ultra Moon, and for X and Y and Omega
++//! Ruby and Alpha Sapphire. all of that was found by others in the games
++//! themselves, who the files here name.
 +
 +mod alola;
 +mod battle;
 +mod draw;
++mod marks;
 +mod menu;
 +mod outline;
 +mod see;
@@ -3138,6 +3897,7 @@ index 0000000..f88db88
 +use alola::{Battle, Menu, State};
 +use battle::Space;
 +use draw::{Hit, Pen};
++use marks::{Marks, Told};
 +use see::{Shot, Small};
 +use shapes::{Label, Shapes};
 +use six::Six;
@@ -3187,40 +3947,95 @@ index 0000000..f88db88
 +}
 +
 +/// what a page needs of the two screens.
-+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++#[derive(Clone, Copy, PartialEq, Debug)]
 +enum Needs {
 +    /// the bottom one alone, the top one has nothing to say.
 +    Bottom,
 +    /// the top one as well, where there is room for both.
 +    Room,
++    /// and where there isn't at least that part of it, left, top, width and
++    /// height, at the foot, as what it says about what is picked, or these at
++    /// the side, one over the other.
++    Foot([f32; 4]),
++    Side([[f32; 4]; 2]),
 +    Both,
++    /// the bottom one over the game, which is there beside it.
++    Over,
++    /// the same but small, for something to look at while the game goes on.
++    Small,
 +}
 +
-+/// the parts of the game that have a page of their own, and what that needs:
-+/// the keyboard, a Pokémon's summary, the Pokédex, the passport, the photos,
-+/// battle videos, Poké Pelago, the PC's boxes, the map, the options and
-+/// Pokémon Refresh. and in the older games, whose parts are called Dll and
-+/// that, the bag, the trainer's card, and any other there is.
-+const PAGES: [(&str, Needs); 14] = [
-+    ("StrInput", Needs::Bottom),
++/// the parts of the game that have a page of their own, and what that needs,
++/// some of it as FullDex has it (emu3ds/menus3ds.h, GPL-3.0): the keyboard, a
++/// Pokémon's summary, the Pokédex, the passport, the photos, battle videos,
++/// Poké Pelago, the QR Scanner, the PC's boxes, the map, the options, Pokémon
++/// Refresh, the bag, which move to forget for a new one, and who is to battle
++/// in the Battle Tree and the like. and in the older games, whose parts are
++/// called Dll and that, the options, the bag, the map, the PC, its boxes, the
++/// party, the trainer's card, the question whether to save, the map to soar
++/// over, the Holo Caster, and any other there is.
++const PAGES: [(&str, Needs); 29] = [
++    ("StrInput", Needs::Over),
 +    ("Status", Needs::Both),
++    ("StatusUpper", Needs::Both),
 +    ("Zukan", Needs::Both),
 +    ("TrainerPass", Needs::Both),
 +    ("MyAlbum", Needs::Both),
 +    ("BattleVideoPlayer", Needs::Both),
 +    ("Resort", Needs::Both),
-+    ("Box", Needs::Room),
-+    ("TownMap", Needs::Room),
-+    ("Config", Needs::Bottom),
++    ("QRReader", Needs::Both),
++    // who is picked, and how they look
++    ("Box", Needs::Side([[0.0, 0.0, 247.0, 240.0], [247.0, 0.0, 153.0, 240.0]])),
++    // the place that is picked, and what the item is for
++    ("TownMap", Needs::Both),
++    ("Config", Needs::Foot([0.0, 198.0, 400.0, 41.0])),
 +    ("Kawaigari", Needs::Bottom),
-+    ("Bag", Needs::Room),
-+    ("TrainerCase", Needs::Both),
++    ("Bag", Needs::Both),
++    ("WazaOshie", Needs::Over),
++    ("RegulationSelect", Needs::Both),
++    ("TeamSelect", Needs::Room),
++    (PICKS, Needs::Room),
++    ("DllConfig", Needs::Foot([0.0, 178.0, 400.0, 62.0])),
++    ("DllBag", Needs::Foot([48.0, 105.0, 310.0, 56.0])),
++    ("DllTownmap", Needs::Foot([4.0, 183.0, 392.0, 55.0])),
++    ("DllPCMenu", Needs::Foot([2.0, 184.0, 396.0, 53.0])),
++    ("DllBox", Needs::Room),
++    ("DllPokeList", Needs::Room),
++    ("DllTrainerCase", Needs::Both),
++    ("DllReport", Needs::Over),
++    ("DllSkyTrip", Needs::Over),
++    ("DllHologramMail", Needs::Over),
 +    ("", Needs::Both),
 +];
++/// what there is to pick from for a battle in the Battle Tree, where the game
++/// has this while the player walks about there as well.
++const PICKS: &str = "FieldBattleInstEvent";
 +/// of the older games' parts, those with nothing on the bottom screen.
 +const QUIET: [&str; 3] = ["Title", "FieldDemo", "SangoIntro"];
-+/// the party's and the bag's, which are always loaded.
++
++/// the keyboard, and the pages that have no part of their own: one that isn't
++/// known better, as the question whether to save, the party, those of a
++/// battle, what is there to look at while walking about, as what Rotom has to
++/// say, what is to be picked from there, as a Ride Pokémon, Festival Plaza's
++/// menu and a photo spot's camera.
++const KEYS: usize = 0;
 +const NAMELESS: usize = PAGES.len();
++const PARTY: usize = NAMELESS + 1;
++const FIGHTING: usize = NAMELESS + 2;
++const TALKS: usize = NAMELESS + 3;
++const RIDES: usize = NAMELESS + 4;
++const PLAZA: usize = NAMELESS + 5;
++const CAMERA: usize = NAMELESS + 6;
++const KINDS: usize = NAMELESS + 7;
++
++fn needs(page: usize) -> Needs {
++    match page {
++        NAMELESS | FIGHTING | RIDES => Needs::Over,
++        PARTY => Needs::Room,
++        TALKS | PLAZA => Needs::Small,
++        _ => PAGES.get(page).map_or(Needs::Both, |(_, needs)| *needs),
++    }
++}
 +
 +/// what of the game is loaded.
 +#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -3229,6 +4044,12 @@ index 0000000..f88db88
 +    field: bool,
 +    /// Festival Plaza, walked about in with a menu on the bottom screen.
 +    plaza: bool,
++    /// the Rotom Pokédex and what else there is on that, a shop, the keyboard
++    /// or what is asked where that may be, and the Holo Caster.
++    menu: bool,
++    shop: bool,
++    keys: bool,
++    mail: bool,
 +    /// of PAGES, the last one loaded.
 +    page: Option<usize>,
 +}
@@ -3238,20 +4059,27 @@ index 0000000..f88db88
 +        let mut parts = Parts::default();
 +        let mut older = false;
 +        for name in loaded {
-+            let name = name.strip_suffix(".cro").unwrap_or(name);
-+            let (name, six) = name.strip_prefix("Dll").map_or((name, false), |name| (name, true));
++            let whole = name.strip_suffix(".cro").unwrap_or(name);
++            let (name, six) = whole.strip_prefix("Dll").map_or((whole, false), |name| (name, true));
 +            older |= six;
 +            parts.battle |= name == "Battle";
 +            parts.field |= name == if six { "Field" } else { "FieldRo" };
 +            parts.plaza |= name.starts_with("JoinFesta");
++            parts.menu |= name == "FieldMenu";
++            parts.shop |= name == "Shop";
++            parts.keys |= name == "StrInput";
++            parts.mail |= name == "HologramMail";
 +            let any = (six && !["Battle", "Field"].contains(&name) && !QUIET.contains(&name)).then_some(PAGES.len() - 1);
 +            // the keyboard comes first, it is over the page that asked for it
-+            if let Some(page) = PAGES.iter().position(|(other, _)| *other == name).or(any).filter(|_| parts.page != Some(0)) {
++            let known = |name: &str| PAGES.iter().position(|(other, _)| *other == name);
++            if let Some(page) = known(whole).or_else(|| known(name)).or(any).filter(|_| parts.page != Some(KEYS)) {
 +                parts.page = Some(page);
 +            }
 +        }
-+        // what the older ones have beside a battle or the field is no page
-+        parts.page = parts.page.filter(|_| !older || !parts.battle && !parts.field);
++        // what the older ones have beside a battle or the field is no page but
++        // for the name of who was caught
++        let walks = parts.battle || parts.field;
++        parts.page = parts.page.filter(|&page| if older { !walks || page == KEYS && parts.battle } else { !parts.field || PAGES[page].0 != PICKS });
 +        parts
 +    }
 +}
@@ -3264,7 +4092,10 @@ index 0000000..f88db88
 +    /// a battle's commands or moves or the X menu in the older games.
 +    Six(Six),
 +    Page(alola::Page),
-+    /// the Rotom Pokédex, to look at while walking about.
++    /// a page, this of them, by its textures.
++    Told(usize),
++    /// the Rotom Pokédex, to look at while walking about, or something else
++    /// there is nothing to do with.
 +    Rotom,
 +    /// one color, or nearly dark.
 +    Blank,
@@ -3352,6 +4183,9 @@ index 0000000..f88db88
 +/// is asked after a text that is written out.
 +const AWAITS: Duration = Duration::from_secs(3);
 +
++/// how long most turns of a battle take at most.
++const LONG_TURN: Duration = Duration::from_secs(12);
++
 +/// how long there is between two pictures at least while something of them is
 +/// there, and while nothing is.
 +const OFTEN: Duration = Duration::from_millis(14);
@@ -3410,8 +4244,8 @@ index 0000000..f88db88
 +        let ([wide, tall], page) = (self.size, self.both().0);
 +        match needs {
 +            Needs::Bottom => false,
-+            Needs::Both => true,
-+            Needs::Room => (wide.max(tall) < wide.min(tall) * LONG && page[2] * self.fine / 320.0 >= BIG_ENOUGH) || page[2] >= self.alone()[2] * 0.95,
++            Needs::Both | Needs::Over | Needs::Small => true,
++            Needs::Room | Needs::Foot(_) | Needs::Side(_) => (wide.max(tall) < wide.min(tall) * LONG && page[2] * self.fine / 320.0 >= BIG_ENOUGH) || page[2] >= self.alone()[2] * 0.95,
 +        }
 +    }
 +
@@ -3433,6 +4267,56 @@ index 0000000..f88db88
 +        [x + (w - 320.0 * times) / 2.0, y + (h - 240.0 * times) / 2.0, 320.0 * times, 240.0 * times]
 +    }
 +
++    /// where a page goes with what of the top screen it needs, and where each
++    /// of those does, from what of it. none where it is as big with all of
++    /// that.
++    fn parts(&self, needs: Needs) -> Option<Beside> {
++        let ([x, y, w, h], gap) = self.free(true);
++        let page = |w: f32, h: f32| {
++            let times = (w / 320.0).min(h / 240.0);
++            [320.0 * times, 240.0 * times]
++        };
++        let parts = match needs {
++            Needs::Foot(from) => {
++                let times = (w / from[2]).min(0.2 * h / from[3]);
++                let ([wide, tall], [a, b]) = ([from[2] * times, from[3] * times], page(w, h - 0.2 * h - gap));
++                let top = y + (h - b - gap - tall) / 2.0;
++                ([x + (w - a) / 2.0, top, a, b], vec![[from, [x + (w - wide) / 2.0, top + b + gap, wide, tall]]])
++            }
++            Needs::Side(parts) => {
++                let across = 0.27 * w;
++                let [a, b] = page(w - across - gap, h);
++                // the lower one as high as the first one leaves
++                let first = across * parts[0][3] / parts[0][2];
++                let times = (across / parts[1][2]).min((h - first - gap) / parts[1][3]);
++                let (wide, tall) = (parts[1][2] * times, parts[1][3] * times);
++                let (left, top) = (x + (w - across - gap - a) / 2.0, y + (h - first - gap - tall) / 2.0);
++                let to = [[left, top, across, first], [left + (across - wide) / 2.0, top + first + gap, wide, tall]];
++                ([left + across + gap, y + (h - b) / 2.0, a, b], vec![[parts[0], to[0]], [parts[1], to[1]]])
++            }
++            _ => return None,
++        };
++        (parts.0[2] >= 1.1 * self.both().0[2]).then_some(parts)
++    }
++
++    /// where a page goes over the game: at its right and up to its foot, or
++    /// small and under the mark there. upright it is under the game, small,
++    /// and for a larger one there is room for both, one over the other.
++    fn over(&self, small: bool) -> Option<[f32; 4]> {
++        let [wide, tall] = self.size;
++        let margin = wide.min(tall) * 0.02;
++        if tall > wide {
++            let under = (self.top[1] + self.top[3]) as f32 + margin;
++            let w = (wide - 2.0 * margin).min((self.tall - margin - under) / 0.75);
++            return (small && w >= 0.4 * wide).then_some([(wide - w) / 2.0, under, w, 0.75 * w]);
++        }
++        let [left, right] = self.between.map_or([margin, wide - margin], |[left, right]| [left + margin, right - margin]);
++        let top = if right > self.mark[0] { self.mark[1] + self.mark[3] + margin } else { margin };
++        let (part, down) = if small { (0.44, 0.62) } else { (0.69, 1.0) };
++        let w = (part * wide).min(right - left).min((self.tall - margin - top) * down / 0.75);
++        Some([right - w, if small { top } else { self.tall - margin - 0.75 * w }, w, 0.75 * w])
++    }
++
 +    /// where a page goes with the top screen, and where that does: over it and
 +    /// as wide, or beside it and a bit smaller, wherever the page is bigger.
 +    fn both(&self) -> ([f32; 4], [f32; 4]) {
@@ -3450,6 +4334,9 @@ index 0000000..f88db88
 +        }
 +    }
 +}
++
++/// where a page goes, and from what of the top screen where to beside it.
++type Beside = ([f32; 4], Vec<[[f32; 4]; 2]>);
 +
 +/// where the screens are now, for the layout.
 +type Stage = ([Option<[i32; 4]>; 2], Look);
@@ -3509,6 +4396,16 @@ index 0000000..f88db88
 +    }
 +}
 +
++/// the bottom screen where the player wants it now.
++#[derive(Clone, Copy, PartialEq, Debug)]
++struct Called {
++    last: Instant,
++    /// with the cursor, which it goes again without.
++    cursor: bool,
++    /// small beside the game, which goes on.
++    small: bool,
++}
++
 +pub struct One {
 +    game: Game,
 +    shapes: Shapes,
@@ -3516,18 +4413,22 @@ index 0000000..f88db88
 +    outlines: Vec<u8>,
 +    /// the last picture, and which it is.
 +    shot: Option<(u64, Shot)>,
-+    /// what it says, and since when that is nothing known, or that there is
-+    /// nothing on it.
++    /// the textures it knows, and what they said about that picture.
++    marks: Marks,
++    told: Option<Told>,
++    /// what it says, and since when that is nothing known, that there is
++    /// nothing on it, or in a battle nothing to pick.
 +    says: Says,
 +    strange: Option<Instant>,
 +    blank: Option<Instant>,
++    waits: Option<Instant>,
 +    /// how many pictures in a row said there is a page.
 +    pages: u32,
 +    page: Option<Held>,
 +    view: View,
-+    /// since when the player called the bottom screen, and whether with the
-+    /// cursor, which it goes again without, and how far that went lately.
-+    called: Option<(Instant, bool)>,
++    /// the bottom screen as the player called it, and how far the cursor went
++    /// lately.
++    called: Option<Called>,
 +    went: f32,
 +    /// what they hold down and whether they touch the screen, and when that
 +    /// was something else last.
@@ -3535,8 +4436,9 @@ index 0000000..f88db88
 +    did: Option<Instant>,
 +    /// whether a battle is on.
 +    battle: bool,
-+    /// the pages the player wants the other way, by themselves or not.
-+    turned: [bool; NAMELESS + 1],
++    /// how often the player turned each page over: by itself or not, over the
++    /// game or all over the display, and a small one larger or not there.
++    turned: [u8; KINDS],
 +    /// what is drawn and since when, whether it followed a menu, and how many
 +    /// there were.
 +    shown: Shown,
@@ -3552,8 +4454,10 @@ index 0000000..f88db88
 +    hits: Vec<Hit>,
 +    /// where the screens are.
 +    stage: Option<Stage>,
-+    /// where the page is, and all that is over the touch controls.
++    /// where the page is, whether the game is there under it, and all that is
++    /// over the touch controls.
 +    whole: Option<[f32; 4]>,
++    over: bool,
 +    covers: Vec<[f32; 4]>,
 +    mark: [f32; 4],
 +    finger: Option<Finger>,
@@ -3578,14 +4482,18 @@ index 0000000..f88db88
 +        let now = Instant::now();
 +        let game = game(title);
 +        KNOWN.store(game.is_some(), Ordering::Relaxed);
++        zakuro_gpu::marks::watch(if game.is_some() { &marks::HASHES } else { &[] });
 +        Some(One {
 +            game: game?,
 +            shapes: Shapes::new(),
 +            outlines: game?.six().map(six::draw).unwrap_or_default(),
 +            shot: None,
++            marks: Marks::new(),
++            told: None,
 +            says: Says::Blank,
 +            strange: None,
 +            blank: None,
++            waits: None,
 +            pages: 0,
 +            page: None,
 +            view: View::Game,
@@ -3594,7 +4502,7 @@ index 0000000..f88db88
 +            held: (PadState::empty(), false),
 +            did: None,
 +            battle: false,
-+            turned: [false; NAMELESS + 1],
++            turned: [0; KINDS],
 +            shown: Shown::Nothing,
 +            came: now,
 +            followed: false,
@@ -3606,6 +4514,7 @@ index 0000000..f88db88
 +            hits: Vec::new(),
 +            stage: None,
 +            whole: None,
++            over: false,
 +            covers: Vec::new(),
 +            mark: [0.0; 4],
 +            finger: None,
@@ -3638,19 +4547,23 @@ index 0000000..f88db88
 +    /// a frame of the game, with the last picture of the bottom screen if
 +    /// there is a new one. false where it isn't known what is on that, and the
 +    /// screens go as in other games.
-+    pub fn frame(&mut self, now: Instant, parts: Parts, seen: Option<Seen>, room: &Room) -> bool {
++    pub fn frame(&mut self, now: Instant, mut parts: Parts, seen: Option<Seen>, room: &Room) -> bool {
 +        (self.on, self.battle) = (true, parts.battle);
 +        self.mark = room.mark;
-+        if let Some((of, shot)) = seen.and_then(|seen| Some((seen.of, Shot::new(seen.pixels)?))) {
++        if let Some((of, at, drawn, shot)) = seen.and_then(|seen| Some((seen.of, seen.at, seen.drawn, Shot::new(seen.pixels)?))) {
++            self.marks.sees(at, drawn);
++            // the keyboard's part is there for what is asked on the top screen
++            // too
++            if self.game.six().is_none() && !self.marks.keyboard() {
++                parts.page = parts.page.filter(|&page| page != KEYS);
++            }
 +            self.look(now, parts, &shot);
 +            // the dark between two pages isn't shown but the last one, dim
 +            if self.shot.is_none() || self.says != Says::Blank || !matches!(self.view, View::Page(_) | View::Asks) {
 +                self.shot = Some((of, shot));
 +            }
 +        }
-+        if self.called.is_some_and(|(last, cursor)| cursor && now.saturating_duration_since(last) >= STAYS) {
-+            self.called = None;
-+        }
++        self.called.take_if(|called| called.cursor && now.saturating_duration_since(called.last) >= STAYS);
 +        if self.called.is_some() {
 +            self.view = View::Called;
 +        } else if self.view == View::Called {
@@ -3665,25 +4578,42 @@ index 0000000..f88db88
 +    /// takes in what a picture says.
 +    fn look(&mut self, now: Instant, parts: Parts, shot: &Shot) {
 +        let small = shot.small();
++        let told = self.marks.told(self.game, &parts, shot);
 +        // one just like the last one says what that did. a dark one may not
 +        // have been kept to tell
-+        let again = self.says != Says::Blank && self.shot.as_ref().is_some_and(|(_, last)| last == shot);
-+        let says = if again { self.says } else { self.reads(shot, &small) };
++        let again = self.says != Says::Blank && self.told == told && self.shot.as_ref().is_some_and(|(_, last)| last == shot);
++        let says = if again { self.says } else { self.reads(shot, &small, told) };
++        self.told = told;
 +        self.unread += (again && self.unread > 0 && matches!(says, Says::Battle(Battle { state: State::Commands, .. }))) as u32;
 +        self.strange = if says == Says::Other { self.strange.or(Some(now)) } else { None };
 +        self.blank = if says == Says::Blank { self.blank.or(Some(now)) } else { None };
++        let waits = parts.battle && !matches!(says, Says::Menu(_) | Says::Six(_)) && !matches!(says, Says::Battle(Battle { state, .. }) if state != State::Idle);
++        self.waits = if waits { self.waits.or(Some(now)) } else { None };
 +        self.pages = if matches!(says, Says::Page(_)) { self.pages + 1 } else { 0 };
-+        // what isn't known in an older game's battle is none of its pages,
-+        // which are told by their foot
-+        let arena = says == Says::Other && (self.game.six().is_some() || alola::arena(shot, self.sun()));
++        // where the textures aren't known, what isn't known in an older game's
++        // battle is none of its pages, which are told by their foot
++        let arena = says == Says::Other && if self.game.six().is_some() { !self.marks.counts() } else { alola::arena(shot, self.sun()) };
 +        self.turn(now, parts, &says, small, arena);
-+        self.view = self.decide(now, parts, &says);
++        self.view = self.decide(now, parts);
 +        self.says = says;
 +    }
 +
 +    /// what a picture says that isn't the last one's, and the shapes for it.
-+    fn reads(&mut self, shot: &Shot, small: &Small) -> Says {
-+        let mut says = read(shot, small, self.game);
++    fn reads(&mut self, shot: &Shot, small: &Small, told: Option<Told>) -> Says {
++        let mut says = match told {
++            Some(Told::Six(six)) => Says::Six(six),
++            _ => read(shot, small, self.game),
++        };
++        // a picture says more about a menu than that it is one, and of the
++        // dark between two pages it says all there is
++        says = match (says, told) {
++            (Says::Blank | Says::Menu(_) | Says::Six(_), _) => says,
++            (Says::Battle(Battle { state, .. }), _) if state != State::Idle => says,
++            (_, Some(Told::Menu)) => Says::Menu(alola::menu_as_it_is(shot, self.sun())),
++            (_, Some(Told::Page(page))) => Says::Told(page),
++            (_, Some(Told::Nothing)) => Says::Rotom,
++            _ => says,
++        };
 +        // the arrow goes to and fro, and is on what it last was between
 +        match (&mut says, &self.says) {
 +            (Says::Battle(is), Says::Battle(was)) if is.on.is_none() && is.state == was.state => is.on = was.on,
@@ -3722,7 +4652,7 @@ index 0000000..f88db88
 +    fn turn(&mut self, now: Instant, parts: Parts, says: &Says, small: Small, arena: bool) {
 +        let strange = since(self.strange, now);
 +        let mut turns = None;
-+        let which = match (&self.page, parts.page.unwrap_or(NAMELESS)) {
++        let which = match (&self.page, parts.page.unwrap_or(if parts.battle { FIGHTING } else { NAMELESS })) {
 +            (Some(page), which) if page.which != which && small.same(&page.small) >= STILL => {
 +                turns = Some(page.turns.unwrap_or(now)).filter(|from| now.saturating_duration_since(*from) < TURNS);
 +                if turns.is_some() { page.which } else { which }
@@ -3738,15 +4668,20 @@ index 0000000..f88db88
 +                    (self.page, self.called) = (None, None);
 +                }
 +            }
++            Says::Battle(Battle { state: State::Idle, .. }) | Says::Rotom => self.page = None,
 +            Says::Battle(_) | Says::Menu(_) | Says::Six(_) => (self.page, self.called) = (None, None),
-+            Says::Rotom => self.page = None,
++            Says::Told(which) => {
++                self.page = Some(Held { which: *which, asks: false, small, last: now, turns: None });
++                if needs(*which) != Needs::Small {
++                    self.called = None;
++                }
++            }
 +            // two in a row, or one more of what is up already
 +            Says::Page(kind) if self.pages > 1 || self.page.is_some() => {
 +                let asks = *kind == alola::Page::Message && parts.page.is_none() && self.page.as_ref().is_none_or(|page| page.asks);
 +                (self.page, self.called) = (page(asks, small), None);
 +            }
 +            Says::Page(_) => {}
-+            Says::Other if parts.plaza => self.page = None,
 +            // a message over it, or something else in it: it is there yet
 +            Says::Other if self.page.as_ref().is_some_and(|page| small.same(&page.small) >= SAME) => {
 +                if let Some(page) = &mut self.page {
@@ -3768,15 +4703,20 @@ index 0000000..f88db88
 +    }
 +
 +    /// how the screens are there for what the bottom one has on it.
-+    fn decide(&self, now: Instant, parts: Parts, says: &Says) -> View {
++    fn decide(&self, now: Instant, parts: Parts) -> View {
 +        let known = parts.field || parts.battle;
 +        match &self.page {
 +            Some(Held { asks: true, .. }) => View::Asks,
++            // one the player doesn't want to see
++            Some(page) if self.hushed(page.which) => View::Game,
 +            Some(page) => View::Page(page.which),
-+            None if parts.plaza && !matches!(says, Says::Battle(_) | Says::Menu(_)) => View::Corner,
 +            None if since(self.strange, now) >= if known { STRANGER } else { GLITCH } => View::Corner,
 +            None => View::Game,
 +        }
++    }
++
++    fn hushed(&self, page: usize) -> bool {
++        needs(page) == Needs::Small && self.turned[page] == 2
 +    }
 +
 +    /// lays what there is over the top screen.
@@ -3801,7 +4741,7 @@ index 0000000..f88db88
 +        self.shown = wanted;
 +        self.hits.clear();
 +        self.covers.clear();
-+        self.whole = None;
++        (self.whole, self.over) = (None, false);
 +        let mut look = Look { solid: [1.0, 0.0], ..Look::default() };
 +        let sheet = match (wanted, self.shot.take()) {
 +            (Shown::Battle(_) | Shown::Menu(_) | Shown::Six(_), Some(shot)) => {
@@ -3814,7 +4754,7 @@ index 0000000..f88db88
 +            (Shown::Whole(view), Some(shot)) => {
 +                let there = eased(self.came, now, OPENS);
 +                let pieces = self.page(now, room, view, there);
-+                if there >= 1.0 && view != View::Asks {
++                if there >= 1.0 && !self.over {
 +                    look.solid[0] = 0.0;
 +                }
 +                let sheet = Sheet { of: shot.0, solid: there, pieces };
@@ -3830,16 +4770,22 @@ index 0000000..f88db88
 +            sheet.pieces.iter_mut().for_each(|piece| (piece.layout[0], piece.layout[1]) = (room.size[0], room.size[1]));
 +            sheet
 +        });
-+        // under a page, which is all over, it stays until that is there
-+        let covered = matches!(wanted, Shown::Whole(View::Page(_) | View::Called));
++        // under a page that is all over it stays until that is there
++        let covered = self.whole.is_some() && !self.over;
 +        self.going.take_if(|(_, from)| now.saturating_duration_since(*from) >= if covered { OPENS } else { GOES });
 +        let going = self.going.as_ref().map(|(sheet, from)| {
 +            let mut sheet = sheet.clone();
 +            if !covered {
 +                let gone = eased(*from, now, GOES);
 +                sheet.solid *= 1.0 - gone;
-+                if wanted == Shown::Nothing {
-+                    sheet.pieces.iter_mut().for_each(|piece| piece.layout[2] += gone * 0.02 * room.size[0]);
++                for piece in &mut sheet.pieces {
++                    // the game as it is without the menu
++                    if piece.info[0] == zakuro_gpu::Fill::Top as u8 as f32 && piece.at == room.top.map(|side| side as f32) {
++                        *piece = draw::nearer(piece.at, 1.0 - gone);
++                        (piece.layout[0], piece.layout[1]) = (room.size[0], room.size[1]);
++                    } else if wanted == Shown::Nothing {
++                        piece.layout[2] += gone * 0.02 * room.size[0];
++                    }
 +                }
 +            }
 +            sheet
@@ -3880,6 +4826,9 @@ index 0000000..f88db88
 +        let off = (1.0 - there) * space.unit * if self.followed { 18.0 } else { 56.0 };
 +        let Pen { mut pieces, hits, .. } = pen;
 +        pieces.iter_mut().for_each(|piece| piece.layout[2] = off);
++        if matches!(shown, Shown::Six(Six::Menu { .. })) {
++            pieces.insert(0, draw::nearer(room.top.map(|side| side as f32), if self.followed { 1.0 } else { there }));
++        }
 +        self.covers.extend(hits.iter().map(Hit::reach));
 +        self.hits = hits;
 +        pieces
@@ -3892,7 +4841,21 @@ index 0000000..f88db88
 +        let alone = room.alone();
 +        let dim = 0.6 * self.blank.filter(|_| view != View::Called).map_or(0.0, |from| eased(from, now, DIMS));
 +        let mut pieces = Vec::new();
++        // over the game, unless it is to be all over it, or there is as much
++        // room for both one over the other
++        let over = match view {
++            View::Page(which) if needs(which) == Needs::Small => room.over(self.turned[which] == 0),
++            View::Page(which) if needs(which) == Needs::Over && self.turned[which] == 0 => room.over(false),
++            View::Called => room.over(self.called.is_some_and(|called| called.small)),
++            _ => None,
++        };
++        self.over = over.is_some() || view == View::Asks;
 +        let area = match view {
++            _ if let Some(area) = over => {
++                pieces.extend(draw::card(false, area, unit));
++                pieces.push(draw::dim(area, draw::ROUND * unit, dim));
++                area
++            }
 +            View::Asks => {
 +                let [x, y, w, h] = alone;
 +                let less = if room.between.is_some() { 0.9 } else { 0.72 };
@@ -3905,20 +4868,27 @@ index 0000000..f88db88
 +                area
 +            }
 +            _ => {
-+                let (page, top) = room.both();
-+                let both = match view {
-+                    View::Page(which) => {
-+                        room.has_both(PAGES.get(which).map_or(Needs::Room, |(_, needs)| *needs)) != self.turned[which]
-+                    }
-+                    _ => false,
++                let both = || {
++                    let (page, top) = room.both();
++                    (page, vec![[[0.0, 0.0, 400.0, 240.0], top]])
 +                };
-+                let area = if both { page } else { alone };
++                let (area, beside) = match view {
++                    View::Page(which) => {
++                        let (needs, turned) = (needs(which), self.turned[which] == 1);
++                        match room.parts(needs) {
++                            Some(parts) => if turned { both() } else { parts },
++                            None => if room.has_both(needs) != turned { both() } else { (alone, Vec::new()) },
++                        }
++                    }
++                    _ => (alone, Vec::new()),
++                };
++                let both = !beside.is_empty();
 +                // where most of what is there is it, only its colors
 +                let little = area[2] * area[3] < 0.75 * room.size[0] * room.size[1];
 +                pieces.push(draw::backdrop(room.size, area, both || little));
-+                if both {
-+                    pieces.extend(draw::card(true, top, unit));
-+                    self.covers.push(top);
++                for [from, to] in beside {
++                    pieces.extend(draw::part(true, from, to, unit));
++                    self.covers.push(to);
 +                }
 +                // by itself it goes over into what is beside it, and as a card
 +                // where the touch controls are
@@ -3934,7 +4904,9 @@ index 0000000..f88db88
 +        };
 +        let from = pieces.iter().position(|piece| piece.info[0] != zakuro_gpu::Fill::Backdrop as u8 as f32 && piece.at[2] < room.size[0]).unwrap_or(0);
 +        for piece in &mut pieces[from..] {
-+            piece.layout[3] = (1.0 - there) * 0.025 * room.size[1];
++            // one at the side comes from there
++            let side = if self.over && view != View::Asks && room.size[0] > room.size[1] { 2 } else { 3 };
++            piece.layout[side] = (1.0 - there) * 0.025 * room.size[1];
 +        }
 +        self.covers.push(area);
 +        self.whole = Some(area);
@@ -3960,12 +4932,14 @@ index 0000000..f88db88
 +            None => {
 +                if let Some(to) = self.hits.iter().rev().find_map(|hit| hit.touched([x, y])) {
 +                    Finger::Button { to, menu: self.menu, from: now }
-+                } else if self.marked() && within(self.mark) {
++                } else if self.turns_over() && within(self.mark) {
 +                    self.turn_over(now);
 +                    Finger::Nothing
 +                } else if self.whole.is_some_and(within) {
 +                    Finger::Page { menu: self.menu }
 +                } else {
++                    // beside what was called: enough of it
++                    self.called = None;
 +                    Finger::Nothing
 +                }
 +            }
@@ -3981,21 +4955,40 @@ index 0000000..f88db88
 +        }
 +    }
 +
-+    /// whether there is the mark in the corner: not in a battle nor over the X
-+    /// menu, whose buttons are all there already.
-+    pub fn marked(&self) -> bool {
-+        self.whole.is_some() || !matches!(self.says, Says::Battle(_) | Says::Menu(_) | Says::Six(_))
++    /// whether there is something for a touch in the corner to do: not beside a
++    /// battle's menus or the X menu, whose buttons are all there already.
++    fn turns_over(&self) -> bool {
++        match self.says {
++            Says::Battle(Battle { state, .. }) if self.whole.is_none() => state == State::Idle,
++            says => self.whole.is_some() || !matches!(says, Says::Menu(_) | Says::Six(_)),
++        }
 +    }
 +
-+    /// the mark in the corner: a page the other way, by itself or with the top
-+    /// screen, and anywhere else the bottom screen called, or sent away.
++    /// and whether there is a mark for it, in a battle only where there was
++    /// nothing to pick for longer than a turn takes: something may not be
++    /// known then.
++    pub fn marked(&self, now: Instant) -> bool {
++        self.turns_over() && (self.whole.is_some() || self.waits.is_none() || since(self.waits, now) >= LONG_TURN)
++    }
++
++    /// a touch in the corner: a page the other way, by itself or with the top
++    /// screen, a small one larger, gone, and there again, and anywhere else the
++    /// bottom screen called, small beside the game where it has a map, then
++    /// larger, and sent away.
 +    fn turn_over(&mut self, now: Instant) {
-+        match self.view {
-+            View::Page(which) => {
-+                self.turned[which] ^= true;
-+                self.change(now);
-+            }
-+            _ => self.called = if self.called.is_some() { None } else { Some((now, false)) },
++        let page = self.page.as_ref().filter(|page| !page.asks).map(|page| page.which);
++        if let Some(which) = page.filter(|_| self.called.is_none()) {
++            self.turned[which] = (self.turned[which] + 1) % if needs(which) == Needs::Small { 3 } else { 2 };
++            self.change(now);
++            return;
++        }
++        self.called = match self.called {
++            None => Some(Called { last: now, cursor: false, small: self.game.six().is_none() }),
++            Some(called) if called.small => Some(Called { small: false, ..called }),
++            Some(_) => None,
++        };
++        if self.called.is_some_and(|called| !called.small) && self.view == View::Called {
++            self.change(now);
 +        }
 +    }
 +
@@ -4004,11 +4997,12 @@ index 0000000..f88db88
 +    pub fn plays(&mut self, now: Instant, went: f32, touches: bool, walks: bool) {
 +        self.went = if went > 0.0 { self.went + went } else { (self.went - 0.5).max(0.0) };
 +        if self.went >= FAR && self.whole.is_none() && !self.shown.pieces() && self.called.is_none() {
-+            self.called = Some((now, true));
++            self.called = Some(Called { last: now, cursor: true, small: false });
 +        }
 +        match &mut self.called {
-+            Some((last, true)) if went > 0.0 || touches => *last = now,
-+            Some(_) if walks && self.says == Says::Rotom => self.called = None,
++            Some(Called { last, cursor: true, .. }) if went > 0.0 || touches => *last = now,
++            // the game can't be seen well under a large one
++            Some(called) if !called.small && walks && self.says == Says::Rotom => self.called = None,
 +            _ => {}
 +        }
 +    }
@@ -4030,7 +5024,7 @@ index 0000000..f88db88
 +
 +    /// what is told and shown, for a picture of the screens.
 +    pub fn told(&self) -> String {
-+        format!("{:?} says {:?}, shown {:?} as {:?}", self.game, self.says, self.shown, self.view)
++        format!("{:?} says {:?} told {:?}, shown {:?} as {:?}, {:?}", self.game, self.says, self.told, self.shown, self.view, self.marks.there())
 +    }
 +
 +    /// what is over the touch controls, which have to make room.
@@ -4126,10 +5120,10 @@ index 0000000..e71db22
 +}
 diff --git a/frontend/src/one/see.rs b/frontend/src/one/see.rs
 new file mode 100644
-index 0000000..270fe48
+index 0000000..3ff9bb4
 --- /dev/null
 +++ b/frontend/src/one/see.rs
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,119 @@
 +//! the bottom screen's picture, 320 by 240, and what its pixels say.
 +
 +/// how wide and high it is.
@@ -4170,6 +5164,12 @@ index 0000000..270fe48
 +        points.iter().filter(has).count() as f32 / points.len().max(1) as f32
 +    }
 +
++    /// the same where each may have the color of one or the other at its place.
++    pub fn either(&self, [points, others]: [&[Point]; 2], near: i32) -> f32 {
++        let has = |point: &Point| self.points(std::slice::from_ref(point), [0, 0], near) > 0.0;
++        points.iter().zip(others).filter(|(point, other)| has(point) || has(other)).count() as f32 / points.len().max(1) as f32
++    }
++
 +    /// what part of an area, left, top, right and bottom, is of a kind.
 +    pub fn share(&self, [left, top, right, bottom]: [i32; 4], is: impl Fn([i32; 3]) -> bool) -> f32 {
 +        let (mut all, mut of) = (0, 0);
@@ -4186,6 +5186,12 @@ index 0000000..270fe48
 +    pub fn count(&self, [left, top, right, bottom]: [i32; 4], is: impl Fn([i32; 3]) -> bool) -> i32 {
 +        let on = |from: i32, to: i32, size: i32| from.max(0)..to.min(size);
 +        on(top, bottom, TALL).flat_map(|y| on(left, right, WIDE).map(move |x| (x, y))).filter(|&(x, y)| is(self.at(x, y))).count() as i32
++    }
++
++    /// how bright an area is, from 0 to 255.
++    pub fn bright(&self, area: [i32; 4]) -> f32 {
++        let [r, g, b] = self.average(area);
++        0.299 * r + 0.587 * g + 0.114 * b
 +    }
 +
 +    /// the middle of an area's red, green and blue.
@@ -4743,10 +5749,10 @@ index 0000000..dc9c436
 +}
 diff --git a/frontend/src/one/six.rs b/frontend/src/one/six.rs
 new file mode 100644
-index 0000000..7bc9422
+index 0000000..87bdffb
 --- /dev/null
 +++ b/frontend/src/one/six.rs
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,645 @@
 +//! X and Y, and Omega Ruby and Alpha Sapphire: what is on their bottom
 +//! screen, and where its buttons go over the top one. a battle's commands and
 +//! moves and the X menu, each cut out along its own edge.
@@ -4754,7 +5760,10 @@ index 0000000..7bc9422
 +//! the points a screen is told by, the outlines its buttons are cut out along
 +//! and what a page has at its foot are Ropeaway's (linux/n3ds/n3ds_strip.h,
 +//! github.com/Ropeaway/ropeaway, GPL-3.0), measured on X and on Alpha
-+//! Sapphire, and so is this file. the names of the games' parts are from
++//! Sapphire, and so is this file. where the targets of a move are, what else
++//! there may be under the moves, X's Mega Evolution and how much of the
++//! picture the X menu leaves free are FullDex's (emu3ds/battle.h and main.cpp,
++//! github.com/mamesj/fulldex, GPL-3.0). the names of the games' parts are from
 +//! usum-onescreen's notes on Omega Ruby (docs/GEN6.md, github.com/
 +//! tylergraydev/usum-onescreen, GPL-3.0).
 +
@@ -4769,9 +5778,23 @@ index 0000000..7bc9422
 +#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 +pub enum Six {
 +    Commands,
-+    /// with Mega Evolution beside them, or not.
-+    Moves { mega: bool },
-+    Menu,
++    Moves(More),
++    /// who a move is for: the foes over one's own, two or three of each.
++    Targets { three: bool },
++    /// the X menu, with this many of its six: some aren't there from the
++    /// start.
++    Menu { many: usize },
++}
++
++/// what there is under the moves beside the button to go back.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum More {
++    Nothing,
++    Mega,
++    /// the two arrows of a Rotation Battle.
++    Turns,
++    /// to change places in a Triple Battle.
++    Shift,
 +}
 +
 +/// a button's outline on the bottom screen.
@@ -4798,13 +5821,40 @@ index 0000000..7bc9422
 +}
 +
 +/// what one of the games has on each: a battle's commands, FIGHT, BAG, RUN
-+/// and POKéMON, its moves, those two by two, back, and Mega Evolution where
-+/// that is known, and the X menu's six and the one that closes it.
++/// and POKéMON, its moves, those two by two, and back, and the X menu's six and
++/// the one that closes it.
 +struct Screens {
 +    commands: ([Button; 4], &'static [Point]),
-+    moves: (&'static [Button], [&'static [Point]; 2]),
++    moves: ([Button; 5], [&'static [Point]; 2]),
 +    menu: ([Button; 7], &'static [Point]),
 +}
++
++/// what either have under the moves: Mega Evolution, a Rotation Battle's
++/// arrows and a Triple Battle's SHIFT.
++const UNDER: [Button; 4] = [
++    button(Shape::Round([160.0, 226.0, 59.0, 59.0]), [160.0, 201.0]),
++    button(Shape::Round([25.5, 215.5, 21.5, 21.5]), [25.5, 215.5]),
++    button(Shape::Round([75.5, 215.5, 21.5, 21.5]), [75.5, 201.0]),
++    button(Shape::Area([10.0, 219.0, 69.0, 240.0], 5.0), [24.0, 226.0]),
++];
++
++/// a target with its name over it, the plates of two of them next to each
++/// other and those of three.
++const fn target(x: f32, y: f32) -> Button {
++    button(Shape::Area([x, y, x + 98.0, y + 59.0], 11.0), [x + 49.0, y + 39.0])
++}
++const TARGETS: [Button; 10] = [
++    target(31.0, 41.0),
++    target(191.0, 41.0),
++    target(31.0, 116.0),
++    target(191.0, 116.0),
++    target(1.0, 41.0),
++    target(111.0, 41.0),
++    target(221.0, 41.0),
++    target(1.0, 116.0),
++    target(111.0, 116.0),
++    target(221.0, 116.0),
++];
 +
 +const KALOS: Screens = Screens {
 +    commands: (
@@ -4817,7 +5867,7 @@ index 0000000..7bc9422
 +        &[(234, 232, [45, 172, 40]), (212, 58, [245, 70, 69]), (112, 150, [250, 63, 46]), (264, 118, [195, 48, 37]), (84, 234, [242, 166, 5]), (160, 204, [31, 204, 239]), (118, 54, [248, 74, 73])],
 +    ),
 +    moves: (
-+        &[
++        [
 +            button(Shape::Area([-61.0, 42.0, 157.0, 98.0], 28.0), [78.0, 70.0]),
 +            button(Shape::Area([162.0, 42.0, 380.0, 98.0], 28.0), [241.0, 70.0]),
 +            button(Shape::Area([-61.0, 102.0, 157.0, 158.0], 28.0), [78.0, 130.0]),
@@ -4860,13 +5910,12 @@ index 0000000..7bc9422
 +        &[(314, 210, [129, 212, 131]), (24, 212, [238, 196, 96]), (206, 144, [240, 53, 0]), (90, 116, [237, 0, 0]), (138, 216, [89, 181, 230])],
 +    ),
 +    moves: (
-+        &[
++        [
 +            button(Shape::Corners(&[[0.0, 45.0], [83.0, 45.0], [88.0, 48.0], [148.0, 48.0], [155.0, 98.0], [50.0, 98.0], [45.0, 95.0], [0.0, 95.0]]), [77.0, 71.0]),
 +            button(Shape::Corners(&[[320.0, 45.0], [239.0, 45.0], [234.0, 48.0], [172.0, 48.0], [165.0, 98.0], [270.0, 98.0], [275.0, 95.0], [320.0, 95.0]]), [242.0, 71.0]),
 +            button(Shape::Corners(&[[0.0, 105.0], [83.0, 105.0], [88.0, 108.0], [148.0, 108.0], [155.0, 158.0], [50.0, 158.0], [45.0, 155.0], [0.0, 155.0]]), [77.0, 131.0]),
 +            button(Shape::Corners(&[[320.0, 105.0], [239.0, 105.0], [234.0, 108.0], [172.0, 108.0], [165.0, 158.0], [270.0, 158.0], [275.0, 155.0], [320.0, 155.0]]), [242.0, 131.0]),
 +            button(Shape::Corners(&[[258.0, 240.0], [258.0, 214.0], [264.0, 214.0], [264.0, 206.0], [272.0, 206.0], [272.0, 200.0], [320.0, 200.0], [320.0, 240.0]]), [289.0, 219.0]),
-+            button(Shape::Round([160.0, 226.0, 59.0, 59.0]), [160.0, 201.0]),
 +        ],
 +        // darker all over while Mega Evolution is on
 +        [
@@ -4905,11 +5954,12 @@ index 0000000..7bc9422
 +        return Some(Six::Commands);
 +    }
 +    if is.moves.1.iter().any(|points| there(shot, points)) {
-+        // where there is no Mega Evolution RUN's blue is there yet, dimmer
++        // where there is no Mega Evolution RUN's blue is there yet, dimmer.
++        // what X and Y's looks like isn't known
 +        let [r, g, b] = shot.average([134, 213, 142, 219]);
-+        return Some(Six::Moves { mega: is.moves.0.len() > 5 && !(b > g + 12.0 && g > r + 12.0) });
++        return Some(Six::Moves(if hoenn && !(b > g + 12.0 && g > r + 12.0) { More::Mega } else { More::Nothing }));
 +    }
-+    there(shot, is.menu.1).then_some(Six::Menu)
++    there(shot, is.menu.1).then_some(Six::Menu { many: 6 })
 +}
 +
 +/// whether it is a page all of it, by the bar along its foot: the party, the
@@ -4939,14 +5989,23 @@ index 0000000..7bc9422
 +/// how many times finer than the console's own pixels an edge is found.
 +const FINER: usize = 3;
 +
-+fn buttons(of: Six, hoenn: bool) -> &'static [Button] {
++/// all a game has: the commands, the moves and what is under them, the X
++/// menu's, and the targets.
++fn all(hoenn: bool) -> impl Iterator<Item = &'static Button> {
 +    let is = screens(hoenn);
-+    match of {
-+        Six::Commands => &is.commands.0,
-+        Six::Moves { mega } => &is.moves.0[..if mega { is.moves.0.len() } else { 5 }],
-+        Six::Menu => &is.menu.0,
-+    }
++    is.commands.0.iter().chain(&is.moves.0).chain(&UNDER).chain(&is.menu.0).chain(&TARGETS)
 +}
++
++/// where among all of them each of those begin.
++const MOVES: usize = 4;
++const BACK: usize = 8;
++const MEGA: usize = 9;
++const TURNS: usize = 10;
++const SHIFT: usize = 12;
++const MENU: usize = 13;
++const CLOSE: usize = 19;
++const TWO: usize = 20;
++const THREE: usize = 24;
 +
 +/// where in the shapes a button's field is, and what it is of.
 +struct Field {
@@ -4957,32 +6016,27 @@ index 0000000..7bc9422
 +    button: &'static Button,
 +}
 +
-+/// all of a game's, the commands' first, then the moves' and the menu's, side
-+/// by side in rows.
++/// all of a game's, side by side in rows, the higher ones first.
 +fn fields(hoenn: bool) -> Vec<Field> {
++    let mut fields: Vec<Field> = all(hoenn)
++        .map(|button| {
++            let [left, top, right, bottom] = button.shape.bounds();
++            let size = [right - left, bottom - top].map(|side| side.ceil() as usize + 2 * AROUND);
++            Field { at: [0; 2], size, from: [left, top].map(|side| side - AROUND as f32), button }
++        })
++        .collect();
++    let mut order: Vec<usize> = (0..fields.len()).collect();
++    order.sort_by_key(|&index| std::cmp::Reverse(fields[index].size[1]));
 +    let ([mut x, mut y], mut tall) = ([0, 0], 0);
-+    let all = [Six::Commands, Six::Moves { mega: true }, Six::Menu].into_iter().flat_map(|of| buttons(of, hoenn));
-+    all.map(|button| {
-+        let [left, top, right, bottom] = button.shape.bounds();
-+        let size = [right - left, bottom - top].map(|side| side.ceil() as usize + 2 * AROUND);
-+        if x + size[0] > SHAPES[0] {
++    for index in order {
++        let field = &mut fields[index];
++        if x + field.size[0] > SHAPES[0] {
 +            (x, y, tall) = (0, y + tall, 0);
 +        }
-+        let at = [x, y];
-+        (x, tall) = (x + size[0], tall.max(size[1]));
-+        Field { at, size, from: [left, top].map(|side| side - AROUND as f32), button }
-+    })
-+    .collect()
-+}
-+
-+/// the first of a screen's among them.
-+fn first(of: Six, hoenn: bool) -> usize {
-+    let is = screens(hoenn);
-+    match of {
-+        Six::Commands => 0,
-+        Six::Moves { .. } => is.commands.0.len(),
-+        Six::Menu => is.commands.0.len() + is.moves.0.len(),
++        field.at = [x, y];
++        (x, tall) = (x + field.size[0], tall.max(field.size[1]));
 +    }
++    fields
 +}
 +
 +impl Shape {
@@ -5137,10 +6191,15 @@ index 0000000..7bc9422
 +pub fn tall(of: Six) -> f32 {
 +    match of {
 +        Six::Commands => 246.0,
-+        Six::Moves { .. } => 160.0,
-+        Six::Menu => 0.0,
++        Six::Moves(_) => 160.0,
++        Six::Targets { three } => if three { 196.0 } else { 224.0 },
++        Six::Menu { .. } => 0.0,
 +    }
 +}
++
++/// how many of the top screen's rows are the game's while the X menu is there:
++/// the rest says to look at the other one.
++pub const ROWS: f32 = 202.0;
 +
 +/// a button where its left top goes, and how many times as big.
 +struct Put {
@@ -5156,15 +6215,22 @@ index 0000000..7bc9422
 +
 +pub fn lay(pen: &mut Pen, of: Six, hoenn: bool, space: &Space) {
 +    let u = space.unit;
-+    let buttons = buttons(of, hoenn);
-+    let (fields, first) = (fields(hoenn), first(of, hoenn));
-+    let edge_of = if of == Six::Menu { 0.0 } else { EDGE };
++    let fields = fields(hoenn);
++    let edge_of = if matches!(of, Six::Menu { .. }) { 0.0 } else { EDGE };
 +    let size = |index: usize| {
-+        let [left, top, right, bottom] = buttons[index].shape.bounds();
++        let [left, top, right, bottom] = fields[index].button.shape.bounds();
 +        [right - left, bottom - top]
 +    };
 +    let (right, bottom) = (space.w - 22.0 * u, space.h - 20.0 * u);
 +    let mut put: Vec<Put> = Vec::new();
++    // these at the foot, one left of the other from there on
++    let foot = |mut edge: f32, which: &[usize], put: &mut Vec<Put>| {
++        for &index in which {
++            let ([w, h], times) = (size(index), if index == MEGA { 1.15 } else { 1.25 } * u);
++            put.push(Put { index, at: [edge - w * times, bottom - h * times], times });
++            edge -= w * times + 13.0 * u;
++        }
++    };
 +    match of {
 +        Six::Commands => {
 +            // BAG, RUN and POKéMON in a row, and FIGHT over its middle
@@ -5180,34 +6246,47 @@ index 0000000..7bc9422
 +            let larger = if hoenn { 0.9 } else { 1.0 } * u;
 +            put.push(Put { index: 0, at: [(x + gap + right - w * larger) / 2.0, low - 10.0 * u - h * larger], times: larger });
 +        }
-+        Six::Moves { mega } => {
++        Six::Moves(more) => {
 +            // the four two by two, and what else there is left of them
 +            let (times, gap) = (1.2 * u, 10.0 * u);
-+            let (h, [x, y]) = (size(1)[1], [right - size(1)[0] * times, bottom - size(3)[1] * times]);
++            let (h, [x, y]) = (size(MOVES + 1)[1], [right - size(MOVES + 1)[0] * times, bottom - size(MOVES + 3)[1] * times]);
 +            for (index, column, row) in [(0, 0, 0), (1, 1, 0), (2, 0, 1), (3, 1, 1)] {
-+                let left = if column == 1 { x } else { x - gap - size(index)[0] * times };
-+                put.push(Put { index, at: [left, y - (1 - row) as f32 * (h * times + gap)], times });
++                let left = if column == 1 { x } else { x - gap - size(MOVES + index)[0] * times };
++                put.push(Put { index: MOVES + index, at: [left, y - (1 - row) as f32 * (h * times + gap)], times });
 +            }
-+            let mut edge = x - gap - size(0)[0] * times - 16.0 * u;
-+            for index in if mega { [Some(5), Some(4)] } else { [Some(4), None] }.into_iter().flatten() {
-+                let ([w, h], larger) = (size(index), if index == 5 { 1.15 } else { 1.25 } * u);
-+                put.push(Put { index, at: [edge - w * larger, bottom - h * larger], times: larger });
-+                edge -= w * larger + 13.0 * u;
-+            }
++            let left: &[usize] = match more {
++                More::Nothing => &[BACK],
++                More::Mega => &[MEGA, BACK],
++                More::Turns => &[BACK, TURNS + 1, TURNS],
++                More::Shift => &[BACK, SHIFT],
++            };
++            foot(x - gap - size(MOVES)[0] * times - 16.0 * u, left, &mut put);
 +        }
-+        Six::Menu => {
-+            let (times, gap, close) = (1.4 * u, [14.0 * u, 12.0 * u], 1.7 * u);
-+            let ([w, h], [_, foot]) = (size(0), size(6));
-+            let (wide, high) = (2.0 * w * times + gap[0], 3.0 * h * times + 2.0 * gap[1]);
++        Six::Targets { three } => {
++            // as they stand, the foes over one's own
++            let (first, across) = if three { (THREE, 3) } else { (TWO, 2) };
++            let (times, gap) = (if three { 1.35 } else { 1.6 } * u, 9.0 * u);
++            let ([w, h], many) = (size(first).map(|side| side * times), across as f32);
++            let left = right - many * w - (many - 1.0) * gap;
++            for index in 0..2 * across {
++                let (column, row) = ((index % across) as f32, (index / across) as f32);
++                put.push(Put { index: first + index, at: [left + column * (w + gap), bottom - (2.0 - row) * h - (1.0 - row) * gap], times });
++            }
++            foot(left - 16.0 * u, &[BACK], &mut put);
++        }
++        Six::Menu { many } => {
++            let (times, gap, close, rows) = (1.4 * u, [14.0 * u, 12.0 * u], 1.7 * u, many.div_ceil(2) as f32);
++            let ([w, h], [_, foot]) = (size(MENU), size(CLOSE));
++            let (wide, high) = (2.0 * w * times + gap[0], rows * h * times + (rows - 1.0) * gap[1]);
 +            let (left, top) = (right - wide, (space.h - high - 18.0 * u - foot * close) / 2.0);
 +            pen.pieces.push(draw::side_shade(left, wide, space));
-+            put.extend((0..6).map(|index| Put { index, at: [left + (index % 2) as f32 * (w * times + gap[0]), top + (index / 2) as f32 * (h * times + gap[1])], times }));
-+            put.push(Put { index: 6, at: [right - size(6)[0] * close, top + high + 18.0 * u], times: close });
++            put.extend((0..many).map(|index| Put { index: MENU + index, at: [left + (index % 2) as f32 * (w * times + gap[0]), top + (index / 2) as f32 * (h * times + gap[1])], times }));
++            put.push(Put { index: CLOSE, at: [right - size(CLOSE)[0] * close, top + high + 18.0 * u], times: close });
 +        }
 +    }
 +    let piece = |put: &Put, fill: Fill, room: f32| {
-+        let [left, top, right, bottom] = buttons[put.index].shape.bounds();
-+        let field = &fields[first + put.index];
++        let field = &fields[put.index];
++        let [left, top, right, bottom] = field.button.shape.bounds();
 +        let source = [left - room, top - room, right + room, bottom + room];
 +        let at = [put.at[0] - room * put.times, put.at[1] - room * put.times, (right - left + 2.0 * room) * put.times, (bottom - top + 2.0 * room) * put.times];
 +        let mut piece = Piece::new(fill, at).of(source);
@@ -5226,7 +6305,7 @@ index 0000000..7bc9422
 +        pen.pieces.push(shade);
 +    }
 +    for put in &put {
-+        let button = &buttons[put.index];
++        let button = fields[put.index].button;
 +        let rim = pen.rim(button.to, false);
 +        if rim == Rim::Pressed {
 +            let mut light = piece(put, Fill::Glow, edge_of + 1.5);
@@ -5253,23 +6332,48 @@ index 0000000..7bc9422
 +pub mod drawn {
 +    use super::*;
 +
-+    /// the points each of a game's screens is told by.
++    /// the points each of a game's screens is told by, none where it is by its
++    /// textures alone.
 +    pub fn points(of: Six, hoenn: bool, mega_on: bool) -> &'static [Point] {
 +        let is = screens(hoenn);
 +        match of {
 +            Six::Commands => is.commands.1,
-+            Six::Moves { .. } => is.moves.1[mega_on as usize],
-+            Six::Menu => is.menu.1,
++            Six::Moves(_) => is.moves.1[mega_on as usize],
++            Six::Menu { .. } => is.menu.1,
++            Six::Targets { .. } => &[],
 +        }
++    }
++
++    /// which of them a screen has.
++    fn buttons(of: Six) -> Vec<usize> {
++        match of {
++            Six::Commands => (0..MOVES).collect(),
++            Six::Moves(more) => {
++                let under: &[usize] = match more {
++                    More::Nothing => &[],
++                    More::Mega => &[MEGA],
++                    More::Turns => &[TURNS, TURNS + 1],
++                    More::Shift => &[SHIFT],
++                };
++                (MOVES..=BACK).chain(under.iter().copied()).collect()
++            }
++            Six::Menu { many } => (MENU..MENU + many.min(6)).chain([CLOSE]).collect(),
++            Six::Targets { three } => if three { THREE..THREE + 6 } else { TWO..THREE }.chain([BACK]).collect(),
++        }
++    }
++
++    fn every(of: Six, hoenn: bool) -> Vec<&'static Button> {
++        let all: Vec<_> = all(hoenn).collect();
++        buttons(of).into_iter().map(|index| all[index]).collect()
 +    }
 +
 +    /// which of a screen's buttons a place is on.
 +    pub fn on(of: Six, hoenn: bool, at: [f32; 2]) -> Option<usize> {
-+        buttons(of, hoenn).iter().position(|button| button.shape.has(at))
++        every(of, hoenn).iter().position(|button| button.shape.has(at))
 +    }
 +
 +    pub fn wherever(of: Six, hoenn: bool) -> Vec<[f32; 2]> {
-+        buttons(of, hoenn).iter().map(|button| button.to).collect()
++        every(of, hoenn).iter().map(|button| button.to).collect()
 +    }
 +
 +    /// how far the middles of these places are from the edge of a command,
@@ -5296,16 +6400,18 @@ index 0000000..7bc9422
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..b22c024
+index 0000000..d778352
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,785 @@
+@@ -0,0 +1,1041 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
 +use super::*;
 +
 +use alola::{drawn, Page, BIG, FIGHT, RUN_AWAY};
++use marks::Mark;
++use six::More;
 +
 +const ULTRA: u64 = 0x0004_0000_001B_5000;
 +const SUN: u64 = 0x0004_0000_0016_4800;
@@ -5454,6 +6560,24 @@ index 0000000..b22c024
 +    assert!(!matches!(sun.says(false), Says::Battle(_)));
 +    assert_eq!(battle(&Drawn::new().points(drawn::SUN_DARKENED).points(drawn::GOES_BACK).points_down(drawn::INFO, -50), true).moves, [true, false, false, false]);
 +
++    // or that in other colors, the command brighter, and all of it dark while
++    // a move goes on
++    let [lit, dark] = drawn::SUN_TOO;
++    let sun = sun.points(lit).area([5, 135, 55, 175], [170, 160, 40]);
++    let is = battle(&sun.clone().area([4, 66, 48, 90], [180; 3]), true);
++    assert_eq!((is.state, is.bag, is.run, is.on), (State::Commands, true, true, Some(alola::POKEMON)));
++    assert_eq!(battle(&sun.area([246, 106, 256, 116], [238, 0, 0]), true).on, Some(FIGHT));
++    assert_eq!(battle(&Drawn::new().points(dark), true).state, State::Idle);
++    assert_eq!(battle(&Drawn::new().points(dark).points(drawn::GOES_BACK).points_down(drawn::INFO, -50), true).state, State::Moves);
++    assert_eq!(Drawn::new().points(drawn::DARKENED).says(false), Says::Other);
++    // without BAG, where the cursor is on is told by how bright that is
++    let tree = commands().area([5, 135, 55, 175], [20, 110, 80]).area([270, 100, 310, 140], [90; 3]).area([10, 95, 40, 125], [130; 3]);
++    let is = battle(&tree, false);
++    assert_eq!((is.state, is.bag, is.on), (State::Commands, false, None));
++    for (area, on) in [([270, 100, 310, 140], FIGHT), ([10, 95, 40, 125], alola::POKEMON)] {
++        assert_eq!(battle(&tree.clone().area(area, [150; 3]), false).on, Some(on));
++    }
++
 +    let is = battle(&moves(&[0, 1, 2]).area([145, 90, 155, 100], [238, 0, 0]), false);
 +    assert_eq!((is.state, is.moves, is.on, is.big), (State::Moves, [true, true, true, false], Some(1), false));
 +    let is = battle(&moves(&[0, 1, 2, 3]).area([10, 60, 90, 170], [230, 250, 255]).area([10, 94, 24, 108], [238, 0, 0]).points(drawn::DARKENED), false);
@@ -5545,11 +6669,29 @@ index 0000000..b22c024
 +    now: Instant,
 +    room: Room,
 +    of: u64,
++    /// what the pictures are drawn with, unless that isn't known.
++    drawn: [zakuro_gpu::marks::Drawn; 2],
 +}
 +
 +impl Played {
 +    fn new(title: u64) -> Played {
-+        Played { one: One::of(title).unwrap(), now: Instant::now(), room: room([1502.0, 950.0], false), of: 0 }
++        Played { one: One::of(title).unwrap(), now: Instant::now(), room: room([1502.0, 950.0], false), of: 0, drawn: [zakuro_gpu::marks::Drawn::NOTHING; 2] }
++    }
++
++    /// the bottom screen's have so many textures from now on, these of those
++    /// that are known this often each.
++    fn with(&mut self, textures: u32, marks: &[(Mark, u8)]) -> &mut Played {
++        let mut with = [0; zakuro_gpu::marks::MOST];
++        marks.iter().for_each(|&(mark, times)| with[mark as usize] = times);
++        self.drawn[1] = zakuro_gpu::marks::Drawn { picture: self.drawn[1].picture + 1, draws: textures + 1, textures, with };
++        self
++    }
++
++    /// a touch on the mark in the corner.
++    fn turns(&mut self) -> &mut Played {
++        let mark = (self.room.mark[0] + 5.0, self.room.mark[1] + 5.0);
++        assert_eq!((self.touches(Some(mark), 10), self.touches(None, 100)), (None, None));
++        self
 +    }
 +
 +    /// this many pictures of it, 33 ms apart.
@@ -5557,7 +6699,7 @@ index 0000000..b22c024
 +        for _ in 0..times {
 +            self.now += Duration::from_millis(33);
 +            self.of += 1;
-+            let seen = Seen { of: self.of, at: self.now, pixels: drawn.0.clone() };
++            let seen = Seen { of: self.of, at: self.now, pixels: drawn.0.clone(), drawn: self.drawn };
 +            self.one.frame(self.now, Parts::of(loaded.iter().copied()), Some(seen), &self.room);
 +        }
 +        self
@@ -5591,9 +6733,18 @@ index 0000000..b22c024
 +    assert_eq!(played.one.view, View::Corner);
 +    played.sees(&rotom(), FIELD, 1);
 +    assert_eq!(played.one.view, View::Game);
-+    // Festival Plaza is walked about in with a menu on the other screen
-+    played.sees(&party(), &["FieldRo", "JoinFesta", "JoinFestaSubScreen"], 1);
-+    assert_eq!(played.one.view, View::Corner);
++    // Festival Plaza is walked about in with a menu on the other screen: small
++    // beside it, larger, and gone
++    const PLACE: &[&str] = &["FieldRo", "FieldMenu", "JoinFesta", "JoinFestaSubScreen"];
++    played.sees(&party(), PLACE, 8);
++    let small = played.one.whole.unwrap();
++    assert_eq!((played.one.view, played.one.stage.map(|(_, look)| look.solid)), (View::Page(PLAZA), Some([1.0, 0.0])));
++    played.turns().sees(&party(), PLACE, 8);
++    assert!(played.one.whole.is_some_and(|large| large[2] > small[2] * 1.4) && played.one.over);
++    played.turns().sees(&party(), PLACE, 1);
++    assert_eq!((played.one.view, played.one.whole), (View::Game, None));
++    played.turns().sees(&party(), PLACE, 1);
++    assert_eq!(played.one.whole, Some(small));
 +}
 +
 +#[test]
@@ -5602,8 +6753,9 @@ index 0000000..b22c024
 +    played.sees(&rotom(), FIELD, 3).sees(&x_menu(false, 0, 0), FIELD, 8);
 +    assert!(matches!(played.one.shown, Shown::Menu(_)) && played.one.sheet.is_some());
 +    // the party by itself, the game under it until it is all there
-+    played.sees(&party(), FIELD, 2);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    const LISTS: [(Mark, u8); 2] = [(Mark::UltraParty, 6), (Mark::UltraPartyToo, 1)];
++    played.with(60, &LISTS).sees(&party(), FIELD, 2);
++    assert_eq!(played.one.view, View::Page(PARTY));
 +    assert_eq!(played.one.stage.map(|(_, look)| look.solid), Some([1.0, 0.0]));
 +    played.sees(&party(), FIELD, 8);
 +    let whole = played.one.whole.unwrap();
@@ -5612,24 +6764,22 @@ index 0000000..b22c024
 +    let over = party().area([0, 0, 320, 60], [240; 3]).area([0, 205, 60, 240], [240; 3]);
 +    assert_eq!(over.says(false), Says::Other);
 +    played.sees(&over, FIELD, 60);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    assert_eq!(played.one.view, View::Page(PARTY));
 +    // the summary with the top screen, which says as much, until turned over
 +    // what it needs is loaded a while before it is there
 +    played.sees(&party(), &["FieldRo", "Status"], 12);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
-+    played.sees(&summary(), &["FieldRo", "Status"], 12);
++    assert_eq!(played.one.view, View::Page(PARTY));
++    played.with(60, &[]).sees(&summary(), &["FieldRo", "Status"], 12);
 +    let beside = played.one.whole.unwrap();
 +    assert!(beside[2] < whole[2] * 0.7 && beside[0] > 700.0, "{beside:?}");
-+    let mark = (played.room.mark[0] + 5.0, played.room.mark[1] + 5.0);
-+    assert_eq!((played.touches(Some(mark), 10), played.touches(None, 100)), (None, None));
-+    played.sees(&summary(), &["FieldRo", "Status"], 1);
++    played.turns().sees(&summary(), &["FieldRo", "Status"], 1);
 +    assert_eq!(played.one.whole, Some(whole));
 +    // it is as it was as long as its picture is there, though the game lets go
 +    // of it before
 +    played.sees(&summary(), FIELD, 15);
 +    assert_eq!(played.one.view, View::Page(1));
 +    played.sees(&summary(), FIELD, 10);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    assert_eq!((played.one.view, played.one.over), (View::Page(NAMELESS), true));
 +    // the dark between two pages is the last one, dimmer
 +    let of = played.one.sheet.as_ref().map(|sheet| sheet.of);
 +    let dims = |one: &One| one.sheet.as_ref().and_then(|sheet| Some(sheet.pieces.last()?.color[3]));
@@ -5654,8 +6804,58 @@ index 0000000..b22c024
 +    // the keyboard comes before what asked for it, and a page is there as soon
 +    // as what draws it is loaded
 +    assert_eq!(Parts::of(["StrInput", "Zukan"].into_iter()).page, Parts::of(["Zukan", "StrInput"].into_iter()).page);
-+    played.sees(&Drawn::strange(), &["Zukan", "StrInput"], 6);
-+    assert_eq!(played.one.view, View::Page(0));
++    played.sees(&Drawn::strange(), &["Zukan"], 6);
++    assert_eq!(played.one.view, View::Page(PAGES.iter().position(|(name, _)| *name == "Zukan").unwrap()));
++    played.with(9, &[(Mark::Keyboard, 1)]).sees(&Drawn::strange().area([0, 100, 320, 240], [250; 3]), &["Zukan", "StrInput"], 1);
++    assert_eq!(played.one.view, View::Page(KEYS));
++}
++
++/// what the textures say comes before what a picture looks like, and says so
++/// at once.
++#[test]
++fn the_textures_say_what_is_up() {
++    let mut played = Played::new(ULTRA);
++    // what is asked as a game begins is on the top screen, whatever is on the
++    // bottom one, and so is a shop
++    played.with(5, &[]).sees(&Drawn::strange(), &["StrInput"], 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    played.sees(&party(), &["FieldRo", "FieldMenu", "Shop"], 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    // the keyboard is over it
++    played.with(5, &[(Mark::KeyboardToo, 3)]).sees(&Drawn::strange(), &["StrInput"], 1);
++    assert_eq!((played.one.view, played.one.over), (View::Page(KEYS), true));
++    // what Rotom has to say is small beside the game, and the Ride Pager isn't
++    let mut wide = [0.0; 2];
++    for (index, (page, marks)) in [(TALKS, [Mark::Rotom, Mark::RotomToo]), (RIDES, [Mark::Ride, Mark::RideToo])].into_iter().enumerate() {
++        played.with(9, &[]).sees(&rotom(), FIELD, 8);
++        assert_eq!(played.one.view, View::Game);
++        played.with(9, &marks.map(|mark| (mark, 1))).sees(&rotom().area([100, 40, 200, 90], [250; 3]), FIELD, 1);
++        assert_eq!((played.one.view, played.one.over), (View::Page(page), true));
++        wide[index] = played.one.whole.unwrap()[2];
++    }
++    assert!(wide[1] > 1.4 * wide[0], "{wide:?}");
++    // one of the two isn't enough, and one that is there again soon isn't on
++    // every picture: from then on it is there for a moment without
++    let ride = rotom().area([100, 40, 200, 90], [250; 3]);
++    for after in [View::Game, View::Page(RIDES)] {
++        played.with(9, &[(Mark::Ride, 1)]).sees(&ride, FIELD, 1);
++        assert_eq!(played.one.view, after);
++        played.with(9, &[(Mark::Ride, 1), (Mark::RideToo, 1)]).sees(&ride, FIELD, 1);
++        assert_eq!(played.one.view, View::Page(RIDES));
++    }
++    played.with(9, &[]).sees(&rotom(), FIELD, 5);
++    assert_eq!(played.one.view, View::Game);
++    // the X menu in colors that aren't known
++    let menu = x_menu(false, 0, 2).area([40, 0, 320, 26], [40, 90, 60]).area([60, 208, 180, 240], [40, 90, 60]);
++    assert!(!matches!(menu.says(false), Says::Menu(_)));
++    played.with(40, &[(Mark::UltraMenu, 6)]).sees(&menu, FIELD, 3);
++    assert!(matches!(played.one.shown, Shown::Menu(_)), "{:?}", played.one.shown);
++    // the bag of a battle is over that, until a move is to be picked
++    let bag = [(Mark::UltraBag, 1), (Mark::UltraPocketToo, 1)];
++    played.with(40, &bag).sees(&Drawn::strange(), BATTLE, 1);
++    assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
++    played.sees(&moves(&[0, 1]), BATTLE, 3);
++    assert!(matches!(played.one.shown, Shown::Battle(Battle { state: State::Moves, .. })));
 +}
 +
 +#[test]
@@ -5674,7 +6874,7 @@ index 0000000..b22c024
 +    assert!(played.one.sheet.is_none());
 +    // the one to send in after one fainted, which has no way back
 +    played.sees(&neither, BATTLE, 14);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    assert_eq!(played.one.view, View::Page(FIGHTING));
 +    // the arena with something over it is none
 +    played.sees(&Drawn::new().points(drawn::LIT), BATTLE, 2).sees(&Drawn::of([60, 90, 200]).points(&drawn::LIT[..5]), BATTLE, 60);
 +    assert_ne!(played.one.view, View::Page(NAMELESS));
@@ -5751,7 +6951,8 @@ index 0000000..b22c024
 +    assert_eq!(played.touches(Some(bag), 10), None);
 +    played.touches(None, 10);
 +    let [left, top, wide, tall] = played.one.whole.unwrap();
-+    assert_eq!(played.touches(Some((left + wide / 4.0, top + tall / 2.0)), 10), Some((80.0, 120.0)));
++    let on = played.touches(Some((left + wide / 4.0, top + tall / 2.0)), 10);
++    assert_eq!(on.map(|(x, y)| (x.round(), y.round())), Some((80.0, 120.0)));
 +    assert_eq!(played.touches(Some((left + wide * 2.0, top)), 10), Some((319.0, 0.0)));
 +}
 +
@@ -5759,26 +6960,28 @@ index 0000000..b22c024
 +fn the_bottom_screen_comes_when_called() {
 +    let mut played = Played::new(ULTRA);
 +    played.sees(&rotom(), FIELD, 3);
-+    let mark = (played.room.mark[0] + 5.0, played.room.mark[1] + 5.0);
-+    played.touches(Some(mark), 10);
-+    played.touches(None, 10);
-+    played.sees(&rotom(), FIELD, 8);
-+    assert_eq!((played.one.view, played.one.whole.is_some()), (View::Called, true));
-+    // the same again sends it away, and so does walking on
-+    for walks in [false, true] {
-+        if walks {
-+            played.one.plays(played.now, 0.0, false, true);
-+        } else {
-+            played.touches(Some(mark), 10);
-+            played.touches(None, 10);
++    played.turns().sees(&rotom(), FIELD, 8);
++    let small = played.one.whole.unwrap();
++    assert_eq!((played.one.view, played.one.over), (View::Called, true));
++    // walking on it stays, small beside the game, and larger it goes then
++    played.one.plays(played.now, 0.0, false, true);
++    played.sees(&rotom(), FIELD, 1);
++    assert_eq!(played.one.view, View::Called);
++    played.turns().sees(&rotom(), FIELD, 1);
++    assert!(played.one.whole.is_some_and(|large| large[2] > 1.4 * small[2]));
++    // the same again sends it away, and so does a touch beside it
++    for how in 0..3 {
++        match how {
++            0 => played.one.plays(played.now, 0.0, false, true),
++            1 => _ = played.turns(),
++            _ => assert_eq!((played.touches(Some((20.0, 500.0)), 10), played.touches(None, 10)), (None, None)),
 +        }
 +        played.sees(&rotom(), FIELD, 1);
-+        assert_eq!(played.one.view, View::Game);
-+        played.touches(Some(mark), 10);
-+        played.touches(None, 10);
-+        played.sees(&rotom(), FIELD, 1);
++        assert_eq!(played.one.view, View::Game, "{how}");
++        played.turns().turns().sees(&rotom(), FIELD, 1);
 +        assert_eq!(played.one.view, View::Called);
 +    }
++    played.turns();
 +    // a page the game opens from there is one as any other
 +    played.sees(&party(), &["FieldRo", "TownMap"], 3).sees(&rotom(), FIELD, 1);
 +    assert_eq!(played.one.view, View::Game);
@@ -5790,6 +6993,17 @@ index 0000000..b22c024
 +    assert_eq!(played.one.view, View::Called);
 +    played.sees(&rotom(), FIELD, 70);
 +    assert_eq!(played.one.view, View::Game);
++    // in a battle too while there is nothing to pick, and until there is
++    let waits = Drawn::new().points(drawn::FAR);
++    played.sees(&waits, BATTLE, 3).turns().sees(&waits, BATTLE, 3);
++    assert_eq!((played.one.view, played.one.over), (View::Called, true));
++    played.sees(&commands(), BATTLE, 1);
++    assert_eq!((played.one.view, played.one.marked(played.now)), (View::Game, false));
++    // where the mark for that is once that takes long
++    for (times, marked) in [(100, false), (300, true)] {
++        played.sees(&waits, BATTLE, times);
++        assert_eq!(played.one.marked(played.now), marked);
++    }
 +}
 +
 +/// on every display all of what there is to touch is on it, and goes where it
@@ -5840,15 +7054,30 @@ index 0000000..b22c024
 +            // pages, by themselves and not, are on it and clear of the controls
 +            let room = room(size, thumbs);
 +            let (page, top) = room.both();
-+            for ([x, y, w, h], shape) in [(room.alone(), 4.0 / 3.0), (page, 4.0 / 3.0), (top, 5.0 / 3.0)] {
++            let over = [false, true].into_iter().filter_map(|small| room.over(small));
++            for ([x, y, w, h], shape) in [(room.alone(), 4.0 / 3.0), (page, 4.0 / 3.0), (top, 5.0 / 3.0)].into_iter().chain(over.map(|over| (over, 4.0 / 3.0))) {
 +                let [left, right] = room.between.unwrap_or([0.0, size[0]]);
 +                assert!(x >= left - 0.1 && x + w <= right + 0.1 && y >= -0.1 && y + h <= room.tall + 0.1 && (w / h - shape).abs() < 0.01, "{size:?} {thumbs}: {:?}", [x, y, w, h]);
 +            }
-+            let apart = page[0] >= top[0] + top[2] || page[1] >= top[1] + top[3];
-+            assert!(apart, "{size:?} {thumbs}: {page:?} {top:?}");
++            let apart = |a: &[f32; 4], b: &[f32; 4]| (0..2).any(|side| a[side] >= b[side] + b[side + 2] || b[side] >= a[side] + a[side + 2]);
++            assert!(apart(&page, &top), "{size:?} {thumbs}: {page:?} {top:?}");
++            // and with parts of the top one, each as it is there
++            for (_, needs) in PAGES {
++                let Some((page, parts)) = room.parts(needs) else { continue };
++                let areas: Vec<[f32; 4]> = std::iter::once(page).chain(parts.iter().map(|[_, to]| *to)).collect();
++                let [left, right] = room.between.unwrap_or([0.0, size[0]]);
++                for (index, area) in areas.iter().enumerate() {
++                    let [x, y, w, h] = *area;
++                    assert!(x >= left - 0.1 && x + w <= right + 0.1 && y >= -0.1 && y + h <= room.tall + 0.1, "{size:?} {thumbs} {needs:?}: {area:?}");
++                    assert!(areas[..index].iter().all(|other| apart(area, other)), "{size:?} {thumbs} {needs:?}: {areas:?}");
++                }
++                assert!(parts.iter().all(|[from, to]| (from[2] / from[3] - to[2] / to[3]).abs() < 0.01) && (page[2] / page[3] - 4.0 / 3.0).abs() < 0.01);
++            }
 +        }
 +    }
 +}
++
++const MENU: Six = Six::Menu { many: 6 };
 +
 +/// one of the older games' screens, by the points it is told by.
 +fn six(of: Six, hoenn: bool, mega_on: bool) -> Drawn {
@@ -5864,9 +7093,9 @@ index 0000000..b22c024
 +#[test]
 +fn the_older_games_screens_are_told_apart() {
 +    let says = |drawn: &Drawn, hoenn: bool| read(&drawn.shot(), &drawn.shot().small(), if hoenn { Game::Hoenn } else { Game::Kalos });
-+    const PLAIN: Six = Six::Moves { mega: false };
++    const PLAIN: Six = Six::Moves(More::Nothing);
 +    for hoenn in [false, true] {
-+        for (of, on) in [(Six::Commands, false), (PLAIN, false), (Six::Menu, false), (PLAIN, true)] {
++        for (of, on) in [(Six::Commands, false), (PLAIN, false), (MENU, false), (PLAIN, true)] {
 +            if of == PLAIN && on && !hoenn {
 +                continue;
 +            }
@@ -5878,7 +7107,7 @@ index 0000000..b22c024
 +        }
 +    }
 +    // Mega Evolution where that was
-+    assert_eq!(says(&six(PLAIN, true, false).area([130, 210, 146, 222], [30, 26, 40]), true), Says::Six(Six::Moves { mega: true }));
++    assert_eq!(says(&six(PLAIN, true, false).area([130, 210, 146, 222], [30, 26, 40]), true), Says::Six(Six::Moves(More::Mega)));
 +    assert_eq!(says(&Drawn::new(), true), Says::Other);
 +    assert_eq!(says(&Drawn::dark(), false), Says::Blank);
 +
@@ -5911,7 +7140,9 @@ index 0000000..b22c024
 +    // on the bottom screen
 +    assert_eq!((of(&["DllField", "DllShop"]).page, of(&["DllShop", "DllBattle"]).page, of(&["DllTitle"]).page), (None, None, None));
 +    let needs = |name: &str| PAGES[of(&["|static|", name]).page.unwrap()].1;
-+    assert_eq!([needs("DllStrInput"), needs("DllBag"), needs("DllBox"), needs("DllTrainerCase"), needs("DllPoke3Select")], [Needs::Bottom, Needs::Room, Needs::Room, Needs::Both, Needs::Both]);
++    assert_eq!([needs("DllStrInput"), needs("DllBag"), needs("DllReport"), needs("DllTrainerCase"), needs("DllPoke3Select")], [Needs::Over, PAGES.iter().find(|(name, _)| *name == "DllBag").unwrap().1, Needs::Over, Needs::Both, Needs::Both]);
++    // but for the name of who was caught
++    assert_eq!((of(&["DllBattle", "DllStrInput"]).page, of(&["DllField", "DllStrInput"]).page), (Some(KEYS), None));
 +}
 +
 +/// the burst is cut out along what of it isn't the grey around it, spikes and
@@ -5943,7 +7174,7 @@ index 0000000..b22c024
 +    assert!(six::drawn::fits(false) && six::drawn::fits(true));
 +    // every place that is pressed is on its own button
 +    for hoenn in [false, true] {
-+        for of in [Six::Commands, Six::Moves { mega: hoenn }, Six::Menu] {
++        for of in SCREENS {
 +            for (index, to) in six::drawn::wherever(of, hoenn).into_iter().enumerate() {
 +                assert_eq!(six::drawn::on(of, hoenn, to), Some(index), "{hoenn} {of:?}");
 +            }
@@ -5960,30 +7191,116 @@ index 0000000..b22c024
 +    // screen, as in any other game
 +    played.sees(&Drawn::strange(), FIELD, 40);
 +    assert_eq!((played.one.view, played.one.stage), (View::Corner, None));
-+    played.sees(&six(Six::Menu, true, false), FIELD, 8);
-+    assert_eq!((played.one.view, played.one.shown, played.one.hits.len()), (View::Game, Shown::Six(Six::Menu), 7));
++    played.sees(&six(MENU, true, false), FIELD, 8);
++    assert_eq!((played.one.view, played.one.shown, played.one.hits.len()), (View::Game, Shown::Six(MENU), 7));
 +    let bag = played.button([240.0, 60.0]);
 +    assert_eq!(played.touches(Some(bag), 10), Some((240.0, 60.0)));
 +    played.touches(None, 100);
 +    // the bag is a part of its own, whatever it looks like
 +    played.sees(&Drawn::strange(), &["|static|", "DllBag"], 6);
-+    assert_eq!((played.one.view, played.one.whole.is_some()), (View::Page(PAGES.iter().position(|(name, _)| *name == "Bag").unwrap()), true));
++    assert_eq!((played.one.view, played.one.whole.is_some()), (View::Page(PAGES.iter().position(|(name, _)| *name == "DllBag").unwrap()), true));
 +    // to save is a page the field has itself, told by its foot
-+    played.sees(&Drawn::dark(), FIELD, 3).sees(&six(Six::Menu, true, false), FIELD, 3).sees(&foot([0x224F44; 12]), FIELD, 4);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    played.sees(&Drawn::dark(), FIELD, 3).sees(&six(MENU, true, false), FIELD, 3).sees(&foot([0x224F44; 12]), FIELD, 4);
++    assert_eq!((played.one.view, played.one.over), (View::Page(NAMELESS), true));
 +
 +    played.sees(&six(Six::Commands, true, false), BATTLE, 8);
 +    let fight = played.button([160.0, 100.0]);
 +    assert_eq!(played.touches(Some(fight), 10), Some((160.0, 100.0)));
-+    played.sees(&six(Six::Moves { mega: true }, true, true), BATTLE, 8);
-+    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Moves { mega: true }), 6));
++    played.sees(&six(Six::Moves(More::Mega), true, true), BATTLE, 8);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Moves(More::Mega)), 6));
 +    // what isn't known in a battle is never a page
 +    played.sees(&Drawn::strange(), BATTLE, 60);
 +    assert_eq!(played.one.view, View::Corner);
 +    // but its party is one
 +    played.sees(&foot([0xA6B6B3; 12]), BATTLE, 4);
-+    assert_eq!(played.one.view, View::Page(NAMELESS));
++    assert_eq!(played.one.view, View::Page(FIGHTING));
 +}
++
++/// what there is in the older games, by its textures.
++#[test]
++fn the_older_games_textures_say_what_is_up() {
++    const FIELD: &[&str] = &["|static|", "DllField"];
++    const BATTLE: &[&str] = &["|static|", "DllBattle"];
++    let mut played = Played::new(X);
++    // nothing is there while the player walks about, and with the X menu as
++    // many of its buttons as there are yet, and the game a bit nearer
++    played.with(60, &[]).sees(&Drawn::strange(), FIELD, 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    played.with(60, &[(Mark::SixMenu, 1), (Mark::KalosPokemon, 1)]).sees(&Drawn::strange(), FIELD, 8);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Menu { many: 5 }), 6));
++    let top = |one: &One| one.sheet.as_ref().map(|sheet| (sheet.pieces[0].info[0], sheet.pieces[0].source[3]));
++    assert_eq!(top(&played.one), Some((zakuro_gpu::Fill::Top as u8 as f32, six::ROWS)));
++    // in a battle its burst is red, and dark while the other side picks
++    let burst = [(95, 126), (114, 114), (192, 105), (221, 103)].into_iter().fold(Drawn::strange(), |drawn, (x, y)| drawn.area([x, y, x + 1, y + 1], [230, 40, 20]));
++    played.with(60, &[(Mark::Fight, 1)]).sees(&burst, BATTLE, 3);
++    assert_eq!(played.one.shown, Shown::Six(Six::Commands));
++    played.sees(&Drawn::strange(), BATTLE, 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    // the moves with what there is under them
++    for (more, mark, many) in [(More::Nothing, None, 5), (More::Mega, Some(Mark::Mega), 6), (More::Turns, Some(Mark::Turns), 7), (More::Shift, Some(Mark::Small), 6)] {
++        let marks: Vec<_> = [Mark::KalosMoves].into_iter().chain(mark).map(|mark| (mark, 1)).collect();
++        played.with(60, &marks).sees(&Drawn::strange(), BATTLE, 8);
++        assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Moves(more)), many));
++    }
++    // who it is for, five foes at once with three next to each other
++    played.with(60, &[(Mark::KalosTargets, 4)]).sees(&Drawn::strange(), BATTLE, 3);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Targets { three: false }), 5));
++    let (x, y) = played.button([240.0, 80.0]);
++    assert_eq!(played.touches(Some((x, y)), 10), Some((240.0, 80.0)));
++    played.touches(None, 200);
++    played.with(60, &[(Mark::KalosTargets, 6), (Mark::Horde, 1)]).sees(&Drawn::strange(), BATTLE, 3);
++    assert_eq!(played.one.shown, Shown::Six(Six::Targets { three: true }));
++    // the bag is over the battle at once, one with nothing known on it in a
++    // while, and next to nothing on it is nothing
++    played.with(60, &[(Mark::KalosBag, 4)]).sees(&Drawn::strange(), BATTLE, 1);
++    assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
++    played.with(3, &[]).sees(&Drawn::strange(), BATTLE, 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    played.with(40, &[]).sees(&Drawn::strange(), BATTLE, 10);
++    assert_eq!(played.one.view, View::Game);
++    played.sees(&Drawn::strange(), BATTLE, 10);
++    assert_eq!(played.one.view, View::Page(FIGHTING));
++    // the Holo Caster has one to pick from, and one that is played
++    played.with(40, &[]).sees(&Drawn::strange().area([0, 0, 320, 200], [90; 3]), &["DllHologramMail"], 60);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
++    played.with(40, &[(Mark::Holograms, 1)]).sees(&Drawn::strange(), &["DllHologramMail"], 8);
++    assert_eq!((played.one.whole.is_some(), played.one.over), (true, true));
++
++    // the DexNav's search is small beside the game, and goes with its dial if
++    // that was there all the time
++    let dial = |played: &mut Played, there: u8, times| {
++        played.with(60, &[(Mark::Search, there)]).sees(&Drawn::strange(), FIELD, times);
++        (played.one.view, played.one.over)
++    };
++    let (there, gone) = ((View::Page(TALKS), true), (View::Game, false));
++    let mut played = Played::new(SAPPHIRE);
++    assert_eq!([dial(&mut played, 1, 30), dial(&mut played, 0, 1)], [there, gone]);
++    // where it comes and goes, once it is gone for longer than before
++    let mut played = Played::new(SAPPHIRE);
++    assert_eq!([(1, 3), (0, 9), (1, 3), (0, 14), (0, 2)].map(|(on, times)| dial(&mut played, on, times)), [there, there, there, there, gone]);
++    // its moves, and all of them one picture while the other side picks
++    for (textures, shown) in [(60, Shown::Six(Six::Moves(More::Nothing))), (2, Shown::Nothing)] {
++        played.with(textures, &[(Mark::MovePanels, 4)]).sees(&Drawn::strange(), BATTLE, 60);
++        assert_eq!((played.one.view, played.one.shown), (View::Game, shown));
++    }
++    // its party has none that are known, and FIGHT may be under it yet
++    played.with(60, &[(Mark::Fight, 1)]).sees(&foot([0x224F44; 12]), BATTLE, 4);
++    assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
++    played.with(60, &[(Mark::Targets, 6)]).sees(&Drawn::strange(), BATTLE, 3);
++    assert_eq!(played.one.shown, Shown::Six(Six::Targets { three: true }));
++}
++
++/// all the older games' screens have.
++const SCREENS: [Six; 8] = [
++    Six::Commands,
++    Six::Moves(More::Nothing),
++    Six::Moves(More::Mega),
++    Six::Moves(More::Turns),
++    Six::Moves(More::Shift),
++    Six::Targets { three: false },
++    Six::Targets { three: true },
++    MENU,
++];
 +
 +/// the party has both screens on a phone unfolded, and upright where both are
 +/// as wide as one, and is by itself on one that is long, or small.
@@ -6010,10 +7327,23 @@ index 0000000..b22c024
 +fn the_older_games_buttons_are_on_the_display() {
 +    for (title, hoenn) in [(X, false), (SAPPHIRE, true)] {
 +        for (size, thumbs) in [([1502.0, 950.0], false), ([1502.0, 950.0], true), ([1864.0, 1408.0], true), ([950.0, 1502.0], true), ([950.0, 1502.0], false), ([2340.0, 1080.0], true), ([640.0, 480.0], false)] {
-+            for of in [Six::Commands, Six::Moves { mega: hoenn }, Six::Menu] {
++            for of in SCREENS {
 +                let mut played = Played::new(title);
 +                played.room = room(size, thumbs);
-+                played.sees(&six(of, hoenn, false), &["DllField"], 8);
++                let (marks, times): (&[Mark], u8) = match of {
++                    Six::Commands => (&[], 0),
++                    Six::Moves(More::Nothing) => (&[Mark::Moves], 1),
++                    Six::Moves(More::Mega) => (&[Mark::Moves, Mark::Mega], 1),
++                    Six::Moves(More::Turns) => (&[Mark::Moves, Mark::Turns], 1),
++                    Six::Moves(More::Shift) => (&[Mark::Moves, Mark::Shift], 1),
++                    Six::Targets { three } => (&[Mark::Targets, Mark::Horde][..1 + (three && !hoenn) as usize], if three { 6 } else { 4 }),
++                    Six::Menu { .. } => (&[Mark::SixMenu, Mark::KalosPokedex, Mark::KalosPokemon], 1),
++                };
++                if !marks.is_empty() {
++                    played.with(60, &marks.iter().map(|&mark| (mark, times)).collect::<Vec<_>>());
++                }
++                played.sees(&six(of, hoenn, false), if matches!(of, Six::Menu { .. }) { &["DllField"] } else { &["DllBattle"] }, 8);
++                assert_eq!(played.one.shown, Shown::Six(of));
 +                let hits = played.one.hits.clone();
 +                assert_eq!(hits.len(), six::drawn::wherever(of, hoenn).len());
 +                for (index, hit) in hits.iter().enumerate() {
@@ -6053,18 +7383,48 @@ index 0000000..b22c024
 +            let pixels: Vec<[u8; 4]> = small.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]).collect();
 +            // names of the older games' begin with theirs
 +            let mut one = One::of(if name.starts_with("x_") { X } else if name.starts_with("as_") { SAPPHIRE } else { ULTRA }).unwrap();
-+            let parts = match name.as_str() {
-+                "party_both" => Parts::of(["FieldRo", "Zukan"].into_iter()),
-+                _ => Parts::of(["FieldRo"].into_iter()),
++            // what is loaded, and what of it is known
++            let (loaded, marks): (&[&str], &[Mark]) = match name.as_str() {
++                "party_both" => (&["FieldRo", "Zukan"], &[]),
++                "party" => (&["FieldRo"], &[Mark::UltraParty, Mark::UltraPartyToo]),
++                "party_battle" => (&["Battle"], &[Mark::UltraParty, Mark::UltraPartyToo]),
++                "ride" => (&["FieldRo", "FieldMenu"], &[Mark::Ride, Mark::RideToo]),
++                "talk" => (&["FieldRo", "FieldMenu"], &[Mark::Rotom, Mark::RotomToo]),
++                "keys" => (&["StrInput"], &[Mark::Keyboard]),
++                "as_targets" | "as_targets3" => (&["DllBattle"], &[Mark::Targets]),
++                "x_targets" => (&["DllBattle"], &[Mark::KalosTargets]),
++                "as_turns" => (&["DllBattle"], &[Mark::MovePanels, Mark::Turns]),
++                "x_party_battle" | "as_party_battle" => (&["DllBattle"], &[Mark::KalosParty]),
++                "as_dial" => (&["DllField"], &[Mark::Search]),
++                "as_nav" | "as_nav_small" => (&["DllField"], &[]),
++                "options" => (&["Config"], &[]),
++                "box" => (&["Box"], &[]),
++                "as_bag" => (&["DllBag"], &[]),
++                _ => (&["FieldRo"], &[]),
 +            };
++            let parts = Parts::of(loaded.iter().copied());
++            let mut drawn = [zakuro_gpu::marks::Drawn::NOTHING; 2];
++            if !marks.is_empty() || loaded[0].starts_with("Dll") {
++                (drawn[1].picture, drawn[1].textures) = (1, 60);
++                marks.iter().for_each(|&mark| drawn[1].with[mark as usize] = if name.ends_with('3') { 6 } else { 4 });
++            }
 +            let (now, room) = (Instant::now(), room(size, thumbs));
 +            for step in 0..40 {
 +                let at = now + Duration::from_millis(33 * step);
-+                one.frame(at, parts, Some(Seen { of: 1, at, pixels: pixels.clone() }), &room);
++                one.frame(at, parts, Some(Seen { of: 1, at, pixels: pixels.clone(), drawn }), &room);
++                if step == 10 && name.ends_with("_small") || (10..12).contains(&step) && name.ends_with("_large") {
++                    one.turn_over(at);
++                }
 +            }
 +            println!("{name} {size:?} {thumbs}: {:?} {:?}", one.view, one.shown);
 +            let sheet = one.sheet.clone().unwrap_or(Sheet { of: 1, solid: 1.0, pieces: Vec::new() });
-+            let top = whole(if matches!(one.says, Says::Battle(_)) && !name.contains("field") { "top_battle" } else { "top_field" }, [1200, 720]);
++            let top = match name.as_str() {
++                "options" | "box" => format!("top_{name}"),
++                "as_bag" => "top_bag".into(),
++                _ if parts.battle || matches!(one.says, Says::Battle(_)) => "top_battle".into(),
++                _ => "top_field".into(),
++            };
++            let top = whole(&top, [1200, 720]);
 +            let drawn = zakuro_gpu::tried(size.map(|side| side as i32), ([1200, 720], &top), room.top, ([960, 720], &whole(&name, [960, 720])), &sheet).unwrap();
 +            let mut file = format!("P6\n{} {}\n255\n", size[0], size[1]).into_bytes();
 +            file.extend(drawn.iter().flat_map(|pixel| &pixel[..3]));
@@ -6087,10 +7447,10 @@ index 0000000..b22c024
 +}
 diff --git a/frontend/src/pictures.rs b/frontend/src/pictures.rs
 new file mode 100644
-index 0000000..d3d71d9
+index 0000000..7913c23
 --- /dev/null
 +++ b/frontend/src/pictures.rs
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,60 @@
 +//! both screens as a game has them in one picture, for the player to keep, or
 +//! to show somebody what isn't right on them.
 +
@@ -6113,6 +7473,12 @@ index 0000000..d3d71d9
 +    // the fourth of a screen's says nothing
 +    picture.iter_mut().skip(3).step_by(4).for_each(|solid| *solid = 255);
 +    (picture, wide, tall)
++}
++
++/// the textures a screen was drawn with, for the note: how big each is and its
++/// hash.
++pub fn textures(all: &[zakuro_gpu::marks::Texture]) -> String {
++    all.iter().map(|(hash, [width, height])| format!(" {width}x{height}:{hash:016x}")).collect()
 +}
 +
 +/// writes it into a folder, after the ones of that name there are, with a
@@ -6141,6 +7507,7 @@ index 0000000..d3d71d9
 +        let at = |x: usize, y: usize| picture.texels[(y * 400 + x) * 4..][..4].to_vec();
 +        assert_eq!([at(0, 0), at(399, 239), at(39, 240), at(40, 240), at(359, 479), at(360, 479)], [[200, 0, 0, 255], [200, 0, 0, 255], [0, 0, 0, 255], [0, 90, 0, 255], [0, 90, 0, 255], [0, 0, 0, 255]]);
 +        assert!(std::fs::read(&first).unwrap().windows(6).any(|part| part == b"a note"));
++        assert_eq!(textures(&[(0xEE04, [32, 16]), (7, [8, 8])]), " 32x16:000000000000ee04 8x8:0000000000000007");
 +        std::fs::remove_dir_all(&folder).unwrap();
 +    }
 +}

@@ -61,7 +61,7 @@ In the Java, by `patches/`:
 | `files/pocket/` in the app's storage | The profiles, the settings, the games' code, the queue, `aes_keys.txt` if the player gave one |
 | `files/pocket/home/` | The folder the engine calls its own: `games/`, `roms/` and links to the ones below |
 | `Marquee/3DS/` on the shared storage | `saves/`, `mods/`, `cheats/`, `textures/`, `amiibo/`, `filters/`: they stay when Marquee is uninstalled |
-| `Pictures/Marquee/` on the shared storage | What **Save both screens** in a Pokémon game's menu makes: a picture of both screens as the game has them, with a note in the file of what the engine took them for |
+| `Pictures/Marquee/` on the shared storage | What **Save both screens** in a Pokémon game's menu makes: a picture of both screens as the game has them, with a note in the file of what the engine took them for and which textures they have |
 | `Marquee/Logs/3ds-build.log` | The last build's log |
 
 A build translates the game's code to the phone's own, without a compiler since 0.7.5: seconds for most games, and then the game's file is
@@ -85,30 +85,43 @@ the first start after an update from before it sets that once.
 | The moves, Mega Evolution, Z-Power, Z-moves, targets, a move's details | The game's own buttons cut out along their edges, at the same place |
 | Yes and no, or two other answers | Two bars over the message box, only as wide as what is written on them |
 | The X menu | Its six buttons at the right over the game, with L and R for its other page |
-| The party, the bag, the boxes and whatever else fills it | The page, as big as it goes. With the top screen beside it or over it where that has as much to say (a summary, the Pokédex, the passport), or where the display is big enough for both |
+| A page: the bag, a summary, the Pokédex, the map, the passport and whatever else fills it | The page with the top screen beside it or over it. One that is fine without (the party) by itself, as big as it goes, unless the display is big enough for both |
+| The PC's boxes, the options | The page, and of the top screen what it says about what is picked, at the side or at the foot, where that leaves the page bigger |
+| The party, the bag and the move to forget in a battle, the keyboard, the Ride Pager, Quick Link | A card at the right over the game, which is seen beside it |
+| What Rotom has to say, the Roto Loto, Festival Plaza's menu | A small card under the corner's mark, while the game goes on beside it. A touch on the mark makes it larger, and another sends it away until it is wanted again |
 | A question of the game's own, as before it saves | A card over the game, which is darker behind it |
-| The Rotom Pokédex and its map while walking about | Nothing |
-| Festival Plaza, and what isn't known | The small screen of "One screen" below |
+| The Rotom Pokédex and its map while walking about, a battle while a turn goes on | Nothing |
+| What isn't known | The small screen of "One screen" below |
 
-X, Y, Omega Ruby and Alpha Sapphire have less of it (`one/six.rs`): FIGHT, BAG, RUN and POKéMON, the moves, Mega Evolution (Omega
-Ruby and Alpha Sapphire) and the X menu are the game's own buttons cut out along their edges, with the game's own cursor around
-what it is on, and the pages are pages. What else their touch screen has, which is the field's and what a battle shows during a
-turn, goes to the small screen of "One screen" below, and doesn't come up any more once it was there for nothing twice.
+X, Y, Omega Ruby and Alpha Sapphire have the same (`one/six.rs`): FIGHT, BAG, RUN and POKéMON, the moves with Mega Evolution, the
+arrows of a Rotation Battle and SHIFT of a Triple one, the targets, two or three in a row, and the X menu, be there four buttons of
+it yet or six, are the game's own buttons cut out along their edges, with the game's own cursor around what it is on. The bar the top
+screen has under the X menu is cropped off. Nothing is there of the PlayNav or the PSS while walking about, but for the DexNav while a
+Pokémon is searched for, in a small card. A photo spot's camera has both screens.
 
-In the later four, what the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and one that is down
-while a menu changes touches nothing in the next. The corner at the top right, marked while the touch controls are up, calls the
-whole touch screen while walking, and turns a page from by itself to beside the top screen and back; so does the right stick, the
-touch cursor. The touch controls that lie under a menu are gone while it is there. Upright, a menu is under the picture.
+In the later four, what the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and
+one that is down while a menu changes touches nothing in the next. The corner at the top right, marked while the touch controls are
+up, calls the touch screen while walking (small in the later four, then larger, then gone), and turns a page from by itself to beside
+the top screen and back; so does the right stick, the touch cursor. In a battle it does the same while there is nothing to pick, and
+is marked once that takes longer than a turn. The touch controls that lie under a menu are gone while it is there. Upright, a menu is
+under the picture.
 
-What is on the touch screen is told by its picture (`frontend/src/one/alola.rs` in the patch), which is read back as small as the
-console has it, thirty to seventy times a second, and by which of the game's program parts are loaded, whose names are the same in
-every language and version: `Battle`, `Status`, `Zukan`, `Box` and so on (`PAGES` in `one/mod.rs`), with `Dll` before them in the
-older four. The colors it goes by were measured by others, FullDex's and Ropeaway's contributors, on the English games. A page the
-parts name is known without any. What isn't known for a while goes to the small screen, so no game stops for it.
+What is on the touch screen is told by three things, each of which others found in the games themselves:
+
+- **The textures the game draws with** (`engine/gpu/src/marks.rs`, `one/marks.rs`). A menu has one that nothing else has, in every
+  language. The hashes, and what each is of, are FullDex's, whose emulator tells menus so in its next version (`emu3ds`).
+- **Which of the game's program parts are loaded**, whose names are the same in every language and version: `Battle`, `Status`,
+  `Zukan`, `Box` and so on (`PAGES` in `one/mod.rs`), with `Dll` before them in the older four.
+- **Its picture**, read back as small as the console has it, thirty to seventy times a second (`one/alola.rs`, `one/six.rs`): which
+  buttons a menu has, and what the cursor is on. The places and colors are FullDex's and Ropeaway's contributors', measured on the
+  English games.
+
+What isn't known for a while goes to the small screen, so no game stops for it.
 
 None of the games were at hand here: `one/tests.rs` has pictures drawn by hand for every one of these screens, and on every size of
 display each button is where a finger on it touches the right place. What a player finds isn't right is best shown by **Save both
-screens** in the game's menu.
+screens** in the game's menu: the picture's comment has what the engine took them for, and the size and the hash of every texture
+they were drawn with, which is what a screen that isn't known yet is added by.
 
 ## One screen
 
