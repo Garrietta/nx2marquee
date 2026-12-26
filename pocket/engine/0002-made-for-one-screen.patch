@@ -11,7 +11,8 @@ not "Always"; and one_size, how big the buttons are, in percent. The menu also s
 them, for a screen that isn't right.
 
   engine/gpu    pieces.rs: pictures of the bottom screen kept as the game draws them and read back small, and pieces of them drawn over
-                the top one.
+                the top one. and none of its pictures is skipped for being as the last one was while something new is awaited on it,
+                which is in a battle and after a button, so that a menu is there with the picture the game has it on first.
   frontend      one/: what is on the bottom screen (alola.rs, see.rs), what it is cut out by (shapes.rs, outline.rs), what goes where
                 (battle.rs, menu.rs, draw.rs), all of that for the four games before (six.rs), and what is there when (mod.rs), with
                 tests on pictures drawn by hand; pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
@@ -25,6 +26,23 @@ parts are from usum-onescreen's notes (github.com/tylergraydev/usum-onescreen, G
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 before it, and under the GPL-3.0. By nx2marquee,
 2026-12-26.
 
+diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
+index b46168c..6eb35a1 100644
+--- a/engine/core/src/lib.rs
++++ b/engine/core/src/lib.rs
+@@ -1234,6 +1234,12 @@ impl System {
+         self.gpu_work(&[], move |gpu, _, _| gpu.bottom_full_rate = full);
+     }
+ 
++    /// the bottom screen is drawn with every picture whether it changes or
++    /// not, for something new on it to be there at once.
++    pub fn set_bottom_awaited(&mut self, awaited: bool) {
++        self.gpu_work(&[], move |gpu, _, _| gpu.bottom_awaited = awaited);
++    }
++
+     pub fn set_skip_bottom(&mut self, skip: bool) {
+         self.gpu_work(&[], move |gpu, _, _| gpu.skip_bottom = skip);
+     }
 diff --git a/engine/gpu/Cargo.toml b/engine/gpu/Cargo.toml
 index 1229ef8..4cb496e 100644
 --- a/engine/gpu/Cargo.toml
@@ -39,7 +57,7 @@ index 1229ef8..4cb496e 100644
  [dependencies]
  zakuro-common.workspace = true
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 0c689ce..66e3631 100644
+index 0c689ce..72d4d1b 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -126,8 +126,10 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
@@ -54,6 +72,57 @@ index 0c689ce..66e3631 100644
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
+@@ -543,6 +545,9 @@ pub struct Gpu {
+     /// the bottom screen drawn with every picture while it changes, not
+     /// every other one.
+     pub bottom_full_rate: bool,
++    /// something new is to be seen on the bottom screen as soon as it is
++    /// there: none of its pictures is skipped for being as the last one was.
++    pub bottom_awaited: bool,
+     /// whether fast mode may skip the bottom screen's pictures at all.
+     pub skip_bottom: bool,
+     /// fast mode leaves out the right eye's pictures: top ones drawn into the
+@@ -661,6 +666,7 @@ impl Gpu {
+             misfires: 0,
+             bottom_redraws: 0,
+             bottom_full_rate: false,
++            bottom_awaited: false,
+             #[cfg(feature = "gles")]
+             panel: None,
+             skip_bottom: true,
+@@ -2160,7 +2166,7 @@ impl Gpu {
+         }
+         let first = std::mem::replace(&mut self.bottom_first, self.picture_hash) == self.picture_hash;
+         if first && self.bottom_hashes[0] == self.bottom_hashes[1] {
+-            self.bottom_skipped < 5
++            self.bottom_skipped < if self.bottom_awaited { 0 } else { 5 }
+         } else {
+             let behind = self.transfers.saturating_sub(self.skipped_at) < 90;
+             // on a panel of its own, as the RG DS's, every change shows
+@@ -2881,6 +2887,23 @@ mod tests {
+         assert_eq!(gpu.on_screen(&memory, below, 0x100), Some((1, below)), "given once, shown all along");
+     }
+ 
++    /// a bottom screen that stands still is drawn with one picture in six, or
++    /// with every one where something new is awaited on it.
++    #[test]
++    fn a_still_bottom_screen_is_drawn_while_it_is_awaited() {
++        let mut gpu = Gpu::new();
++        gpu.bottom_shown = Some(0x10000);
++        (gpu.bottom_first, gpu.bottom_hashes) = (gpu.picture_hash, [gpu.picture_hash; 2]);
++        let mut skips = |gpu: &mut Gpu| (0..7).filter(|&skipped| {
++            gpu.bottom_skipped = skipped;
++            gpu.skips_bottom()
++        }).count();
++        // not at all where the environment turned fast mode off
++        assert_eq!(skips(&mut gpu), if fast() { 5 } else { 0 });
++        gpu.bottom_awaited = true;
++        assert_eq!(skips(&mut gpu), 0);
++    }
++
+     /// Paper Mario works on its top picture in the bottom screen's buffers:
+     /// the one shown is drawn anew after it, the other is not shown.
+     #[test]
 diff --git a/engine/gpu/src/pack.rs b/engine/gpu/src/pack.rs
 index a39f13d..4586edb 100644
 --- a/engine/gpu/src/pack.rs
@@ -1170,7 +1239,7 @@ index bd3f24f..c8f656d 100644
      fn custom_screens_swap_spots() {
          let r36s = (640, 480);
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 171c4f3..aa4c0d9 100644
+index 171c4f3..b1df1f7 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -40,7 +40,9 @@ mod layout;
@@ -1211,7 +1280,7 @@ index 171c4f3..aa4c0d9 100644
      let mut probe = probing.then(|| probe::Probe::new(title_id, args.get(1).and_then(|frames| frames.parse().ok()).unwrap_or(3600)));
      let looks = std::env::var_os("ZAKURO_PROBE_LOOKS").is_some();
      if probe.is_none() && !building && !app {
-@@ -582,6 +587,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -582,6 +587,12 @@ pub fn run(mut args: Vec<String>) {
      let mut cursor_moved: Option<Instant> = None;
      // Overlay's small screen where it comes and goes
      let mut rest = rest::Rest::default();
@@ -1220,10 +1289,11 @@ index 171c4f3..aa4c0d9 100644
 +    // buttons are over the top one then, and one after the other told by it
 +    let mut one = one::One::of(title_id);
 +    let mut whole_rate = full_rate;
++    let mut awaited = false;
      let mut held = HashSet::new();
      let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
      let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
-@@ -740,7 +750,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -740,7 +751,7 @@ pub fn run(mut args: Vec<String>) {
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens. there are
          // none over a keyboard, whose own keys the fingers press
@@ -1232,7 +1302,7 @@ index 171c4f3..aa4c0d9 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -778,8 +788,41 @@ pub fn run(mut args: Vec<String>) {
+@@ -778,8 +789,45 @@ pub fn run(mut args: Vec<String>) {
          // there, the finger touching nothing the first time. it is there
          // under the menu, which has its settings, and under a keyboard
          let goes = layout::comes_and_goes(&settings);
@@ -1263,6 +1333,10 @@ index 171c4f3..aa4c0d9 100644
 +        if std::mem::replace(&mut whole_rate, full_rate || as_one) != whole_rate {
 +            system.set_bottom_full_rate(whole_rate);
 +        }
++        let awaits = layout::one_screen(&settings) && one.as_ref().is_some_and(|one| one.awaits(began));
++        if std::mem::replace(&mut awaited, awaits) != awaits {
++            system.set_bottom_awaited(awaits);
++        }
 +        let on_one = one.as_mut().filter(|_| as_one && !menu.open).and_then(|one| one.finger(began, screen_touch));
 +        let goes = goes && !as_one;
          zakuro_gpu::glimpse_bottom(goes && settings.screens.small_shows == Shows::Changes);
@@ -1275,7 +1349,7 @@ index 171c4f3..aa4c0d9 100644
              let small = layout::shown(&settings)[1];
              let on_it = screen_touch.is_some_and(|at| layout::within(small, at).is_some());
              let screen_touch = rest.finger(screen_touch, on_it);
-@@ -918,7 +961,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -918,7 +966,8 @@ pub fn run(mut args: Vec<String>) {
                  }
                  Action::Changed => {
                      filters::apply(&settings.screens.filter);
@@ -1285,7 +1359,7 @@ index 171c4f3..aa4c0d9 100644
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
-@@ -984,6 +1028,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -984,6 +1033,23 @@ pub fn run(mut args: Vec<String>) {
                      });
                      menu_drawn = false;
                  }
@@ -1309,7 +1383,7 @@ index 171c4f3..aa4c0d9 100644
                  Action::EditControls => {
                      settings::save(&settings_path, &settings);
                      (overlay, status) = (None, None);
-@@ -1278,6 +1339,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1278,6 +1344,9 @@ pub fn run(mut args: Vec<String>) {
              cursor = (across * 320.0, down * 240.0);
              touching = true;
          }
@@ -1319,10 +1393,13 @@ index 171c4f3..aa4c0d9 100644
          let input = if menu.open {
              InputState::default()
          } else if probe.is_some() && script.is_empty() {
-@@ -1291,6 +1355,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1291,6 +1360,13 @@ pub fn run(mut args: Vec<String>) {
          if goes {
              rest.plays(began, input.buttons, (input.circle_x, input.circle_y), input.touch.is_some() || cursor != was);
          }
++        if let Some(one) = one.as_mut() {
++            one.holds(began, input.buttons, input.touch.is_some());
++        }
 +        if let Some(one) = one.as_mut().filter(|_| as_one) {
 +            let went = if on_one.is_none() { (cursor.0 - was.0).hypot(cursor.1 - was.1) } else { 0.0 };
 +            one.plays(began, went, input.touch.is_some(), input.circle_x.hypot(input.circle_y) > 0.5);
@@ -1330,7 +1407,7 @@ index 171c4f3..aa4c0d9 100644
          console += 1.0 / vblank_rate;
          system.set_input(input);
          input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
-@@ -1465,9 +1533,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1465,9 +1541,9 @@ pub fn run(mut args: Vec<String>) {
                  let cursor_shown = match settings.cursor {
                      Cursor::Shown => true,
                      Cursor::Hidden => false,
@@ -3024,10 +3101,10 @@ index 0000000..fe0ca0a
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..a5deaf2
+index 0000000..b7950cc
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,898 @@
+@@ -0,0 +1,927 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -3064,6 +3141,7 @@ index 0000000..a5deaf2
 +use see::{Shot, Small};
 +use shapes::{Label, Shapes};
 +use six::Six;
++use zakuro_core::services::hid::PadState;
 +use zakuro_gpu::{Look, Piece, Seen, Sheet};
 +
 +/// the games it knows, by what their screens look like.
@@ -3270,6 +3348,9 @@ index 0000000..a5deaf2
 +const FAR: f32 = 24.0;
 +const STAYS: Duration = Duration::from_secs(3);
 +
++/// how long after the player did something what that does is awaited.
++const AWAITS: Duration = Duration::from_millis(1500);
++
 +/// how long there is between two pictures at least while something of them is
 +/// there, and while nothing is.
 +const OFTEN: Duration = Duration::from_millis(14);
@@ -3447,6 +3528,12 @@ index 0000000..a5deaf2
 +    /// cursor, which it goes again without, and how far that went lately.
 +    called: Option<(Instant, bool)>,
 +    went: f32,
++    /// what they hold down and whether they touch the screen, and when that
++    /// was something else last.
++    held: (PadState, bool),
++    did: Option<Instant>,
++    /// whether a battle is on.
++    battle: bool,
 +    /// the pages the player wants the other way, by themselves or not.
 +    turned: [bool; NAMELESS + 1],
 +    /// what is drawn and since when, whether it followed a menu, and how many
@@ -3503,6 +3590,9 @@ index 0000000..a5deaf2
 +            view: View::Game,
 +            called: None,
 +            went: 0.0,
++            held: (PadState::empty(), false),
++            did: None,
++            battle: false,
 +            turned: [false; NAMELESS + 1],
 +            shown: Shown::Nothing,
 +            came: now,
@@ -3534,6 +3624,7 @@ index 0000000..a5deaf2
 +            (self.shown, self.sheet, self.going) = (Shown::Nothing, None, None);
 +            (self.stage, self.whole) = (None, None);
 +            (self.finger, self.tail) = (None, None);
++            (self.did, self.battle) = (None, false);
 +            self.hits.clear();
 +            self.covers.clear();
 +        }
@@ -3547,7 +3638,7 @@ index 0000000..a5deaf2
 +    /// there is a new one. false where it isn't known what is on that, and the
 +    /// screens go as in other games.
 +    pub fn frame(&mut self, now: Instant, parts: Parts, seen: Option<Seen>, room: &Room) -> bool {
-+        self.on = true;
++        (self.on, self.battle) = (true, parts.battle);
 +        self.mark = room.mark;
 +        if let Some((of, shot)) = seen.and_then(|seen| Some((seen.of, Shot::new(seen.pixels)?))) {
 +            self.look(now, parts, &shot);
@@ -3565,7 +3656,7 @@ index 0000000..a5deaf2
 +            self.view = View::Game;
 +        }
 +        self.show(now, room);
-+        let idle = self.shown == Shown::Nothing && self.going.is_none() && self.view != View::Corner;
++        let idle = self.shown == Shown::Nothing && self.going.is_none() && self.view != View::Corner && !self.awaits(now);
 +        zakuro_gpu::see_bottom(Some(if idle { SELDOM } else { OFTEN }));
 +        self.view != View::Corner
 +    }
@@ -3909,6 +4000,21 @@ index 0000000..a5deaf2
 +            Some(_) if walks && self.says == Says::Rotom => self.called = None,
 +            _ => {}
 +        }
++    }
++
++    /// what the player holds down in a frame, and whether they touch the
++    /// bottom screen.
++    pub fn holds(&mut self, now: Instant, buttons: PadState, touches: bool) {
++        if std::mem::replace(&mut self.held, (buttons, touches)) != (buttons, touches) {
++            self.did = Some(now);
++        }
++    }
++
++    /// whether something new may be on the bottom screen any moment, and is to
++    /// be seen as soon as it is: in a battle, whose turns end by themselves,
++    /// and after the player did something.
++    pub fn awaits(&self, now: Instant) -> bool {
++        self.battle || self.did.is_some_and(|did| now.saturating_duration_since(did) < AWAITS)
 +    }
 +
 +    /// what is told and shown, for a picture of the screens.
@@ -5178,10 +5284,10 @@ index 0000000..7bc9422
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..ad295d0
+index 0000000..53c0fc9
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,747 @@
+@@ -0,0 +1,768 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -5560,6 +5666,27 @@ index 0000000..ad295d0
 +    // the arena with something over it is none
 +    played.sees(&Drawn::new().points(drawn::LIT), BATTLE, 2).sees(&Drawn::of([60, 90, 200]).points(&drawn::LIT[..5]), BATTLE, 60);
 +    assert_ne!(played.one.view, View::Page(NAMELESS));
++}
++
++/// the bottom screen is drawn with every picture where something new may be
++/// on it any moment.
++#[test]
++fn what_a_button_does_is_awaited() {
++    let mut played = Played::new(ULTRA);
++    played.sees(&rotom(), FIELD, 5);
++    let from = played.now;
++    let after = |seconds| from + Duration::from_secs(seconds);
++    assert!(!played.one.awaits(from));
++    played.one.holds(from, PadState::B, false);
++    assert!(played.one.awaits(after(1)));
++    // held down, as to run, it does nothing new
++    played.one.holds(after(2), PadState::B, false);
++    assert!(!played.one.awaits(after(2)));
++    played.one.holds(after(3), PadState::B, true);
++    assert!(played.one.awaits(after(4)) && !played.one.awaits(after(5)));
++    // a battle's turns end by themselves
++    played.sees(&rotom(), BATTLE, 5);
++    assert!(played.one.awaits(after(9)));
 +}
 +
 +#[test]
