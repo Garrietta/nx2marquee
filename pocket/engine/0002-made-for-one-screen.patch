@@ -11,6 +11,8 @@ Under [screens] in the settings, and in such a game's menu: one_screen, on by de
 not "Always"; and one_size, how big the buttons are, in percent. The menu also saves a picture of both screens, with what was told by
 them and every texture they have, for a screen that isn't right.
 
+And for a phone that folds: the menu and a keyboard are as they should be again at once where the window is another, or there again.
+
   engine/gpu    pieces.rs: pictures of the bottom screen kept as the game draws them and read back small, and pieces of them and of
                 the top one drawn over that. marks.rs: which textures either is drawn with, by their hash, each picture's going with
                 it. and none of the bottom one's is skipped for being as the last one was while something new is awaited on it, which
@@ -1629,7 +1631,7 @@ index bd3f24f..c8f656d 100644
      fn custom_screens_swap_spots() {
          let r36s = (640, 480);
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 171c4f3..badaff7 100644
+index 171c4f3..376bfec 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -40,7 +40,9 @@ mod layout;
@@ -1670,7 +1672,16 @@ index 171c4f3..badaff7 100644
      let mut probe = probing.then(|| probe::Probe::new(title_id, args.get(1).and_then(|frames| frames.parse().ok()).unwrap_or(3600)));
      let looks = std::env::var_os("ZAKURO_PROBE_LOOKS").is_some();
      if probe.is_none() && !building && !app {
-@@ -582,6 +587,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -552,6 +557,8 @@ pub fn run(mut args: Vec<String>) {
+     filters::apply(&settings.screens.filter);
+     // whether the menu went up, and with which of the touch controls' overlays
+     let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
++    // when the menu or a keyboard went up last, and on a layout how big
++    let mut went_up = (Instant::now(), (0, 0));
+     // the software keyboard a title or the menu has open, whether it went
+     // up, and what for
+     let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
+@@ -582,6 +589,12 @@ pub fn run(mut args: Vec<String>) {
      let mut cursor_moved: Option<Instant> = None;
      // Overlay's small screen where it comes and goes
      let mut rest = rest::Rest::default();
@@ -1683,7 +1694,7 @@ index 171c4f3..badaff7 100644
      let mut held = HashSet::new();
      let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
      let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
-@@ -740,7 +751,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -740,7 +753,7 @@ pub fn run(mut args: Vec<String>) {
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens. there are
          // none over a keyboard, whose own keys the fingers press
@@ -1692,7 +1703,7 @@ index 171c4f3..badaff7 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -778,8 +789,45 @@ pub fn run(mut args: Vec<String>) {
+@@ -778,8 +791,45 @@ pub fn run(mut args: Vec<String>) {
          // there, the finger touching nothing the first time. it is there
          // under the menu, which has its settings, and under a keyboard
          let goes = layout::comes_and_goes(&settings);
@@ -1739,7 +1750,27 @@ index 171c4f3..badaff7 100644
              let small = layout::shown(&settings)[1];
              let on_it = screen_touch.is_some_and(|at| layout::within(small, at).is_some());
              let screen_touch = rest.finger(screen_touch, on_it);
-@@ -918,7 +966,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,6 +892,10 @@ pub fn run(mut args: Vec<String>) {
+             }
+             held = keys.clone();
+             if let Some(open) = &typing {
++                let again = stale(went_up);
++                if again || !typing_drawn {
++                    went_up = (Instant::now(), zakuro_gpu::layout_size());
++                }
+                 if !typing_drawn {
+                     let mut canvas = Canvas::new(&font, PANEL);
+                     open.draw(&mut canvas);
+@@ -850,7 +904,7 @@ pub fn run(mut args: Vec<String>) {
+                     overlay = Some(Arc::new(drawn));
+                     system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
+                     typing_drawn = true;
+-                } else if zakuro_gpu::clipboard() {
++                } else if again || zakuro_gpu::clipboard() {
+                     // a desktop window's events, the keys typed among them,
+                     // come as it goes up
+                     system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
+@@ -918,7 +972,8 @@ pub fn run(mut args: Vec<String>) {
                  }
                  Action::Changed => {
                      filters::apply(&settings.screens.filter);
@@ -1749,7 +1780,7 @@ index 171c4f3..badaff7 100644
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
-@@ -984,6 +1033,25 @@ pub fn run(mut args: Vec<String>) {
+@@ -984,6 +1039,25 @@ pub fn run(mut args: Vec<String>) {
                      });
                      menu_drawn = false;
                  }
@@ -1775,7 +1806,17 @@ index 171c4f3..badaff7 100644
                  Action::EditControls => {
                      settings::save(&settings_path, &settings);
                      (overlay, status) = (None, None);
-@@ -1278,6 +1346,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1072,7 +1146,8 @@ pub fn run(mut args: Vec<String>) {
+                     menu_drawn = false;
+                 }
+                 let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
+-                if !menu_drawn || drawn_controls != menu_controls {
++                if !menu_drawn || drawn_controls != menu_controls || stale(went_up) {
++                    went_up = (Instant::now(), zakuro_gpu::layout_size());
+                     if !menu_drawn {
+                         let mut canvas = Canvas::new(&font, PANEL);
+                         menu::set_wireless(zakuro_core::services::uds::activity(&system), zakuro_core::services::uds::found(&system), zakuro_core::services::uds::room(&system), zakuro_core::services::uds::room_status(&system), &settings);
+@@ -1278,6 +1353,9 @@ pub fn run(mut args: Vec<String>) {
              cursor = (across * 320.0, down * 240.0);
              touching = true;
          }
@@ -1785,7 +1826,7 @@ index 171c4f3..badaff7 100644
          let input = if menu.open {
              InputState::default()
          } else if probe.is_some() && script.is_empty() {
-@@ -1291,6 +1362,13 @@ pub fn run(mut args: Vec<String>) {
+@@ -1291,6 +1369,13 @@ pub fn run(mut args: Vec<String>) {
          if goes {
              rest.plays(began, input.buttons, (input.circle_x, input.circle_y), input.touch.is_some() || cursor != was);
          }
@@ -1799,7 +1840,7 @@ index 171c4f3..badaff7 100644
          console += 1.0 / vblank_rate;
          system.set_input(input);
          input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
-@@ -1465,9 +1543,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1465,9 +1550,9 @@ pub fn run(mut args: Vec<String>) {
                  let cursor_shown = match settings.cursor {
                      Cursor::Shown => true,
                      Cursor::Hidden => false,
@@ -1811,6 +1852,20 @@ index 171c4f3..badaff7 100644
                  let timing = interpolating.then(|| zakuro_gpu::Timing { at: frame_number as f64 + at, step: if per_frame > 1.0 { 1.0 / per_frame } else if filling { 1.0 } else { every as f64 } });
                  let shown_over = if menu.open && menu_shown.is_some() { &menu_shown } else { &overlay };
                  system.present_panel(areas, pointer, overlays(shown_over, &controls_overlay), settings.smooth, timing, skipped_one);
+@@ -1763,6 +1848,13 @@ pub static PICK_DRIVER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock:
+ pub static WIRELESS: std::sync::OnceLock<fn(bool)> = std::sync::OnceLock::new();
+ pub use menu::{driver_picked, Picked};
+ 
++/// whether what went up then, on a layout that big, is to go up again though
++/// nothing of it changed: the window may be another one since, and nothing in
++/// that yet, or as big as a phone is unfolded.
++fn stale((when, size): (Instant, (u32, u32))) -> bool {
++    when.elapsed() >= Duration::from_millis(250) || size != zakuro_gpu::layout_size()
++}
++
+ /// a finger in the keyboard's pixels, over the bottom screen.
+ fn on_keyboard(settings: &Settings, second_touch: Option<(f32, f32)>, fingers: &[(i32, f32, f32)]) -> Option<(f32, f32)> {
+     match (second_touch, layout::typing(settings)[1]) {
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
 index b1b9d5f..6e4e69e 100644
 --- a/frontend/src/menu.rs
@@ -3890,10 +3945,10 @@ index 0000000..c126b4b
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..2f381ce
+index 0000000..169bb05
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1177 @@
+@@ -0,0 +1,1178 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -3960,8 +4015,9 @@ index 0000000..2f381ce
 +fn game(title: u64) -> Option<Game> {
 +    match title {
 +        0x0004_0000_0016_4800 | 0x0004_0000_0017_5E00 => Some(Game::Sun),
-+        // and Prismatic Moon, which is made of Ultra Moon
-+        0x0004_0000_001B_5000 | 0x0004_0000_001B_5100 | 0x0004_0000_0FF5_B100 => Some(Game::Ultra),
++        // and Prismatic Moon, which is made of Ultra Moon, and Photonic Sun
++        // if its own follows from Ultra Sun's as those of the other hacks do
++        0x0004_0000_001B_5000 | 0x0004_0000_001B_5100 | 0x0004_0000_0FF5_B000 | 0x0004_0000_0FF5_B100 => Some(Game::Ultra),
 +        // and X and Y Legacy
 +        0x0004_0000_0005_5D00 | 0x0004_0000_0005_5E00 | 0x0004_0000_0E4C_3100 | 0x0004_0000_0E4C_3200 => Some(Game::Kalos),
 +        // and Rising Ruby and Sinking Sapphire

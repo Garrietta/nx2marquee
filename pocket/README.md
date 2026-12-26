@@ -38,7 +38,8 @@ In the engine's source, by `engine/`:
 - `0001-the-small-screen-comes-and-goes`: with one big screen, the other can be there only while something new is on it ("One screen"
   below). The engine's own ways are all still there, and are its defaults. No touch controls lie over a keyboard any more.
 - `0002-made-for-one-screen`: some games are played as if they had been made for one screen ("Made for one screen" below). Code of
-  FullDex's and Ropeaway's is in it, so it is under the GPL-3.0, and the engine as Marquee builds it is too.
+  FullDex's and Ropeaway's is in it, so it is under the GPL-3.0, and the engine as Marquee builds it is too. It also puts a game's
+  menu and a keyboard up again when the phone is folded, unfolded or turned while one is open: the engine left them stretched.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 

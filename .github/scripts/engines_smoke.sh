@@ -78,7 +78,10 @@ sleep 35; shot e8-game
 pad() { adb shell input gamepad keyevent "$1"; }
 pad BUTTON_L2; sleep 4; shot e9-controller-swapped; pad BUTTON_L2; sleep 3; shot e10-controller
 # its menu, by both ways the game's page names
-adb shell input gamepad keycombination BUTTON_THUMBL BUTTON_R2; sleep 3; shot e10b-menu; adb shell input keyevent BACK; sleep 3
+adb shell input gamepad keycombination BUTTON_THUMBL BUTTON_R2; sleep 3; shot e10b-menu
+# which is as it should be on a phone that is unfolded or turned while it is open
+adb shell wm size 1864x1408; sleep 5; shot e10d-menu-unfolded; adb shell wm size 950x1502; sleep 5; shot e10e-menu-upright
+adb shell wm size 1502x950; sleep 5; adb shell input keyevent BACK; sleep 3
 adb shell input keyevent BACK; sleep 3; shot e10c-menu-back; adb shell input keyevent BACK; sleep 3
 # by touch: ZL does; "New game" is a button on the small screen (pocket/README.md has where things are)
 finger 102 71; sleep 4; shot e11-touch-swapped; finger 102 71; sleep 3
@@ -87,6 +90,7 @@ adb shell wm size 950x1502; sleep 10; shot e13-upright
 # it goes again; the first finger in its corner only brings it back, and the next one is the game's
 adb shell wm size 1502x950; sleep 42; shot e13b-gone
 finger 1290 141; sleep 2; shot e13c-called; finger 1290 141; sleep 8; shot e14-touch-small-screen
+adb shell wm size 1864x1408; sleep 5; shot e14b-keyboard-unfolded; adb shell wm size 1502x950; sleep 5
 echo "-- the save it goes on from: $(adb shell "cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"; adb shell "ls -la /sdcard/Marquee/3DS/saves/$id /sdcard/Marquee/3DS/saves/$id/user/savedata")"
 echo "-- processes:"; adb shell ps -A | grep -i marquee
 echo "-- game log:"; adb shell "tail -60 /sdcard/Marquee/3DS/saves/*/log.txt" | cut -c1-240
