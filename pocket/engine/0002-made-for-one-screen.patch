@@ -3101,10 +3101,10 @@ index 0000000..fe0ca0a
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..b7950cc
+index 0000000..f88db88
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,927 @@
+@@ -0,0 +1,938 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -3348,8 +3348,9 @@ index 0000000..b7950cc
 +const FAR: f32 = 24.0;
 +const STAYS: Duration = Duration::from_secs(3);
 +
-+/// how long after the player did something what that does is awaited.
-+const AWAITS: Duration = Duration::from_millis(1500);
++/// how long after the player did something what that does is awaited, as what
++/// is asked after a text that is written out.
++const AWAITS: Duration = Duration::from_secs(3);
 +
 +/// how long there is between two pictures at least while something of them is
 +/// there, and while nothing is.
@@ -3664,23 +3665,33 @@ index 0000000..b7950cc
 +    /// takes in what a picture says.
 +    fn look(&mut self, now: Instant, parts: Parts, shot: &Shot) {
 +        let small = shot.small();
-+        let mut says = read(shot, &small, self.game);
-+        // the arrow goes to and fro, and is on what it last was between
-+        match (&mut says, &self.says) {
-+            (Says::Battle(is), Says::Battle(was)) if is.on.is_none() && is.state == was.state => is.on = was.on,
-+            (Says::Menu(is), Says::Menu(was)) if is.on.is_none() && is.page == was.page => is.on = was.on,
-+            _ => {}
-+        }
++        // one just like the last one says what that did. a dark one may not
++        // have been kept to tell
++        let again = self.says != Says::Blank && self.shot.as_ref().is_some_and(|(_, last)| last == shot);
++        let says = if again { self.says } else { self.reads(shot, &small) };
++        self.unread += (again && self.unread > 0 && matches!(says, Says::Battle(Battle { state: State::Commands, .. }))) as u32;
 +        self.strange = if says == Says::Other { self.strange.or(Some(now)) } else { None };
 +        self.blank = if says == Says::Blank { self.blank.or(Some(now)) } else { None };
 +        self.pages = if matches!(says, Says::Page(_)) { self.pages + 1 } else { 0 };
-+        self.cut(shot, &says);
 +        // what isn't known in an older game's battle is none of its pages,
 +        // which are told by their foot
 +        let arena = says == Says::Other && (self.game.six().is_some() || alola::arena(shot, self.sun()));
 +        self.turn(now, parts, &says, small, arena);
 +        self.view = self.decide(now, parts, &says);
 +        self.says = says;
++    }
++
++    /// what a picture says that isn't the last one's, and the shapes for it.
++    fn reads(&mut self, shot: &Shot, small: &Small) -> Says {
++        let mut says = read(shot, small, self.game);
++        // the arrow goes to and fro, and is on what it last was between
++        match (&mut says, &self.says) {
++            (Says::Battle(is), Says::Battle(was)) if is.on.is_none() && is.state == was.state => is.on = was.on,
++            (Says::Menu(is), Says::Menu(was)) if is.on.is_none() && is.page == was.page => is.on = was.on,
++            _ => {}
++        }
++        self.cut(shot, &says);
++        says
 +    }
 +
 +    /// the shapes what is to be drawn is cut out by.
@@ -4115,10 +4126,10 @@ index 0000000..e71db22
 +}
 diff --git a/frontend/src/one/see.rs b/frontend/src/one/see.rs
 new file mode 100644
-index 0000000..bd4ac7b
+index 0000000..270fe48
 --- /dev/null
 +++ b/frontend/src/one/see.rs
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,107 @@
 +//! the bottom screen's picture, 320 by 240, and what its pixels say.
 +
 +/// how wide and high it is.
@@ -4128,6 +4139,7 @@ index 0000000..bd4ac7b
 +/// a place on it and the color that is there.
 +pub type Point = (i32, i32, [i32; 3]);
 +
++#[derive(PartialEq)]
 +pub struct Shot {
 +    pixels: Vec<[u8; 4]>,
 +}
@@ -5284,10 +5296,10 @@ index 0000000..7bc9422
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..53c0fc9
+index 0000000..b22c024
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,768 @@
+@@ -0,0 +1,785 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -5668,6 +5680,23 @@ index 0000000..53c0fc9
 +    assert_ne!(played.one.view, View::Page(NAMELESS));
 +}
 +
++/// a picture just like the last one says what that did.
++#[test]
++fn a_still_picture_says_the_same() {
++    let mut played = Played::new(ULTRA);
++    played.sees(&commands(), BATTLE, 2);
++    let says = played.one.says;
++    assert!(matches!(says, Says::Battle(_)) && played.one.unread == 2, "there are no letters on them");
++    // which are given up in time though it stands still
++    played.sees(&commands(), BATTLE, UNREAD as usize);
++    assert!(played.one.says == says && played.one.unread > UNREAD);
++    // the same page as before the dark, which wasn't kept
++    played.sees(&party(), FIELD, 10).sees(&Drawn::dark(), FIELD, 3);
++    assert_eq!(played.one.says, Says::Blank);
++    played.sees(&party(), FIELD, 1);
++    assert!(matches!(played.one.says, Says::Page(_)));
++}
++
 +/// the bottom screen is drawn with every picture where something new may be
 +/// on it any moment.
 +#[test]
@@ -5678,15 +5707,15 @@ index 0000000..53c0fc9
 +    let after = |seconds| from + Duration::from_secs(seconds);
 +    assert!(!played.one.awaits(from));
 +    played.one.holds(from, PadState::B, false);
-+    assert!(played.one.awaits(after(1)));
++    assert!(played.one.awaits(after(2)));
 +    // held down, as to run, it does nothing new
-+    played.one.holds(after(2), PadState::B, false);
-+    assert!(!played.one.awaits(after(2)));
-+    played.one.holds(after(3), PadState::B, true);
-+    assert!(played.one.awaits(after(4)) && !played.one.awaits(after(5)));
++    played.one.holds(after(4), PadState::B, false);
++    assert!(!played.one.awaits(after(4)));
++    played.one.holds(after(5), PadState::B, true);
++    assert!(played.one.awaits(after(7)) && !played.one.awaits(after(9)));
 +    // a battle's turns end by themselves
 +    played.sees(&rotom(), BATTLE, 5);
-+    assert!(played.one.awaits(after(9)));
++    assert!(played.one.awaits(after(20)));
 +}
 +
 +#[test]
