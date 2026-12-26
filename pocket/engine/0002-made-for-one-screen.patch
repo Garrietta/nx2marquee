@@ -1170,7 +1170,7 @@ index bd3f24f..c8f656d 100644
      fn custom_screens_swap_spots() {
          let r36s = (640, 480);
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 171c4f3..b31f3c4 100644
+index 171c4f3..aa4c0d9 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -40,7 +40,9 @@ mod layout;
@@ -1232,7 +1232,7 @@ index 171c4f3..b31f3c4 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -778,8 +788,40 @@ pub fn run(mut args: Vec<String>) {
+@@ -778,8 +788,41 @@ pub fn run(mut args: Vec<String>) {
          // there, the finger touching nothing the first time. it is there
          // under the menu, which has its settings, and under a keyboard
          let goes = layout::comes_and_goes(&settings);
@@ -1254,6 +1254,7 @@ index 171c4f3..b31f3c4 100644
 +                thumbs: on_screen.is_some(),
 +                between: on_screen.as_ref().and_then(|_| controls.between()),
 +                larger: settings.screens.one_size,
++                fine: zakuro_gpu::layout_scale(),
 +            };
 +            let parts = one::Parts::of(system.cro.modules.iter().map(|module| module.name.as_str()));
 +            one.frame(began, parts, zakuro_gpu::seen(), &room)
@@ -1274,7 +1275,7 @@ index 171c4f3..b31f3c4 100644
              let small = layout::shown(&settings)[1];
              let on_it = screen_touch.is_some_and(|at| layout::within(small, at).is_some());
              let screen_touch = rest.finger(screen_touch, on_it);
-@@ -918,7 +960,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -918,7 +961,8 @@ pub fn run(mut args: Vec<String>) {
                  }
                  Action::Changed => {
                      filters::apply(&settings.screens.filter);
@@ -1284,7 +1285,7 @@ index 171c4f3..b31f3c4 100644
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
-@@ -984,6 +1027,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -984,6 +1028,23 @@ pub fn run(mut args: Vec<String>) {
                      });
                      menu_drawn = false;
                  }
@@ -1308,7 +1309,7 @@ index 171c4f3..b31f3c4 100644
                  Action::EditControls => {
                      settings::save(&settings_path, &settings);
                      (overlay, status) = (None, None);
-@@ -1278,6 +1338,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1278,6 +1339,9 @@ pub fn run(mut args: Vec<String>) {
              cursor = (across * 320.0, down * 240.0);
              touching = true;
          }
@@ -1318,7 +1319,7 @@ index 171c4f3..b31f3c4 100644
          let input = if menu.open {
              InputState::default()
          } else if probe.is_some() && script.is_empty() {
-@@ -1291,6 +1354,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1291,6 +1355,10 @@ pub fn run(mut args: Vec<String>) {
          if goes {
              rest.plays(began, input.buttons, (input.circle_x, input.circle_y), input.touch.is_some() || cursor != was);
          }
@@ -1329,7 +1330,7 @@ index 171c4f3..b31f3c4 100644
          console += 1.0 / vblank_rate;
          system.set_input(input);
          input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
-@@ -1465,9 +1532,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1465,9 +1533,9 @@ pub fn run(mut args: Vec<String>) {
                  let cursor_shown = match settings.cursor {
                      Cursor::Shown => true,
                      Cursor::Hidden => false,
@@ -3023,10 +3024,10 @@ index 0000000..fe0ca0a
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..270b404
+index 0000000..a5deaf2
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,898 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -3274,9 +3275,12 @@ index 0000000..270b404
 +const OFTEN: Duration = Duration::from_millis(14);
 +const SELDOM: Duration = Duration::from_millis(30);
 +
-+/// how many times as big a page is for both screens to be there for one that
-+/// is fine without.
-+const BIG_ENOUGH: f32 = 2.9;
++/// how many of the display's pixels one of a page's is at least for both
++/// screens to be there for one that is fine without, on a display that is
++/// about as high as it is wide, as a phone unfolded: one that is long has the
++/// page by itself, to be read.
++const BIG_ENOUGH: f32 = 2.0;
++const LONG: f32 = 1.45;
 +
 +/// the display and what is on it already.
 +#[derive(Clone, Copy, PartialEq, Debug)]
@@ -3295,6 +3299,8 @@ index 0000000..270b404
 +    pub between: Option<[f32; 2]>,
 +    /// how big the buttons are, in percent.
 +    pub larger: u32,
++    /// how many of the display's pixels one of the layout's is.
++    pub fine: f32,
 +}
 +
 +impl Room {
@@ -3310,11 +3316,21 @@ index 0000000..270b404
 +        let larger = match self.thumbs {
 +            _ if tall > wide => (free / (184.0 * base)).clamp(1.2, 1.5),
 +            false => 1.0,
-+            true if wide < tall * 1.45 => 1.05,
++            true if wide < tall * LONG => 1.05,
 +            true => 1.2,
 +        };
 +        let unit = base * larger * self.larger.clamp(60, 160) as f32 / 100.0;
 +        Space { w, h: h + free.min(needs * unit), unit, words: h - 138.0 * base, thumbs: self.thumbs }
++    }
++
++    /// whether both screens are there for a page that needs that much.
++    fn has_both(&self, needs: Needs) -> bool {
++        let ([wide, tall], page) = (self.size, self.both().0);
++        match needs {
++            Needs::Bottom => false,
++            Needs::Both => true,
++            Needs::Room => (wide.max(tall) < wide.min(tall) * LONG && page[2] * self.fine / 320.0 >= BIG_ENOUGH) || page[2] >= self.alone()[2] * 0.95,
++        }
 +    }
 +
 +    /// what of it a page may have, left, top, width and height, and how far
@@ -3790,12 +3806,7 @@ index 0000000..270b404
 +                let (page, top) = room.both();
 +                let both = match view {
 +                    View::Page(which) => {
-+                        let usual = match PAGES.get(which).map_or(Needs::Room, |(_, needs)| *needs) {
-+                            Needs::Bottom => false,
-+                            Needs::Both => true,
-+                            Needs::Room => page[2] / 320.0 >= BIG_ENOUGH || page[2] >= alone[2] * 0.95,
-+                        };
-+                        usual != self.turned[which]
++                        room.has_both(PAGES.get(which).map_or(Needs::Room, |(_, needs)| *needs)) != self.turned[which]
 +                    }
 +                    _ => false,
 +                };
@@ -5167,10 +5178,10 @@ index 0000000..7bc9422
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..2a796e5
+index 0000000..ad295d0
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,727 @@
+@@ -0,0 +1,747 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -5818,6 +5829,26 @@ index 0000000..2a796e5
 +    assert_eq!(played.one.view, View::Page(NAMELESS));
 +}
 +
++/// the party has both screens on a phone unfolded, and upright where both are
++/// as wide as one, and is by itself on one that is long, or small.
++#[test]
++fn both_screens_are_there_where_there_is_room() {
++    for (size, fine, thumbs, both) in [
++        ([640.0, 483.0], 2.91, false, true),
++        ([640.0, 483.0], 2.91, true, true),
++        ([759.0, 480.0], 1.98, false, false),
++        ([759.0, 480.0], 1.98, true, false),
++        ([640.0, 1012.0], 1.48, false, true),
++        ([640.0, 1012.0], 1.48, true, false),
++        ([1040.0, 480.0], 2.25, true, false),
++        ([640.0, 480.0], 1.0, false, false),
++    ] {
++        let room = Room { fine, ..room(size, thumbs) };
++        assert_eq!(room.has_both(Needs::Room), both, "{size:?} {thumbs}");
++        assert!(room.has_both(Needs::Both) && !room.has_both(Needs::Bottom));
++    }
++}
++
 +/// every button of the older games is on the display and none is on another.
 +#[test]
 +fn the_older_games_buttons_are_on_the_display() {
@@ -5896,7 +5927,7 @@ index 0000000..2a796e5
 +    let top = [((wide - w) / 2.0) as i32, if upright && thumbs { 0 } else { ((down - h) / 2.0) as i32 }, w as i32, h as i32];
 +    let u = wide.min(tall) * 0.075;
 +    let corner = [(wide - 0.35 * h * 4.0 / 3.0) as i32, 0, (0.35 * h * 4.0 / 3.0) as i32, (0.35 * h) as i32];
-+    Room { size: [wide, tall], tall: down, top, corner, mark: [wide - 1.6 * u, 0.4 * u, 1.2 * u, 0.9 * u], thumbs, between: (thumbs && !upright).then_some([4.1 * u, wide - 4.48 * u]), larger: 100 }
++    Room { size: [wide, tall], tall: down, top, corner, mark: [wide - 1.6 * u, 0.4 * u, 1.2 * u, 0.9 * u], thumbs, between: (thumbs && !upright).then_some([4.1 * u, wide - 4.48 * u]), larger: 100, fine: 1.0 }
 +}
 diff --git a/frontend/src/pictures.rs b/frontend/src/pictures.rs
 new file mode 100644
