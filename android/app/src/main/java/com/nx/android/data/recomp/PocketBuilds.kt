@@ -36,7 +36,7 @@ import org.json.JSONArray
 
 /** How the 3DS's two screens are shown: [id] is the engine's word for it (PocketEmbed.setScreens). */
 enum class PocketScreens(val id: String) {
-    /** One big screen, the other small over its corner while a game shows something new on it. */
+    /** One big screen: some games as if made for that, any other with the small one over its corner while it shows something new there. */
     NEW(PocketEmbed.NEW),
 
     /** The same, the small one always there. */

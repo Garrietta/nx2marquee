@@ -138,9 +138,8 @@ public final class PocketEmbed {
         }
         arrange(context);
         Toml file = Toml.read(settings(context), false);
-        Toml.Entry layout = file == null ? null : file.get("screens", "layout");
-        // the first time, and once for the one big screen of a Marquee from before the small one could come and go
-        if (screens(context) == null || layout != null && OVERLAY.equals(layout.text) && file.get("screens", SHOWS) == null) setScreens(context, NEW);
+        // the first time, and once after a Marquee from before some games could be played as if they were made for one screen
+        if (file != null && file.get("screens", MADE) == null) setScreens(context, NEW);
     }
 
     /** The assets in {@code path}, folders and all, into {@code to}. */
@@ -158,8 +157,8 @@ public final class PocketEmbed {
     // ---- the screens
 
     /**
-     * One big screen, the other small over its corner while a game shows something new on it; the same with the small one always there;
-     * the big one alone; the two side by side; one over the other.
+     * One big screen: a game the engine knows as if it were made for that, and any other with the small one over its corner while it shows
+     * something new there; the same with the small one always there; the big one alone; the two side by side; one over the other.
      */
     public static final String NEW = "new", ONE = "one", TOP = "top", BESIDE = "beside", STACKED = "stacked";
     private static final String OVERLAY = "Overlay";
@@ -167,6 +166,11 @@ public final class PocketEmbed {
 
     /** When the small screen is there, a setting pocket/engine adds, and its words for these two. The player can pick a third in a game. */
     private static final String SHOWS = "small_shows", CHANGES = "Changes", ALWAYS = "Always";
+    /** Whether a game it knows is played as if it were made for one screen, another setting of pocket/engine's, and those games. */
+    private static final String MADE = "one_screen";
+    private static final List<String> KNOWN = Arrays.asList(
+            "0004000000164800", "0004000000175E00",                       // Sun, Moon
+            "00040000001B5000", "00040000001B5100", "000400000FF5B100");  // Ultra Sun, Ultra Moon, Prismatic Moon
 
     private static File settings(Context context) { return new File(new File(files(context), "config"), "settings.toml"); }
 
@@ -191,11 +195,11 @@ public final class PocketEmbed {
             if (each[0].equals(which)) file.set("screens", "layout", Toml.string(each[1]));
         }
         file.set("screens", "swapped", "false");
+        // what is picked before the first start with this setting stays picked
+        if (file.get("screens", MADE) == null) file.set("screens", MADE, "true");
         boolean comes = which.equals(NEW);
         if (comes || which.equals(ONE)) {
-            // a corner and its size, the engine's own, written out: a line each to change
-            if (file.get("screens", "small_corner") == null) file.set("screens", "small_corner", CORNER);
-            if (file.get("screens", "small_size") == null) file.set("screens", "small_size", "35");
+            corner(file);
             shows(file, comes);
             File[] games = new File(root(context), Folders.SAVES).listFiles();
             for (File each : games == null ? new File[0] : games) {
@@ -203,7 +207,14 @@ public final class PocketEmbed {
                 File own = new File(each, "settings.toml");
                 Toml game = own.isFile() ? Toml.read(own, false) : null;
                 Toml.Entry layout = game == null ? null : game.get("screens", "layout");
-                if (layout == null || !OVERLAY.equals(layout.text)) continue;
+                if (layout == null) continue;
+                if (comes && KNOWN.contains(each.getName())) {
+                    game.set("screens", "layout", Toml.string(OVERLAY));
+                    game.set("screens", "swapped", "false");
+                    corner(game);
+                } else if (!OVERLAY.equals(layout.text)) {
+                    continue;
+                }
                 shows(game, comes);
                 try {
                     game.write(own);
@@ -220,12 +231,19 @@ public final class PocketEmbed {
         }
     }
 
+    /** A corner for the small screen and its size, the engine's own, written out: a line each to change. */
+    private static void corner(Toml file) {
+        if (file.get("screens", "small_corner") == null) file.set("screens", "small_corner", CORNER);
+        if (file.get("screens", "small_size") == null) file.set("screens", "small_size", "35");
+    }
+
     /**
-     * The small screen coming and going, or always there. Always there the game shows through it, a quarter; one that comes to be read
-     * is solid. A player's own of the two is left as it is.
+     * The small screen coming and going, and none for a game that is played as if it had one, or always there. Always there the game shows
+     * through it, a quarter; one that comes to be read is solid. A player's own of the two is left as it is.
      */
     private static void shows(Toml file, boolean comes) {
         file.set("screens", SHOWS, Toml.string(comes ? CHANGES : ALWAYS));
+        if (comes) file.set("screens", MADE, "true");
         Toml.Entry solid = file.get("screens", "small_solid");
         if (solid == null || solid.raw.equals(comes ? "75" : "100")) file.set("screens", "small_solid", comes ? "100" : "75");
     }

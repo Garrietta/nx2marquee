@@ -206,6 +206,9 @@ fun ScreensRow(pocket: PocketBuilds) {
             }
         }
     }
-    if (pocket.screens == PocketScreens.NEW) Hint(stringResource(R.string.pocket_screens_new_note))
+    if (pocket.screens == PocketScreens.NEW) {
+        Hint(stringResource(R.string.pocket_screens_made_note))
+        Hint(stringResource(R.string.pocket_screens_new_note))
+    }
     Hint(stringResource(R.string.pocket_screens_note))
 }

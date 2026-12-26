@@ -4,7 +4,7 @@ vendoring recorded, into packaging/android-apk/.cache/pocket, which android/pock
 
     python3 pocket/stage.py [--apk <the release's APK, already here>] [--engine <libpocketnative.so, as pocket/engine/build.sh makes it>]
 
-With --engine the engine is that one, compiled from the same release's source with nx2marquee's change to it, and only the rest comes out
+With --engine the engine is that one, compiled from the same release's source with nx2marquee's changes to it, and only the rest comes out
 of the APK. Without, it is the release's own, which has the small screen always there.
 
 Two things in the compiled engine are changed on the way, each in place and at its own length:
@@ -26,8 +26,8 @@ ENGINE = "lib/arm64-v8a/libpocketnative.so"
 # where the logo is in the release's own files: its size, 110 x 112, then a byte a pixel
 LOGO_SHA256 = "948a30a8173329c6f546baa157379b61e3a44b7feeefd8d3eb5f21045118c6bc"
 OLD, NEW = b"libadrenotools.so", b"libpocketadren.so"
-# a setting that nx2marquee's change adds (pocket/engine)
-SHOWS = b"small_shows"
+# a setting that each of nx2marquee's changes adds (pocket/engine)
+OURS = (b"small_shows", b"one_screen")
 ASSETS = ("assets/titles/", "assets/drivers/", "assets/adrenotools/")
 NOTICES = ("assets/THIRD_PARTY_LICENSES.txt",)
 
@@ -82,8 +82,9 @@ def main():
             if a.engine:
                 with open(a.engine, "rb") as f:
                     engine = f.read()
-                if SHOWS not in engine:
-                    sys.exit(f"{a.engine} is not the engine with nx2marquee's change: it does not know {SHOWS.decode()}")
+                for each in OURS:
+                    if each not in engine:
+                        sys.exit(f"{a.engine} is not the engine with nx2marquee's changes: it does not know {each.decode()}")
             engine = replaced(without_logo(engine), OLD, NEW, "libadrenotools' name")
             put("jniLibs/arm64-v8a/libpocketnative.so", engine)
             put("jniLibs/arm64-v8a/" + NEW.decode(), z.read("lib/arm64-v8a/" + OLD.decode()))

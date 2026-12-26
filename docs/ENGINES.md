@@ -57,8 +57,10 @@ have a file of the same name: the workflow stops when they do.
   is a game at all or an update, and whether it is encrypted (then `aes_keys.txt` of the console is needed).
 - One screen is the default: the top one large, the bottom one small in the upper corner while a game shows something new on it, off a
   game's text and clear of the touch controls, swapped by a button (pocket/README.md, "One screen"). `PocketScreens` are the choices.
-- The engine is compiled from its release's source for that, with the patch in `pocket/engine`: `fork-pocket-engine.yml`, which the app's
-  builds call.
+- Sun, Moon, Ultra Sun and Ultra Moon have no small screen: they are played as if they were made for one screen, their touch screen's
+  buttons set into the picture and its pages opening by themselves (pocket/README.md, "Made for one screen").
+- The engine is compiled from its release's source for both, with the patches in `pocket/engine`: `fork-pocket-engine.yml`, which the
+  app's builds call.
 - The save follows the player between a build and the built-in player (`N3dsSaves`): the two keep a game's files in the same shape. Every
   3DS game writes a save as it first starts, so the newer one is not taken for the right one: a save goes only to where there is none, or
   to one that was the same when it last changed hands and was not written since. Where each has one of its own, the game's page asks.

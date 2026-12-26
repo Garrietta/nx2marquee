@@ -1,8 +1,8 @@
 name: 3DS engine (fork)
 
-# This fork (nx2marquee): the Pocket Native engine for the phone, compiled from its release's own source with nx2marquee's change to it
+# This fork (nx2marquee): the Pocket Native engine for the phone, compiled from its release's own source with nx2marquee's changes to it
 # (pocket/engine, pocket/README.md). The workflows that build the app call this one and take the artifact pocket-engine. It is kept by
-# everything its build reads, so it is compiled again only when the release, the change or the way it is built is another.
+# everything its build reads, so it is compiled again only when the release, a change or the way it is built is another.
 # The crates it is made of bring build scripts of their own: they run in this job alone, which has no secrets and may write nothing.
 on:
   workflow_call:
