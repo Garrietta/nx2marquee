@@ -576,10 +576,10 @@ index e1a7732..abaac5b 100644
  thread_local! {
 diff --git a/engine/gpu/src/raster/gles/pieces.rs b/engine/gpu/src/raster/gles/pieces.rs
 new file mode 100644
-index 0000000..33f4d72
+index 0000000..2c6cda4
 --- /dev/null
 +++ b/engine/gpu/src/raster/gles/pieces.rs
-@@ -0,0 +1,834 @@
+@@ -0,0 +1,851 @@
 +//! pieces of the bottom screen laid over the top one, for a game played on
 +//! one screen as if it were made for it.
 +//!
@@ -667,6 +667,10 @@ index 0000000..33f4d72
 +    /// how a place in the picture is one in the texture.
 +    pub picture: [[f32; 4]; 2],
 +    pub more: [[f32; 4]; 3],
++    /// the seven colors of a body. or for one whose outline is a field of the
++    /// shapes, how far each place is from it: the seventh is what of its source
++    /// that has, left, top, right and bottom, and the last 1, how far a place
++    /// in its source is from the one there, and how many steps a pixel is.
 +    pub colors: [[f32; 4]; 8],
 +}
 +
@@ -1217,7 +1221,9 @@ index 0000000..33f4d72
 +    }
 +    float d;
 +    if (U[23].x > 0.5) {
-+        d = (texture(shapes, (U[23].yz + s) / vec2(textureSize(shapes, 0))).r * 255.0 - 128.0) / U[23].w - misc.y;
++        // past its field is another one's
++        vec2 within = clamp(s, U[22].xy, U[22].zw);
++        d = (texture(shapes, (U[23].yz + within) / vec2(textureSize(shapes, 0))).r * 255.0 - 128.0) / U[23].w + length(s - within) - misc.y;
 +    } else if (n >= 3) {
 +        d = outline(s, n) - misc.y;
 +    } else {
@@ -1397,6 +1403,17 @@ index 0000000..33f4d72
 +            dot.color = [0.0, 0.0, 0.0, 1.0];
 +            let shown = drawn(&mut pieces, Sheet { of: shot.of, solid: 1.0, pieces: vec![dot] });
 +            assert_eq!([at(&shown, 120, 50), at(&shown, 95, 50)], [[0, 0, 0, 255], [255; 4]]);
++
++            // a glow ends where the field of its outline does, whatever is
++            // next to that
++            let mut rows = vec![255; SHAPES[0] * 10];
++            rows.chunks_exact_mut(SHAPES[0]).for_each(|row| row[10..20].fill(0));
++            shape(20, rows);
++            let mut light = layout(Piece::new(Fill::Glow, [60.0, 40.0, 40.0, 20.0]).of([0.0, 0.0, 10.0, 10.0]));
++            (light.info[3], light.glow) = (4.0, [0.0, 0.0, 0.0, 1.0]);
++            (light.colors[6], light.colors[7]) = ([0.5, 0.5, 9.5, 9.5], [1.0, 0.0, 20.0, 8.0]);
++            let shown = drawn(&mut pieces, Sheet { of: shot.of, solid: 1.0, pieces: vec![light] });
++            assert_eq!([at(&shown, 80, 50), at(&shown, 104, 50)], [[255; 4]; 2]);
 +
 +            // it is kept however many there are after it, and one that never
 +            // was isn't drawn
@@ -2369,7 +2386,7 @@ index 0000000..3bcd98b
 +}
 diff --git a/frontend/src/one/battle.rs b/frontend/src/one/battle.rs
 new file mode 100644
-index 0000000..092781f
+index 0000000..c3c76af
 --- /dev/null
 +++ b/frontend/src/one/battle.rs
 @@ -0,0 +1,460 @@
@@ -2809,7 +2826,7 @@ index 0000000..092781f
 +        let source = [-DETAILS_LEFT - room, panel.top - room, 320.0 + room, panel.bottom + room];
 +        let at = [left + source[0] * times, top - room * times, (source[2] - source[0]) * times, (source[3] - source[1]) * times];
 +        let mut piece = Piece::new(fill, at).of(source);
-+        piece.colors[7] = [1.0, panel.at[0], panel.at[1], DETAILS_STEPS];
++        (piece.colors[6], piece.colors[7]) = (panel.field, [1.0, panel.at[0], panel.at[1], DETAILS_STEPS]);
 +        piece
 +    };
 +    let mut shade = piece(Fill::Glow, 4.0);
@@ -3716,7 +3733,7 @@ index 0000000..f84b084
 +}
 diff --git a/frontend/src/one/menu.rs b/frontend/src/one/menu.rs
 new file mode 100644
-index 0000000..fe0ca0a
+index 0000000..c126b4b
 --- /dev/null
 +++ b/frontend/src/one/menu.rs
 @@ -0,0 +1,151 @@
@@ -3865,7 +3882,7 @@ index 0000000..fe0ca0a
 +    let [a, b] = Shapes::key(index);
 +    let mut letter = Piece::new(Fill::Solid, [x + (w - wide) / 2.0, y + (h - 4.0 * u - tall) / 2.0, wide, tall]).of([0.0, 0.0, KEY_SIZE[0], KEY_SIZE[1]]);
 +    letter.color = [0.16, 0.165, 0.185, 1.0];
-+    letter.colors[7] = [1.0, a, b, 8.0];
++    (letter.colors[6], letter.colors[7]) = ([0.5, 0.5, KEY_SIZE[0] - 0.5, KEY_SIZE[1] - 0.5], [1.0, a, b, 8.0]);
 +    pen.pieces.push(letter);
 +    if !works {
 +        pen.pieces[from..].iter_mut().for_each(|piece| piece.misc[0] *= 0.35);
@@ -5262,10 +5279,10 @@ index 0000000..3ff9bb4
 +}
 diff --git a/frontend/src/one/shapes.rs b/frontend/src/one/shapes.rs
 new file mode 100644
-index 0000000..dc9c436
+index 0000000..057b991
 --- /dev/null
 +++ b/frontend/src/one/shapes.rs
-@@ -0,0 +1,498 @@
+@@ -0,0 +1,500 @@
 +//! the shapes what is on the bottom screen is cut out by, a byte to each of
 +//! their pixels, in the texture the renderer has for them: the letters on a
 +//! battle's buttons and the Pokémon in its arena, as they are drawn, in any
@@ -5376,8 +5393,10 @@ index 0000000..dc9c436
 +    /// its top and its bottom on the bottom screen.
 +    pub top: f32,
 +    pub bottom: f32,
-+    /// what is added to a place there for the one in the shapes.
++    /// what is added to a place there for the one in the shapes, and what of
++    /// that screen is in them, left, top, right and bottom.
 +    pub at: [f32; 2],
++    pub field: [f32; 4],
 +}
 +
 +/// a button of the X menu in the shapes, none where it couldn't be cut out.
@@ -5566,7 +5585,7 @@ index 0000000..dc9c436
 +            }
 +            let at = [-left, row as f32 - up];
 +            row += h + 2;
-+            Details { top, bottom, at }
++            Details { top, bottom, at, field: [left + 0.5, up + 0.5, left + w as f32 - 0.5, up + h as f32 - 0.5] }
 +        });
 +        assert!(row <= MENU_ROW);
 +        self.details = Some(details);
@@ -5766,10 +5785,10 @@ index 0000000..dc9c436
 +}
 diff --git a/frontend/src/one/six.rs b/frontend/src/one/six.rs
 new file mode 100644
-index 0000000..87bdffb
+index 0000000..7da4f38
 --- /dev/null
 +++ b/frontend/src/one/six.rs
-@@ -0,0 +1,645 @@
+@@ -0,0 +1,646 @@
 +//! X and Y, and Omega Ruby and Alpha Sapphire: what is on their bottom
 +//! screen, and where its buttons go over the top one. a battle's commands and
 +//! moves and the X menu, each cut out along its own edge.
@@ -6307,6 +6326,7 @@ index 0000000..87bdffb
 +        let source = [left - room, top - room, right + room, bottom + room];
 +        let at = [put.at[0] - room * put.times, put.at[1] - room * put.times, (right - left + 2.0 * room) * put.times, (bottom - top + 2.0 * room) * put.times];
 +        let mut piece = Piece::new(fill, at).of(source);
++        piece.colors[6] = [0, 1, 2, 3].map(|side| field.from[side % 2] + if side < 2 { 0.5 } else { field.size[side % 2] as f32 - 0.5 });
 +        piece.colors[7] = [1.0, field.at[0] as f32 - field.from[0], field.at[1] as f32 - field.from[1], STEPS];
 +        piece
 +    };
