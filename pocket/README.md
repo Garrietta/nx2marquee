@@ -39,7 +39,14 @@ In the engine's source, by `engine/`:
   below). The engine's own ways are all still there, and are its defaults. No touch controls lie over a keyboard any more.
 - `0002-made-for-one-screen`: some games are played as if they had been made for one screen ("Made for one screen" below). Code of
   FullDex's and Ropeaway's is in it, so it is under the GPL-3.0, and the engine as Marquee builds it is too. It also puts a game's
-  menu and a keyboard up again when the phone is folded, unfolded or turned while one is open: the engine left them stretched.
+  menu and a keyboard up again when the phone is folded, unfolded or turned while one is open: the engine left them stretched. It
+  fills a display that is nearly the top screen's shape, as a folded one is, to its edges. And the frame rate and the time are at the
+  top while the touch controls are up, rather than over their buttons.
+- `0003-some-rows-of-a-drawing-cleared`: a fault of the engine's that made Ultra Sun's and Ultra Moon's picture flash with its speed
+  hacks on. What it was, and the test for it, are in the patch.
+- `0004-phones-newer-than-the-list`: a phone whose processor the engine doesn't name was taken for a slow one, and so started at the
+  3DS's own resolution with those speed hacks. The ones since are listed, and what comes after them is as good as they are; the newest
+  start at three times the resolution, and a heavy scene no longer takes it below two. Settings from before are raised once.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 
@@ -54,6 +61,9 @@ In the Java, by `patches/`:
   in its place itself. Nothing is fetched over plain http, which leaves out the one thing the kit would ask Nintendo's servers for.
 - `0004-what-marquee-does-itself`: its Build page, its updates and its app shortcuts are Marquee's.
 - `0005-started-again-by-marquee`: Reset in a game's menu goes through `Start`.
+- `0006-the-whole-display`: held sideways a game is on all of the display, the camera's hole in it. Upright it starts under that.
+- `0007-as-sharp-as-the-phone-is-strong`: the settings page shows the resolution a game starts at while none is picked, which the
+  engine says now, rather than 1x for every phone.
 
 ## Where things are on the phone
 
@@ -84,13 +94,14 @@ the first start after an update from before it sets that once.
 |---|---|
 | A battle's FIGHT, BAG, RUN and POKéMON, the ball thrown last, the weather, the Pokémon there are | Buttons over the battle at the bottom right, made of the game's own pictures and letters, in any language |
 | The moves, Mega Evolution, Z-Power, Z-moves, targets, a move's details | The game's own buttons cut out along their edges, at the same place |
-| Yes and no, or two other answers | Two bars over the message box, only as wide as what is written on them |
-| The X menu | Its six buttons at the right over the game, with L and R for its other page |
+| Yes and no, or other answers, in a battle or as whether someone new gets a name | Bars over the message box, only as wide as what is written on them |
+| The X menu | Its buttons at the right over the game on a dark panel, as many as there are yet, with L and R once it has another page |
 | A page: the bag, a summary, the Pokédex, the map, the passport and whatever else fills it | The page with the top screen beside it or over it. One that is fine without (the party) by itself, as big as it goes, unless the display is big enough for both |
 | The PC's boxes, the options | The page, and of the top screen what it says about what is picked, at the side or at the foot, where that leaves the page bigger |
 | The party, the bag and the move to forget in a battle, the keyboard, the Ride Pager, Quick Link | A card at the right over the game, which is seen beside it |
 | What Rotom has to say, the Roto Loto, Festival Plaza's menu | A small card under the corner's mark, while the game goes on beside it. A touch on the mark makes it larger, and another sends it away until it is wanted again |
-| A question of the game's own, as before it saves | A card over the game, which is darker behind it |
+| Saving: the notebook, whether to, and that it is done | One card over the game, which is darker behind it, from the first to the last |
+| A question that looks like none of these | A card over the game, the same way |
 | The Rotom Pokédex and its map while walking about, a battle while a turn goes on | Nothing |
 | What isn't known | The small screen of "One screen" below |
 
@@ -107,6 +118,10 @@ the top screen and back; so does the right stick, the touch cursor. In a battle 
 is marked once that takes longer than a turn. The touch controls that lie under a menu are gone while it is there. Upright, a menu is
 under the picture.
 
+Between two menus nothing is there that the game only shows on the way: the empty battle from one of its menus to the next, its
+commands once more after a move is picked, a page that goes dark or isn't lit yet. The touch controls a menu lay over stay away until
+it is clear that no other comes.
+
 What is on the touch screen is told by three things, each of which others found in the games themselves:
 
 - **The textures the game draws with** (`engine/gpu/src/marks.rs`, `one/marks.rs`). A menu has one that nothing else has, in every
@@ -114,15 +129,16 @@ What is on the touch screen is told by three things, each of which others found 
 - **Which of the game's program parts are loaded**, whose names are the same in every language and version: `Battle`, `Status`,
   `Zukan`, `Box` and so on (`PAGES` in `one/mod.rs`), with `Dll` before them in the older four.
 - **Its picture**, read back as small as the console has it, thirty to seventy times a second (`one/alola.rs`, `one/six.rs`): which
-  buttons a menu has, and what the cursor is on. The places and colors are FullDex's and Ropeaway's contributors', measured on the
-  English games.
+  buttons a menu has, and what the cursor is on. The places and colors are FullDex's, Ropeaway's and usum-onescreen's contributors',
+  measured on the English games.
 
 What isn't known for a while goes to the small screen, so no game stops for it.
 
 None of the games were at hand here: `one/tests.rs` has pictures drawn by hand for every one of these screens, and on every size of
-display each button is where a finger on it touches the right place. What a player finds isn't right is best shown by **Save both
-screens** in the game's menu: the picture's comment has what the engine took them for, and the size and the hash of every texture
-they were drawn with, which is what a screen that isn't known yet is added by.
+display each button is where a finger on it touches the right place. How long each screen takes to give way to the next, and how the
+first battle, the X menu, its pages and saving look, is held against a player's recording of Ultra Sun's first minutes. What a player
+finds isn't right is best shown by **Save both screens** in the game's menu: the picture's comment has what the engine took them for,
+and the size and the hash of every texture they were drawn with, which is what a screen that isn't known yet is added by.
 
 ## One screen
 
