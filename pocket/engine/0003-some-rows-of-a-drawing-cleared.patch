@@ -18,7 +18,7 @@ two_screens.rs draws as the game does, in both renderers, and fails without this
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 and 0002 before it. By nx2marquee, 2026-12-26.
 
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index a6cb5a6..86bfaca 100644
+index 340bb03..bd4ae99 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -3,6 +3,8 @@
@@ -70,7 +70,7 @@ index a6cb5a6..86bfaca 100644
                      self.fills += 1;
                      return;
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 700ab98..76f3384 100644
+index ce65f0b..3521faf 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -1347,7 +1347,7 @@ impl DrawJob {

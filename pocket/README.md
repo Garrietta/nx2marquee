@@ -106,12 +106,15 @@ the first start after an update from before it sets that once.
 | What isn't known | The small screen of "One screen" below |
 
 X, Y, Omega Ruby and Alpha Sapphire have the same (`one/six.rs`): FIGHT, BAG, RUN and POKéMON, the moves with Mega Evolution, the
-arrows of a Rotation Battle and SHIFT of a Triple one, the targets, two or three in a row, and the X menu, be there four buttons of
-it yet or six, are the game's own buttons cut out along their edges, with the game's own cursor around what it is on. The bar the top
-screen has under the X menu is cropped off. Nothing is there of the PlayNav or the PSS while walking about, but for the DexNav while a
-Pokémon is searched for, in a small card. A photo spot's camera has both screens.
+arrows of a Rotation Battle and SHIFT of a Triple one, the targets, two or three in a row, a battle's bag and party, and the X menu,
+be there four buttons of it yet or six, are the game's own buttons cut out along their edges. A place with nothing on it isn't there, as
+a move not learned yet or a party of one, and a button that ends where the touch screen does has an edge of its own there. What is
+behind a pocket or someone of the party is a card over the game. The top screen has a bar at its foot under the X menu that says to
+look at the other one: the world goes on there as it was a moment before, as dark as the game has made the rest. Omega Ruby and Alpha
+Sapphire ask the player's name on the top screen, and what they ask is right over the keyboard. Nothing is there of the PlayNav or the
+PSS while walking about, but for the DexNav while a Pokémon is searched for, in a small card. A photo spot's camera has both screens.
 
-In the later four, what the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and
+What the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and
 one that is down while a menu changes touches nothing in the next. The corner at the top right, marked while the touch controls are
 up, calls the touch screen while walking (small in the later four, then larger, then gone), and turns a page from by itself to beside
 the top screen and back; so does the right stick, the touch cursor. In a battle it does the same while there is nothing to pick, and
@@ -119,8 +122,9 @@ is marked once that takes longer than a turn. The touch controls that lie under 
 under the picture.
 
 Between two menus nothing is there that the game only shows on the way: the empty battle from one of its menus to the next, its
-commands once more after a move is picked, a page that goes dark or isn't lit yet. The touch controls a menu lay over stay away until
-it is clear that no other comes.
+commands once more after a move is picked, a page that goes dark or isn't lit yet. In X, Y, Omega Ruby and Alpha Sapphire the
+commands, the bag and the party stay as they are until the menu they lead to is there. The top screen goes to its place beside a page
+and comes back from it, and is never seen twice. The touch controls a menu lay over stay away until it is clear that no other comes.
 
 What is on the touch screen is told by three things, each of which others found in the games themselves:
 
@@ -136,7 +140,8 @@ What isn't known for a while goes to the small screen, so no game stops for it.
 
 None of the games were at hand here: `one/tests.rs` has pictures drawn by hand for every one of these screens, and on every size of
 display each button is where a finger on it touches the right place. How long each screen takes to give way to the next, and how the
-first battle, the X menu, its pages and saving look, is held against a player's recording of Ultra Sun's first minutes. What a player
+first battle, the X menu, its pages and saving look, is held against a player's recordings of Ultra Sun's and Alpha Sapphire's first
+minutes. How X's and Y's bag and party look, and how long theirs take, is as FullDex's code has it, and wasn't seen. What a player
 finds isn't right is best shown by **Save both screens** in the game's menu: the picture's comment has what the engine took them for,
 and the size and the hash of every texture they were drawn with, which is what a screen that isn't known yet is added by.
 

@@ -38,7 +38,7 @@ index 0489e85..2a1321f 100644
  /// each, the path, D for a folder or F and what opens the file. answers the
  /// game's path and the kit's line for each, and "skip" and the path for an
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 4964e39..00ab996 100644
+index d3fc02b..ab12860 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -299,6 +299,9 @@ pub fn run(mut args: Vec<String>) {
@@ -80,7 +80,7 @@ index 4964e39..00ab996 100644
                          zakuro_gpu::smaller(0);
                      }
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
-@@ -1265,7 +1272,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1268,7 +1275,7 @@ pub fn run(mut args: Vec<String>) {
          if skip {
              // two skips in two seconds waiting on the GPU: a quarter step smaller,
              // for longer each time going back up brings it straight back
