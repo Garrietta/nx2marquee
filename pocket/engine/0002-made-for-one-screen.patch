@@ -34,14 +34,14 @@ the time are at the top in the middle while the touch controls are up, whose but
                 (mod.rs), with tests on pictures drawn by hand; pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
 
 The battle's buttons are FullDex's: how they look, where they go, how each is cut out and the pieces' shader, from its add-on for Ultra
-Sun and Ultra Moon (tools/pc/usum-addon in github.com/mamesj/fulldex; by CharizardMT and FullDex's contributors, GPL-3.0-or-later).
-The textures the menus are told by, their hash, which of the top screen's places some pages have, and more of Sun and Moon's battles
-are from FullDex's emulator (emu3ds, by mamesj, as of its version 2.0 in development, GPL-3.0), and so are the places of X's bag and
-party in a battle and of the older games' arrow. What Sun and Moon's screens, the pages, the X menu and the game's cursor are told by is
-Ropeaway's (linux/n3ds in github.com/Ropeaway/ropeaway, GPL-3.0), and so are the points X's and Alpha Sapphire's are told by and the
-outlines of X's buttons. The names of Omega Ruby's parts are from usum-onescreen's notes
-(github.com/tylergraydev/usum-onescreen, GPL-3.0), and so are the colors and the places of the answers, of the save card and of the X
-menu's keys (its docs/VISUAL-STYLE.md, docs/LAYOUTS.md and Sources/Actions.cpp).
+Sun and Ultra Moon (tools/pc/usum-addon in github.com/mamesj/fulldex; by CharizardMT and FullDex's contributors, GPL-3.0-or-later). The
+textures the menus are told by, their hash, which of the top screen's places some pages have, and more of Sun and Moon's battles are from
+FullDex's emulator (emu3ds, by mamesj, as of its version 2.0 in development, GPL-3.0), and so are the places of X's bag and party in a
+battle, of what is behind them and of the older games' arrow. What Sun and Moon's screens, the pages, the X menu and the game's cursor are
+told by is Ropeaway's (linux/n3ds in github.com/Ropeaway/ropeaway, GPL-3.0), and so are the points X's and Alpha Sapphire's are told by
+and the outlines of X's buttons. The names of Omega Ruby's parts are from usum-onescreen's notes (github.com/tylergraydev/usum-onescreen,
+GPL-3.0), and so are the colors and the places of the answers, of the save card and of the X menu's keys (its docs/VISUAL-STYLE.md,
+docs/LAYOUTS.md and Sources/Actions.cpp).
 
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 before it, and under the GPL-3.0. By nx2marquee,
 2026-12-27.
@@ -3505,10 +3505,10 @@ index 0000000..a760db6
 +}
 diff --git a/frontend/src/one/draw.rs b/frontend/src/one/draw.rs
 new file mode 100644
-index 0000000..754c435
+index 0000000..ae102b7
 --- /dev/null
 +++ b/frontend/src/one/draw.rs
-@@ -0,0 +1,514 @@
+@@ -0,0 +1,516 @@
 +//! what is laid over the top screen: panels in a thin frame filled with a
 +//! button's own picture, pieces cut out of the bottom screen, and where a
 +//! finger on each goes.
@@ -3707,6 +3707,8 @@ index 0000000..754c435
 +    pub shapes: &'a Shapes,
 +    pub pieces: Vec<Piece>,
 +    pub hits: Vec<Hit>,
++    /// what is only there to be read, which nothing else is to be over either.
++    pub signs: Vec<[f32; 4]>,
 +    /// where the finger that is down went, on the bottom screen.
 +    pub pressed: Option<[f32; 2]>,
 +    /// what glows goes by.
@@ -3716,7 +3718,7 @@ index 0000000..754c435
 +
 +impl<'a> Pen<'a> {
 +    pub fn new(shot: &'a Shot, shapes: &'a Shapes, pressed: Option<[f32; 2]>, seconds: f32) -> Pen<'a> {
-+        Pen { shot, shapes, pieces: Vec::new(), hits: Vec::new(), pressed, seconds, cuts: Vec::new() }
++        Pen { shot, shapes, pieces: Vec::new(), hits: Vec::new(), signs: Vec::new(), pressed, seconds, cuts: Vec::new() }
 +    }
 +
 +    /// the rim of what a finger on goes there.
@@ -3963,9 +3965,9 @@ index 0000000..754c435
 +                piece.more[0][1] += down;
 +            }
 +        }
-+        for hit in &mut self.hits {
-+            hit.at[0] += across;
-+            hit.at[1] += down;
++        for at in self.hits.iter_mut().map(|hit| &mut hit.at).chain(&mut self.signs) {
++            at[0] += across;
++            at[1] += down;
 +        }
 +    }
 +}
@@ -4025,10 +4027,10 @@ index 0000000..754c435
 +}
 diff --git a/frontend/src/one/marks.rs b/frontend/src/one/marks.rs
 new file mode 100644
-index 0000000..10655b0
+index 0000000..ba512a3
 --- /dev/null
 +++ b/frontend/src/one/marks.rs
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,418 @@
 +//! what is on the bottom screen by the textures the screens are drawn with:
 +//! a menu has one that nothing else has, the same in every language, and says
 +//! so with the first picture it is on.
@@ -4157,8 +4159,10 @@ index 0000000..10655b0
 +const SLOW: [Mark; 4] = [Mark::Search, Mark::Camera, Mark::Holograms, Mark::HologramsToo];
 +const A_WHILE: Duration = Duration::from_millis(750);
 +
-+/// how long X and Y's moves and targets take to be where they belong.
++/// how long X and Y's moves and targets take to be where they belong, and how
++/// long there is one of the party alone for that to be who was picked from it.
 +const SETTLES: Duration = Duration::from_millis(200);
++const PICKS: Duration = Duration::from_millis(130);
 +
 +/// the most textures the bottom screen has in a battle of the older games
 +/// while there is nothing to pick on it, only the last menu, dark.
@@ -4198,6 +4202,11 @@ index 0000000..10655b0
 +    /// how many textures the bottom screen's part of it had, unless that
 +    /// isn't known.
 +    bottom: Option<u32>,
++    /// since when there is one of X and Y's party alone, and since when that is
++    /// who was picked from it: what there is to do with them has no texture of
++    /// its own, so it is until another menu's is there.
++    alone: Option<Instant>,
++    picked: Option<Instant>,
 +}
 +
 +/// the one of that name, for a picture that says what it is drawn with.
@@ -4208,7 +4217,7 @@ index 0000000..10655b0
 +
 +impl Marks {
 +    pub fn new() -> Marks {
-+        Marks { at: None, each: [Each::default(); MOST], bottom: None }
++        Marks { at: None, each: [Each::default(); MOST], bottom: None, alone: None, picked: None }
 +    }
 +
 +    /// a picture of both screens taken then.
@@ -4232,6 +4241,10 @@ index 0000000..10655b0
 +            each.there = Some((from, at));
 +        }
 +        (self.at, self.bottom) = (Some(at), (bottom.picture > 0).then_some(bottom.textures));
++        let times = |mark: Mark| self.each[mark as usize].times;
++        let others = times(Mark::KalosParty) > 1 || [Mark::Fight, Mark::KalosMoves, Mark::Targets, Mark::KalosTargets, Mark::KalosBag, Mark::KalosItems, Mark::KalosItem, Mark::KalosSummary].into_iter().any(|mark| times(mark) > 0);
++        self.alone = if times(Mark::KalosParty) == 1 && !others { self.alone.or(Some(at)) } else { None };
++        self.picked = self.picked.filter(|_| !others && !self.waits()).or(self.alone.filter(|alone| at.saturating_duration_since(*alone) >= PICKS).map(|_| at));
 +    }
 +
 +    /// whether it was on a picture this long ago at most.
@@ -4305,17 +4318,25 @@ index 0000000..10655b0
 +    fn six_battle(&self, hoenn: bool, parts: &Parts, shot: &Shot) -> Option<Told> {
 +        use Mark::*;
 +        // the pages first: what of a menu is behind one may be drawn yet
-+        if !parts.keys && (self.any([KalosItems, KalosItem, KalosSummary]) || self.all([Picked, PickedToo])) {
++        if !parts.keys && (self.on(KalosSummary) || self.all([Picked, PickedToo])) {
 +            return Some(Told::Page(FIGHTING));
 +        }
-+        // the party has that for each it has, and one who is picked from it by
-+        // itself has it once or twice
++        for (mark, six) in [(KalosItem, Six::Item), (KalosItems, Six::Items(EVERY))] {
++            if !parts.keys && self.on(mark) {
++                return Some(if self.settled([mark]) { Told::Six(six) } else { Told::Nothing });
++            }
++        }
++        // the party has that for each it has, and one who is picked from it has
++        // it once. twice is whose place they are to take
 +        if !parts.keys && self.on(KalosParty) {
 +            return Some(match self.each[KalosParty as usize].times {
 +                3.. if self.settled([KalosParty]) => Told::Six(Six::Party(EVERY)),
-+                3.. => Told::Nothing,
-+                _ => Told::Page(FIGHTING),
++                2 => Told::Page(FIGHTING),
++                _ => self.who(),
 +            });
++        }
++        if !parts.keys && self.picked.is_some() {
++            return Some(self.who());
 +        }
 +        if !parts.keys && self.on(KalosBag) {
 +            return Some(if self.settled([KalosBag]) { Told::Six(Six::Bag { last: true }) } else { Told::Nothing });
@@ -4348,6 +4369,14 @@ index 0000000..10655b0
 +            return Some(Told::Six(Six::Commands));
 +        }
 +        ((moves || fight || self.waits()) && !super::six::page(shot, hoenn)).then_some(Told::Nothing)
++    }
++
++    /// who was picked from X and Y's party, once all of that is there.
++    fn who(&self) -> Told {
++        match self.at.zip(self.picked) {
++            Some((at, picked)) if at.saturating_duration_since(picked) >= SETTLES => Told::Six(Six::Picked { says: false }),
++            _ => Told::Nothing,
++        }
 +    }
 +
 +    fn six_field(&self, hoenn: bool, parts: &Parts, shot: &Shot) -> Option<Told> {
@@ -4597,10 +4626,10 @@ index 0000000..5b88899
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..aaac53b
+index 0000000..cc93908
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1752 @@
+@@ -0,0 +1,1756 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -4876,7 +4905,7 @@ index 0000000..aaac53b
 +
 +    /// whether it is a menu of a battle's something is picked from for good.
 +    fn decides(&self) -> bool {
-+        matches!(self, Says::Battle(Battle { state: State::Moves | State::ZMoves | State::Targets | State::TwoBars, .. }) | Says::Six(Six::Moves(..) | Six::Targets { .. }))
++        matches!(self, Says::Battle(Battle { state: State::Moves | State::ZMoves | State::Targets | State::TwoBars, .. }) | Says::Six(Six::Moves(..) | Six::Targets { .. } | Six::Item | Six::Picked { .. }))
 +    }
 +
 +    /// a battle's commands.
@@ -4990,8 +5019,10 @@ index 0000000..aaac53b
 +/// is behind it isn't known.
 +const LANDS: Duration = Duration::from_millis(50);
 +const EVEN: Duration = Duration::from_millis(120);
-+/// how bright a menu is by what it was at most that isn't on its way.
++/// how bright a menu is by what it was at most that isn't on its way, and how
++/// long one takes for that at most.
 +const DIMMER: f32 = 0.85;
++const DIMS: Duration = Duration::from_millis(250);
 +/// how long after the player went back what goes is what they went back from.
 +const BACK: Duration = Duration::from_millis(800);
 +/// how many pictures the letters on a battle's buttons aren't found in before
@@ -5345,11 +5376,11 @@ index 0000000..aaac53b
 +    /// when a battle's bag or party was there last.
 +    deep: Option<Instant>,
 +    /// how bright the picture is and since when, and an older game's menu that
-+    /// was there last with how bright that was at most, and whether it is on its
-+    /// way.
++    /// was there last with how bright that was at most, and since when it is on
++    /// its way.
 +    level: (f32, Instant),
 +    best: Option<(Six, f32)>,
-+    dim: bool,
++    dim: Option<Instant>,
 +    /// how bright the X menu is and since when, how bright it was at most, and
 +    /// whether it was there last, but for the dark since.
 +    light: (f32, Instant),
@@ -5455,7 +5486,7 @@ index 0000000..aaac53b
 +            deep: None,
 +            level: (0.0, now),
 +            best: None,
-+            dim: false,
++            dim: None,
 +            light: (0.0, now),
 +            lit: 0.0,
 +            menus: false,
@@ -5507,7 +5538,7 @@ index 0000000..aaac53b
 +            (self.stage, self.whole, self.goes) = (None, None, None);
 +            (self.finger, self.tail) = (None, None);
 +            (self.did, self.battle) = (None, false);
-+            (self.menus, self.hidden, self.best, self.dim) = (false, false, None, false);
++            (self.menus, self.hidden, self.best, self.dim) = (false, false, None, None);
 +            (self.picked, self.left, self.went_back, self.deep, self.dark) = (None, None, None, None, None);
 +            self.world = World::default();
 +            self.hits.clear();
@@ -5611,7 +5642,7 @@ index 0000000..aaac53b
 +        }
 +        // but for the X menu, which takes a moment to be believed, and one that
 +        // is dimmer than it was, which may stay so
-+        let again = again && (!menu(&told) || self.says.menu()) && !self.dim;
++        let again = again && (!menu(&told) || self.says.menu()) && self.dim.is_none();
 +        let says = if again { self.says } else { self.reads(now, shot, &small, told, &parts) };
 +        (self.told, self.parts) = (told, parts);
 +        if again {
@@ -5621,7 +5652,7 @@ index 0000000..aaac53b
 +        if !says.like(&self.says) {
 +            self.since = now;
 +        }
-+        if matches!(says, Says::Six(Six::Bag { .. } | Six::Party(_))) {
++        if matches!(says, Says::Six(Six::Bag { .. } | Six::Party(_) | Six::Items(_) | Six::Item | Six::Picked { .. })) {
 +            self.deep = Some(now);
 +        }
 +        let between = matches!(says, Says::Battle(Battle { state: State::Between, .. }));
@@ -5683,8 +5714,8 @@ index 0000000..aaac53b
 +            },
 +            _ => says,
 +        };
-+        self.dim = matches!(says, Says::Six(six) if self.dims(now, six));
-+        if self.dim {
++        self.dim = if matches!(says, Says::Six(six) if self.dims(now, six)) { self.dim.or(Some(now)) } else { None };
++        if self.dim.is_some() {
 +            says = Says::Rotom;
 +        }
 +        match (&mut says, &self.says) {
@@ -5698,7 +5729,7 @@ index 0000000..aaac53b
 +            }
 +            (Says::Menu(is), Says::Menu(was)) if is.page == was.page => is.on = is.on.or(was.on),
 +            // one under a finger is there yet, whatever it looks like
-+            (Says::Six(Six::Moves(_, is) | Six::Party(is)), Says::Six(Six::Moves(_, was) | Six::Party(was))) => *is |= was,
++            (Says::Six(Six::Moves(_, is)), Says::Six(Six::Moves(_, was))) | (Says::Six(Six::Party(is)), Says::Six(Six::Party(was))) => *is |= was,
 +            (Says::Answers(is), Says::Answers(was)) if is.same(was) => (is.at, is.on) = (was.at, is.on.or(was.on)),
 +            _ => {}
 +        }
@@ -5707,15 +5738,16 @@ index 0000000..aaac53b
 +    }
 +
 +    /// whether a menu of an older game's is dimmer than it was, on its way out
-+    /// or in, and not for so long that it is there like that. what it has to
-+    /// pick from is gone then or isn't there yet.
++    /// or in, and neither like that for a while nor any other way for longer
++    /// than that takes: it is there then. what it has to pick from is gone, or
++    /// isn't there yet.
 +    fn dims(&mut self, now: Instant, six: Six) -> bool {
 +        if matches!(six, Six::Menu { .. }) {
 +            return false;
 +        }
 +        let (light, since) = self.level;
 +        let most = self.best.filter(|(was, _)| was.same(six)).map_or(0.0, |(_, most)| most);
-+        let dims = light < DIMMER * most && now.saturating_duration_since(since) < EVEN;
++        let dims = light < DIMMER * most && now.saturating_duration_since(since) < EVEN && self.dim.is_none_or(|dim| now.saturating_duration_since(dim) < DIMS);
 +        if !dims {
 +            self.best = Some((six, if light < DIMMER * most { light } else { light.max(most) }));
 +        }
@@ -5943,7 +5975,7 @@ index 0000000..aaac53b
 +        // the commands, the bag and the party lead on, and all of them back
 +        let leads = self.battle && match self.shown {
 +            Shown::Six(Six::Commands) => !self.runs,
-+            Shown::Six(Six::Bag { .. } | Six::Party(_)) => true,
++            Shown::Six(Six::Bag { .. } | Six::Party(_) | Six::Items(_)) => true,
 +            Shown::Six(_) => self.returns(now),
 +            _ => false,
 +        };
@@ -5969,6 +6001,7 @@ index 0000000..aaac53b
 +        if !wanted.same(&self.shown) {
 +            self.followed = self.shown.pieces() && wanted.pieces();
 +            self.change(now);
++            self.runs = false;
 +            // in the dark there is nothing for it to come over, nor for a page
 +            // that comes out of that and has the display for itself
 +            let out = matches!(wanted, Shown::Whole(View::Page(which)) if !matches!(self.needs(which), Needs::Over | Needs::Small)) && lately(self.dark, LIGHTS);
@@ -6103,9 +6136,9 @@ index 0000000..aaac53b
 +        }
 +        pen.shift([room.top[0] as f32, room.top[1] as f32]);
 +        let off = (1.0 - there) * space.unit * if self.followed { 18.0 } else { 56.0 };
-+        let Pen { mut pieces, hits, .. } = pen;
++        let Pen { mut pieces, hits, signs, .. } = pen;
 +        pieces.iter_mut().for_each(|piece| piece.layout[2] = off);
-+        self.covers.extend(hits.iter().map(Hit::reach));
++        self.covers.extend(hits.iter().map(Hit::reach).chain(signs));
 +        self.hits = hits;
 +        pieces
 +    }
@@ -7067,26 +7100,26 @@ index 0000000..057b991
 +}
 diff --git a/frontend/src/one/six.rs b/frontend/src/one/six.rs
 new file mode 100644
-index 0000000..a0ed060
+index 0000000..01799c4
 --- /dev/null
 +++ b/frontend/src/one/six.rs
-@@ -0,0 +1,1036 @@
+@@ -0,0 +1,1155 @@
 +//! X and Y, and Omega Ruby and Alpha Sapphire: what is on their bottom
 +//! screen, and where its buttons go over the top one. a battle's commands,
-+//! moves, targets, bag and party, and the X menu, each button cut out along its
-+//! own edge.
++//! moves, targets, bag and party, in X and Y what is behind those two as well,
++//! and the X menu, each button cut out along its own edge.
 +//!
 +//! the points a screen is told by, the outlines of X's commands and moves and
 +//! of the X menu, and what a page has at its foot are Ropeaway's (linux/n3ds/
 +//! n3ds_strip.h, github.com/Ropeaway/ropeaway, GPL-3.0), measured on X and on
 +//! Alpha Sapphire, and so is this file. where the targets of a move are, what
-+//! else there may be under the moves, X's Mega Evolution, X's bag and party,
-+//! where the games have their arrow, and how much of the picture the X menu
-+//! leaves free are FullDex's (emu3ds/battle.h and main.cpp, github.com/mamesj/
-+//! fulldex, GPL-3.0). the names of the games' parts are from usum-onescreen's
-+//! notes on Omega Ruby (docs/GEN6.md, github.com/tylergraydev/usum-onescreen,
-+//! GPL-3.0). the outlines of all other buttons of Omega Ruby and Alpha
-+//! Sapphire are measured on a player's own screen.
++//! else there may be under the moves, X's Mega Evolution, X's bag and party and
++//! what is behind them, where the games have their arrow, and how much of the
++//! picture the X menu leaves free are FullDex's (emu3ds/battle.h and main.cpp,
++//! github.com/mamesj/fulldex, GPL-3.0). the names of the games' parts are from
++//! usum-onescreen's notes on Omega Ruby (docs/GEN6.md, github.com/tylergraydev/
++//! usum-onescreen, GPL-3.0). the outlines of all other buttons of Omega Ruby
++//! and Alpha Sapphire are measured on a player's own screen.
 +
 +use zakuro_gpu::{Fill, Piece, SHAPES};
 +
@@ -7108,6 +7141,12 @@ index 0000000..a0ed060
 +    Bag { last: bool },
 +    /// its party, and who of the six there is, a bit each.
 +    Party(u8),
++    /// what X and Y have behind those: six things of a pocket, a bit each, one
++    /// of them to use, and someone who was picked from the party, or what the
++    /// game has to say about that.
++    Items(u8),
++    Item,
++    Picked { says: bool },
 +    /// the X menu, with this many of its six: some aren't there from the
 +    /// start.
 +    Menu { many: usize },
@@ -7120,7 +7159,7 @@ index 0000000..a0ed060
 +    /// whether another is the same menu, with one button more or less.
 +    pub fn same(self, other: Six) -> bool {
 +        match (self, other) {
-+            (Six::Moves(..), Six::Moves(..)) | (Six::Bag { .. }, Six::Bag { .. }) | (Six::Party(_), Six::Party(_)) | (Six::Menu { .. }, Six::Menu { .. }) => true,
++            (Six::Moves(..), Six::Moves(..)) | (Six::Bag { .. }, Six::Bag { .. }) | (Six::Party(_), Six::Party(_)) | (Six::Items(_), Six::Items(_)) | (Six::Menu { .. }, Six::Menu { .. }) => true,
 +            _ => self == other,
 +        }
 +    }
@@ -7173,6 +7212,16 @@ index 0000000..a0ed060
 +    Button { shape, to, frame: None, dark: 0.0, around: 3.0, arrow: &[] }
 +}
 +
++/// one that is cut out right along its edge, and something there that isn't to
++/// be pressed.
++const fn cell(shape: Shape, to: [f32; 2]) -> Button {
++    Button { around: 0.5, ..button(shape, to) }
++}
++const fn sign(shape: Shape) -> Button {
++    cell(shape, NOWHERE)
++}
++const NOWHERE: [f32; 2] = [-1.0, -1.0];
++
 +/// one whose outline is that of its light frame.
 +const fn framed(corners: &'static [[f32; 2]], to: [f32; 2], frame: [i32; 2], arrow: &'static [[i32; 2]]) -> Button {
 +    Button { shape: Shape::Corners(corners), to, frame: Some(frame), dark: 0.0, around: 1.2, arrow }
@@ -7217,6 +7266,41 @@ index 0000000..a0ed060
 +    target(221.0, 116.0),
 +];
 +
++/// one of a pocket's things in X and Y: its name, and how many there are under
++/// that.
++const ITEM_NAMES: [[Shape; 2]; 6] = {
++    const fn at(x: f32, y: f32) -> [Shape; 2] {
++        [Shape::Area([x, y, x + 150.0, y + 30.0], 15.0), Shape::Area([x + 72.0, y + 28.0, x + 127.0, y + 42.0], 7.0)]
++    }
++    [at(5.0, 12.0), at(165.0, 12.0), at(5.0, 72.0), at(165.0, 72.0), at(5.0, 132.0), at(165.0, 132.0)]
++};
++const fn item(index: usize) -> Button {
++    cell(Shape::Joined(&ITEM_NAMES[index]), [[80.0, 240.0][index % 2], 27.0 + 60.0 * (index / 2) as f32])
++}
++
++/// what X and Y have behind the bag and the party: six things, the two arrows
++/// to more of them, and what pocket that is, one of them, and to use it, and
++/// someone of the party, what there is to do with that one, the first over the
++/// other two, and what the game says instead.
++const BEHIND: [Button; 16] = [
++    item(0),
++    item(1),
++    item(2),
++    item(3),
++    item(4),
++    item(5),
++    cell(Shape::Round([29.5, 209.5, 22.5, 22.5]), [29.5, 210.0]),
++    cell(Shape::Round([94.5, 209.5, 22.5, 22.5]), [94.5, 210.0]),
++    sign(Shape::Area([120.0, 190.0, 252.0, 232.0], 8.0)),
++    sign(Shape::Area([0.0, 38.0, 300.0, 148.0], 9.0)),
++    cell(Shape::Area([15.0, 200.0, 245.0, 228.0], 14.0), [130.0, 214.0]),
++    cell(Shape::Area([8.0, 45.0, 312.0, 144.0], 15.0), [160.0, 120.0]),
++    cell(Shape::Area([4.0, 161.0, 250.0, 189.0], 14.0), [127.0, 175.0]),
++    cell(Shape::Area([4.0, 196.0, 124.0, 224.0], 14.0), [64.0, 210.0]),
++    cell(Shape::Area([130.0, 196.0, 250.0, 224.0], 14.0), [190.0, 210.0]),
++    sign(Shape::Area([0.0, 169.0, 320.0, 205.0], 14.0)),
++];
++
 +const KALOS: Screens = Screens {
 +    commands: (
 +        [
@@ -7238,19 +7322,19 @@ index 0000000..a0ed060
 +        [&[(160, 78, [191, 112, 112]), (4, 234, [192, 153, 96]), (314, 188, [118, 150, 118]), (182, 232, [105, 142, 178]), (92, 160, [135, 119, 119]), (216, 164, [132, 117, 117]), (256, 218, [121, 171, 125]), (100, 234, [103, 113, 110])], &[]],
 +    ),
 +    bag: [
-+        button(Shape::Joined(&[Shape::Area([14.0, 20.0, 152.0, 82.0], 31.0), Shape::Round([22.5, 29.5, 15.5, 15.5])]), [80.0, 48.0]),
-+        button(Shape::Joined(&[Shape::Area([174.0, 20.0, 311.0, 82.0], 31.0), Shape::Round([182.5, 29.5, 15.5, 15.5])]), [239.5, 48.0]),
-+        button(Shape::Joined(&[Shape::Area([14.0, 105.0, 152.0, 167.0], 31.0), Shape::Round([22.5, 114.5, 15.5, 15.5])]), [80.0, 133.0]),
-+        button(Shape::Joined(&[Shape::Area([174.0, 105.0, 311.0, 167.0], 31.0), Shape::Round([182.5, 114.5, 15.5, 15.5])]), [239.5, 133.0]),
-+        button(Shape::Area([5.0, 200.0, 245.0, 229.0], 14.5), [125.0, 214.0]),
++        cell(Shape::Joined(&[Shape::Area([14.0, 20.0, 152.0, 82.0], 31.0), Shape::Round([22.5, 29.5, 15.5, 15.5])]), [80.0, 48.0]),
++        cell(Shape::Joined(&[Shape::Area([174.0, 20.0, 311.0, 82.0], 31.0), Shape::Round([182.5, 29.5, 15.5, 15.5])]), [239.5, 48.0]),
++        cell(Shape::Joined(&[Shape::Area([14.0, 105.0, 152.0, 167.0], 31.0), Shape::Round([22.5, 114.5, 15.5, 15.5])]), [80.0, 133.0]),
++        cell(Shape::Joined(&[Shape::Area([174.0, 105.0, 311.0, 167.0], 31.0), Shape::Round([182.5, 114.5, 15.5, 15.5])]), [239.5, 133.0]),
++        cell(Shape::Area([5.0, 200.0, 245.0, 229.0], 14.5), [125.0, 214.0]),
 +    ],
 +    party: [
-+        button(Shape::Area([0.0, 4.0, 158.0, 54.0], 25.0), [79.0, 29.0]),
-+        button(Shape::Area([161.0, 8.0, 320.0, 58.0], 25.0), [240.5, 33.0]),
-+        button(Shape::Area([0.0, 64.0, 158.0, 114.0], 25.0), [79.0, 89.0]),
-+        button(Shape::Area([161.0, 68.0, 320.0, 118.0], 25.0), [240.5, 93.0]),
-+        button(Shape::Area([0.0, 124.0, 158.0, 174.0], 25.0), [79.0, 149.0]),
-+        button(Shape::Area([161.0, 128.0, 320.0, 178.0], 25.0), [240.5, 153.0]),
++        cell(Shape::Area([0.0, 4.0, 158.0, 54.0], 25.0), [79.0, 29.0]),
++        cell(Shape::Area([161.0, 8.0, 320.0, 58.0], 25.0), [240.5, 33.0]),
++        cell(Shape::Area([0.0, 64.0, 158.0, 114.0], 25.0), [79.0, 89.0]),
++        cell(Shape::Area([161.0, 68.0, 320.0, 118.0], 25.0), [240.5, 93.0]),
++        cell(Shape::Area([0.0, 124.0, 158.0, 174.0], 25.0), [79.0, 149.0]),
++        cell(Shape::Area([161.0, 128.0, 320.0, 178.0], 25.0), [240.5, 153.0]),
 +    ],
 +    // Y has another color around it, so only its grey and the white of the
 +    // one that closes it are looked at
@@ -7420,6 +7504,9 @@ index 0000000..a0ed060
 +        Six::Moves(..) if hoenn && busy(shot, LEFT_OF_FIRST) < 0.045 => return None,
 +        Six::Moves(more, _) => Six::Moves(more, filled(shot, MOVES_ON)),
 +        Six::Party(_) => Six::Party(filled(shot, PARTY_ON[hoenn as usize])),
++        Six::Items(_) => Six::Items(filled(shot, ITEMS_ON)),
++        // a dark band over where there is something to do else
++        Six::Picked { .. } => Six::Picked { says: [20, 100, 150, 225].into_iter().filter(|&x| shot.at(x, 200).into_iter().max() < Some(60)).count() >= 3 },
 +        of => of,
 +    })
 +}
@@ -7429,6 +7516,9 @@ index 0000000..a0ed060
 +    [[12, 10, 146, 48], [173, 14, 308, 52], [12, 70, 146, 108], [173, 74, 308, 112], [12, 130, 146, 168], [173, 134, 308, 172]],
 +    [[4, 10, 144, 48], [178, 17, 316, 55], [4, 70, 144, 108], [178, 77, 316, 115], [4, 130, 144, 168], [178, 137, 316, 175]],
 +];
++
++/// where one of X and Y's things has its name.
++const ITEMS_ON: [[i32; 4]; 6] = [[30, 16, 145, 38], [190, 16, 305, 38], [30, 76, 145, 98], [190, 76, 305, 98], [30, 136, 145, 158], [190, 136, 305, 158]];
 +
 +/// what there is to pick from, none where it isn't known.
 +pub fn read(shot: &Shot, hoenn: bool, battle: bool) -> Option<Six> {
@@ -7520,10 +7610,10 @@ index 0000000..a0ed060
 +const FINER: usize = 3;
 +
 +/// all a game has: the commands, the moves and what is under them, the X
-+/// menu's, the targets, and a battle's bag and party.
++/// menu's, the targets, a battle's bag and party, and what is behind those.
 +fn all(hoenn: bool) -> impl Iterator<Item = &'static Button> {
 +    let is = screens(hoenn);
-+    is.commands.0.iter().chain(&is.moves.0).chain(&UNDER).chain(&is.menu.0).chain(&TARGETS).chain(&is.bag).chain(&is.party)
++    is.commands.0.iter().chain(&is.moves.0).chain(&UNDER).chain(&is.menu.0).chain(&TARGETS).chain(&is.bag).chain(&is.party).chain(if hoenn { &[][..] } else { &BEHIND })
 +}
 +
 +/// where among all of them each of those begin.
@@ -7539,6 +7629,13 @@ index 0000000..a0ed060
 +const BAG: usize = 30;
 +const LAST: usize = 34;
 +const PARTY: usize = 35;
++const ITEMS: usize = 41;
++const ARROWS: usize = 47;
++const POCKET: usize = 49;
++const ITEM: usize = 50;
++const USE: usize = 51;
++const PICKED: usize = 52;
++const SAYS: usize = 56;
 +
 +/// where in the shapes a button's field is, and what it is of.
 +struct Field {
@@ -7551,7 +7648,8 @@ index 0000000..a0ed060
 +    shared: bool,
 +}
 +
-+/// all of a game's, side by side in rows, the higher ones first.
++/// all of a game's, side by side in rows, the higher ones first, and each in
++/// the first row that has room for it.
 +fn fields(hoenn: bool) -> Vec<Field> {
 +    let mut fields: Vec<Field> = all(hoenn)
 +        .map(|button| {
@@ -7571,14 +7669,17 @@ index 0000000..a0ed060
 +        .collect();
 +    let mut order: Vec<usize> = (0..fields.len()).filter(|&index| like[index] == index).collect();
 +    order.sort_by_key(|&index| std::cmp::Reverse(fields[index].size[1]));
-+    let ([mut x, mut y], mut tall) = ([0, 0], 0);
++    // how far each is full, where it begins and how high it is
++    let mut rows: Vec<[usize; 3]> = Vec::new();
 +    for index in order {
-+        let field = &mut fields[index];
-+        if x + field.size[0] > SHAPES[0] {
-+            (x, y, tall) = (0, y + tall, 0);
++        let [w, h] = fields[index].size;
++        let row = rows.iter().position(|[full, ..]| full + w <= SHAPES[0]).unwrap_or(rows.len());
++        if row == rows.len() {
++            rows.push([0, rows.last().map_or(0, |[_, y, tall]| y + tall), h]);
 +        }
-+        field.at = [x, y];
-+        (x, tall) = (x + field.size[0], tall.max(field.size[1]));
++        let [full, y, _] = &mut rows[row];
++        fields[index].at = [*full, *y];
++        *full += w;
 +    }
 +    for (index, like) in like.into_iter().enumerate().filter(|(index, like)| index != like) {
 +        (fields[index].at, fields[index].shared) = (fields[like].at, true);
@@ -7773,6 +7874,9 @@ index 0000000..a0ed060
 +        Six::Targets { three } => if three { 196.0 } else { 224.0 },
 +        Six::Bag { last } => rows(0b1111, 50.0 * PLATES) + if last { 44.0 } else { 0.0 },
 +        Six::Party(there) => rows(there, 44.0 * PARTIES),
++        Six::Items(there) => rows(there, 42.0 * THINGS) + 45.0 * SIGNS + GAP,
++        Six::Item => 110.0 * THINGS + GAP + 28.0 * PILLS + 26.0,
++        Six::Picked { says } => 99.0 * SIGNS + GAP + if says { 36.0 } else { 2.0 * 28.0 * PILLS + GAP } + 26.0,
 +        Six::Menu { .. } => 0.0,
 +    }
 +}
@@ -7789,6 +7893,11 @@ index 0000000..a0ed060
 +const PLATES: f32 = 1.35;
 +const PARTIES: f32 = 1.3;
 +const GAP: f32 = 9.0;
++/// and what is behind those: a thing with its name, what else is to be
++/// pressed, and what is there to be read.
++const THINGS: f32 = 1.25;
++const PILLS: f32 = 1.35;
++const SIGNS: f32 = 1.1;
 +
 +/// a button where its left top goes, and how many times as big.
 +struct Put {
@@ -7820,11 +7929,12 @@ index 0000000..a0ed060
 +            edge -= w * times + 13.0 * u;
 +        }
 +    };
-+    // two by two, those that are there: no room for a row with none, and one
-+    // that is by itself is at the right. how far to the left and up they go
-+    let grid = |first: usize, there: u8, times: f32, put: &mut Vec<Put>| {
++    // two by two up from there, those that are there: no room for a row with
++    // none, and one that is by itself is at the right. how far to the left and
++    // up they go
++    let grid = |first: usize, there: u8, times: f32, from: f32, put: &mut Vec<Put>| {
 +        let rows: Vec<usize> = (0..3).filter(|row| there >> (2 * row) & 3 != 0).collect();
-+        let (mut left, mut low) = (right, bottom);
++        let (mut left, mut low) = (right, from);
 +        for &row in rows.iter().rev() {
 +            let on = |column: usize| there >> (2 * row + column) & 1 != 0;
 +            let mut edge = right;
@@ -7859,7 +7969,7 @@ index 0000000..a0ed060
 +        }
 +        Six::Moves(more, there) => {
 +            // the four two by two, and what else there is left of them
-+            let [x, _] = grid(MOVES, there & 0b1111, PLATES * u, &mut put);
++            let [x, _] = grid(MOVES, there & 0b1111, PLATES * u, bottom, &mut put);
 +            let left: &[usize] = match more {
 +                More::Nothing => &[BACK],
 +                More::Mega => &[MEGA, BACK],
@@ -7871,7 +7981,7 @@ index 0000000..a0ed060
 +        Six::Bag { last } => {
 +            // the pockets where the moves are, and what was used last over
 +            // them
-+            let [x, low] = grid(BAG, 0b1111, if hoenn { PLATES } else { 1.2 } * u, &mut put);
++            let [x, low] = grid(BAG, 0b1111, if hoenn { PLATES } else { 1.2 } * u, bottom, &mut put);
 +            if last {
 +                let ([w, h], times) = (size(LAST), 1.25 * u);
 +                put.push(Put { index: LAST, at: [right - w * times, low - h * times], times });
@@ -7879,8 +7989,41 @@ index 0000000..a0ed060
 +            foot(x - 16.0 * u, &[BACK], &mut put);
 +        }
 +        Six::Party(there) => {
-+            let [x, _] = grid(PARTY, there, PARTIES * u, &mut put);
++            let [x, _] = grid(PARTY, there, PARTIES * u, bottom, &mut put);
 +            foot(x - 16.0 * u, &[BACK], &mut put);
++        }
++        Six::Items(there) => {
++            // what pocket it is and the arrows to more of it, and what is in
++            // it over them
++            let (times, middle) = (SIGNS * u, bottom - size(ARROWS)[1] * SIGNS * u / 2.0);
++            let mut edge = right;
++            for index in [POCKET, ARROWS + 1, ARROWS] {
++                let [w, h] = size(index).map(|side| side * times);
++                put.push(Put { index, at: [edge - w, middle - h / 2.0], times });
++                edge -= w + 13.0 * u;
++            }
++            let [x, _] = grid(ITEMS, there, THINGS * u, bottom - (size(ARROWS)[1] * SIGNS + GAP) * u, &mut put);
++            foot(x.min(edge) - 3.0 * u, &[BACK], &mut put);
++        }
++        Six::Item | Six::Picked { .. } => {
++            // from the foot up, each row from the right: what there is to do,
++            // and over that what there is to read
++            let rows: &[&[(usize, f32)]] = match of {
++                Six::Item => &[&[(USE, PILLS)], &[(ITEM, THINGS)]],
++                Six::Picked { says: true } => &[&[(SAYS, 1.045)], &[(PICKED, SIGNS)]],
++                _ => &[&[(PICKED + 3, PILLS), (PICKED + 2, PILLS)], &[(PICKED + 1, PILLS)], &[(PICKED, SIGNS)]],
++            };
++            let (mut low, mut left) = (bottom, right);
++            for row in rows {
++                let (mut edge, mut high) = (right, 0.0);
++                for &(index, times) in *row {
++                    let [w, h] = size(index).map(|side| side * times * u);
++                    put.push(Put { index, at: [edge - w, low - h], times: times * u });
++                    (left, edge, high) = (left.min(edge - w), edge - w - GAP * u, h);
++                }
++                low -= high + GAP * u;
++            }
++            foot(left - 16.0 * u, &[BACK], &mut put);
 +        }
 +        Six::Targets { three } => {
 +            // as they stand, the foes over one's own
@@ -7992,7 +8135,11 @@ index 0000000..a0ed060
 +            pen.pieces.extend(sides().map(|(.., on)| solid(part(put, Fill::Solid, *on, -button.dark), [light[0], light[1], light[2], 1.0])));
 +        }
 +        let [w, h] = size(put.index).map(|side| side * put.times);
-+        pen.hit(&Panel::rounded(put.at[0], put.at[1], w, h, 6.0 * u), 5.0 * u, button.to);
++        if button.to == NOWHERE {
++            pen.signs.push([put.at[0], put.at[1], w, h]);
++        } else {
++            pen.hit(&Panel::rounded(put.at[0], put.at[1], w, h, 6.0 * u), 5.0 * u, button.to);
++        }
 +    }
 +}
 +
@@ -8008,7 +8155,7 @@ index 0000000..a0ed060
 +            Six::Commands => is.commands.1,
 +            Six::Moves(..) => is.moves.1[mega_on as usize],
 +            Six::Menu { .. } => is.menu.1,
-+            Six::Targets { .. } | Six::Bag { .. } | Six::Party(_) => &[],
++            _ => &[],
 +        }
 +    }
 +
@@ -8018,6 +8165,7 @@ index 0000000..a0ed060
 +        let places: Vec<([i32; 4], u8)> = match of {
 +            Six::Moves(_, there) => MOVES_ON.map(|place| (place, there)).to_vec(),
 +            Six::Party(there) => PARTY_ON[hoenn as usize].map(|place| (place, there)).to_vec(),
++            Six::Items(there) => ITEMS_ON.map(|place| (place, there)).to_vec(),
 +            _ => Vec::new(),
 +        };
 +        places.into_iter().enumerate().filter(|(index, (_, there))| there >> index & 1 != 0).map(|(_, (place, _))| place).collect()
@@ -8041,6 +8189,7 @@ index 0000000..a0ed060
 +                };
 +                [[0, 7, 146, 51], [174, 14, 320, 58], [0, 67, 146, 111], [174, 74, 320, 118], [0, 127, 146, 171], [174, 134, 320, 178]].into_iter().enumerate().flat_map(place).collect()
 +            }
++            Six::Picked { says } => vec![([0, 40, 320, 230], [120, 150, 190]), if says { ([0, 169, 320, 205], [30, 32, 36]) } else { ([4, 161, 250, 224], WHITE) }],
 +            _ => Vec::new(),
 +        }
 +    }
@@ -8060,6 +8209,9 @@ index 0000000..a0ed060
 +            }
 +            Six::Bag { last } => (BAG..LAST + last as usize).chain([BACK]).collect(),
 +            Six::Party(there) => (PARTY..PARTY + 6).filter(|index| there >> (index - PARTY) & 1 != 0).chain([BACK]).collect(),
++            Six::Items(there) => (ITEMS..ITEMS + 6).filter(|index| there >> (index - ITEMS) & 1 != 0).chain([ARROWS, ARROWS + 1, BACK]).collect(),
++            Six::Item => vec![USE, BACK],
++            Six::Picked { says } => if says { vec![PICKED, BACK] } else { vec![PICKED, PICKED + 1, PICKED + 2, PICKED + 3, BACK] },
 +            Six::Menu { many } => (MENU..MENU + many.min(6)).chain([CLOSE]).collect(),
 +            Six::Targets { three } => if three { THREE..THREE + 6 } else { TWO..THREE }.chain([BACK]).collect(),
 +        }
@@ -8109,10 +8261,10 @@ index 0000000..a0ed060
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..0ee61cc
+index 0000000..d22ce72
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,1679 @@
+@@ -0,0 +1,1725 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -9166,7 +9318,7 @@ index 0000000..0ee61cc
 +    assert!(six::drawn::fits(false) && six::drawn::fits(true));
 +    // every place that is pressed is on its own button
 +    for hoenn in [false, true] {
-+        for of in SCREENS {
++        for of in screens(hoenn) {
 +            for (index, to) in six::drawn::wherever(of, hoenn).into_iter().enumerate() {
 +                assert_eq!(six::drawn::on(of, hoenn, to), Some(index), "{hoenn} {of:?}");
 +            }
@@ -9325,6 +9477,12 @@ index 0000000..0ee61cc
 +        played.sees(&burst, BATTLE, 9).with(60, &moves).sees(&list, BATTLE, 9).sees(&list.dimmed(150), BATTLE, 9);
 +        assert_eq!(played.one.shown, Shown::Six(Six::Moves(More::Nothing, 0b1111)));
 +        assert_ne!(played.one.sheet.as_ref().map(|sheet| sheet.of), of);
++        // nor does one that is dimmer and never the same wait for that
++        played.with(60, &commands).sees(&burst, BATTLE, 30).with(60, &moves).sees(&list, BATTLE, 9).with(60, &commands).sees(&burst, BATTLE, 30).with(60, &moves);
++        for by in [150, 110].into_iter().cycle().take(18) {
++            played.sees(&list.dimmed(by), BATTLE, 1);
++        }
++        assert_eq!(played.one.shown, Shown::Six(Six::Moves(More::Nothing, 0b1111)));
 +        // back from the moves they are there at once, by a button or a touch
 +        for touched in [false, true] {
 +            played.with(60, &moves).sees(&list, BATTLE, 12);
@@ -9556,18 +9714,45 @@ index 0000000..0ee61cc
 +    played.with(60, &[(Mark::KalosTargets, 6), (Mark::Horde, 1)]).sees(&Drawn::strange(), BATTLE, 3);
 +    assert_eq!(played.one.shown, Shown::Six(Six::Targets { three: true }));
 +    // the bag's pockets and the party are cut out as well, once they are where
-+    // they belong, and what is in one is over the battle at once, one with
-+    // nothing known on it in a while, and next to nothing on it is nothing
++    // they belong, and what is behind those is once that is
 +    played.with(60, &[(Mark::KalosBag, 4)]).sees(&Drawn::strange(), BATTLE, 6);
 +    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
 +    played.sees(&Drawn::strange(), BATTLE, 3);
 +    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Bag { last: true }), 6));
-+    played.with(60, &[(Mark::KalosItems, 4), (Mark::KalosBag, 1)]).sees(&Drawn::strange(), BATTLE, 1);
-+    assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
-+    played.with(60, &[(Mark::KalosParty, 6)]).sees(&six(Six::Party(0b0111), false, false), BATTLE, 9);
++    let things = six(Six::Items(0b00_0111), false, false);
++    played.with(60, &[(Mark::KalosItems, 4), (Mark::KalosBag, 1)]).sees(&things, BATTLE, 6);
++    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Six(Six::Bag { last: true })));
++    played.sees(&things, BATTLE, 3);
++    assert_eq!((played.one.shown, played.one.followed, played.one.hits.len()), (Shown::Six(Six::Items(0b00_0111)), true, 6));
++    // the next of them may be fewer
++    played.sees(&six(Six::Items(0b00_0001), false, false), BATTLE, 6);
++    assert_eq!(played.one.shown, Shown::Six(Six::Items(0b00_0001)));
++    played.with(60, &[(Mark::KalosItem, 1), (Mark::KalosItems, 1)]).sees(&Drawn::strange(), BATTLE, 9);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Item), 2));
++    let party = six(Six::Party(0b0111), false, false);
++    played.with(60, &[(Mark::KalosParty, 6)]).sees(&party, BATTLE, 9);
 +    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(Six::Party(0b0111)), 4));
-+    played.with(60, &[(Mark::KalosParty, 1)]).sees(&Drawn::strange(), BATTLE, 1);
-+    assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
++    // one who is picked from it, which stays so when nothing says so any more,
++    // and what the game may have to say about that
++    let (picked, says) = (Six::Picked { says: false }, Six::Picked { says: true });
++    played.with(60, &[(Mark::KalosParty, 1)]).sees(&six(picked, false, false), BATTLE, 10);
++    assert_eq!(played.one.shown, Shown::Six(Six::Party(0b0111)));
++    played.sees(&six(picked, false, false), BATTLE, 4);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(picked), 5));
++    played.with(60, &[]).sees(&six(picked, false, false), BATTLE, 30);
++    assert_eq!(played.one.shown, Shown::Six(picked));
++    played.sees(&six(says, false, false), BATTLE, 6);
++    assert_eq!((played.one.shown, played.one.hits.len()), (Shown::Six(says), 2));
++    played.with(60, &[(Mark::KalosParty, 6)]).sees(&party, BATTLE, 9);
++    assert_eq!(played.one.shown, Shown::Six(Six::Party(0b0111)));
++    // whose place it is to take is a page, and so is what there is to know
++    // about them, at once. one with nothing known on it is in a while, and next
++    // to nothing on it is nothing
++    for (mark, times) in [(Mark::KalosParty, 2), (Mark::KalosSummary, 1)] {
++        played.with(60, &[(mark, times)]).sees(&Drawn::strange(), BATTLE, 1);
++        assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
++        played.with(60, &[(Mark::KalosParty, 6)]).sees(&party, BATTLE, 9);
++    }
 +    played.with(3, &[]).sees(&Drawn::strange(), BATTLE, 60);
 +    assert_eq!((played.one.view, played.one.shown), (View::Game, Shown::Nothing));
 +    played.with(40, &[]).sees(&Drawn::strange(), BATTLE, 10);
@@ -9605,7 +9790,11 @@ index 0000000..0ee61cc
 +    assert_eq!(played.one.shown, Shown::Six(Six::Targets { three: true }));
 +}
 +
-+/// all the older games' screens have.
++/// all the older games' screens have, and X and Y's alone.
++fn screens(hoenn: bool) -> impl Iterator<Item = Six> {
++    SCREENS.into_iter().chain(BEHIND.into_iter().filter(move |_| !hoenn))
++}
++const BEHIND: [Six; 6] = [Six::Items(0b00_0001), Six::Items(0b00_1111), Six::Items(0b11_1111), Six::Item, Six::Picked { says: false }, Six::Picked { says: true }];
 +const SCREENS: [Six; 14] = [
 +    Six::Commands,
 +    Six::Moves(More::Nothing, 0b0001),
@@ -9648,7 +9837,7 @@ index 0000000..0ee61cc
 +fn the_older_games_buttons_are_on_the_display() {
 +    for (title, hoenn) in [(X, false), (SAPPHIRE, true)] {
 +        for (size, thumbs) in [([1502.0, 950.0], false), ([1502.0, 950.0], true), ([1864.0, 1408.0], true), ([950.0, 1502.0], true), ([950.0, 1502.0], false), ([2340.0, 1080.0], true), ([640.0, 480.0], false)] {
-+            for of in SCREENS {
++            for of in screens(hoenn) {
 +                let mut played = Played::new(title);
 +                played.room = room(size, thumbs);
 +                let (marks, times): (&[Mark], u8) = match of {
@@ -9661,16 +9850,25 @@ index 0000000..0ee61cc
 +                    Six::Bag { .. } | Six::Party(_) if hoenn => (&[], 0),
 +                    Six::Bag { .. } => (&[Mark::KalosBag], 4),
 +                    Six::Party(_) => (&[Mark::KalosParty], 6),
++                    Six::Items(_) => (&[Mark::KalosItems], 6),
++                    Six::Item => (&[Mark::KalosItem], 1),
++                    Six::Picked { .. } => (&[Mark::KalosParty], 1),
 +                    Six::Targets { three } => (&[Mark::Targets, Mark::Horde][..1 + (three && !hoenn) as usize], if three { 6 } else { 4 }),
 +                    Six::Menu { .. } => (&[Mark::SixMenu, Mark::KalosPokedex, Mark::KalosPokemon], 1),
 +                };
 +                if !marks.is_empty() {
 +                    played.with(60, &marks.iter().map(|&mark| (mark, times)).collect::<Vec<_>>());
 +                }
-+                played.sees(&six(of, hoenn, false), if matches!(of, Six::Menu { .. }) { &["DllField"] } else { &["DllBattle"] }, 9);
++                played.sees(&six(of, hoenn, false), if matches!(of, Six::Menu { .. }) { &["DllField"] } else { &["DllBattle"] }, if matches!(of, Six::Picked { .. }) { 14 } else { 9 });
 +                assert_eq!(played.one.shown, Shown::Six(of));
 +                let hits = played.one.hits.clone();
 +                assert_eq!(hits.len(), six::drawn::wherever(of, hoenn).len());
++                // nothing is over what is only there to be read either
++                let signs = match of {
++                    Six::Items(_) | Six::Item | Six::Picked { says: true } => 1,
++                    _ => 0,
++                };
++                assert_eq!(played.one.covers.len(), hits.len() + signs, "{of:?}");
 +                for (index, hit) in hits.iter().enumerate() {
 +                    let [x, y, w, h] = hit.at;
 +                    assert!(x >= 0.0 && y >= 0.0 && x + w <= size[0] && y + h <= size[1], "{hoenn} {size:?} {thumbs} {of:?}: {:?}", hit.at);
