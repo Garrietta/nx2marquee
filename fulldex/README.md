@@ -37,6 +37,8 @@ In the Java, by `patches/`:
   is back in Marquee; one it cannot start says so.
 - `0003-what-marquee-does-itself`: updates come with Marquee's. The music bar in the pause menu has its buttons without the songs'
   names, which would need access to the phone's notifications.
+- `0004-the-whole-display`: a game is on all of the display, on whichever side of it the camera's hole is: Android keeps an app clear
+  of one at a long side, as some phones that fold have it, unless the app asks for that too.
 
 ## Where things are on the phone
 

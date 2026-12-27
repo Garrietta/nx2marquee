@@ -101,12 +101,20 @@ $recv n3ds-again --es path "$real" > /dev/null; sleep 1; queue
 echo "-- built again:"; adb shell "ls -la $data/pocket/home/roms $data/pocket/home/games/* $data/pocket/code; cat /sdcard/Marquee/3DS/saves/$id/user/savedata/$id/mark.txt"
 $recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e16-built-again
 adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
+# from here to Switch 2 with the camera in a notch at a long side, which Android keeps an app clear of unless it asks: a game is on
+# all of the display
+notch=com.android.internal.display.cutout.emulation.tall
+adb shell cmd overlay enable --user 0 $notch; sleep 6; echo "-- the notch: $(adb shell dumpsys window displays | grep -o -m1 'DisplayCutout{insets=[^)]*)')"
+$recv n3ds-play --es path "$real" > /dev/null; sleep 25; shot e17-notch
+echo "-- the game's window: $(adb shell dumpsys window windows | tr -d '\r' | grep -A40 'Window{.*pocketnative.Game' | grep -m1 -oE 'frame=\[[0-9,]+\]\[[0-9,]+\]')"
+adb shell "ps -A | grep ':pocketgame' | awk '{print \$2}' | xargs -r kill"
 echo "== ds and gba"
 # None of the games Marquee offers it for is free: here it gets a free GBA game it does not know, which it plays as it is.
 adb push "$games/pong.gba" /sdcard/ROMs/gba/Pong.gba > /dev/null
 home 4
 adb shell am start -W -n $pkg/io.github.mamesj.pokemonds.Start --es rom /storage/emulated/0/ROMs/gba/Pong.gba --es game Pong
 sleep 12; shot f1-game
+echo "-- its window: $(adb shell dumpsys window windows | tr -d '\r' | grep -A40 'Window{.*pokemonds.GameActivity' | grep -m1 -oE 'frame=\[[0-9,]+\]\[[0-9,]+\]')"
 adb shell input keyevent BUTTON_A; sleep 4; shot f2-game-a
 adb shell input keyevent BACK; sleep 4; shot f3-back
 echo "-- process: $(adb shell ps -A | grep -c ':fulldex')"; adb shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" | head -3
@@ -118,6 +126,7 @@ echo "== a ds game in the built-in player"
 adb shell mkdir -p /sdcard/ROMs/nds; adb push "$games/pong.nds" /sdcard/ROMs/nds/PongDS.nds > /dev/null
 adb shell am start -W -n $pkg/com.nx.android.feature.player.RetroTest --es path /sdcard/ROMs/nds/PongDS.nds --es system nds --es title PongDS
 sleep 15; finger 1284 891; sleep 3; shot j1-touch
+echo "-- its window: $(adb shell dumpsys window windows | tr -d '\r' | grep -A40 'Window{.*player.RetroActivity' | grep -m1 -oE 'frame=\[[0-9,]+\]\[[0-9,]+\]')"
 adb shell input keyevent BACK; sleep 3; shot j2-menu
 taplast "One large screen"; sleep 4; shot j3-touch-one
 adb shell wm size 950x1502; sleep 6; shot j4-touch-one-upright; adb shell wm size 1502x950; sleep 6
@@ -128,6 +137,7 @@ adb shell wm size 950x1502; sleep 6; shot j8-controller-upright
 adb shell wm size 1502x950; sleep 4
 echo "-- player: $(adb shell ps -A | grep -c ':retro')"; adb logcat -d | grep -E "MarqueePlayer|LibretroDroid" | tail -20 | cut -c1-220
 adb shell "ps -A | grep ':retro' | awk '{print \$2}' | xargs -r kill"
+adb shell cmd overlay disable --user 0 $notch; sleep 6
 echo "== switch 2"
 # There is no free game for it either. What can be tried without one: its pages, its host (a graphics test of its own, which loads the
 # library that plays games), its packer (Python and one tool, which has to say that there is no such file), and a file that is no game.

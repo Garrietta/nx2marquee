@@ -1,0 +1,54 @@
+diff --git a/io/github/pocketnative/Game.java b/io/github/pocketnative/Game.java
+--- a/io/github/pocketnative/Game.java
++++ b/io/github/pocketnative/Game.java
+@@ -4,9 +4,11 @@ import android.app.NativeActivity;
+ import android.content.ActivityNotFoundException;
+ import android.content.Intent;
+ import android.content.pm.ActivityInfo;
++import android.content.res.Configuration;
+ import android.hardware.display.DisplayManager;
+ import android.net.Uri;
+ import android.net.wifi.WifiManager;
++import android.os.Build;
+ import android.os.Bundle;
+ import android.view.Display;
+ import android.view.WindowInsets;
+@@ -56,6 +58,7 @@ public final class Game extends NativeActivity {
+             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+         }
+         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        aroundHole(getResources().getConfiguration());
+         // which game this process plays, for the launcher to bring it back
+         // rather than start another over it
+         try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "playing"))) {
+@@ -66,6 +69,30 @@ public final class Game extends NativeActivity {
+         hideBars();
+     }
+ 
++    /**
++     * (Marquee: held sideways a game is on all of the display, whichever side of it the camera's hole is on, which is a long one on some
++     * that fold; upright it starts under the hole, with room enough for both screens there.)
++     */
++    private void aroundHole(Configuration now) {
++        if (Build.VERSION.SDK_INT < 28) {
++            return;
++        }
++        int all = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
++                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
++        int mode = now.screenWidthDp >= now.screenHeightDp ? all : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
++        WindowManager.LayoutParams attributes = getWindow().getAttributes();
++        if (attributes.layoutInDisplayCutoutMode != mode) {
++            attributes.layoutInDisplayCutoutMode = mode;
++            getWindow().setAttributes(attributes);
++        }
++    }
++
++    @Override
++    public void onConfigurationChanged(Configuration now) {
++        super.onConfigurationChanged(now);
++        aroundHole(now);
++    }
++
+     @Override
+     protected void onStop() {
+         SecondScreen.hide(this);
