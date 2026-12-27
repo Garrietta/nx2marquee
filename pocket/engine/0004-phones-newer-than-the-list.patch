@@ -1,0 +1,545 @@
+
+Phones newer than the list: as strong as they are, and sharp.
+
+A phone whose processor recompiler/src/phone.rs doesn't name is taken for a middling one, which starts at the console's own resolution
+with the speed hacks of a small device. The Snapdragon 8 Elite Gen 5 (0x51, 0x002) is one, and so are Arm's C1 cores. They are listed
+now, and any numbered after the newest of Arm's or Qualcomm's is as good as that. The newest, from the Snapdragon 8 Elite and the X925
+on, start at 3x.
+
+What such a phone saved before goes up once: a resolution of 1x, and the speed hacks a device's strength decides (judged in
+settings.toml and in a game's says which list they are from). One picked since stays.
+
+On a strong device dynamic resolution goes no lower than 2x. Pictures that are late in a heavy scene, as a game's cutscenes are, could
+take it down to 1x, far softer than the game around them, and on such a device they are seldom late for its GPU.
+
+  recompiler    phone.rs: the list, whether a phone is one of the newest, and whether it was misjudged.
+  frontend      settings.rs, pacing.rs, lib.rs.
+  android       builder.rs: the resolution games start at, for the app's settings.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0003 before it. By nx2marquee, 2026-12-26.
+
+diff --git a/android/src/builder.rs b/android/src/builder.rs
+index 0489e85..2a1321f 100644
+--- a/android/src/builder.rs
++++ b/android/src/builder.rs
+@@ -18,6 +18,14 @@ extern "system" fn Java_io_github_pocketnative_Builder_judge(env: JNIEnv, _class
+     text(env, &format!("{tier}\n{}", verdict.jobs))
+ }
+ 
++/// how many times the console's resolution games start at on this phone, as
++/// settings.toml has it.
++#[no_mangle]
++extern "system" fn Java_io_github_pocketnative_Builder_resolution(env: JNIEnv, _class: JClass) -> jstring {
++    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
++    text(env, &format!("{:?}", phone::judge(&read("/proc/cpuinfo"), &read("/proc/meminfo")).resolution()))
++}
++
+ /// the updates and mods beside the games in a picked folder. entries a line
+ /// each, the path, D for a folder or F and what opens the file. answers the
+ /// game's path and the kit's line for each, and "skip" and the path for an
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index 4964e39..00ab996 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -299,6 +299,9 @@ pub fn run(mut args: Vec<String>) {
+     DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
+     let game_path = data.join("settings.toml");
+     let mut game = game_settings(&game_path, std::path::Path::new(&path));
++    if game.rise() {
++        settings::save(&game_path, &game);
++    }
+     layout::set_flat(game.flat == Some(true));
+     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
+     zakuro_gpu::title_lists(profile::titles_dir(), format!("{:016X}", title_id_of(&path)));
+@@ -308,6 +311,9 @@ pub fn run(mut args: Vec<String>) {
+     let settings_path = config_dir.join("settings.toml");
+     let mut settings: Settings = settings::load(&settings_path);
+     settings.upgrade();
++    if settings.rise() {
++        settings::save(&settings_path, &settings);
++    }
+     // what draws, once GL names the GPU, Vulkan marked as it starts so that
+     // a crash shows at the next start, which draws with OpenGL ES, a player's
+     // own choice of Vulkan turned back too for the game to start at all
+@@ -617,7 +623,8 @@ pub fn run(mut args: Vec<String>) {
+     let mut last_skip = 0u64;
+     // skips before counts_from (shader builds, a change just made) don't count
+     let (mut smaller_at, mut bigger_at, mut smaller_for, mut counts_from) = (None::<u64>, 0u64, SMALLER_FRAMES, 300u64);
+-    let (mut sized, played, mut worked_before) = (pacing::Smaller::default(), Instant::now(), 0u64);
++    let smaller = || pacing::Smaller::no_less(settings::least_quarters());
++    let (mut sized, played, mut worked_before) = (smaller(), Instant::now(), 0u64);
+     zakuro_gpu::smaller(0);
+     // fast forward, since when, and the sound kept of it; the frames run
+     // in the second the fps counter counts, and how fast they went
+@@ -977,7 +984,7 @@ pub fn run(mut args: Vec<String>) {
+                     let advanced = Advanced::of(&game, &profile);
+                     (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
+                     if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+-                        (sized, smaller_at) = (pacing::Smaller::default(), None);
++                        (sized, smaller_at) = (smaller(), None);
+                         zakuro_gpu::smaller(0);
+                     }
+                     if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
+@@ -1265,7 +1272,7 @@ pub fn run(mut args: Vec<String>) {
+         if skip {
+             // two skips in two seconds waiting on the GPU: a quarter step smaller,
+             // for longer each time going back up brings it straight back
+-            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
++            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && zakuro_gpu::quarters() > settings::least_quarters() && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
+                 smaller_for = if frame_number < bigger_at + 600 { (smaller_for * 2).min(SMALLER_FRAMES * 8) } else { SMALLER_FRAMES };
+                 zakuro_gpu::smaller(1);
+                 (smaller_at, counts_from) = (Some(frame_number), frame_number + 180);
+diff --git a/frontend/src/pacing.rs b/frontend/src/pacing.rs
+index aca7864..7deaa26 100644
+--- a/frontend/src/pacing.rs
++++ b/frontend/src/pacing.rs
+@@ -154,6 +154,8 @@ impl Skipping {
+ /// it straight back.
+ pub struct Smaller {
+     pub steps: u32,
++    /// no smaller than this many quarters of the console's size
++    least: u32,
+     /// the game's time goes on while the GPU draws, so nothing is ever late
+     pub realtime: bool,
+     from: Option<(f64, u64)>,
+@@ -172,13 +174,18 @@ pub struct Smaller {
+ 
+ impl Default for Smaller {
+     fn default() -> Self {
+-        Smaller { steps: 0, realtime: false, from: None, late: 0, held: 0, spare: 0, changed: 0.0, bigger: f64::MIN, wait: Self::WAIT, left: Vec::new(), fell: false }
++        Smaller { steps: 0, least: 4, realtime: false, from: None, late: 0, held: 0, spare: 0, changed: 0.0, bigger: f64::MIN, wait: Self::WAIT, left: Vec::new(), fell: false }
+     }
+ }
+ 
+ impl Smaller {
+     const WAIT: f64 = 30.0;
+ 
++    /// one that keeps to at least so many quarters.
++    pub fn no_less(least: u32) -> Smaller {
++        Smaller { least, ..Smaller::default() }
++    }
++
+     /// a frame done at so many seconds, the GPU at work for so many
+     /// microseconds so far, the share the game waits on it, drawing at so many
+     /// quarters.
+@@ -200,7 +207,7 @@ impl Smaller {
+         self.spare = if !late && load * bigger <= self.left.last().map_or(0.8, |left| left * 0.9).min(0.8) { self.spare + 1 } else { 0 };
+         // the steps after the first come quicker, until it keeps up
+         let falling = self.fell && now < self.changed + 4.0;
+-        if self.held >= if falling { 2 } else { 4 } && quarters > 4 {
++        if self.held >= if falling { 2 } else { 4 } && quarters > self.least {
+             self.wait = if now < self.bigger + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
+             self.left.push(load);
+             self.fell = true;
+@@ -272,6 +279,10 @@ mod tests {
+         // more than 1x takes: no smaller than that
+         play(&mut smaller, &mut clock, 20, (30.0, 1.0));
+         assert_eq!(smaller.steps, 3);
++        // nor than what a strong device keeps to
++        let (mut strong, mut time) = (Smaller::no_less(6), (0.0, 0.0));
++        play(&mut strong, &mut time, 20, (30.0, 1.0));
++        assert_eq!(strong.steps, 1);
+         // light again, back at the set size within half a minute
+         play(&mut smaller, &mut clock, 30, (3.5, 1.0));
+         assert_eq!(smaller.steps, 0);
+diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
+index ee01d54..908d79d 100644
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -12,25 +12,60 @@ use zakuro_core::services::cfg::{LANGUAGE_ENGLISH, REGION_USA};
+ #[allow(dead_code)]
+ mod phone;
+ 
++/// what this device is taken for, and whether it was taken for a small one
++/// until its processor was listed.
++#[derive(Clone, Copy)]
++struct Device {
++    strong: bool,
++    resolution: f32,
++    misjudged: bool,
++}
++
+ /// a device with power to spare, a PC's processor or an A78's or newer
+ /// with 6.5 GB or more: fewer speed hacks and twice the resolution by
+-/// default. ZAKURO_STRONG=0 or 1 says instead.
++/// default, three times with a phone's newest. ZAKURO_STRONG=0 or 1 says
++/// instead.
+ pub fn strong() -> bool {
+-    static STRONG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+-    *STRONG.get_or_init(|| match std::env::var("ZAKURO_STRONG").as_deref() {
+-        Ok("1") => true,
+-        Ok("0") => false,
++    device().strong
++}
++
++fn device() -> Device {
++    static DEVICE: std::sync::OnceLock<Device> = std::sync::OnceLock::new();
++    *DEVICE.get_or_init(|| match std::env::var("ZAKURO_STRONG").as_deref() {
++        Ok("1") => Device { strong: true, resolution: 2.0, misjudged: false },
++        Ok("0") => Device { strong: false, resolution: 1.0, misjudged: false },
+         _ => {
+             let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+             let (cpuinfo, meminfo) = (read("/proc/cpuinfo"), read("/proc/meminfo"));
+             let kib = meminfo.lines().find_map(|line| line.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0);
+-            let strong = if cpuinfo.contains("vendor_id") { kib >= 6_815_744 } else { phone::judge(&cpuinfo, &meminfo).tier == phone::Tier::Fine };
+-            log::info!("{} device, its defaults", if strong { "a strong" } else { "a small" });
+-            strong
++            let device = if cpuinfo.contains("vendor_id") {
++                let strong = kib >= 6_815_744;
++                Device { strong, resolution: if strong { 2.0 } else { 1.0 }, misjudged: false }
++            } else {
++                let verdict = phone::judge(&cpuinfo, &meminfo);
++                Device { strong: verdict.tier == phone::Tier::Fine, resolution: verdict.resolution(), misjudged: phone::misjudged(&cpuinfo, &meminfo) }
++            };
++            log::info!("{} device, its defaults, {}x", if device.strong { "a strong" } else { "a small" }, device.resolution);
++            device
+         }
+     })
+ }
+ 
++/// the least dynamic resolution goes down to, in quarters of the console's:
++/// a scene that is late on a strong device is seldom late for its GPU, and
++/// at 1x it is far softer than the one before.
++pub fn least_quarters() -> u32 {
++    if strong() { 8 } else { 4 }
++}
++
++/// which list of processors settings were saved by, counted up as it grows.
++const JUDGED: u32 = 1;
++
++/// for settings from before that was kept.
++fn not_judged() -> u32 {
++    0
++}
++
+ /// whether every core is an A35 or A53, too slow for 60 pictures a second.
+ fn small_cores(cpuinfo: &str) -> bool {
+     let mut parts = cpuinfo.lines().filter_map(|line| line.strip_prefix("CPU part")?.split_once("0x")).map(|(_, part)| part.trim()).peekable();
+@@ -344,6 +379,9 @@ pub struct Settings {
+     /// from the next start.
+     #[serde(deserialize_with = "resolution")]
+     pub resolution: f32,
++    /// the list of processors the ones above were saved by.
++    #[serde(default = "not_judged")]
++    pub(crate) judged: u32,
+     /// the top screen's pictures filled in with ones between each two, up
+     /// to the frame cap.
+     pub interpolation: bool,
+@@ -458,7 +496,8 @@ impl Default for Settings {
+             stretched: Stretch::Off,
+             aspect: Aspect::Original,
+             widescreen: Widescreen::Auto,
+-            resolution: if strong() { 2.0 } else { 1.0 },
++            resolution: device().resolution,
++            judged: JUDGED,
+             interpolation: false,
+             interpolate_to: 0,
+             show_fps: false,
+@@ -520,6 +559,23 @@ impl Settings {
+         }
+     }
+ 
++    /// what was saved while this device was taken for a small one goes up
++    /// to what it starts with now, once: the resolution, where it is a small
++    /// one's. whether it did.
++    pub fn rise(&mut self) -> bool {
++        self.risen(device().misjudged, device().resolution)
++    }
++
++    fn risen(&mut self, misjudged: bool, usual: f32) -> bool {
++        let before = std::mem::replace(&mut self.judged, JUDGED);
++        let rises = before < JUDGED && misjudged && self.resolution == 1.0;
++        if rises {
++            log::info!("this device was taken for a small one, from 1x to {usual}x");
++            self.resolution = usual;
++        }
++        rises
++    }
++
+     /// the default for every game without its own screens.
+     pub fn default_screens(&self) -> Screens {
+         self.default_screens.clone().unwrap_or_else(|| Screens { layout: self.layout.unwrap_or(Layout::BigTop), swapped: self.swapped.unwrap_or(false), ..Screens::default() })
+@@ -731,6 +787,9 @@ pub struct GameSettings {
+     pub region: u8,
+     pub options: BTreeMap<String, bool>,
+     pub advanced: Option<Advanced>,
++    /// the list of processors those were saved by.
++    #[serde(default = "not_judged")]
++    pub(crate) judged: u32,
+     /// the game's own layout and filter, over the default.
+     pub screens: Option<Screens>,
+     /// the layout it was left in, before there was a default.
+@@ -792,11 +851,30 @@ fn known_keys<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<BTree
+ 
+ impl Default for GameSettings {
+     fn default() -> Self {
+-        GameSettings { language: LANGUAGE_ENGLISH, region: REGION_USA, options: BTreeMap::new(), advanced: None, screens: None, layout: None, swapped: None, frame_cap: None, power: None, buttons: BTreeMap::new(), cheats: BTreeMap::new(), flat: None }
++        GameSettings { language: LANGUAGE_ENGLISH, region: REGION_USA, options: BTreeMap::new(), advanced: None, judged: JUDGED, screens: None, layout: None, swapped: None, frame_cap: None, power: None, buttons: BTreeMap::new(), cheats: BTreeMap::new(), flat: None }
+     }
+ }
+ 
+ impl GameSettings {
++    /// advanced settings saved while this device was taken for a small one
++    /// go over to what it starts with now, once, those that differ by it.
++    /// whether any did.
++    pub fn rise(&mut self) -> bool {
++        self.risen(device().misjudged)
++    }
++
++    fn risen(&mut self, misjudged: bool) -> bool {
++        let before = std::mem::replace(&mut self.judged, JUDGED);
++        let Some(own) = self.advanced.as_mut().filter(|_| before < JUDGED && misjudged) else { return false };
++        let rises = own.clone().by_device();
++        let changed = rises != *own;
++        if changed {
++            log::info!("this device was taken for a small one, its speed hacks off");
++            *own = rises;
++        }
++        changed
++    }
++
+     /// the game's frame cap and power, else the ones it starts from.
+     pub fn frame_cap(&self, settings: &Settings) -> u32 {
+         self.frame_cap.unwrap_or(settings.frame_cap)
+@@ -956,6 +1034,23 @@ impl Advanced {
+         game.advanced.clone().or_else(|| profile.advanced.clone()).unwrap_or_default()
+     }
+ 
++    /// these with the ones a device's strength decides as they usually are on
++    /// it.
++    fn by_device(self) -> Advanced {
++        let usual = Advanced::default();
++        Advanced {
++            skip_bottom: usual.skip_bottom,
++            quick_checks: usual.quick_checks,
++            half_precision: usual.half_precision,
++            plain_math: usual.plain_math,
++            trust_meshes: usual.trust_meshes,
++            trust_textures: usual.trust_textures,
++            small_cache: usual.small_cache,
++            stand_ins: usual.stand_ins,
++            ..self
++        }
++    }
++
+     /// these with every speed hack a game could trip over off, and those that
+     /// would make it too slow to play kept: the first thing to try when a
+     /// game does not run right.
+@@ -1361,6 +1456,42 @@ mod tests {
+         assert_eq!((old.renderer, old.gpu_driver), (None, None));
+     }
+ 
++    /// what a phone saved while its processor wasn't listed goes up to what
++    /// it starts with now, once, and what was chosen otherwise stays.
++    #[test]
++    fn what_a_misjudged_device_saved_rises_once() {
++        // saved at 1x before the list was kept, by a phone it had not
++        let old = "resolution = 1.0\nsmooth = false\n";
++        let mut settings: Settings = toml::from_str(old).unwrap();
++        assert_eq!(settings.judged, 0);
++        assert!(settings.risen(true, 3.0));
++        assert_eq!((settings.resolution, settings.smooth), (3.0, false));
++        // 1x chosen after that stays
++        settings.resolution = 1.0;
++        let mut again: Settings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
++        assert!(!again.risen(true, 3.0));
++        assert_eq!(again.resolution, 1.0);
++        // one chosen before does too, and any on a phone that was known
++        for (saved, misjudged, kept) in [("resolution = 2.0", true, 2.0), ("resolution = 0.5", true, 0.5), ("resolution = 1.0", false, 1.0)] {
++            let mut settings: Settings = toml::from_str(saved).unwrap();
++            assert!(!settings.risen(misjudged, 3.0), "{saved}");
++            assert_eq!((settings.resolution, settings.judged), (kept, JUDGED));
++        }
++        // and none saved yet is by this list
++        assert_eq!(Settings::default().judged, JUDGED);
++
++        // a game's: what goes by the device, the others as they were set
++        let usual = Advanced::default();
++        let other = Advanced { skip_bottom: !usual.skip_bottom, half_precision: !usual.half_precision, stand_ins: !usual.stand_ins, frame_skip: 1, dynamic_resolution: false, ..usual.clone() };
++        let saved = toml::to_string(&GameSettings { advanced: Some(other.clone()), judged: 0, ..GameSettings::default() }).unwrap();
++        let mut game: GameSettings = toml::from_str(&saved).unwrap();
++        assert!(!GameSettings { judged: 0, ..game.clone() }.risen(false));
++        assert!(game.risen(true));
++        assert_eq!(game.advanced, Some(Advanced { frame_skip: 1, dynamic_resolution: false, ..usual }));
++        assert!(!GameSettings { advanced: Some(other), ..game }.risen(true));
++        assert!(!toml::from_str::<GameSettings>("language = 1\n").unwrap().risen(true));
++    }
++
+     /// Vulkan with the built-in Turnip by default in the Android app on an
+     /// Adreno 6xx to 8xx, OpenGL ES on any other GPU, older or unknown
+     /// Adrenos, off Android, and after Vulkan crashed there by default.
+diff --git a/recompiler/src/phone.rs b/recompiler/src/phone.rs
+index bcb4ca1..57cad2c 100644
+--- a/recompiler/src/phone.rs
++++ b/recompiler/src/phone.rs
+@@ -1,7 +1,8 @@
+ //! how strong a phone is, by its memory and its fastest core, for its default
+ //! settings: weak under 4 GB or with no core newer than the Cortex-A73's
+ //! generation, middling under 8 GB or with nothing newer than the A77's, and
+-//! how many threads a build takes on it.
++//! how many threads a build takes on it. a core newer than any listed is as
++//! good as the best there.
+ 
+ #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+ pub enum Tier {
+@@ -13,6 +14,8 @@ pub enum Tier {
+ #[derive(Debug)]
+ pub struct Verdict {
+     pub tier: Tier,
++    /// fine, and with one of the newest processors.
++    pub newest: bool,
+     pub jobs: usize,
+     /// what it counted, for the build's log.
+     pub cores: String,
+@@ -56,8 +59,14 @@ const CORES: &[(u32, u32, Tier, bool)] = &[
+     (0x41, 0xd40, Tier::Fine, true),
+     (0x41, 0xd49, Tier::Fine, true),
+     (0x41, 0xd4f, Tier::Fine, true),
++    // C1-Nano, then C1-Pro, C1-Ultra, C1-Premium
++    (0x41, 0xd8a, Tier::Weak, false),
++    (0x41, 0xd8b, Tier::Fine, true),
++    (0x41, 0xd8c, Tier::Fine, true),
++    (0x41, 0xd90, Tier::Fine, true),
+     // Qualcomm: the first Kryo, Kryo 2xx gold (A73) and silver, 3xx and
+-    // 4xx silver, then 3xx gold (A75), 4xx gold (A76), then Oryon
++    // 4xx silver, then 3xx gold (A75), 4xx gold (A76), then Oryon: the
++    // Snapdragon 8 Elite's, its Gen 5's, and the next number
+     (0x51, 0x205, Tier::Weak, false),
+     (0x51, 0x211, Tier::Weak, false),
+     (0x51, 0x800, Tier::Weak, false),
+@@ -67,6 +76,8 @@ const CORES: &[(u32, u32, Tier, bool)] = &[
+     (0x51, 0x802, Tier::Middling, false),
+     (0x51, 0x804, Tier::Middling, true),
+     (0x51, 0x001, Tier::Fine, true),
++    (0x51, 0x002, Tier::Fine, true),
++    (0x51, 0x003, Tier::Fine, true),
+     // Samsung: M1 and M2, then M3, M4, M5
+     (0x53, 0x001, Tier::Weak, false),
+     (0x53, 0x002, Tier::Middling, false),
+@@ -76,21 +87,63 @@ const CORES: &[(u32, u32, Tier, bool)] = &[
+ 
+ const GIB: u64 = 1024 * 1024;
+ 
+-/// the verdict from /proc/cpuinfo's and /proc/meminfo's text.
+-pub fn judge(cpuinfo: &str, meminfo: &str) -> Verdict {
++impl Verdict {
++    /// how many times the console's resolution games start at.
++    pub fn resolution(&self) -> f32 {
++        match self.tier {
++            Tier::Fine if self.newest => 3.0,
++            Tier::Fine => 2.0,
++            _ => 1.0,
++        }
++    }
++}
++
++/// whether a core is newer than every one listed: Arm and Qualcomm number
++/// theirs upwards, Qualcomm from 1 again since Oryon.
++fn newer(implementer: u32, part: u32) -> bool {
++    match implementer {
++        0x41 => (0xd91..0xe00).contains(&part),
++        0x51 => (0x004..0x100).contains(&part),
++        _ => false,
++    }
++}
++
++/// a phone's best core from the end of 2024 on: Oryon, X925, C1-Ultra,
++/// C1-Premium. the GPUs beside them have power to spare at any size a
++/// 3DS game is drawn.
++fn newest(implementer: u32, part: u32) -> bool {
++    matches!((implementer, part), (0x51, 0x001..=0x003) | (0x41, 0xd85 | 0xd8c | 0xd90)) || newer(implementer, part)
++}
++
++/// whether a device was taken for less than it is before the cores above
++/// were listed, as Pocket Native 0.7.5 has them.
++pub fn misjudged(cpuinfo: &str, meminfo: &str) -> bool {
++    let known = cores(cpuinfo).iter().any(|&(implementer, part)| {
++        !matches!((implementer, part), (0x41, 0xd8a..=0xd8c | 0xd90) | (0x51, 0x002 | 0x003)) && CORES.iter().any(|core| (core.0, core.1, core.2) == (implementer, part, Tier::Fine))
++    });
++    !known && judge(cpuinfo, meminfo).tier == Tier::Fine
++}
++
++/// every core's implementer and part, as far as both are told.
++fn cores(cpuinfo: &str) -> Vec<(u32, u32)> {
+     let field = |block: &str, name: &str| {
+         block.lines().find_map(|line| {
+             let (key, value) = line.split_once(':')?;
+-            let value = value.trim();
+-            (key.trim() == name).then(|| u32::from_str_radix(value.trim_start_matches("0x"), 16).ok()).flatten()
++            (key.trim() == name).then(|| u32::from_str_radix(value.trim().trim_start_matches("0x"), 16).ok()).flatten()
+         })
+     };
++    cpuinfo.split("\n\n").filter_map(|block| Some((field(block, "CPU implementer")?, field(block, "CPU part")?))).collect()
++}
++
++/// the verdict from /proc/cpuinfo's and /proc/meminfo's text.
++pub fn judge(cpuinfo: &str, meminfo: &str) -> Verdict {
+     let cores: Vec<Option<(Tier, bool)>> = cpuinfo
+         .split("\n\n")
+         .filter(|block| block.contains("CPU part"))
+         .map(|block| {
+-            let (implementer, part) = (field(block, "CPU implementer")?, field(block, "CPU part")?);
+-            CORES.iter().find(|core| core.0 == implementer && core.1 == part).map(|core| (core.2, core.3))
++            let (implementer, part) = *cores(block).first()?;
++            let listed = CORES.iter().find(|core| core.0 == implementer && core.1 == part).map(|core| (core.2, core.3));
++            listed.or_else(|| newer(implementer, part).then_some((Tier::Fine, true)))
+         })
+         .collect();
+     let known = cores.iter().flatten().map(|core| core.0).max();
+@@ -114,7 +167,8 @@ pub fn judge(cpuinfo: &str, meminfo: &str) -> Verdict {
+     let big = cores.iter().flatten().filter(|core| core.1).count();
+     let little = cores.iter().flatten().filter(|core| !core.1).count();
+     let jobs = (big + little / 2).min((kib * 2 / (3 * GIB)) as usize).max(1);
+-    Verdict { tier, jobs, cores: format!("{big} fast cores, {little} slow, {gb:.1} GB") }
++    let newest = tier == Tier::Fine && self::cores(cpuinfo).iter().any(|&(implementer, part)| newest(implementer, part));
++    Verdict { tier, newest, jobs, cores: format!("{big} fast cores, {little} slow, {gb:.1} GB") }
+ }
+ 
+ #[cfg(test)]
+@@ -134,6 +188,22 @@ mod tests {
+         // Snapdragon 8 Elite, 12 GB: fine, its 8 Oryon cores capped by memory
+         let s25 = judge(&cpus(&[(0x51, 0x001); 8]), &memory(110));
+         assert_eq!((s25.tier, s25.jobs), (Tier::Fine, 7));
++        // the 8 Elite Gen 5 a Galaxy Z Fold 8 has, and the numbers after it
++        for part in [0x002, 0x003, 0x004] {
++            let fold = judge(&cpus(&[(0x51, part); 8]), &memory(110));
++            assert_eq!((fold.tier, fold.newest, fold.resolution(), fold.jobs), (Tier::Fine, true, 3.0, 7), "{part:#x}");
++        }
++        // Dimensity 9500 (C1-Ultra, 3 C1-Premium, 4 C1-Pro), 12 GB, and
++        // what comes after it beside a core that isn't known
++        let d9500 = judge(&cpus(&[(0x41, 0xd8c), (0x41, 0xd90), (0x41, 0xd90), (0x41, 0xd90), (0x41, 0xd8b), (0x41, 0xd8b), (0x41, 0xd8b), (0x41, 0xd8b)]), &memory(110));
++        assert_eq!((d9500.tier, d9500.newest), (Tier::Fine, true));
++        let later = judge(&cpus(&[(0x41, 0xda0), (0x41, 0xfff)]), &memory(110));
++        assert_eq!((later.tier, later.newest), (Tier::Fine, true));
++        // fine before too, not one of the newest: a Snapdragon 8 Gen 3
++        let gen3 = judge(&cpus(&[(0x41, 0xd82), (0x41, 0xd81), (0x41, 0xd80)]), &memory(110));
++        assert_eq!((gen3.tier, gen3.newest, gen3.resolution()), (Tier::Fine, false, 2.0));
++        // C1-Nano alone is a small one's
++        assert_eq!(judge(&cpus(&[(0x41, 0xd8a); 4]), &memory(110)).tier, Tier::Weak);
+         // Snapdragon 855 (1+3 A76-class, 4 A55), 8 GB: middling for the processor
+         let sd855 = judge(&cpus(&[(0x51, 0x804), (0x51, 0x804), (0x51, 0x804), (0x51, 0x804), (0x51, 0x805), (0x51, 0x805), (0x51, 0x805), (0x51, 0x805)]), &memory(75));
+         assert_eq!((sd855.tier, sd855.jobs), (Tier::Middling, 5));
+@@ -153,4 +223,23 @@ mod tests {
+         assert_eq!(judge("", &memory(110)).tier, Tier::Middling);
+         assert_eq!(judge("processor\t: 0\nvendor_id\t: GenuineIntel\n\n", &memory(110)).tier, Tier::Weak);
+     }
++
++    #[test]
++    fn only_the_processors_listed_since_were_misjudged() {
++        for (parts, misjudged_before) in [
++            (vec![(0x51, 0x002); 8], true),
++            (vec![(0x51, 0x001); 8], false),
++            (vec![(0x51, 0x007); 8], true),
++            // a C1-Pro beside an A725, which was known
++            (vec![(0x41, 0xd8b), (0x41, 0xd87)], false),
++            (vec![(0x41, 0xd8c), (0x41, 0xd8b), (0x41, 0xd8a)], true),
++            // small ones are what they were
++            (vec![(0x41, 0xd05); 8], false),
++        ] {
++            assert_eq!(misjudged(&cpus(&parts), &memory(110)), misjudged_before, "{parts:x?}");
++        }
++        // with little memory it is a small one still
++        assert!(!misjudged(&cpus(&[(0x51, 0x002); 8]), &memory(56)));
++        assert!(!misjudged("", &memory(110)));
++    }
+ }

@@ -100,7 +100,7 @@ def main():
     version = a.tag.lstrip("v")
     # the engine's own patches, which pocket/engine/build.sh applies: looked at first, before anything here is rewritten
     with tempfile.TemporaryDirectory() as tmp:
-        tarfile.open(fileobj=io.BytesIO(git(a.repo, "archive", "--format=tar", a.tag, "engine", "frontend", binary=True))).extractall(tmp, filter="data")
+        tarfile.open(fileobj=io.BytesIO(git(a.repo, "archive", "--format=tar", a.tag, "engine", "frontend", "recompiler", "android/src", binary=True))).extractall(tmp, filter="data")
         for patch in sorted(glob.glob(os.path.join(HERE, "engine", "*.patch"))):
             done = subprocess.run(["git", "apply", patch], cwd=tmp, capture_output=True)
             if done.returncode != 0:

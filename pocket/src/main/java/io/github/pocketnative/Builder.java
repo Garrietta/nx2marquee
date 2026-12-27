@@ -41,6 +41,8 @@ public final class Builder extends Service {
 
     /** "blocked", "warned" or "fine", how many files at once, and why, a line each. */
     static native String judge();
+    /** (Marquee: how many times the 3DS's resolution games start at on this phone.) */
+    static native String resolution();
 
     /** the error, or null when it built. */
     private static native String build(String[] paths, int jobs, boolean precache, Builder listener);
