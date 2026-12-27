@@ -1,0 +1,801 @@
+
+Some rows of a drawing cleared on the GPU, the others left as they are.
+
+Pokemon Ultra Sun and Ultra Moon draw both screens into one buffer, with one depth buffer for the two, and clear what each has of it by
+itself. With the speed hack that keeps clears on the GPU (speedup::CLEARS), which a phone taken for a small one has on, a clear of
+some rows of a depth buffer was taken for another buffer's memory: the depth buffer was forgotten, the memory filled, and as that was
+filled with the same thing the time before, nothing told that the GPU's own had something else in it by then. What was drawn next was
+held against the depth of an older picture. So the picture flashed: grey at its left, dark, or in stripes, every sixth one where the
+bottom screen was drawn that seldom.
+
+A clear of whole rows of tiles of the last drawing there is now one of that area of it, in OpenGL ES (with a scissor) and in Vulkan (a
+pass over no more than that, which starts by clearing). And a drawing whose memory was written over is known to have something else in
+its texture.
+
+two_screens.rs draws as the game does, in both renderers, and fails without this. The random drawings held against the console's
+(drawings_over_one_another_...) have fills in the fast mode too now.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 and 0002 before it. By nx2marquee, 2026-12-26.
+
+diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
+index a6cb5a6..86bfaca 100644
+--- a/engine/gpu/src/lib.rs
++++ b/engine/gpu/src/lib.rs
+@@ -3,6 +3,8 @@
+ use serde::{Deserialize, Serialize};
+ 
+ mod overlay;
++#[cfg(all(test, feature = "gles"))]
++mod two_screens;
+ pub mod blend;
+ pub mod fog;
+ pub mod proctex;
+@@ -846,9 +848,17 @@ impl Gpu {
+         let length = (end - start) as usize;
+         let address = memory.translate(start);
+         self.twins_touch((address, length as u32), Some(value));
++        let pattern: Vec<u8> = match width {
++            2 => value.to_le_bytes()[..2].to_vec(),
++            3 => value.to_le_bytes()[..3].to_vec(),
++            _ => value.to_le_bytes().to_vec(),
++        };
++        // rows of a drawing the GPU has, cleared there and the others left
++        #[cfg(feature = "gles")]
++        let part = self.resources.hardware.as_ref().and_then(|hardware| hardware.fills_part(address, length as u32, pattern.len() as u32));
+         #[cfg(feature = "gles")]
+         if let Some(hardware) = self.resources.hardware.as_mut() {
+-            if let Err(error) = hardware.before_fill(memory, address, length as u32, if matches!(width, 2 | 3) { width } else { 4 }) {
++            if let Err(error) = hardware.before_fill(memory, address, length as u32, pattern.len() as u32, part) {
+                 log::error!("the GPU could not write back a buffer, {error}");
+             }
+         }
+@@ -857,14 +867,13 @@ impl Gpu {
+         let keeping = self.resources.hardware.as_ref().map_or(Vec::new(), |hardware| hardware.keeping(address, length as u32));
+         // after what the drawings there wrote back, which the fill is over
+         journal::note(address, length as u32);
+-        let pattern: Vec<u8> = match width {
+-            2 => value.to_le_bytes()[..2].to_vec(),
+-            3 => value.to_le_bytes()[..3].to_vec(),
+-            _ => value.to_le_bytes().to_vec(),
+-        };
+         #[cfg(feature = "gles")]
+         if let Some(hardware) = self.resources.hardware.as_mut() {
+-            match hardware.fill_only(memory, address, length as u32, &pattern, &keeping) {
++            let filled = match part {
++                Some(index) => hardware.fill_part(memory, index, address, length as u32, &pattern, &keeping).map(|()| true),
++                None => hardware.fill_only(memory, address, length as u32, &pattern, &keeping),
++            };
++            match filled {
+                 Ok(true) => {
+                     self.fills += 1;
+                     return;
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 700ab98..76f3384 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -1347,7 +1347,7 @@ impl DrawJob {
+                     if !cleared {
+                         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.framebuffer));
+                     }
+-                    clear_bound(&gl, clear.kind, &clear.pixel);
++                    clear_bound(&gl, clear.kind, &clear.pixel, None);
+                 }
+                 cleared = true;
+             }
+@@ -2673,12 +2673,19 @@ thread_local! {
+     static GL_CONTEXT: std::cell::Cell<Option<&'static glow::Context>> = const { std::cell::Cell::new(None) };
+ }
+ 
+-/// clears the bound framebuffer's attachment of a kind to a pixel.
++/// clears the bound framebuffer's attachment of a kind to a pixel, all of it
++/// or an area.
+ ///
+ /// # Safety
+ /// on the GL thread, with a framebuffer holding that kind bound
+-unsafe fn clear_bound(gl: &glow::Context, kind: Kind, pixel: &[u8]) {
+-    gl.disable(glow::SCISSOR_TEST);
++unsafe fn clear_bound(gl: &glow::Context, kind: Kind, pixel: &[u8], area: Option<[i32; 4]>) {
++    match area {
++        Some([x, y, width, height]) => {
++            gl.enable(glow::SCISSOR_TEST);
++            gl.scissor(x, y, width, height);
++        }
++        None => gl.disable(glow::SCISSOR_TEST),
++    }
+     match kind {
+         Kind::Color(format) => {
+             gl.color_mask(true, true, true, true);
+@@ -2820,7 +2827,7 @@ fn flush_clears(only: Option<glow::Texture>) {
+             // SAFETY: on the GL thread, the framebuffer holds the surface
+             unsafe {
+                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(clear.framebuffer));
+-                clear_bound(gl, clear.kind, &clear.pixel);
++                clear_bound(gl, clear.kind, &clear.pixel, None);
+             }
+             local.disturbed = true;
+         }
+@@ -6374,7 +6381,8 @@ impl Gles {
+             let s = &mut self.surfaces[other];
+             s.shadow.resize(s.size() as usize, 0);
+             memory.read(s.addr, &mut s.shadow);
+-            (s.dirty, s.checked, s.picture) = (None, false, None);
++            // what it drew is still in its texture, which memory never had
++            (s.dirty, s.checked, s.lost, s.picture) = (None, false, true, None);
+         }
+         kept
+     }
+@@ -6426,7 +6434,7 @@ impl Gles {
+             let written = crate::journal::written_since(self.surfaces[other].matched.0, addr, end - addr).0 == crate::journal::Written::Something && self.written_over(memory, other);
+             if written {
+                 let o = &mut self.surfaces[other];
+-                (o.dirty, o.checked, o.picture) = (None, false, None);
++                (o.dirty, o.checked, o.lost, o.picture) = (None, false, true, None);
+             }
+             !written
+         });
+@@ -6924,7 +6932,7 @@ impl Gles {
+                 // SAFETY: on the GL thread, the framebuffer holds the surface
+                 unsafe {
+                     gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+-                    clear_bound(&gl, kind, &pixel);
++                    clear_bound(&gl, kind, &pixel, None);
+                 }
+             })
+         });
+@@ -7043,12 +7051,105 @@ impl Gles {
+         Ok(())
+     }
+ 
+-    pub(crate) fn before_fill<M: GpuMemory>(&mut self, memory: &mut M, addr: u32, len: u32, width: u32) -> Result<(), String> {
++    /// the drawing a fill is over whole rows of tiles of, not all of it, and is the last to be drawn there: it can be
++    /// cleared there and left as it is around it. what was drawn since over its other rows has to stay the newer one.
++    pub(crate) fn fills_part(&self, addr: u32, len: u32, width: u32) -> Option<usize> {
++        if !crate::fast_with(crate::speedup::CLEARS) || self.surfaces.iter().any(|s| s.addr == addr && s.size() == len) {
++            return None;
++        }
++        let end = addr.checked_add(len)?;
++        let has = |s: &Surface| s.dirty.is_some() && s.addr <= addr && end <= s.addr + s.size() - s.tail_gap;
++        let index = (0..self.surfaces.len()).filter(|&i| has(&self.surfaces[i])).max_by_key(|&i| self.surfaces[i].version)?;
++        let s = &self.surfaces[index];
++        let unit = 8 * s.row_bytes();
++        if !s.tiled || !s.kind.bytes().is_multiple_of(width) || !(addr - s.addr).is_multiple_of(unit) || !len.is_multiple_of(unit) {
++            return None;
++        }
++        // its drawn rows and these are one run, which is all it keeps of them
++        let (first, last) = s.dirty?;
++        let (from, to) = ((addr - s.addr) / s.row_bytes(), (end - s.addr) / s.row_bytes());
++        let around = |(from, to): (u32, u32)| {
++            let (at, until) = (s.addr + from * s.row_bytes(), s.addr + to * s.row_bytes());
++            from < to && self.surfaces.iter().any(|o| o.version > s.version && o.dirty_overlaps(at, until - at))
++        };
++        (from <= last && first <= to && !around((first, from.min(last))) && !around((to.max(first), last))).then_some(index)
++    }
++
++    /// a fill of rows of a drawing fills_part found, on the GPU alone as fill_only's is. a title drawing both its screens
++    /// into one buffer clears what each shows of it, and of the depth beside it: Pokemon Ultra Sun does.
++    pub(crate) fn fill_part<M: GpuMemory>(&mut self, memory: &mut M, index: usize, addr: u32, len: u32, pattern: &[u8], keeping: &[usize]) -> Result<(), String> {
++        self.current()?;
++        let s = &self.surfaces[index];
++        let pixel: Vec<u8> = pattern.iter().copied().cycle().take(s.kind.bytes() as usize).collect();
++        let (from, to) = ((addr - s.addr) / s.row_bytes(), (addr + len - s.addr) / s.row_bytes());
++        self.clear_rows(index, (from, to), &pixel)?;
++        crate::mark_drawn(addr, len);
++        let s = &mut self.surfaces[index];
++        s.dirty = Some(s.dirty.map_or((from, to), |(first, last)| (first.min(from), last.max(to))));
++        (s.picture, s.uniform_clear, s.border_clear, s.alone) = (None, None, None, false);
++        // what the CPU wrote to them before is older, as remember has it for all of one
++        if s.shadow.len() == s.size() as usize && !keeping.contains(&index) {
++            let from = (addr - s.addr) as usize;
++            memory.read(addr, &mut s.shadow[from..from + len as usize]);
++        }
++        let now = crate::journal::now();
++        keeping.iter().for_each(|&kept| self.surfaces[kept].matched.0 = now);
++        // what the others drew there is gone, and what they keep of it is looked at again
++        for (_, s) in self.surfaces.iter_mut().enumerate().filter(|(other, s)| *other != index && s.overlaps(addr, len)) {
++            s.checked = false;
++            if s.dirty.is_some() && s.addr >= addr && s.addr as u64 + s.size() as u64 <= addr as u64 + len as u64 {
++                (s.dirty, s.stale, s.lost, s.shadow, s.picture, s.uniform_clear, s.border_clear) = (None, true, true, Vec::new(), None, None, None);
++            }
++        }
++        Ok(())
++    }
++
++    /// rows of a surface cleared, the others as they are.
++    fn clear_rows(&mut self, index: usize, (from, to): (u32, u32), pixel: &[u8]) -> Result<(), String> {
++        let _timed = timed(3);
++        let (addr, width, height, tiled) = {
++            let s = &self.surfaces[index];
++            (s.addr, s.width, s.height, s.tiled)
++        };
++        let want = self.desired_quarters(addr, width, height, tiled);
++        if want != (self.surfaces[index].qx, self.surfaces[index].qy) {
++            self.resize_surface(index, want)?;
++        }
++        self.surfaces[index].version = next_version();
++        let kind = self.surfaces[index].kind;
++        let framebuffer = match kind {
++            Kind::Color(_) => self.framebuffer(Some(index), None)?,
++            Kind::Depth(_) => self.framebuffer(None, Some(index))?,
++        };
++        let s = &self.surfaces[index];
++        // a surface is upside down, its first row the last
++        let area = [0, s.phys_y(height - to) as i32, s.phys_x(width) as i32, s.phys_y(to - from) as i32];
++        let (texture, pixel, gl) = (s.texture, pixel.to_vec(), self.gl);
++        self.worker.post_keeping(move || {
++            #[cfg(feature = "vulkan")]
++            if vulkan() {
++                if let Err(error) = vk(|vk| vk.clear_part(framebuffer, kind, &pixel, area)) {
++                    log::error!("Vulkan could not clear part of a buffer, {error}");
++                }
++                return;
++            }
++            flush_clears(Some(texture));
++            disturb();
++            // SAFETY: on the GL thread, the framebuffer holds the surface
++            unsafe {
++                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++                clear_bound(&gl, kind, &pixel, Some(area));
++            }
++        });
++        Ok(())
++    }
++
++    pub(crate) fn before_fill<M: GpuMemory>(&mut self, memory: &mut M, addr: u32, len: u32, width: u32, part: Option<usize>) -> Result<(), String> {
+         let end = addr as u64 + len as u64;
+         let (dropped, mut partial): (Vec<usize>, Vec<usize>) = (0..self.surfaces.len())
+             .filter(|&i| {
+                 let s = &self.surfaces[i];
+-                s.dirty_overlaps(addr, len) && (s.addr < addr || s.addr as u64 + s.size() as u64 > end)
++                Some(i) != part && s.dirty_overlaps(addr, len) && (s.addr < addr || s.addr as u64 + s.size() as u64 > end)
+             })
+             .partition(|&i| matches!(self.surfaces[i].kind, Kind::Depth(_)) && crate::fast_with(crate::speedup::CLEARS));
+         // a depth buffer a fill runs over in part is another buffer's memory
+@@ -7058,12 +7159,13 @@ impl Gles {
+             let s = &mut self.surfaces[index];
+             s.shadow.resize(s.size() as usize, 0);
+             memory.read(s.addr, &mut s.shadow);
+-            (s.dirty, s.checked, s.picture) = (None, false, None);
++            // what it drew is still in its texture: with memory filled as it was before, nothing else would tell
++            (s.dirty, s.checked, s.lost, s.picture) = (None, false, true, None);
+         }
+         // a fill takes the first or last rows of a drawing from it, instead of
+         // sending the drawing to memory, as Smash and Kid Icarus clear theirs.
+         // the row it ends in the middle of goes too.
+-        let gpu_only = crate::fast_with(crate::speedup::CLEARS) && self.surfaces.iter().find(|s| s.addr == addr && s.size() == len).is_some_and(|s| s.kind.bytes().is_multiple_of(width));
++        let gpu_only = part.is_some() || crate::fast_with(crate::speedup::CLEARS) && self.surfaces.iter().find(|s| s.addr == addr && s.size() == len).is_some_and(|s| s.kind.bytes().is_multiple_of(width));
+         partial.retain(|&index| {
+             let took = self.fill_takes_rows(index, addr, end, crate::fast_with(crate::speedup::CLEARS));
+             let s = &mut self.surfaces[index];
+@@ -7592,7 +7694,7 @@ impl Gles {
+             if written {
+                 log::debug!("the CPU wrote over 0x{addr:08X} since it was drawn, the drawing stays out of memory");
+                 let surface = &mut self.surfaces[index];
+-                (surface.dirty, surface.checked, surface.picture) = (None, false, None);
++                (surface.dirty, surface.checked, surface.lost, surface.picture) = (None, false, true, None);
+                 continue;
+             }
+             let mut data = vec![0u8; (width * height * 4) as usize];
+@@ -7672,7 +7774,7 @@ impl Gles {
+             let (now, flushes) = (crate::journal::now(), self.flushes);
+             let surface = &mut self.surfaces[index];
+             if (first, last) == (0, height) {
+-                (surface.shadow, surface.matched) = (bytes, (now, flushes));
++                (surface.shadow, surface.matched, surface.lost) = (bytes, (now, flushes), false);
+             } else if surface.shadow.len() == bytes.len() {
+                 surface.shadow[first as usize * row..end].copy_from_slice(&bytes[first as usize * row..end]);
+             } else {
+@@ -9637,6 +9739,23 @@ mod tests {
+         });
+     }
+ 
++    /// a fill as Gpu's goes, four bytes over and over.
++    fn fill(gles: &mut Gles, memory: &mut Flat, addr: u32, bytes: &[u8]) {
++        let len = bytes.len() as u32;
++        let part = gles.fills_part(addr, len, 4);
++        gles.before_fill(memory, addr, len, 4, part).unwrap();
++        let keeping = gles.keeping(addr, len);
++        crate::journal::note(addr, len);
++        let filled = match part {
++            Some(index) => gles.fill_part(memory, index, addr, len, &bytes[..4], &keeping).map(|()| true),
++            None => gles.fill_only(memory, addr, len, &bytes[..4], &keeping),
++        };
++        if !filled.unwrap() {
++            memory.write(addr, bytes);
++            gles.filled(addr, bytes).unwrap();
++        }
++    }
++
+     /// drawings of many shapes over one another, in any order, leave in
+     /// memory what a console's would.
+     #[test]
+@@ -9695,20 +9814,23 @@ mod tests {
+                         steps.push(format!("sample {at:X} {size:?} {kind:?}"));
+                         gles.surface_rows(&mut memory, base + at, size, kind, true, None).unwrap();
+                     }
+-                    5 if !crate::fast_with(crate::speedup::CLEARS) => {
++                    5 => {
+                         // a fill of one's memory, or of some rows of it
+                         let (at, size, kind) = shapes[next(shapes.len() as u32) as usize];
+                         let row = 8 * size.0 * kind.bytes();
+                         let (from, value) = (next(size.1 / 8), run * 64 + step);
+                         let (from, rows) = if next(2) == 0 { (0, size.1 / 8) } else { (from, 1 + next(size.1 / 8 - from)) };
+                         let (addr, len) = (base + at + from * row, rows * row);
++                        // in fast mode one that ends inside a row of a drawing's tiles goes by the whole row
++                        let whole = |s: &Surface| [addr, addr + len].iter().all(|&end| end <= s.addr || end >= s.addr + s.size() || (end - s.addr).is_multiple_of(8 * s.row_bytes()));
++                        if crate::fast_with(crate::speedup::CLEARS) && !gles.surfaces.iter().all(whole) {
++                            continue;
++                        }
+                         steps.push(format!("fill {:X} +{len:X}", addr - base));
+-                        gles.before_fill(&mut memory, addr, len, 4).unwrap();
+-                        crate::journal::note(addr, len);
+-                        let bytes: Vec<u8> = (0..len as usize).map(|i| value.wrapping_mul(0x9E37_79B9).to_le_bytes()[i % 4]).collect();
+-                        memory.write(addr, &bytes);
++                        let pattern = value.wrapping_mul(0x9E37_79B9).to_le_bytes();
++                        let bytes: Vec<u8> = (0..len as usize).map(|i| pattern[i % 4]).collect();
++                        fill(&mut gles, &mut memory, addr, &bytes);
+                         model[addr as usize..(addr + len) as usize].copy_from_slice(&bytes);
+-                        gles.filled(addr, &bytes).unwrap();
+                     }
+                     3 | 4 if shapes.len() == 10 => {
+                         // a texture of any of it
+@@ -11030,7 +11152,7 @@ mod tests {
+         gles.clear(index, &[1, 2, 3, 4]).unwrap();
+         gles.surfaces[index].drew((0, height));
+         let (start, end) = (target - 0x800, target + half);
+-        gles.before_fill(&mut memory, start, end - start, 4).unwrap();
++        gles.before_fill(&mut memory, start, end - start, 4, None).unwrap();
+         assert_eq!(gles.surfaces[index].dirty, Some((height / 2, height)), "the drawing was read back");
+         memory.0[start as usize..end as usize].fill(0);
+         crate::journal::note(start, end - start);
+@@ -11065,7 +11187,7 @@ mod tests {
+             // the new one over the first half, cleared before or not
+             let new = old - half;
+             if filled {
+-                gles.before_fill(&mut memory, new, size, 4).unwrap();
++                gles.before_fill(&mut memory, new, size, 4, None).unwrap();
+                 memory.0[new as usize..(new + size) as usize].fill(0);
+                 crate::journal::note(new, size);
+             }
+diff --git a/engine/gpu/src/raster/gles/vk.rs b/engine/gpu/src/raster/gles/vk.rs
+index a731620..b054886 100644
+--- a/engine/gpu/src/raster/gles/vk.rs
++++ b/engine/gpu/src/raster/gles/vk.rs
+@@ -518,6 +518,10 @@ impl VkRing {
+     }
+ }
+ 
++/// passes by the formats of what they draw into, and those that start another way by the pass they are otherwise.
++type Passes = HashMap<(Option<vk::Format>, Option<vk::Format>), vk::RenderPass>;
++type Clearing = HashMap<(vk::RenderPass, [u8; 2], bool), vk::RenderPass>;
++
+ pub(super) struct VkExec {
+     pub(super) device: std::sync::Arc<Device>,
+     layout: Layout,
+@@ -528,12 +532,12 @@ pub(super) struct VkExec {
+     programs: Slab<Program>,
+     /// a stage's module and the programs using it, by its source
+     modules: HashMap<u64, (vk::ShaderModule, u32)>,
+-    passes: HashMap<(Option<vk::Format>, Option<vk::Format>), vk::RenderPass>,
++    passes: Passes,
+     /// the same passes starting with the colour or depth cleared
+     resident: VkResident,
+     /// render passes by their base, the load op of color and depth (0 load, 1
+     /// clear, 2 don't care) and whether depth is only read.
+-    clearing: HashMap<(vk::RenderPass, [u8; 2], bool), vk::RenderPass>,
++    clearing: Clearing,
+     /// Most recent depth texture paired with a given color texture.
+     partner_depth: HashMap<NonZeroU32, NonZeroU32>,
+     /// Color textures whose last non-clearing pass ran without depth.
+@@ -1580,6 +1584,48 @@ impl VkExec {
+         self.device.copied(command);
+     }
+ 
++    /// an area of a target cleared, what is around it kept: a pass over no more than that, which starts by clearing.
++    pub(super) fn clear_part(&mut self, framebuffer: glow::Framebuffer, kind: Kind, pixel: &[u8], [x, y, width, height]: [i32; 4]) -> Result<(), String> {
++        let target = self.targets.get(framebuffer.0).ok_or("no such framebuffer")?;
++        let (pass, framebuffer, held) = (target.pass, target.framebuffer, [target.color, target.depth]);
++        self.flush_clears(|pending| held.contains(&Some(pending)));
++        self.recorder.end_pass(&self.device);
++        let load_key = if matches!(kind, Kind::Color(_)) { [1, 0] } else { [0, 1] };
++        let pass = Self::pass_starting(&self.device, &self.passes, &mut self.clearing, (pass, load_key, false))?;
++        let values = [clear_value(kind, pixel).1];
++        let area = vk::Rect2D { offset: vk::Offset2D { x, y }, extent: vk::Extent2D { width: width as u32, height: height as u32 } };
++        let info = vk::RenderPassBeginInfo::default().render_pass(pass).framebuffer(framebuffer).render_area(area).clear_values(&values);
++        let command = self.recorder.command;
++        // SAFETY: outside of a pass, the area inside the target
++        unsafe {
++            self.device.device.cmd_begin_render_pass(command, &info, vk::SubpassContents::INLINE);
++            self.device.device.cmd_end_render_pass(command);
++        }
++        self.recorder.recorded += 1;
++        Ok(())
++    }
++
++    /// a pass as another, but for how it starts with its color and its depth, 0 with what is there, 1 cleared and 2
++    /// with whatever, and for a depth it only reads.
++    fn pass_starting(device: &Device, passes: &Passes, clearing: &mut Clearing, (pass, load_key, depth_ro): (vk::RenderPass, [u8; 2], bool)) -> Result<vk::RenderPass, String> {
++        if load_key == [0, 0] && !depth_ro {
++            return Ok(pass);
++        }
++        if let Some(&made) = clearing.get(&(pass, load_key, depth_ro)) {
++            return Ok(made);
++        }
++        let formats = passes.iter().find(|(_, known)| **known == pass).map(|(formats, _)| *formats).ok_or("a pass of no formats")?;
++        let loads = load_key.map(|k| match k {
++            1 => vk::AttachmentLoadOp::CLEAR,
++            2 => vk::AttachmentLoadOp::DONT_CARE,
++            _ => vk::AttachmentLoadOp::LOAD,
++        });
++        let stores = [vk::AttachmentStoreOp::STORE, if depth_ro { vk::AttachmentStoreOp::NONE } else { vk::AttachmentStoreOp::STORE }];
++        let made = device.pass_with_ops(formats.0, formats.1, loads, stores)?;
++        clearing.insert((pass, load_key, depth_ro), made);
++        Ok(made)
++    }
++
+     /// GL's flush_clears: all pending, or those of one texture.
+     pub(super) fn apply_clears(&mut self, only: Option<glow::Texture>) {
+         self.flush_clears(|texture| only.is_none_or(|only| only.0 == texture));
+@@ -2930,25 +2976,7 @@ void main() {
+                 if cleared[1] { 1u8 } else { 0u8 },
+             ];
+             let depth_ro = device.caps.store_op_none && depth.is_some() && !cleared[1] && !writes_ds && !self.no_depth_ro.contains(&(color, depth));
+-            let pass = match ((load_key, depth_ro), self.clearing.get(&(pass, load_key, depth_ro))) {
+-                (([0, 0], false), _) => pass,
+-                (_, Some(&pass)) => pass,
+-                _ => {
+-                    let formats = self.passes.iter().find(|(_, known)| **known == pass).map(|(formats, _)| *formats).ok_or("a pass of no formats")?;
+-                    let loads = load_key.map(|k| match k {
+-                        1 => vk::AttachmentLoadOp::CLEAR,
+-                        2 => vk::AttachmentLoadOp::DONT_CARE,
+-                        _ => vk::AttachmentLoadOp::LOAD,
+-                    });
+-                    let stores = [
+-                        vk::AttachmentStoreOp::STORE,
+-                        if depth_ro { vk::AttachmentStoreOp::NONE } else { vk::AttachmentStoreOp::STORE },
+-                    ];
+-                    let made = device.pass_with_ops(formats.0, formats.1, loads, stores)?;
+-                    self.clearing.insert((pass, load_key, depth_ro), made);
+-                    made
+-                }
+-            };
++            let pass = Self::pass_starting(device, &self.passes, &mut self.clearing, (pass, load_key, depth_ro))?;
+             let values = if color.is_none() { &values[1..] } else { &values[..] };
+             let info = vk::RenderPassBeginInfo::default().render_pass(pass).framebuffer(framebuffer).render_area(render_area).clear_values(values);
+             unsafe { device.device.cmd_begin_render_pass(command, &info, vk::SubpassContents::INLINE) };
+diff --git a/engine/gpu/src/two_screens.rs b/engine/gpu/src/two_screens.rs
+new file mode 100644
+index 0000000..1d08943
+--- /dev/null
++++ b/engine/gpu/src/two_screens.rs
+@@ -0,0 +1,331 @@
++//! both screens drawn into one buffer, one after the other, as Ultra Sun and Ultra Moon do: each clears no more of the
++//! color and of the depth beside it than the rows it goes over, or finds some of them clear from the other. played through
++//! the host's GPU and in software, the top screen comes out the same.
++
++use crate::format::ColorFormat;
++use crate::registers::*;
++use crate::{Gpu, GpuMemory, SoftwareRenderer};
++
++/// a console's memory, somewhere of its own so that the journal keeps one's writes from another's
++struct Flat(Vec<u8>, u32);
++
++impl GpuMemory for Flat {
++    fn read(&mut self, addr: u32, out: &mut [u8]) {
++        let start = (addr - self.1) as usize;
++        out.copy_from_slice(&self.0[start..start + out.len()]);
++    }
++
++    fn write(&mut self, addr: u32, data: &[u8]) {
++        crate::journal::note(addr, data.len() as u32);
++        let start = (addr - self.1) as usize;
++        self.0[start..start + data.len()].copy_from_slice(data);
++    }
++
++    fn slice(&mut self, addr: u32, len: usize) -> Option<&[u8]> {
++        let start = addr.checked_sub(self.1)? as usize;
++        self.0.get(start..start + len)
++    }
++
++    fn slice_mut(&mut self, addr: u32, len: usize) -> Option<&mut [u8]> {
++        let start = addr.checked_sub(self.1)? as usize;
++        self.0.get_mut(start..start + len)
++    }
++
++    fn translate(&self, paddr: u32) -> u32 {
++        paddr + self.1
++    }
++}
++
++fn float24(value: f32) -> u32 {
++    if value == 0.0 {
++        return 0;
++    }
++    let bits = value.to_bits();
++    ((bits >> 31) << 23) | ((((bits >> 23) & 0xFF) + 63 - 127) << 16) | ((bits >> 7) & 0xFFFF)
++}
++
++fn pack(v: [f32; 4]) -> [u32; 3] {
++    let [x, y, z, w] = v.map(float24);
++    [(w << 8) | (z >> 16), ((z & 0xFFFF) << 16) | (y >> 8), ((y & 0xFF) << 24) | x]
++}
++
++/// the buffer the screens are drawn into, the depth beside it, room apart, what the screens show, and the lists
++const COLOR: u32 = 0x20_0000;
++const DEPTH: u32 = 0x28_0000;
++const APART: u32 = 0x30_0000;
++const TOPS: [u32; 2] = [0x40_0000, 0x50_0000];
++const BOTTOMS: [u32; 2] = [0x60_0000, 0x68_0000];
++const LIST: u32 = 0x80_0000;
++const SIZE: usize = 0x90_0000;
++
++/// rows of the buffer, from and to.
++type Rows = Option<(u32, u32)>;
++
++#[derive(Default)]
++struct List(Vec<u32>);
++
++/// where a draw goes: color buffer, depth buffer, their size, the viewport
++#[derive(Clone, Copy)]
++struct Into {
++    color: u32,
++    depth: u32,
++    size: (u32, u32),
++    view: [u32; 4],
++}
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Test {
++    /// neither tested nor written
++    Off,
++    /// 4 less, 6 greater, 7 not less, 1 always
++    Kept(u32),
++}
++
++/// an RGBA8 texture, and the corners of it a quad takes
++#[derive(Clone, Copy)]
++struct Texture {
++    addr: u32,
++    size: (u32, u32),
++    at: [f32; 4],
++}
++
++impl List {
++    fn put(&mut self, register: usize, value: u32) {
++        self.0.extend([value, register as u32 | 0xF << 16]);
++    }
++
++    fn quad(&mut self, into: Into, [x0, y0, x1, y1]: [f32; 4], depth: f32, color: [f32; 4], test: Test, texture: Option<Texture>) {
++        self.corners(into, [(x0, y0), (x1, y0), (x0, y1), (x1, y1)], depth, color, test, texture);
++    }
++
++    /// from the first corner to the last along the other two
++    fn corners(&mut self, into: Into, [a, b, c, d]: [(f32, f32); 4], depth: f32, color: [f32; 4], test: Test, texture: Option<Texture>) {
++        let mov = 0x13u32 << 26;
++        self.put(REG_VS_BLOCK + SHADER_PROGRAM_INDEX, 0);
++        for word in [mov, mov | 1 << 21 | 1 << 12, mov | 2 << 21 | 2 << 12, 0x22 << 26] {
++            self.put(REG_VS_BLOCK + SHADER_PROGRAM_DATA, word);
++        }
++        self.put(REG_VS_BLOCK + SHADER_DESCRIPTOR_INDEX, 0);
++        self.put(REG_VS_BLOCK + SHADER_DESCRIPTOR_DATA, 0xF | (0b00_01_10_11 << 5) | (0b00_01_10_11 << 14));
++        self.put(REG_VS_BLOCK + SHADER_ENTRY_POINT, 0x7FFF_0000);
++        self.put(REG_VS_OUTPUT_MASK, 7);
++        self.put(REG_SHADER_OUTPUT_TOTAL, 3);
++        self.put(REG_SHADER_OUTPUT_MAP, 0x0302_0100);
++        self.put(REG_SHADER_OUTPUT_MAP + 1, 0x0B0A_0908);
++        self.put(REG_SHADER_OUTPUT_MAP + 2, 0x1F1F_0D0C);
++        self.put(REG_VS_INPUT_REGISTER_MAP_LOW, 0x210);
++        self.put(REG_VS_ATTRIBUTE_COUNT, 2);
++        self.put(REG_VIEWPORT_WIDTH, float24(into.view[2] as f32 / 2.0));
++        self.put(REG_VIEWPORT_HEIGHT, float24(into.view[3] as f32 / 2.0));
++        self.put(REG_VIEWPORT_XY, into.view[0] | into.view[1] << 16);
++        self.put(REG_VIEWPORT_DEPTH_RANGE, float24(-1.0));
++        self.put(REG_VIEWPORT_DEPTH_NEAR, 0);
++        self.put(REG_DEPTHMAP_ENABLE, 1);
++        self.put(REG_COLOR_BUFFER_ADDRESS, into.color >> 3);
++        self.put(REG_DEPTH_BUFFER_ADDRESS, into.depth >> 3);
++        self.put(REG_COLOR_BUFFER_FORMAT, 2);
++        self.put(REG_DEPTH_BUFFER_FORMAT, 3);
++        self.put(REG_FRAMEBUFFER_DIMENSIONS, into.size.0 | (into.size.1 - 1) << 12 | 1 << 24);
++        self.put(REG_COLOR_BUFFER_WRITE, 0xF);
++        self.put(0x112, 0xF);
++        let (mask, writes, reads) = match test {
++            Test::Off => (0, 0, 0),
++            Test::Kept(func) => (1 | func << 4 | 1 << 12, 3, 3),
++        };
++        self.put(REG_DEPTH_COLOR_MASK, 0xF << 8 | mask);
++        self.put(REG_DEPTH_STENCIL_WRITE, writes);
++        self.put(0x114, reads);
++        self.put(REG_COLOR_OPERATION, 1 << 8);
++        // source over what is there
++        self.put(REG_BLEND_FUNC, 6 << 16 | 7 << 20 | 1 << 24);
++        self.put(REG_STENCIL_TEST, 0);
++        self.put(REG_ALPHA_TEST, 0);
++        let texcoords = match texture {
++            Some(Texture { addr, size: (width, height), at }) => {
++                self.put(REG_TEXTURE_CONFIG, 1 | 1 << 12);
++                self.put(REG_TEXTURE0_DIMENSIONS, height | width << 16);
++                self.put(REG_TEXTURE0_PARAMETERS, 0x6);
++                self.put(REG_TEXTURE0_ADDRESS, addr >> 3);
++                self.put(REG_TEXTURE0_FORMAT, 0);
++                at
++            }
++            None => {
++                self.put(REG_TEXTURE_CONFIG, 1 << 12);
++                [0.0; 4]
++            }
++        };
++        for stage in 0..6usize {
++            let base = if stage < 4 { REG_TEV_STAGE0 + stage * 8 } else { 0xF0 + (stage - 4) * 8 };
++            let source = if stage > 0 { 0xF } else if texture.is_some() { 3 } else { 0 };
++            self.put(base, source | source << 16);
++            self.put(base + 1, 0);
++            // the first keeps the texture's color and the vertex's alpha
++            self.put(base + 2, 0);
++            if stage == 0 && texture.is_some() {
++                self.put(base, 3);
++            }
++            self.put(base + 3, 0);
++            self.put(base + 4, 0);
++        }
++        self.put(REG_PRIMITIVE_CONFIG, 0);
++        self.put(REG_FIXED_ATTRIBUTE_INDEX, 0xF);
++        let [u0, v0, u1, v1] = texcoords;
++        let [a, b, c, d] = [(a, (u0, v0)), (b, (u1, v0)), (c, (u0, v1)), (d, (u1, v1))].map(|((x, y), (u, v))| (x, y, u, v));
++        for (x, y, u, v) in [a, b, c, c, b, d] {
++            for attribute in [[x, y, -depth, 1.0], color, [u, v, 0.0, 1.0]] {
++                for (i, word) in pack(attribute).into_iter().enumerate() {
++                    self.put(REG_FIXED_ATTRIBUTE_DATA + i, word);
++                }
++            }
++        }
++        self.put(0x245, 1);
++    }
++}
++
++struct Side {
++    gpu: Gpu,
++    memory: Flat,
++}
++
++impl Side {
++    fn run(&mut self, list: List) {
++        let mut words = list.0;
++        while words.len() % 4 != 0 {
++            words.push(0);
++        }
++        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
++        let list = self.memory.translate(LIST);
++        self.memory.write(list, &bytes);
++        let mut renderer = SoftwareRenderer::default();
++        self.gpu.process_command_list(&mut self.memory, &mut renderer, LIST, bytes.len() as u32);
++    }
++
++    fn fill(&mut self, base: u32, rows: Option<(u32, u32)>, value: u32) {
++        if let Some((from, to)) = rows {
++            self.gpu.memory_fill(&mut self.memory, base + from * 1024, base + to * 1024, value, 4);
++        }
++    }
++}
++
++#[derive(Clone, Copy, Debug)]
++enum Effect {
++    None,
++    /// the picture sent on half as big each way and laid over itself, as a glow is
++    Glow,
++    /// one kept, and laid over those after it, thinner each time, as a scene goes over into the next
++    Fade,
++    /// the depth beside it sent on and laid over it, as outlines are
++    Outline,
++}
++
++const SHOWN: [f32; 4] = [0.0, 112.0 / 512.0, 240.0 / 256.0, 1.0];
++
++fn picture(side: &mut Side, bottom_first: bool, fills: [Rows; 4], effect: Effect, number: u32) {
++    let buffer = (number & 1) as usize;
++    side.gpu.next_frame(false, false, 3);
++    let top = |side: &mut Side| {
++        let into = Into { color: COLOR, depth: DEPTH, size: (256, 512), view: [0, 112, 240, 400] };
++        side.fill(COLOR, fills[0], 0x5050_50FF);
++        side.fill(DEPTH, fills[1], 0);
++        let shade = 0.2 + 0.1 * (number % 7) as f32;
++        let at = -0.9 + 0.05 * number as f32;
++        let mut list = List::default();
++        list.quad(into, [-1.0, -1.0, 1.0, 1.0], 0.1, [shade, 0.6, 1.0 - shade, 1.0], Test::Kept(6), None);
++        list.quad(into, [at, -0.5, at + 0.3, 0.7], 0.6, [1.0, shade, 0.0, 1.0], Test::Kept(6), None);
++        side.run(list);
++        let over = |side: &mut Side, addr, size, solid| {
++            let mut list = List::default();
++            list.quad(into, [-1.0, -1.0, 1.0, 1.0], 0.0, [1.0, 1.0, 1.0, solid], Test::Off, Some(Texture { addr, size, at: SHOWN }));
++            side.run(list);
++        };
++        match effect {
++            Effect::None => {}
++            Effect::Glow => {
++                side.gpu.display_transfer(&mut side.memory, COLOR, APART, 256 | 400 << 16, 256 | 400 << 16, 1 << 5 | 2 << 24);
++                over(side, APART, (128, 256), 0.3);
++            }
++            Effect::Fade if number % 4 == 0 => side.gpu.texture_copy(&mut side.memory, COLOR, APART, 0x80000, 0, 0),
++            Effect::Fade => over(side, APART, (256, 512), 1.0 - 0.25 * (number % 4) as f32),
++            Effect::Outline => {
++                side.gpu.display_transfer(&mut side.memory, DEPTH, APART, 256 | 400 << 16, 256 | 400 << 16, 1 << 5 | 1 << 3);
++                over(side, APART, (256, 512), 0.1);
++            }
++        }
++        let mut list = List::default();
++        list.quad(into, [-0.9, -0.8, -0.6, 0.8], 0.0, [1.0, 1.0, 1.0, 1.0], Test::Off, None);
++        side.run(list);
++        side.gpu.display_transfer(&mut side.memory, COLOR, TOPS[buffer], 256 | 512 << 16, 240 | 400 << 16, 0x1004);
++        side.gpu.set_framebuffer(0, buffer as u32, TOPS[buffer], TOPS[buffer], 720, 1);
++    };
++    let bottom = |side: &mut Side| {
++        let into = Into { color: COLOR, depth: DEPTH, size: (256, 512), view: [0, 112, 240, 320] };
++        side.fill(COLOR, fills[2], 0x5050_50FF);
++        side.fill(DEPTH, fills[3], 0);
++        let mut list = List::default();
++        list.quad(into, [-1.0, -1.0, 1.0, 1.0], 0.6, [0.0, 0.0, 0.1, 1.0], Test::Kept(6), None);
++        side.run(list);
++        side.gpu.display_transfer(&mut side.memory, COLOR + 80 * 1024, BOTTOMS[buffer], 256 | 432 << 16, 240 | 320 << 16, 0x1004);
++        side.gpu.set_framebuffer(1, buffer as u32, BOTTOMS[buffer], BOTTOMS[buffer], 720, 1);
++    };
++    if bottom_first {
++        bottom(side);
++        top(side);
++    } else {
++        top(side);
++        bottom(side);
++    }
++    side.gpu.next_frame(false, false, 3);
++}
++
++/// a top screen's 400 columns, each from the bottom up in blue, green, red, as its rows
++fn upright(memory: &Flat, addr: u32) -> Vec<[u8; 3]> {
++    let pixel = |x: usize, y: usize| addr as usize + (x * 240 + 239 - y) * 3;
++    (0..240 * 400).map(|i| pixel(i % 400, i / 400)).map(|at| [memory.0[at + 2], memory.0[at + 1], memory.0[at]]).collect()
++}
++
++#[test]
++fn the_top_screen_is_right_with_the_bottom_one_in_its_buffer() {
++    let (all, top, bottom) = (Some((0, 512)), Some((0, 400)), Some((80, 400)));
++    let mut host = None;
++    for effect in [Effect::None, Effect::Glow, Effect::Fade, Effect::Outline] {
++        for (bottom_first, fills) in [
++            (false, [all, all, all, all]),
++            (false, [top, top, bottom, bottom]),
++            (true, [top, top, bottom, bottom]),
++            (false, [all, top, bottom, bottom]),
++            (true, [top, all, bottom, top]),
++            // the bottom one's color is all drawn over, and not cleared
++            (false, [top, top, None, bottom]),
++            (true, [None, top, None, bottom]),
++        ] {
++            let mut gpu = Gpu::new();
++            match host.take() {
++                Some(mut before) => gpu.take_host(&mut before),
++                None => match gpu.enable_hardware_renderer(1.0) {
++                    Ok(_) => {}
++                    // no OpenGL ES where the tests run
++                    Err(_) => return,
++                },
++            }
++            let mut there = Side { gpu, memory: Flat(vec![0x55; SIZE], 0x1000_0000) };
++            there.gpu.forget_memory(&mut there.memory);
++            let mut here = Side { gpu: Gpu::new(), memory: Flat(vec![0x55; SIZE], 0x2000_0000) };
++            for number in 0..9 {
++                picture(&mut there, bottom_first, fills, effect, number);
++                picture(&mut here, bottom_first, fills, effect, number);
++                let shown = TOPS[(number & 1) as usize];
++                let expected = upright(&here.memory, shown);
++                let guest = there.memory.0[shown as usize..][..400 * 720].to_vec();
++                // as the display gets it, nothing written back for the looking
++                let screen = there.gpu.scaled_screen(there.memory.translate(shown), (240, 400), 240, ColorFormat::Rgb8, &guest);
++                let drawn = match screen.and_then(|screen| there.gpu.scaled_picture(screen)) {
++                    Some((pixels, _)) => pixels.chunks(4).map(|p| [p[0], p[1], p[2]]).collect(),
++                    None => upright(&there.memory, shown),
++                };
++                let off = drawn.iter().zip(&expected).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 6)).count();
++                assert!(off * 200 < drawn.len(), "{effect:?}, the bottom one first {bottom_first}, clearing {fills:?}: {off} pixels off in picture {number}");
++            }
++            host = Some(there.gpu);
++        }
++    }
++}
