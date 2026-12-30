@@ -5304,10 +5304,10 @@ index 0000000..5b88899
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..64d887e
+index 0000000..874ec60
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1924 @@
+@@ -0,0 +1,1931 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -6000,17 +6000,24 @@ index 0000000..64d887e
 +    }
 +
 +    /// what there is on a picture of such a page, and what there was: nothing
-+    /// yet while it is on its way, and none where it can't be told.
-+    fn finds(&mut self, now: Instant, shot: &Shot, small: &Small, there: Option<Six>) -> Option<Says> {
++    /// yet while it is on its way, and none where it can't be told, or a card
++    /// is there until it is.
++    fn finds(&mut self, now: Instant, shot: &Shot, small: &Small, there: Option<Six>, card: bool) -> Option<Says> {
 +        if !self.back.known() {
 +            return None;
 +        }
-+        if let (Some(six), [None, None], Some((looked, at))) = (there, &self.next, &self.looked) {
-+            let other = 1.0 - small.same(looked);
-+            if other < OTHERS || other < NEW && now.saturating_duration_since(*at) < LOOKS {
++        // how much of it is another picture than the last one that was looked
++        // at, and whether that was a moment ago
++        let other = self.looked.as_ref().map_or((1.0, false), |(looked, at)| (1.0 - small.same(looked), now.saturating_duration_since(*at) < LOOKS));
++        if let (Some(six), [None, None], (other, lately)) = (there, &self.next, other) {
++            if other < OTHERS || other < NEW && lately {
 +                self.rests();
 +                return Some(Says::Six(six));
 +            }
++        }
++        // another page after one that couldn't be told may be one that can
++        if self.since.is_some() && !self.looks(now) && other.0 >= NEW && !other.1 {
++            self.rests();
 +        }
 +        let long = now.saturating_duration_since(*self.since.get_or_insert(now));
 +        if long >= SLIDES {
@@ -6022,7 +6029,7 @@ index 0000000..64d887e
 +            over.iter_mut().zip(&self.way).filter(|(_, way)| **way <= AROUND_BACK).for_each(|(over, way)| *over = *way < 1.0);
 +        }
 +        self.soon |= found.is_some() && long < FINDS;
-+        let waits = (self.soon || long < FINDS).then_some(Says::Rotom);
++        let waits = (!card && (self.soon || long < FINDS)).then_some(Says::Rotom);
 +        let Some(over) = found else {
 +            self.next = [None, None];
 +            return waits;
@@ -6524,7 +6531,7 @@ index 0000000..64d887e
 +        let strange = parts.battle && !parts.keys && matches!(says, Says::Other | Says::Page(_) | Says::Told(FIGHTING));
 +        if let Some(loose) = &mut self.loose {
 +            let there = if let Says::Six(six @ Six::Loose { .. }) = self.says { Some(six) } else { None };
-+            match strange.then(|| loose.finds(now, shot, small, there)) {
++            match strange.then(|| loose.finds(now, shot, small, there, self.page.is_some())) {
 +                Some(Some(found)) => says = found,
 +                // it was looked at for as long as that isn't known
 +                Some(None) => self.strange = self.strange.or(loose.since),
@@ -9215,10 +9222,10 @@ index 0000000..5510626
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..dab7db8
+index 0000000..3e7a51f
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,1976 @@
+@@ -0,0 +1,1993 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -10728,6 +10735,23 @@ index 0000000..dab7db8
 +        before += (played.one.view == View::Page(FIGHTING)) as u32;
 +    }
 +    assert!(before >= 3);
++    // it stays until another one that can be told is there, or that is seen to
++    // be none either
++    played.sees(&summary(), BATTLE, 30);
++    let mut after = Vec::new();
++    for _ in 0..12 {
++        played.sees(&things(6, 0), BATTLE, 1);
++        after.push(is(&played));
++        assert!(is(&played) || played.one.view == View::Page(FIGHTING), "{after:?} {:?}", played.one.shown);
++    }
++    assert!(after[6..].iter().all(|is| *is));
++    for (page, times) in [(summary(), 40), (rotom(), 40)] {
++        played.sees(&page, BATTLE, 12);
++        for _ in 0..times {
++            played.sees(&page, BATTLE, 1);
++            assert_eq!(played.one.view, View::Page(FIGHTING));
++        }
++    }
 +    // and in the next battle nothing is known of it before the bag was there
 +    played.sees(&Drawn::strange(), &["|static|", "DllField"], 3).with(60, &[(Mark::Fight, 1)]).sees(&ground(), BATTLE, 12);
 +    played.with(60, &[]).sees(&things(6, 0), BATTLE, 20);
