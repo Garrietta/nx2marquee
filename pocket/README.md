@@ -50,6 +50,7 @@ In the engine's source, by `engine/`:
 - `0005-no-picture-without-what-was-drawn`: on an Adreno 8xx the Vulkan driver is told to draw straight to memory (`TU_DEBUG=sysmem`).
   Left to choose, it lost what a picture had in it before its last strokes now and then: stripes, and the other screen's picture. And
   a picture that is presented again isn't copied to the display's side again.
+- `0006-a-menu-to-touch`: a game's menu is a sheet for a finger ("The menu" below) wherever there is a screen to touch.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 
@@ -83,6 +84,26 @@ copied where a copy is needed. What a build does not reach the engine translates
 
 A game's file is not kept twice: where the player's own is the one the engine would keep, byte for byte, `roms/` has a link to it.
 An encrypted, installable or compressed dump needs the copy the build makes.
+
+## The menu
+
+**Menu** on the screen, Back, or L3 and R2 on a controller open it over a game that waits under it, and close it again; so does a touch
+beside it. Held sideways it is at the right, clear of the camera's hole, with the game live beside it, and upright it comes up from
+below, where it can be pulled down again.
+
+| Page | What is on it |
+|---|---|
+| The first | Three saved states, the pages below, **Reset** and **Quit game**, which ask first |
+| **Display** | Where the screens are and how they come and go, the resolution, a filter, the shape, what is over the game, what it is drawn with |
+| **Speed** | The frame cap and what fills it, fast forward, and what may be left out while a scene is too much |
+| **Controls** | The buttons on the screen, a controller's buttons, sticks and shortcuts, tilting |
+| **This game** | Its options, cheats, mods, an amiibo, Play Coins |
+| **Multiplayer**, **Advanced** | As the engine has them |
+
+What a setting does is under its name, and it does it at once: a layout is seen beside the menu as it is picked. What the game takes up
+only as it starts has the menu offer to start it again. A row that has too many choices to be beside each other has a page of them. A
+controller goes through all of it, with a line around what it is on. The settings are the engine's own and are kept where they were
+(`frontend/src/menu.rs`); how they are shown and touched is `frontend/src/menu/sheet.rs`, whose tests touch every row of every page.
 
 ## Made for one screen
 

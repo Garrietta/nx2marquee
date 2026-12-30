@@ -85,6 +85,10 @@ adb shell wm size 1502x950; sleep 5; adb shell input keyevent BACK; sleep 3
 adb shell input keyevent BACK; sleep 3; shot e10c-menu-back; adb shell input keyevent BACK; sleep 3
 # by touch: ZL does; "New game" is a button on the small screen (pocket/README.md has where things are)
 finger 102 71; sleep 4; shot e11-touch-swapped; finger 102 71; sleep 3
+# and its menu is for a finger: a page of it, further down that, a choice of the first row's there, and beside it back to the game
+adb shell input keyevent BACK; sleep 2; shot e11b-menu-touch; finger 942 478; sleep 2; shot e11c-menu-display
+finger 1120 278; sleep 2; shot e11d-menu-layouts; finger 826 88; sleep 1
+adb shell input swipe 1120 800 1120 250 250; sleep 2; shot e11e-menu-further; finger 200 500; sleep 3; shot e11f-menu-closed
 adb shell wm size 1864x1408; sleep 10; shot e12-unfolded
 adb shell wm size 950x1502; sleep 10; shot e13-upright
 # it goes again; the first finger in its corner only brings it back, and the next one is the game's
