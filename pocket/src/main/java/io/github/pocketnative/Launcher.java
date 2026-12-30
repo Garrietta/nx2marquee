@@ -3689,8 +3689,8 @@ public final class Launcher extends Activity {
         page.addView(button(KEYBOARD, v -> showSettings(KEYBOARD)), across());
         page.addView(heading("Graphics"));
         boolean turnip = turnip();
-        boolean vulkan = Drivers.vulkan(this, turnip);
-        String why = Drivers.crashedHere(this, turnip) ? "Vulkan crashed last time, using OpenGL ES." : "Vulkan may be faster on some devices.";
+        boolean vulkan = Drivers.vulkan(this, vulkanFirst);
+        String why = Drivers.crashedHere(this, vulkanFirst) ? "Vulkan crashed last time, using OpenGL ES." : "Vulkan may be faster on some devices.";
         page.addView(choice("Graphics API", why, new String[] {"OpenGL ES", "Vulkan"}, vulkan ? 1 : 0, true,
                 which -> {
                     try {
@@ -3902,12 +3902,14 @@ public final class Launcher extends Activity {
             String renderer = glRenderer();
             adreno = renderer.contains("Adreno");
             turnip = Drivers.turnipDraws(renderer);
+            vulkanFirst = Drivers.vulkanFirst(renderer);
         }
         return adreno;
     }
 
-    /** whether Turnip draws on the GPU, which makes Vulkan with it the default. */
+    /** whether Turnip draws on the GPU, and whether Vulkan with it is the default there. */
     private static Boolean turnip;
+    private static boolean vulkanFirst;
 
     private static boolean turnip() {
         adreno();

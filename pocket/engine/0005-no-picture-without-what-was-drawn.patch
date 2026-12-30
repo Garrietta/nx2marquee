@@ -15,6 +15,9 @@ it is drawn there or not.
 
 Not tried on such a GPU before it went out: the recording is what there is of it.
 
+What it says here of tile memory wasn't it: recordings after this showed the same, and that what is missing in such a picture is what was
+to be cleared before it. See 0008. Drawing straight to memory stays, as what is left out there goes through the same part of the GPU.
+
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0004 before it. By nx2marquee, 2026-12-30.
 
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs

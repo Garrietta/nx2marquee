@@ -5437,6 +5437,22 @@ m1V&6N>>u!e2Rz^b4|u=>9`Jw%Jm3Kjc)$Z5@PG&0hyM=@I-(H(
 literal 0
 HcmV?d00001
 
+diff --git a/engine/core/src/loader.rs b/engine/core/src/loader.rs
+index 7df4f8c..715345d 100644
+--- a/engine/core/src/loader.rs
++++ b/engine/core/src/loader.rs
+@@ -38,6 +38,11 @@ pub fn name(path: impl AsRef<std::path::Path>) -> Option<String> {
+     named(Title::load(path).ok()?.exefs_file("icon")?)
+ }
+ 
++/// the same of one that is loaded.
++pub fn name_of(title: &Title) -> Option<String> {
++    named(title.exefs_file("icon")?)
++}
++
+ /// its name and its large icon, 48 by 48 pixels.
+ pub fn name_and_icon(path: impl AsRef<std::path::Path>) -> Option<(Option<String>, Option<Vec<u8>>)> {
+     let title = Title::load(path).ok()?;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
 index bd4ae99..a681f41 100644
 --- a/engine/gpu/src/lib.rs
@@ -5537,23 +5553,28 @@ index 9056f9c..7649b75 100644
                      // SAFETY: on the GL thread, its context current
                      let _ = programs::RENDERER.set(unsafe { format!("{} ({})", gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) });
 diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
-index 88d2980..9d0c520 100644
+index 88d2980..943dc82 100644
 --- a/engine/gpu/src/raster/gles/display.rs
 +++ b/engine/gpu/src/raster/gles/display.rs
-@@ -935,6 +935,12 @@ impl Fit {
+@@ -935,6 +935,17 @@ impl Fit {
          Fit { left: self.left + x as f32 * self.scale, top: self.top + y as f32 * self.scale, ..self }
      }
  
-+    /// the same place, taken for another number of pixels across.
-+    pub(super) fn over(self, (width, height): (i32, i32), [across, _]: [i32; 2]) -> Fit {
-+        let [left, top, width, _] = self.area([0, 0, width, height]);
-+        Fit { scale: width as f32 / across.max(1) as f32, left: left as f32, top: top as f32 }
++    /// the same place, taken for another number of pixels across. for all but
++    /// as many as there are, each is one of them: a letter's edges stay sharp.
++    pub(super) fn over(self, (width, height): (i32, i32), [across, down]: [i32; 2]) -> Fit {
++        let [left, top, width, height] = self.area([0, 0, width, height]);
++        let scale = width as f32 / across.max(1) as f32;
++        if (scale - 1.0).abs() < 0.005 {
++            return Fit { scale: 1.0, left: ((2 * left + width - across) / 2) as f32, top: ((2 * top + height - down) / 2) as f32 };
++        }
++        Fit { scale, left: left as f32, top: top as f32 }
 +    }
 +
      pub(super) fn x(self, x: i32) -> i32 {
          (self.left + x as f32 * self.scale).round() as i32
      }
-@@ -964,6 +970,10 @@ pub(super) enum Part {
+@@ -964,6 +975,10 @@ pub(super) enum Part {
  /// they come and kept by their id, in space's size from where fit starts.
  /// SAFETY: on the GL thread, with the panel's framebuffer bound
  pub(super) unsafe fn draw_overlay(gl: &glow::Context, panel: &mut Panel, overlay: &crate::Overlay, height: i32, fit: Fit, space: (i32, i32)) -> Result<(), String> {
@@ -5564,7 +5585,7 @@ index 88d2980..9d0c520 100644
      let (program, array) = match panel.overlay {
          Some(made) => made,
          None => {
-@@ -1048,7 +1058,7 @@ pub(super) unsafe fn draw_overlay(gl: &glow::Context, panel: &mut Panel, overlay
+@@ -1048,7 +1063,7 @@ pub(super) unsafe fn draw_overlay(gl: &glow::Context, panel: &mut Panel, overlay
      }
      gl.disable(glow::SCISSOR_TEST);
      gl.disable(glow::BLEND);
@@ -5573,7 +5594,7 @@ index 88d2980..9d0c520 100644
  }
  
  /// a landscape canvas the screens are laid out in and drawn into, which is
-@@ -1847,6 +1857,8 @@ pub(super) struct Panel {
+@@ -1847,6 +1862,8 @@ pub(super) struct Panel {
      pub(super) glimpses: Option<glimpse::Glimpses>,
      /// the pieces of it over the top one.
      pub(super) pieces: Option<pieces::Pieces>,
@@ -5584,10 +5605,10 @@ index 88d2980..9d0c520 100644
  thread_local! {
 diff --git a/engine/gpu/src/raster/gles/ink.rs b/engine/gpu/src/raster/gles/ink.rs
 new file mode 100644
-index 0000000..10f828b
+index 0000000..690fce0
 --- /dev/null
 +++ b/engine/gpu/src/raster/gles/ink.rs
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,226 @@
 +//! boxes with round corners, their edges and shadows, and letters, sharp at
 +//! any size: what a menu for a finger is drawn with, over all else of an
 +//! overlay.
@@ -5777,8 +5798,10 @@ index 0000000..10f828b
 +    fn its_pixels_are_the_displays() {
 +        let fit = display::Fit::new((758, 480), (1972, 1248));
 +        let over = fit.over((758, 480), [1972, 1248]);
-+        assert_eq!(over.area([0, 0, 1972, 1248]), fit.area([0, 0, 758, 480]));
-+        assert!((over.scale - 1.0).abs() < 0.001 && over.x(1000) - over.x(999) == 1);
++        assert_eq!((over.area([0, 0, 1972, 1248]), over.scale), ([0, 0, 1972, 1248], 1.0));
++        // and for twice as many the same place, to a pixel
++        let (area, over) = (fit.area([0, 0, 758, 480]), fit.over((758, 480), [3944, 2496]).area([0, 0, 3944, 2496]));
++        assert!(area.iter().zip(over).all(|(a, b)| (a - b).abs() <= 1), "{over:?} for {area:?}");
 +    }
 +
 +    /// a box is all there within its round corners and nowhere else, one that
@@ -5845,10 +5868,21 @@ index 90c78f3..f150498 100644
  /// that screen has a display of its own or the panel's pixels for the
  /// keyboard's 640 across, else by itself.
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 6e733e4..36ad9e7 100644
+index 6e733e4..eeff4d0 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
-@@ -759,8 +759,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -426,7 +426,9 @@ pub fn run(mut args: Vec<String>) {
+     }
+ 
+     let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
+-    let title = if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id) };
++    // one without a profile goes by the name it has on the console
++    let own = system.title.as_ref().filter(|_| profile.name.is_empty()).and_then(zakuro_core::loader::name_of);
++    let title = if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { own.unwrap_or_else(|| game_name(&profile, title_id)) };
+     log::info!("Pocket Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
+     log::info!("{}", settings::changed(&settings, &game, &profile));
+     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
+@@ -759,8 +761,11 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens. there are
@@ -5862,7 +5896,7 @@ index 6e733e4..36ad9e7 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -813,9 +816,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -813,9 +818,9 @@ pub fn run(mut args: Vec<String>) {
                  top,
                  corner,
                  mark: touch::mark(corner, (wide, tall)),
@@ -5875,7 +5909,7 @@ index 6e733e4..36ad9e7 100644
                  larger: settings.screens.one_size,
                  fine: zakuro_gpu::layout_scale(),
              };
-@@ -931,11 +934,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -931,11 +936,16 @@ pub fn run(mut args: Vec<String>) {
                      menu.set_slots(saved_slots(&data));
                  }
                  Action::Redraw
@@ -5894,7 +5928,7 @@ index 6e733e4..36ad9e7 100644
              };
              held = keys.clone();
              match action {
-@@ -1146,29 +1154,29 @@ pub fn run(mut args: Vec<String>) {
+@@ -1146,29 +1156,29 @@ pub fn run(mut args: Vec<String>) {
              // with others in its room the game goes on under the menu, as
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
@@ -5934,7 +5968,7 @@ index 6e733e4..36ad9e7 100644
                  continue;
              }
          }
-@@ -1790,6 +1798,17 @@ fn load_state(system: &mut System, path: &std::path::Path) -> Result<(), String>
+@@ -1790,6 +1800,17 @@ fn load_state(system: &mut System, path: &std::path::Path) -> Result<(), String>
      Ok(())
  }
  
@@ -5952,7 +5986,7 @@ index 6e733e4..36ad9e7 100644
  fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {
      overlay.iter().chain(controls).cloned().collect()
  }
-@@ -1861,7 +1880,7 @@ pub static PICK_DRIVER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock:
+@@ -1861,7 +1882,7 @@ pub static PICK_DRIVER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock:
  /// local wireless going on or off, for a program around the frontend that
  /// must let broadcasts in for it, an Android activity.
  pub static WIRELESS: std::sync::OnceLock<fn(bool)> = std::sync::OnceLock::new();

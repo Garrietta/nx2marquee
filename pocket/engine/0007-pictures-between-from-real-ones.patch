@@ -1,0 +1,1436 @@
+Pictures between two of a game's from those two, with every line in them whole.
+
+A game that draws 30 pictures a second is shown 120 times a second on a display that can, three of four of them made from the two around
+them. The engine's were made for the console's own size: blocks of 16 by 16 of the picture's pixels each moved halfway, and what fit
+nowhere drawn from both. In a picture drawn several times bigger such a block is smaller than what it has to follow, and a thin dark
+line, as Pokemon's characters have around them, moves by more than it is wide. So lines were there twice and half as dark, in pieces or
+not at all, in three of four pictures and whole in the fourth: they flickered, most at 120 a second.
+
+A picture drawn bigger than the console's, from 800 by 480 on, is made by flow.rs now. What moves where is found in both pictures at the
+console's size and below, from the smallest on, made to agree with what is around it and with what was found the other way. For each
+place of a picture between it is known then what is there at that time, and each of its pixels is one of the earlier picture's or of the
+newer one's, as sharp as it is there, never half of each. What isn't in the other picture at all, as after a cut or where a menu opens,
+isn't moved, and what stands still, as a line of text over a scene that moves, stays where it is.
+
+  flow.rs       all of that: thirteen small programs for GLES 3.1 at the console's size and below, and the one that goes over the display.
+  between.rs    takes them where they can be built, one a picture so that a game doesn't stop for them, and the ones there were
+                until then, at the console's size, and where a driver has them not.
+  display.rs    says whether one can be made yet; until then the newest picture is shown.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0006 before it. By nx2marquee, 2026-12-30.
+
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 7649b75..3450c3e 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -29,6 +29,7 @@ use crate::{GpuMemory, Picture, ScreenRef};
+ mod between;
+ mod display;
+ mod filter;
++mod flow;
+ mod glimpse;
+ mod ink;
+ mod lists;
+diff --git a/engine/gpu/src/raster/gles/between.rs b/engine/gpu/src/raster/gles/between.rs
+index c35075a..53549fc 100644
+--- a/engine/gpu/src/raster/gles/between.rs
++++ b/engine/gpu/src/raster/gles/between.rs
+@@ -1,13 +1,15 @@
+ //! frame interpolation: for a game drawing fewer pictures a second than go
+ //! up, each present between the top screen's last two shows them blended as
+ //! far as its time falls between them, the newer one going up whole a present
+-//! before the next comes. motion is found for blocks of 16 pixels by matching
+-//! quarter size copies of both pictures from the halfway point each way, and
+-//! a block no motion explains, or a pixel its block's motion does not, is a
+-//! blend of the two.
++//! before the next comes. those of a game drawn larger than on the console
++//! are made by flow.rs. at the console's size motion is found for blocks of
++//! 16 pixels by matching quarter size copies of both pictures from the
++//! halfway point each way, and a block no motion explains, or a pixel its
++//! block's motion does not, is a blend of the two.
+ 
+ use glow::HasContext;
+ 
++use super::flow::{self, Flow, Onto};
+ use super::{link, PACK_VERTEX_SOURCE};
+ use crate::Timing;
+ 
+@@ -123,6 +125,9 @@ pub(super) struct Between {
+     luma: Option<Target>,
+     motion: Option<Target>,
+     programs: Option<[glow::Program; 3]>,
++    /// what makes them of larger pictures, unless the GPU can't.
++    flow: Flow,
++    can_not: bool,
+     /// the picture shown last, by its surface and version, and the game's
+     /// frame it came at.
+     shown: Option<(glow::Texture, u64)>,
+@@ -179,9 +184,35 @@ impl Between {
+         (along < 1.0 - 1e-6).then_some(along.max(0.0) as f32)
+     }
+ 
++    fn flows(&self) -> bool {
++        flow::takes(self.size) && !self.can_not
++    }
++
++    /// whether one between the two kept can be drawn, with what that takes
++    /// done. until then the newer goes up. the caller binds the panel's
++    /// framebuffer again.
++    pub(super) unsafe fn ready(&mut self, gl: &glow::Context, linear: glow::Sampler) -> bool {
++        if !self.flows() || self.found {
++            return true;
++        }
++        let made = match (self.flow.ready(gl), self.pictures) {
++            (Ok(true), [Some(earlier), Some(newer)]) => self.flow.find(gl, self.size, [earlier.texture, newer.texture], linear),
++            (Err(error), _) => Err(error),
++            _ => return false,
++        };
++        self.found = made.is_ok();
++        if let Err(error) = made {
++            log::warn!("pictures between are made as at the console's size, {error}");
++            self.reset();
++            // all of it again for that
++            (self.can_not, self.size) = (true, (0, 0));
++        }
++        self.found
++    }
++
+     /// the targets and programs for pictures of this size.
+     unsafe fn prepare(&mut self, gl: &glow::Context, (width, height): (i32, i32)) -> Result<(), String> {
+-        if self.programs.is_none() {
++        if self.programs.is_none() && (!flow::takes((width, height)) || self.can_not) {
+             self.programs = Some([
+                 link(gl, PACK_VERTEX_SOURCE, LUMA_SOURCE)?,
+                 link(gl, PACK_VERTEX_SOURCE, SEARCH_SOURCE)?,
+@@ -208,8 +239,10 @@ impl Between {
+             Ok(Target { texture, framebuffer })
+         };
+         self.pictures = [Some(target(glow::RGBA8, (width, height), glow::NEAREST)?), Some(target(glow::RGBA8, (width, height), glow::NEAREST)?)];
+-        self.luma = Some(target(glow::RG8, (width / 4, height / 4), glow::NEAREST)?);
+-        self.motion = Some(target(glow::RGBA8, ((width + 15) / 16, (height + 15) / 16), glow::LINEAR)?);
++        if !flow::takes((width, height)) || self.can_not {
++            self.luma = Some(target(glow::RG8, (width / 4, height / 4), glow::NEAREST)?);
++            self.motion = Some(target(glow::RGBA8, ((width + 15) / 16, (height + 15) / 16), glow::LINEAR)?);
++        }
+         (self.size, self.kept, self.span, self.found) = ((width, height), None, None, false);
+         Ok(())
+     }
+@@ -236,9 +269,17 @@ impl Between {
+ 
+     /// draws the picture that far between the two kept into an area of the
+     /// panel's framebuffer, from its bottom left, only the part of it in clip
+-    /// when given. the caller binds the panel's program again.
++    /// when given, scaled as whole ones are. linear is a sampler that is. the
++    /// caller binds the panel's program again.
+     #[allow(clippy::too_many_arguments)]
+-    pub(super) unsafe fn draw(&mut self, gl: &glow::Context, panel: Option<glow::Framebuffer>, area: [i32; 4], clip: Option<[i32; 4]>, linear: Option<glow::Sampler>, at: f32) -> Result<(), String> {
++    pub(super) unsafe fn draw(&mut self, gl: &glow::Context, panel: Option<glow::Framebuffer>, area: [i32; 4], clip: Option<[i32; 4]>, linear: glow::Sampler, smooth: bool, at: f32) -> Result<(), String> {
++        if let (true, [Some(earlier), Some(newer)]) = (self.flows(), self.pictures) {
++            let [x, y, width, height] = area;
++            // a height below 0 is for the top row first
++            let onto = Onto { framebuffer: panel, area: [x, y, width, height.abs()], turned: height < 0, clip, smooth };
++            return self.flow.draw(gl, [earlier.texture, newer.texture], linear, &onto, at);
++        }
++        let linear = smooth.then_some(linear);
+         let ([luma_program, search, blend], Some(luma), Some(motion), [Some(earlier), Some(newer)]) = (self.programs.ok_or("no programs")?, self.luma, self.motion, self.pictures) else {
+             return Err("nothing to interpolate between".into());
+         };
+@@ -301,7 +342,7 @@ impl Between {
+ }
+ 
+ #[cfg(test)]
+-mod tests {
++pub(super) mod tests {
+     use super::super::Gles;
+     use super::*;
+ 
+@@ -340,9 +381,15 @@ mod tests {
+         along_sized(earlier, newer, size, 0.5)
+     }
+ 
+-    fn along_sized(earlier: Vec<u8>, newer: Vec<u8>, (width, height): (i32, i32), at: f32) -> Option<Vec<u8>> {
++    fn along_sized(earlier: Vec<u8>, newer: Vec<u8>, size: (i32, i32), at: f32) -> Option<Vec<u8>> {
++        shown_sized(earlier, newer, size, &[at], size, false).map(|mut all| all.remove(0))
++    }
++
++    /// the pictures that far between two, on a panel of another size, on the
++    /// GL thread.
++    pub(in super::super) fn shown_sized(earlier: Vec<u8>, newer: Vec<u8>, (width, height): (i32, i32), at: &[f32], panel: (i32, i32), smooth: bool) -> Option<Vec<Vec<u8>>> {
+         let gles = Gles::new().ok()?;
+-        let gl = gles.gl;
++        let (gl, at) = (gles.gl, at.to_vec());
+         Some(gles.worker.run(move || unsafe {
+             let mut between = Between::default();
+             between.prepare(&gl, (width, height)).unwrap();
+@@ -352,7 +399,7 @@ mod tests {
+             }
+             let output = gl.create_texture().unwrap();
+             gl.bind_texture(glow::TEXTURE_2D, Some(output));
+-            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, width, height);
++            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, panel.0, panel.1);
+             let framebuffer = gl.create_framebuffer().unwrap();
+             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(output), 0);
+@@ -360,11 +407,20 @@ mod tests {
+             gl.bind_vertex_array(Some(empty));
+             gl.disable(glow::SCISSOR_TEST);
+             gl.disable(glow::BLEND);
+-            between.draw(&gl, Some(framebuffer), [0, 0, width, height], None, None, at).unwrap();
+-            let mut pixels = vec![0u8; (width * height * 4) as usize];
+-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+-            gl.read_pixels(0, 0, width, height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut pixels)));
+-            pixels
++            let linear = gl.create_sampler().unwrap();
++            for (parameter, value) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] {
++                gl.sampler_parameter_i32(linear, parameter, value as i32);
++            }
++            // a program at a time
++            let tries = (0..20).take_while(|_| !between.ready(&gl, linear)).count();
++            assert!(tries < 20 && !between.can_not, "it never can");
++            at.into_iter().map(|at| {
++                between.draw(&gl, Some(framebuffer), [0, 0, panel.0, panel.1], None, linear, smooth, at).unwrap();
++                let mut pixels = vec![0u8; (panel.0 * panel.1 * 4) as usize];
++                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++                gl.read_pixels(0, 0, panel.0, panel.1, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut pixels)));
++                pixels
++            }).collect()
+         }))
+     }
+ 
+diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
+index 943dc82..7c91dab 100644
+--- a/engine/gpu/src/raster/gles/display.rs
++++ b/engine/gpu/src/raster/gles/display.rs
+@@ -1294,17 +1294,19 @@ pub(super) unsafe fn draw_parts(
+                             panel.between.keep(gl, program, texture, screen, slot)?;
+                             gl.bind_framebuffer(glow::FRAMEBUFFER, framebuffer);
+                         }
+-                        if let (Step::Blend { at, .. }, None) = (step, mid) {
++                        let ready = mid.is_none() && matches!(step, Step::Blend { .. }) && panel.between.ready(gl, linear);
++                        gl.bind_framebuffer(glow::FRAMEBUFFER, framebuffer);
++                        if let (Step::Blend { at, .. }, true) = (step, ready) {
+                             if filtered {
+                                 let (copy, [w, h]) = panel.screen_for_filter(gl, top, [screen[0], screen[1]])?;
+-                                panel.between.draw(gl, Some(copy), [0, 0, w, -h], None, Some(linear), at)?;
++                                panel.between.draw(gl, Some(copy), [0, 0, w, -h], None, linear, true, at)?;
+                                 panel.filter_over(gl, top, [Some(whole), again(top)], height, look.solid[!top as usize], smooth, framebuffer)?;
+                             } else {
+                                 see_through(gl, look.solid[!top as usize]);
+                                 for area in [Some(whole), again(top)].into_iter().flatten() {
+                                     let (area, clip) = cropped(area, top, height);
+                                     let gl_area = [area[0], height - area[1] - area[3], area[2], area[3]];
+-                                    panel.between.draw(gl, framebuffer, gl_area, clip, smooth.then_some(linear), at)?;
++                                    panel.between.draw(gl, framebuffer, gl_area, clip, linear, smooth, at)?;
+                                 }
+                                 gl.disable(glow::BLEND);
+                             }
+diff --git a/engine/gpu/src/raster/gles/flow.rs b/engine/gpu/src/raster/gles/flow.rs
+new file mode 100644
+index 0000000..7fd77bb
+--- /dev/null
++++ b/engine/gpu/src/raster/gles/flow.rs
+@@ -0,0 +1,1204 @@
++//! the pictures between two real ones of a game drawn larger than on the
++//! console: for each place what is there at that time is found, by where it
++//! is in the earlier picture and in the newer one, and it comes from one of
++//! the two, as sharp as it is there. a line drawn from both would be there
++//! twice and half as dark each time but every fourth, and flicker.
++//!
++//! once for two pictures: both at the console's size and smaller; for each
++//! part of either where it is in the other, from the smallest on; those made
++//! to agree with what is around them and with what was found the other way;
++//! what is another picture altogether, which stays as it is in one of them;
++//! what cannot be trusted, as what is covered in one of them, taken along with
++//! what is behind; and what stands still before it all. then for each present:
++//! which motion goes through each place at that time and in which of the two
++//! it can be seen, and for each pixel the one of those around it that finds
++//! the same in both.
++
++use glow::HasContext;
++
++use super::{link, PACK_VERTEX_SOURCE};
++
++/// a picture smaller, each pixel the middle of two by two around it, weighted
++/// by how near they are.
++const SMALL: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D picture;
++uniform float wide;
++uniform float tall;
++layout(location = 0) out vec4 color;
++void main() {
++    vec4 sum = vec4(0.0);
++    for (int y = 0; y < 6; y++) {
++        for (int x = 0; x < 6; x++) {
++            vec2 off = (vec2(x, y) - 2.5) / 3.0;
++            float weight = (1.0 - abs(off.x)) * (1.0 - abs(off.y));
++            sum += vec4(texture(picture, (gl_FragCoord.xy + off) / vec2(wide, tall)).rgb, 1.0) * weight;
++        }
++    }
++    color = vec4(sum.rgb / sum.a, 1.0);
++}
++"#;
++
++/// how much brighter all of the newer picture is, and what is added to it,
++/// where that is most of what is another between the two
++const TONE: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++layout(location = 0) out highp ivec4 found;
++void main() {
++    ivec2 size = textureSize(earlier, 0);
++    vec3 a = vec3(0.0), b = vec3(0.0), aa = vec3(0.0), bb = vec3(0.0);
++    float count = float(size.x * size.y);
++    for (int y = 0; y < size.y; y++) {
++        for (int x = 0; x < size.x; x++) {
++            vec3 one = texelFetch(earlier, ivec2(x, y), 0).rgb, other = texelFetch(newer, ivec2(x, y), 0).rgb;
++            a += one;
++            b += other;
++            aa += one * one;
++            bb += other * other;
++        }
++    }
++    a /= count;
++    b /= count;
++    vec3 gain = clamp(sqrt((max(bb / count - b * b, 0.0) + 1e-5) / (max(aa / count - a * a, 0.0) + 1e-5)), 0.3, 3.3);
++    vec3 more = b - gain * a;
++    float before = 0.0, after = 0.0;
++    for (int y = 0; y < size.y; y++) {
++        for (int x = 0; x < size.x; x++) {
++            vec3 one = texelFetch(earlier, ivec2(x, y), 0).rgb, other = texelFetch(newer, ivec2(x, y), 0).rgb;
++            before += dot(abs(one - other), vec3(0.3, 0.45, 0.25));
++            after += dot(abs(one * gain + more - other), vec3(0.3, 0.45, 0.25));
++        }
++    }
++    // what is left of another picture altogether is far more
++    if (after > before * 0.35 || after / count > 0.02 || before / count < 0.006) {
++        gain = vec3(1.0);
++        more = vec3(0.0);
++    }
++    found = int(gl_FragCoord.x) == 0 ? ivec4(ivec3(round(gain * 2048.0)), 0) : ivec4(ivec3(round(more * 8192.0)), 0);
++}
++"#;
++
++/// the earlier picture as bright as the newer one is.
++const TONED: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D picture;
++uniform highp isampler2D tone;
++layout(location = 0) out vec4 color;
++void main() {
++    vec3 gain = vec3(texelFetch(tone, ivec2(0, 0), 0).rgb) / 2048.0, more = vec3(texelFetch(tone, ivec2(1, 0), 0).rgb) / 8192.0;
++    color = vec4(texelFetch(picture, ivec2(gl_FragCoord.xy), 0).rgb * gain + more, 1.0);
++}
++"#;
++
++/// for eight by eight of the console's pixels where they are in the other
++/// picture, up to 24 of its pixels away, in the pictures a quarter of its size.
++/// a motion is kept in 64ths of the console's pixels from the earlier picture to
++/// the newer, then how much is another still, of 4096.
++const COARSE: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D here;
++uniform highp sampler2D there;
++uniform float way;
++layout(location = 0) out highp ivec4 found;
++const int REACH = 6;
++const float SHORT = 0.0005;
++void main() {
++    ivec2 size = textureSize(here, 0) - 1;
++    ivec2 origin = ivec2(gl_FragCoord.xy) * 2 - 1;
++    vec3 own[16];
++    for (int i = 0; i < 16; i++) {
++        own[i] = texelFetch(here, clamp(origin + ivec2(i & 3, i >> 2), ivec2(0), size), 0).rgb;
++    }
++    float best = 1e9;
++    ivec2 step = ivec2(0);
++    for (int dy = -REACH; dy <= REACH; dy++) {
++        for (int dx = -REACH; dx <= REACH; dx++) {
++            ivec2 d = ivec2(dx, dy);
++            float cost = SHORT * 64.0 * length(vec2(d));
++            for (int i = 0; i < 16; i++) {
++                vec3 other = texelFetch(there, clamp(origin + ivec2(i & 3, i >> 2) + d, ivec2(0), size), 0).rgb;
++                cost += dot(abs(own[i] - other), vec3(0.3, 0.45, 0.25));
++            }
++            if (cost < best) {
++                best = cost;
++                step = d;
++            }
++        }
++    }
++    found = ivec4(ivec2(vec2(step) * way * 4.0 * 64.0), int(best / 16.0 * 4096.0), 0);
++}
++"#;
++
++/// the same finer: the best of the motions around it, standing still and what the
++/// whole picture does, and then the pixels and at the last the parts of one
++/// around that.
++const FINER: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D here;
++uniform highp sampler2D there;
++uniform highp isampler2D before;
++uniform highp isampler2D camera;
++uniform float way;
++uniform float scale;
++layout(location = 0) out highp ivec4 found;
++const float SHORT = 0.0001;
++vec3 own[25];
++vec2 origin, size;
++float cost(vec2 d) {
++    float sum = 0.0;
++    for (int i = 0; i < 25; i++) {
++        vec2 at = origin + vec2(i % 5 - 2, i / 5 - 2);
++        sum += dot(abs(own[i] - texture(there, (at + d) / size).rgb), vec3(0.3, 0.45, 0.25));
++    }
++    // along a line it could be any: the shortest then
++    return sum / 25.0 + SHORT * scale * length(d);
++}
++void main() {
++    size = vec2(textureSize(here, 0));
++    ivec2 cell = ivec2(gl_FragCoord.xy), coarse = textureSize(before, 0) - 1;
++    // the middle of two by two of them
++    origin = vec2(cell) * 2.0 + 1.0;
++    for (int i = 0; i < 25; i++) {
++        own[i] = texture(here, (origin + vec2(i % 5 - 2, i / 5 - 2)) / size).rgb;
++    }
++    float unit = way / (64.0 * scale);
++    // standing still wins a tie
++    vec2 best = vec2(0.0);
++    float least = cost(best) - 0.002;
++    vec2 near = vec2(texelFetch(before, clamp(cell / 2, ivec2(0), coarse), 0).xy) * unit;
++    for (int i = 0; i < 10; i++) {
++        ivec2 from = i < 9 ? cell / 2 + ivec2(i % 3 - 1, i / 3 - 1) : ivec2(0);
++        vec2 d = vec2((i < 9 ? texelFetch(before, clamp(from, ivec2(0), coarse), 0) : texelFetch(camera, ivec2(0), 0)).xy) * unit;
++        if (i == 9 || distance(d, best) > 0.1) {
++            float of = cost(d) + (i == 9 ? -0.001 : 0.0);
++            if (of < least) {
++                least = of;
++                best = d;
++            }
++        }
++    }
++    // a pixel around that, twice, and then parts of one
++    for (int round = 0; round < 2; round++) {
++        vec2 from = best;
++        for (int i = 0; i < 8; i++) {
++            int j = i < 4 ? i : i + 1;
++            vec2 d = from + vec2(j % 3 - 1, j / 3 - 1);
++            float of = cost(d) + 0.0004;
++            if (of < least) {
++                least = of;
++                best = d;
++            }
++        }
++        if (best == from) {
++            break;
++        }
++    }
++    if (scale == 1.0) {
++        for (float part = 0.5; part > 0.1; part *= 0.5) {
++            vec2 from = best;
++            for (int i = 0; i < 4; i++) {
++                vec2 d = from + part * (i < 2 ? vec2(float(i) * 2.0 - 1.0, 0.0) : vec2(0.0, float(i) * 2.0 - 5.0));
++                float of = cost(d);
++                if (of < least) {
++                    least = of;
++                    best = d;
++                }
++            }
++        }
++    }
++    found = ivec4(ivec2(round(best / unit)), int(max(least, 0.0) * 4096.0), 0);
++}
++"#;
++
++/// the motion the most of the picture shares, and whether there is none, as
++/// where another picture altogether comes
++const CAMERA: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D motions;
++layout(location = 0) out highp ivec4 found;
++const int N = 96;
++void main() {
++    ivec2 size = textureSize(motions, 0);
++    ivec4 all[N];
++    for (int i = 0; i < N; i++) {
++        all[i] = texelFetch(motions, ivec2((vec2(i % 12, i / 12) + 0.5) / vec2(12.0, 8.0) * vec2(size)), 0);
++    }
++    float most = 0.0;
++    vec2 best = vec2(0.0);
++    int sure = 0, off = 0, other = 0;
++    for (int i = 0; i < N; i++) {
++        off += all[i].z > 60 ? 1 : 0;
++        other += all[i].z > 200 ? 1 : 0;
++        if (all[i].z > 160) {
++            continue;
++        }
++        sure++;
++        float with = 0.0;
++        for (int j = 0; j < N; j++) {
++            with += all[j].z > 160 ? 0.0 : max(0.0, 1.0 - distance(vec2(all[i].xy), vec2(all[j].xy)) / 96.0);
++        }
++        if (with > most) {
++            most = with;
++            best = vec2(all[i].xy);
++        }
++    }
++    found = ivec4(sure * 4 >= N ? ivec2(best) : ivec2(0), 0, off * 100 > N * 52 && other * 100 > N * 15 ? 1 : 0);
++}
++"#;
++
++/// each motion again, one of those around it or of what comes the other way
++/// there, where that explains the pictures about as well, more of the others
++/// go along with it and the other picture's say so too
++const AGREE: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D here;
++uniform highp sampler2D there;
++uniform highp isampler2D motions;
++uniform highp isampler2D others;
++uniform float way;
++layout(location = 0) out highp ivec4 found;
++const float CELL = 2.0;
++const float FIRM = 0.0004;
++const float SHORT = 0.0006;
++const float AGAINST = 0.001;
++const float LIKE = 30.0;
++const float LEAST = 0.05;
++ivec2 cell, most;
++// how far what the other picture has where that goes is from it
++float against(vec2 d) {
++    ivec2 to = clamp(ivec2(floor(vec2(cell) + 0.5 + way * d / CELL)), ivec2(0), most);
++    return min(distance(vec2(texelFetch(others, to, 0).xy) / 64.0, d), 2.0);
++}
++void main() {
++    vec2 size = vec2(textureSize(here, 0));
++    cell = ivec2(gl_FragCoord.xy);
++    most = textureSize(motions, 0) - 1;
++    vec2 near[18];
++    for (int i = 0; i < 9; i++) {
++        ivec2 from = clamp(cell + ivec2(i % 3 - 1, i / 3 - 1) * 2, ivec2(0), most);
++        near[i] = vec2(texelFetch(motions, from, 0).xy) / 64.0;
++        near[i + 9] = vec2(texelFetch(others, from, 0).xy) / 64.0;
++    }
++    ivec4 middle = texelFetch(motions, cell, 0);
++    near[4] = vec2(middle.xy) / 64.0;
++    float odd = against(near[4]) - 1.0;
++    for (int i = 0; i < 9; i++) {
++        odd = max(odd, distance(near[i], near[4]));
++    }
++    // most of the time they all do
++    if (odd < 0.13) {
++        found = middle;
++        return;
++    }
++    vec2 origin = vec2(cell) * CELL + 1.0;
++    vec3 own[25];
++    for (int i = 0; i < 25; i++) {
++        own[i] = texture(here, (origin + vec2(i % 5 - 2, i / 5 - 2)) / size).rgb;
++    }
++    // what is of its own color goes with it more likely than the rest: a line
++    // around somebody with them, not with the ground beside it
++    float share[25], shares = 0.0;
++    for (int i = 0; i < 25; i++) {
++        share[i] = max(exp2(-LIKE * dot(abs(own[i] - own[12]), vec3(0.3, 0.45, 0.25))), LEAST);
++        shares += share[i];
++    }
++    float least = 1e9, sum = 0.0;
++    vec2 best = near[4];
++    for (int k = 0; k < 18; k++) {
++        int i = k == 0 ? 4 : (k <= 4 ? k - 1 : k);
++        vec2 d = near[i];
++        if (k > 0 && distance(d, best) < 0.05) {
++            continue;
++        }
++        float apart = 0.0;
++        for (int j = 0; j < 25; j++) {
++            vec2 at = origin + vec2(j % 5 - 2, j / 5 - 2) + d * way;
++            apart += share[j] * dot(abs(own[j] - texture(there, at / size).rgb), vec3(0.3, 0.45, 0.25));
++        }
++        apart /= shares;
++        odd = 0.0;
++        for (int j = 0; j < 9; j++) {
++            odd += min(distance(d, near[j]), 2.0);
++        }
++        // and along a line, where it could be any, the shortest
++        float cost = apart + FIRM * odd + AGAINST * against(d) + SHORT * length(d);
++        if (cost < least) {
++            least = cost;
++            best = d;
++            sum = apart;
++        }
++    }
++    found = ivec4(ivec2(round(best * 64.0)), int(sum * 4096.0), 0);
++}
++"#;
++
++/// how much of what is around there the other picture doesn't have anywhere
++/// near: the least of either way, and the most
++const ANOTHER: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D ahead;
++uniform highp isampler2D behind;
++layout(location = 0) out vec4 color;
++void main() {
++    ivec2 cell = ivec2(gl_FragCoord.xy), size = textureSize(ahead, 0) - 1;
++    vec2 off = vec2(0.0);
++    for (int i = 0; i < 81; i++) {
++        ivec2 from = clamp(cell + ivec2(i % 9 - 4, i / 9 - 4), ivec2(0), size);
++        off += step(200.0, vec2(texelFetch(ahead, from, 0).z, texelFetch(behind, from, 0).z));
++    }
++    color = vec4(min(off.x, off.y) / 81.0, max(off.x, off.y) / 81.0, 0.0, 1.0);
++}
++"#;
++
++/// where the two are other pictures altogether, all of them or a part, as one
++/// where something opens: that isn't what moves there, however well some of it
++/// happens to fit, and stays as it is in one of them
++const HELD: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D another;
++uniform highp isampler2D camera;
++layout(location = 0) out vec4 color;
++const float MUCH = 0.45;
++const float SOME = 0.2;
++void main() {
++    ivec2 cell = ivec2(gl_FragCoord.xy), size = textureSize(another, 0) - 1;
++    vec2 own = texelFetch(another, cell, 0).rg;
++    bool held = texelFetch(camera, ivec2(0), 0).w == 1 || own.x > MUCH;
++    // up to its edges, where what it covers is still found beside it
++    for (int i = 0; i < 32 && !held && own.y > SOME; i++) {
++        float turn = float(i) * 0.7853982 + float(i / 8) * 0.39;
++        ivec2 from = clamp(cell + ivec2(round(vec2(cos(turn), sin(turn)) * float(3 + i / 8 * 3))), ivec2(0), size);
++        held = texelFetch(another, from, 0).r > MUCH;
++    }
++    color = vec4(held ? 1.0 : 0.0, 0.0, 0.0, 1.0);
++}
++"#;
++
++/// which of them can be trusted: they match, and what is there comes back by
++/// the same way. the others get the motion around them that is most like the
++/// whole picture's: what something moving in front covers there
++const FILL: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D motions;
++uniform highp isampler2D others;
++uniform highp isampler2D camera;
++uniform float way;
++layout(location = 0) out highp ivec4 found;
++const int UNSURE = 300;
++const int AS_GOOD = 0;
++const float CELL = 2.0;
++ivec2 size;
++bool sure(ivec2 at, ivec4 own) {
++    if (own.z >= UNSURE) {
++        return false;
++    }
++    vec2 d = vec2(own.xy) / 64.0;
++    ivec4 back = texelFetch(others, clamp(ivec2(floor(vec2(at) + 0.5 + way * d / CELL)), ivec2(0), size), 0);
++    // along a line it may be any, as long as it is as good a one
++    return distance(vec2(back.xy) / 64.0, d) < 1.2 || own.z <= back.z + AS_GOOD;
++}
++void main() {
++    ivec2 at = ivec2(gl_FragCoord.xy);
++    size = textureSize(motions, 0) - 1;
++    ivec4 own = texelFetch(motions, at, 0);
++    vec2 whole = vec2(texelFetch(camera, ivec2(0), 0).xy);
++    if (sure(at, own)) {
++        found = ivec4(own.xyz, 1);
++        return;
++    }
++    float nearest = 1e9;
++    vec2 best = vec2(0.0);
++    for (int i = 0; i < 48; i++) {
++        float turn = float(i) * 0.7853982 + float(i / 8) * 0.39;
++        ivec2 from = clamp(at + ivec2(round(vec2(cos(turn), sin(turn)) * float(1 + i / 8))), ivec2(0), size);
++        ivec4 of = texelFetch(motions, from, 0);
++        if (sure(from, of)) {
++            float away = min(distance(vec2(of.xy), whole), 256.0) + float(i / 8) * 24.0;
++            if (away < nearest) {
++                nearest = away;
++                best = vec2(of.xy);
++            }
++        }
++    }
++    found = ivec4(ivec2(best), own.z, 0);
++}
++"#;
++
++/// what is the same in both pictures, half a pixel of the console's each
++const STILL: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform float wide;
++uniform float tall;
++layout(location = 0) out vec4 color;
++void main() {
++    float most = 0.0;
++    for (int i = 0; i < 5; i++) {
++        vec2 off = i == 0 ? vec2(0.0) : vec2(i & 1, i >> 1 & 1) * 0.5 - 0.25;
++        vec2 at = (gl_FragCoord.xy + off) / vec2(wide, tall);
++        most = max(most, dot(abs(texture(earlier, at).rgb - texture(newer, at).rgb), vec3(0.3, 0.45, 0.25)));
++    }
++    color = vec4(most < 0.012 ? 1.0 : 0.0, dot(texture(newer, gl_FragCoord.xy / vec2(wide, tall)).rgb, vec3(0.3, 0.45, 0.25)), 0.0, 1.0);
++}
++"#;
++
++/// of that what is thin, a line or a stroke of a letter, with something else on
++/// either side of it: what is plain on one side may well have something go
++/// through it by then, and is found by what moves. and only what isn't where it
++/// should be when it moved as the whole picture does: some of any ground
++/// happens to look the same after that
++const STANDS: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D still;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform highp isampler2D camera;
++layout(location = 0) out vec4 color;
++ivec2 at, most;
++vec2 of(ivec2 off) {
++    return texelFetch(still, clamp(at + off, ivec2(0), most), 0).rg;
++}
++void main() {
++    at = ivec2(gl_FragCoord.xy);
++    most = textureSize(still, 0) - 1;
++    vec2 own = of(ivec2(0));
++    bool stands = false;
++    for (int i = 0; i < 4 && own.r > 0.5 && !stands; i++) {
++        // along it and across
++        ivec2 u = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(0, 1) : ivec2(1, i == 2 ? 1 : -1), v = ivec2(-u.y, u.x);
++        float along = of(u).r + of(-u).r + max(of(2 * u).r, of(-2 * u).r);
++        float one = max(abs(of(2 * v).g - own.g), abs(of(3 * v).g - own.g)), other = max(abs(of(-2 * v).g - own.g), abs(of(-3 * v).g - own.g));
++        stands = along > 2.5 && min(one, other) > 0.05;
++    }
++    vec2 whole = vec2(texelFetch(camera, ivec2(0), 0).xy) / 64.0;
++    if (stands && length(whole) > 0.5) {
++        // of the console's pixels two of these each
++        vec2 all = vec2(textureSize(still, 0)), here = gl_FragCoord.xy / all, moved = whole * 2.0 / all;
++        vec3 after = abs(texture(earlier, here).rgb - texture(newer, here + moved).rgb), before = abs(texture(newer, here).rgb - texture(earlier, here - moved).rgb);
++        stands = max(dot(after, vec3(0.3, 0.45, 0.25)), dot(before, vec3(0.3, 0.45, 0.25))) > 0.04;
++    }
++    color = vec4(stands ? 1.0 : 0.0, 0.0, 0.0, 1.0);
++}
++"#;
++
++/// what is at each place at that time: a motion that the earlier picture has
++/// that much before it, the newer that much after it, or both
++const PROJECT: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D ahead;
++uniform highp isampler2D behind;
++uniform highp isampler2D camera;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform highp sampler2D held;
++uniform float at;
++layout(location = 0) out highp ivec4 found;
++const float CELL = 2.0;
++const vec3 WEIGHT = vec3(0.3, 0.45, 0.25);
++// how much each of these counts for a motion: that both have the same there,
++// that there is something to see, that it is the one found there, that it is
++// the one of those around, and that it comes from beyond the edge of one
++const float BOTH = 3.0;
++const float RICH = 12.0;
++const float OWN = 1.0;
++const float AROUND = 0.1;
++const float OUTSIDE = 5.0;
++ivec2 size;
++vec2 here;
++// whether that motion was found there in the earlier picture and in the newer
++// one, each 0 for not at all to 1
++vec2 there(vec2 off, vec2 d) {
++    ivec4 a = texelFetch(ahead, clamp(ivec2(floor(here + off - at * d / CELL)), ivec2(0), size), 0);
++    ivec4 b = texelFetch(behind, clamp(ivec2(floor(here + off + (1.0 - at) * d / CELL)), ivec2(0), size), 0);
++    vec2 away = vec2(distance(vec2(a.xy) / 64.0, d), distance(vec2(b.xy) / 64.0, d));
++    return (1.0 - smoothstep(0.6, 1.4, away)) * vec2(a.w == 1 ? 1.0 : 0.6, b.w == 1 ? 1.0 : 0.6);
++}
++// how far apart the two are there, and how much there is to see in both
++vec2 apart(vec2 d) {
++    vec2 all = vec2(textureSize(earlier, 0)), place = here * CELL;
++    vec3 a0 = texture(earlier, (place - at * d) / all).rgb, b0 = texture(newer, (place + (1.0 - at) * d) / all).rgb;
++    float sum = dot(abs(a0 - b0), WEIGHT), shares = 1.0, rich = 0.0;
++    for (int i = 0; i < 9; i++) {
++        if (i == 4) {
++            continue;
++        }
++        vec2 from = place + vec2(i % 3 - 1, i / 3 - 1) * 0.6;
++        vec3 a = texture(earlier, (from - at * d) / all).rgb, b = texture(newer, (from + (1.0 - at) * d) / all).rgb;
++        // what is of the middle's color counts most, a line by itself
++        float other = min(dot(abs(a - a0), WEIGHT), dot(abs(b - b0), WEIGHT)), share = max(exp2(-30.0 * other), 0.1);
++        sum += share * dot(abs(a - b), WEIGHT);
++        shares += share;
++        rich = max(rich, other);
++    }
++    return vec2(sum / shares, rich);
++}
++float within(vec2 place) {
++    vec2 all = vec2(textureSize(earlier, 0));
++    return place.x > 0.0 && place.y > 0.0 && place.x < all.x && place.y < all.y ? 1.0 : 0.0;
++}
++void main() {
++    size = textureSize(ahead, 0) - 1;
++    here = gl_FragCoord.xy;
++    if (texelFetch(held, ivec2(here) / 2, 0).r > 0.5) {
++        found = ivec4(0, 0, 3, 0);
++        return;
++    }
++    float most = 0.0, both = 0.0;
++    vec2 best = vec2(0.0), seen = vec2(0.0);
++    for (int i = 0; i < 20; i++) {
++        vec2 d = vec2(0.0);
++        if (i < 18) {
++            ivec2 from = clamp(ivec2(here) + ivec2(i % 3 - 1, i / 3 % 3 - 1) * 2, ivec2(0), size);
++            d = vec2((i < 9 ? texelFetch(ahead, from, 0) : texelFetch(behind, from, 0)).xy) / 64.0;
++        } else if (i == 18) {
++            d = vec2(texelFetch(camera, ivec2(0), 0).xy) / 64.0;
++        }
++        if (i > 0 && distance(d, best) < 0.05) {
++            continue;
++        }
++        vec2 own = there(vec2(0.0), d), off = apart(d), around = vec2(0.0);
++        float same = 1.0 - smoothstep(0.0, 0.16, off.x);
++        // what is on its way in or out is in one of them for sure
++        vec2 inside = vec2(within(here * CELL - at * d), within(here * CELL + (1.0 - at) * d));
++        if (inside.x != inside.y) {
++            own *= inside;
++            same = 0.0;
++        }
++        if (max(own.x, own.y) < 0.3 && same < 0.3) {
++            continue;
++        }
++        for (int k = 0; k < 4; k++) {
++            around += there(k < 2 ? vec2(float(k) * 4.0 - 2.0, 0.0) : vec2(0.0, float(k) * 4.0 - 10.0), d);
++        }
++        // a line that goes through there is there, however plain all is
++        // without it
++        float good = same * (BOTH + RICH * min(off.y, 0.1)) + OWN * (own.x + own.y) + AROUND * (around.x + around.y);
++        good += inside.x != inside.y ? OUTSIDE * max(own.x, own.y) : 0.0;
++        if (good > most) {
++            most = good;
++            best = d;
++            seen = own;
++            both = same;
++        }
++    }
++    // in both of them, or in one only: the earlier, the newer
++    found = ivec4(ivec2(round(best * 64.0)), both > 0.5 || most == 0.0 ? 3 : seen.x > seen.y ? 1 : 2, 0);
++}
++"#;
++
++/// the picture at that time over the panel's area for the top screen, or with its
++/// top row first into a texture.
++const SHOW: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform highp isampler2D motions;
++uniform highp sampler2D stands;
++uniform highp isampler2D tone;
++uniform ivec4 area;
++uniform int turned;
++uniform int smooth_scale;
++uniform float at;
++layout(location = 0) out vec4 color;
++const float CELL = 2.0;
++const float ALONE = 0.16;
++const float NEAR = 0.002;
++vec2 console, pixel, corner;
++// a picture that far moved, scaled as a whole one is by PRESENT_SOURCE: its
++// lines would be another kind of sharp every other time
++vec3 shown(highp sampler2D picture, vec2 moved) {
++    vec2 size = vec2(textureSize(picture, 0)), s = size / vec2(area.zw);
++    vec2 far = moved * vec2(1.0, -1.0) * size / console, start = corner * s + far;
++    if (smooth_scale == 0) {
++        ivec2 texel = clamp(ivec2(floor((corner + 0.5) * size / vec2(area.zw) + far)), ivec2(0), ivec2(size) - 1);
++        return texelFetch(picture, ivec2(texel.x, int(size.y) - 1 - texel.y), 0).rgb;
++    }
++    if (s.x > 1.0 || s.y > 1.0) {
++        ivec2 n = ivec2(min(ceil(s), vec2(4.0)));
++        vec3 sum = vec3(0.0);
++        for (int j = 0; j < n.y; j++) {
++            for (int i = 0; i < n.x; i++) {
++                vec2 texel = clamp(start + (vec2(float(i), float(j)) + 0.5) * s / vec2(n), vec2(0.5), size - 0.5);
++                sum += texture(picture, vec2(texel.x, size.y - texel.y) / size).rgb;
++            }
++        }
++        return sum / float(n.x * n.y);
++    }
++    vec2 first = floor(start);
++    vec2 past = clamp((start + s - first - 1.0) / s, 0.0, 1.0);
++    vec2 texel = clamp(mix(first + 0.5 + past, start + 0.5 * s, step(1.0, s)), vec2(0.5), size - 0.5);
++    return texture(picture, vec2(texel.x, size.y - texel.y) / size).rgb;
++}
++void main() {
++    // from the area's top left, and from the pictures' bottom left in the
++    // console's pixels
++    corner = vec2(gl_FragCoord.x - float(area.x), turned != 0 ? gl_FragCoord.y - float(area.y) : float(area.y + area.w) - gl_FragCoord.y) - 0.5;
++    console = vec2(textureSize(motions, 0)) * CELL;
++    pixel = (corner + 0.5) / vec2(area.zw) * console;
++    pixel.y = console.y - pixel.y;
++    vec2 cell = pixel / CELL - 0.5;
++    ivec2 low = ivec2(floor(cell)), size = textureSize(motions, 0) - 1;
++    ivec4 around[4];
++    bool one = true;
++    for (int i = 0; i < 4; i++) {
++        around[i] = texelFetch(motions, clamp(low + ivec2(i & 1, i >> 1), ivec2(0), size), 0);
++        one = one && around[i].xyz == around[0].xyz;
++    }
++    vec2 d = vec2(around[0].xy) / 64.0;
++    int from = around[0].z;
++    // of the motions around it the one that finds the same in both here: it
++    // tells where one thing ends and another begins
++    float least = 1e9;
++    for (int i = 0; i < 4 && !one; i++) {
++        vec2 moved = vec2(around[i].xy) / 64.0;
++        float cost = ALONE;
++        if (around[i].z == 3) {
++            cost = dot(abs(texture(earlier, (pixel - at * moved) / console).rgb - texture(newer, (pixel + (1.0 - at) * moved) / console).rgb), vec3(0.3, 0.45, 0.25));
++        }
++        // the nearest of them where they are as good
++        vec2 off = abs(cell - vec2(low + ivec2(i & 1, i >> 1)));
++        cost += NEAR * (off.x + off.y);
++        if (cost < least) {
++            least = cost;
++            d = moved;
++            from = around[i].z;
++        }
++    }
++    // what stands still in front of it all, as words and frames, however thin
++    if (texture(stands, pixel / console).r > 0.05 && dot(abs(texture(earlier, pixel / console).rgb - texture(newer, pixel / console).rgb), vec3(0.3, 0.45, 0.25)) < 0.012) {
++        d = vec2(0.0);
++        from = 3;
++    }
++    // from one of the two, never both: what is another in them would be
++    // there twice, half as dark. and as bright as it is by then, where all
++    // of the picture gets darker or brighter
++    vec3 gain = vec3(texelFetch(tone, ivec2(0, 0), 0).rgb) / 2048.0, more = vec3(texelFetch(tone, ivec2(1, 0), 0).rgb) / 8192.0;
++    if (from == 3 ? at < 0.5 : from == 1) {
++        vec3 a = shown(earlier, -at * d);
++        color = vec4(mix(a, a * gain + more, at), 1.0);
++    } else {
++        vec3 b = shown(newer, (1.0 - at) * d);
++        color = vec4(mix((b - more) / gain, b, at), 1.0);
++    }
++}
++"#;
++
++#[derive(Clone, Copy)]
++enum Pass {
++    Small,
++    Tone,
++    Toned,
++    Coarse,
++    Finer,
++    Camera,
++    Agree,
++    Another,
++    Held,
++    Fill,
++    Still,
++    Stands,
++    Project,
++    Show,
++}
++
++const SOURCES: [&str; 14] = [SMALL, TONE, TONED, COARSE, FINER, CAMERA, AGREE, ANOTHER, HELD, FILL, STILL, STANDS, PROJECT, SHOW];
++
++/// how many times the motions are made to agree.
++const AGREES: usize = 3;
++
++#[derive(Clone, Copy)]
++struct Target {
++    texture: glow::Texture,
++    framebuffer: glow::Framebuffer,
++    size: (i32, i32),
++}
++
++/// what is kept for pictures of one size, the earlier one's first where there
++/// are two.
++struct Sized {
++    size: (i32, i32),
++    /// at the console's size, a half, a quarter and a sixteenth of it, and
++    /// the earlier one's again as bright as the newer.
++    small: [[Target; 4]; 2],
++    toned: [Target; 3],
++    tone: Target,
++    coarse: [Target; 2],
++    middle: [Target; 2],
++    fine: [Target; 2],
++    spare: Target,
++    sure: [Target; 2],
++    /// what the whole picture does, and nothing.
++    camera: Target,
++    nothing: Target,
++    still: Target,
++    stands: Target,
++    /// how much the other picture doesn't have, and where that is all of it.
++    another: Target,
++    held: Target,
++    /// for one present.
++    there: Target,
++}
++
++#[derive(Default)]
++pub(super) struct Flow {
++    programs: Vec<glow::Program>,
++    sized: Option<Box<Sized>>,
++}
++
++/// where the picture goes: an area of a framebuffer, its top row first or its
++/// bottom one, only a part of it where that is given, and whether it is scaled
++/// smoothly.
++pub(super) struct Onto {
++    pub framebuffer: Option<glow::Framebuffer>,
++    pub area: [i32; 4],
++    pub turned: bool,
++    pub clip: Option<[i32; 4]>,
++    pub smooth: bool,
++}
++
++/// whether pictures of that size are for this: at the console's own the parts
++/// it goes by would be smaller than their pixels, and so is what draws them.
++pub(super) fn takes((width, height): (i32, i32)) -> bool {
++    width >= 800 && height >= 480
++}
++
++impl Flow {
++    /// whether it can draw, one more of its programs made each time until then:
++    /// all at once they would hold up the game.
++    pub(super) unsafe fn ready(&mut self, gl: &glow::Context) -> Result<bool, String> {
++        if let Some(source) = SOURCES.get(self.programs.len()) {
++            self.programs.push(link(gl, PACK_VERTEX_SOURCE, source)?);
++        }
++        Ok(self.programs.len() == SOURCES.len())
++    }
++
++    unsafe fn prepare(&mut self, gl: &glow::Context, size: (i32, i32)) -> Result<(), String> {
++        if self.sized.as_ref().is_some_and(|sized| sized.size == size) {
++            return Ok(());
++        }
++        if let Some(old) = self.sized.take() {
++            old.all().for_each(|target| {
++                gl.delete_texture(target.texture);
++                gl.delete_framebuffer(target.framebuffer);
++            });
++        }
++        // 240 of the console's pixels down, and across what is as wide as they
++        // are high, in whole parts at each size
++        let (wide, tall) = ((size.0 * 240 / size.1 + 8) / 16 * 16, 240);
++        let target = |format: u32, size: (i32, i32), filter: u32| -> Result<Target, String> {
++            let texture = gl.create_texture()?;
++            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
++            gl.tex_storage_2d(glow::TEXTURE_2D, 1, format, size.0, size.1);
++            for (parameter, value) in [(glow::TEXTURE_MIN_FILTER, filter), (glow::TEXTURE_MAG_FILTER, filter), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] {
++                gl.tex_parameter_i32(glow::TEXTURE_2D, parameter, value as i32);
++            }
++            let framebuffer = gl.create_framebuffer()?;
++            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
++            match gl.check_framebuffer_status(glow::FRAMEBUFFER) {
++                glow::FRAMEBUFFER_COMPLETE => Ok(Target { texture, framebuffer, size }),
++                status => Err(format!("nothing can be drawn into 0x{format:X}, 0x{status:X}")),
++            }
++        };
++        let part = |of: i32| (wide / of, tall / of);
++        let picture = |of: i32| target(glow::RGBA8, part(of), glow::LINEAR);
++        let motions = |size: (i32, i32)| target(glow::RGBA16I, size, glow::NEAREST);
++        let sized = Sized {
++            size,
++            small: [[picture(1)?, picture(2)?, picture(4)?, picture(16)?], [picture(1)?, picture(2)?, picture(4)?, picture(16)?]],
++            toned: [picture(1)?, picture(2)?, picture(4)?],
++            tone: motions((2, 1))?,
++            coarse: [motions(part(8))?, motions(part(8))?],
++            middle: [motions(part(4))?, motions(part(4))?],
++            fine: [motions(part(2))?, motions(part(2))?],
++            spare: motions(part(2))?,
++            sure: [motions(part(2))?, motions(part(2))?],
++            camera: motions((1, 1))?,
++            nothing: motions((1, 1))?,
++            still: target(glow::RG8, (wide * 2, tall * 2), glow::NEAREST)?,
++            stands: target(glow::R8, (wide * 2, tall * 2), glow::LINEAR)?,
++            another: target(glow::RG8, part(4), glow::NEAREST)?,
++            held: target(glow::R8, part(4), glow::NEAREST)?,
++            there: motions(part(2))?,
++        };
++        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(sized.nothing.framebuffer));
++        gl.clear_buffer_i32_slice(glow::COLOR, 0, &[0; 4]);
++        self.sized = Some(Box::new(sized));
++        Ok(())
++    }
++
++    /// uses a program with those textures, by the names it has for them, and
++    /// those numbers.
++    unsafe fn using(&self, gl: &glow::Context, pass: Pass, textures: &[(&str, glow::Texture)], numbers: &[(&str, f32)]) {
++        let program = self.programs[pass as usize];
++        gl.use_program(Some(program));
++        for (unit, (name, texture)) in textures.iter().enumerate() {
++            gl.active_texture(glow::TEXTURE0 + unit as u32);
++            gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
++            gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), unit as i32);
++        }
++        for (name, number) in numbers {
++            gl.uniform_1_f32(gl.get_uniform_location(program, name).as_ref(), *number);
++        }
++    }
++
++    /// what is where in both pictures, before the presents between them.
++    /// SAFETY: on the GL thread, with a vertex array bound that has nothing
++    pub(super) unsafe fn find(&mut self, gl: &glow::Context, size: (i32, i32), pictures: [glow::Texture; 2], linear: glow::Sampler) -> Result<(), String> {
++        self.prepare(gl, size)?;
++        let mut sized = self.sized.take().ok_or("nothing to find it with")?;
++        // what the picture itself may be seen through with
++        let through = gl.is_enabled(glow::BLEND);
++        gl.disable(glow::BLEND);
++        for unit in 0..5 {
++            gl.bind_sampler(unit, None);
++        }
++        let into = |target: &Target| {
++            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer));
++            gl.viewport(0, 0, target.size.0, target.size.1);
++        };
++        let draw = || gl.draw_arrays(glow::TRIANGLES, 0, 3);
++        for (picture, small) in pictures.into_iter().zip(&sized.small) {
++            for (index, target) in small.iter().enumerate() {
++                into(target);
++                self.using(gl, Pass::Small, &[("picture", if index == 0 { picture } else { small[index - 1].texture })], &[("wide", target.size.0 as f32), ("tall", target.size.1 as f32)]);
++                gl.bind_sampler(0, (index == 0).then_some(linear));
++                draw();
++            }
++        }
++        gl.bind_sampler(0, None);
++        into(&sized.tone);
++        self.using(gl, Pass::Tone, &[("earlier", sized.small[0][3].texture), ("newer", sized.small[1][3].texture)], &[]);
++        draw();
++        for (small, toned) in sized.small[0].iter().zip(&sized.toned) {
++            into(toned);
++            self.using(gl, Pass::Toned, &[("picture", small.texture), ("tone", sized.tone.texture)], &[]);
++            draw();
++        }
++        into(&sized.still);
++        self.using(gl, Pass::Still, &[("earlier", pictures[0]), ("newer", pictures[1])], &[("wide", sized.still.size.0 as f32), ("tall", sized.still.size.1 as f32)]);
++        gl.bind_sampler(0, Some(linear));
++        gl.bind_sampler(1, Some(linear));
++        draw();
++        gl.bind_sampler(0, None);
++        gl.bind_sampler(1, None);
++        // from the earlier one to the newer, and back
++        for (index, way) in [(0, 1.0), (1, -1.0)] {
++            let pair = |size: usize| {
++                let both = [sized.toned[size].texture, sized.small[1][size].texture];
++                [("here", both[index]), ("there", both[1 - index])]
++            };
++            into(&sized.coarse[index]);
++            self.using(gl, Pass::Coarse, &pair(2), &[("way", way)]);
++            draw();
++            for (size, from, to, camera) in [(1, sized.coarse[index], sized.middle[index], sized.nothing), (0, sized.middle[index], sized.fine[index], sized.camera)] {
++                let [here, there] = pair(size);
++                into(&to);
++                self.using(gl, Pass::Finer, &[here, there, ("before", from.texture), ("camera", camera.texture)], &[("way", way), ("scale", (size + 1) as f32)]);
++                draw();
++                // the whole picture's from the first of them, for all after it
++                if (index, size) == (0, 1) {
++                    into(&sized.camera);
++                    self.using(gl, Pass::Camera, &[("motions", sized.middle[0].texture)], &[]);
++                    draw();
++                }
++            }
++        }
++        for (index, way) in [(0, 1.0), (1, -1.0)].repeat(AGREES) {
++            let both = [sized.toned[0].texture, sized.small[1][0].texture];
++            into(&sized.spare);
++            self.using(gl, Pass::Agree, &[("here", both[index]), ("there", both[1 - index]), ("motions", sized.fine[index].texture), ("others", sized.fine[1 - index].texture)], &[("way", way)]);
++            draw();
++            std::mem::swap(&mut sized.spare, &mut sized.fine[index]);
++        }
++        into(&sized.stands);
++        self.using(gl, Pass::Stands, &[("still", sized.still.texture), ("earlier", pictures[0]), ("newer", pictures[1]), ("camera", sized.camera.texture)], &[]);
++        gl.bind_sampler(1, Some(linear));
++        gl.bind_sampler(2, Some(linear));
++        draw();
++        gl.bind_sampler(1, None);
++        gl.bind_sampler(2, None);
++        into(&sized.another);
++        self.using(gl, Pass::Another, &[("ahead", sized.middle[0].texture), ("behind", sized.middle[1].texture)], &[]);
++        draw();
++        into(&sized.held);
++        self.using(gl, Pass::Held, &[("another", sized.another.texture), ("camera", sized.camera.texture)], &[]);
++        draw();
++        for (index, way) in [(0, 1.0), (1, -1.0)] {
++            into(&sized.sure[index]);
++            self.using(gl, Pass::Fill, &[("motions", sized.fine[index].texture), ("others", sized.fine[1 - index].texture), ("camera", sized.camera.texture)], &[("way", way)]);
++            draw();
++        }
++        if through {
++            gl.enable(glow::BLEND);
++        }
++        self.sized = Some(sized);
++        Ok(())
++    }
++
++    /// the picture that far from the earlier to the newer.
++    /// SAFETY: as for find, which was done for the two
++    pub(super) unsafe fn draw(&self, gl: &glow::Context, pictures: [glow::Texture; 2], linear: glow::Sampler, onto: &Onto, at: f32) -> Result<(), String> {
++        let sized = self.sized.as_ref().ok_or("nothing was found")?;
++        for unit in 0..6 {
++            gl.bind_sampler(unit, None);
++        }
++        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(sized.there.framebuffer));
++        gl.viewport(0, 0, sized.there.size.0, sized.there.size.1);
++        let found = [("ahead", sized.sure[0].texture), ("behind", sized.sure[1].texture), ("camera", sized.camera.texture), ("earlier", sized.toned[0].texture), ("newer", sized.small[1][0].texture), ("held", sized.held.texture)];
++        self.using(gl, Pass::Project, &found, &[("at", at)]);
++        gl.draw_arrays(glow::TRIANGLES, 0, 3);
++        let [x, y, width, height] = onto.area;
++        gl.bind_framebuffer(glow::FRAMEBUFFER, onto.framebuffer);
++        gl.viewport(x, y, width, height);
++        self.using(gl, Pass::Show, &[("earlier", pictures[0]), ("newer", pictures[1]), ("motions", sized.there.texture), ("stands", sized.stands.texture), ("tone", sized.tone.texture)], &[("at", at)]);
++        let place = |name: &str| gl.get_uniform_location(self.programs[Pass::Show as usize], name);
++        gl.uniform_4_i32(place("area").as_ref(), x, y, width, height);
++        gl.uniform_1_i32(place("turned").as_ref(), onto.turned as i32);
++        gl.uniform_1_i32(place("smooth_scale").as_ref(), onto.smooth as i32);
++        for unit in 0..2 {
++            gl.bind_sampler(unit, Some(linear));
++        }
++        if let Some([x, y, width, height]) = onto.clip {
++            gl.enable(glow::SCISSOR_TEST);
++            gl.scissor(x, y, width, height);
++        }
++        gl.draw_arrays(glow::TRIANGLES, 0, 3);
++        gl.disable(glow::SCISSOR_TEST);
++        for unit in (0..6).rev() {
++            gl.active_texture(glow::TEXTURE0 + unit);
++            gl.bind_sampler(unit, None);
++            gl.bind_texture(glow::TEXTURE_2D, None);
++        }
++        Ok(())
++    }
++}
++
++impl Sized {
++    fn all(&self) -> impl Iterator<Item = Target> + '_ {
++        let pairs = [self.coarse, self.middle, self.fine, self.sure];
++        self.small.iter().flatten().chain(&self.toned).copied().chain(pairs.into_iter().flatten()).chain([self.tone, self.spare, self.camera, self.nothing, self.still, self.stands, self.another, self.held, self.there])
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::super::between::tests::shown_sized;
++    use super::super::{display::present_one, sources::PRESENT_SOURCE, Gles};
++    use super::*;
++
++    const WIDTH: i32 = 1200;
++    const HEIGHT: i32 = 720;
++
++    type Color = [u8; 3];
++    const GROUND: [Color; 4] = [[214, 160, 92], [196, 140, 80], [92, 190, 84], [70, 160, 66]];
++    const INK: Color = [22, 20, 26];
++    const SHIRT: Color = [60, 150, 210];
++    const WORDS: Color = [250, 250, 250];
++    const PANEL: [Color; 3] = [[160, 60, 60], [240, 240, 240], [40, 40, 40]];
++
++    /// a number that is another for each place, the same each time.
++    fn odd(x: i32, y: i32) -> u32 {
++        let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
++        n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
++        n ^ (n >> 16)
++    }
++
++    /// a ground of blots that far moved, somebody with a line around them that
++    /// far over it, and words and a line under them that stay, its bottom row
++    /// first as GL has it. all in the pictures' pixels, 3 to the console's.
++    fn scene(ground: (i32, i32), body: (i32, i32)) -> Vec<u8> {
++        let mut out = Vec::with_capacity((WIDTH * HEIGHT * 4) as usize);
++        for y in (0..HEIGHT).rev() {
++            for x in 0..WIDTH {
++                let (gx, gy) = (x - ground.0 + 3000, y - ground.1 + 3000);
++                let blot = odd(gx.div_euclid(33), gy.div_euclid(27)) % 5;
++                let mut color = GROUND[if blot == 0 { 2 } else if odd(gx.div_euclid(9), gy.div_euclid(9)) % 4 == 0 { 1 } else { 0 }];
++                if blot == 0 && odd(gx.div_euclid(6), gy.div_euclid(12)) % 3 == 0 {
++                    color = GROUND[3];
++                }
++                let (bx, by) = ((x - 600 - body.0).abs(), (y - 330 - body.1).abs());
++                if bx < 60 && by < 120 {
++                    // a line two of the console's pixels wide, and one across
++                    color = if bx >= 54 || by >= 114 || (by - 40).abs() < 3 { INK } else { SHIRT };
++                }
++                if (620..623).contains(&y) || (640..670).contains(&y) && (100..1100).contains(&x) && odd(x / 12, y / 15) % 3 == 0 {
++                    color = WORDS;
++                }
++                out.extend([color[0], color[1], color[2], 255]);
++            }
++        }
++        out
++    }
++
++    fn at(picture: &[u8], x: i32, y: i32) -> Color {
++        let from = (((HEIGHT - 1 - y) * WIDTH + x) * 4) as usize;
++        [picture[from], picture[from + 1], picture[from + 2]]
++    }
++
++    /// how many of a hundred pixels are another than any within that many of
++    /// them, those along the edges left out, where what comes in can't be known.
++    fn wrong(a: &[u8], b: &[u8], within: i32) -> f32 {
++        let all = (40..HEIGHT - 40).flat_map(|y| (60..WIDTH - 60).map(move |x| (x, y)));
++        let (mut count, mut wrong) = (0, 0);
++        for (x, y) in all {
++            let has = |color| (-within..=within).any(|dy| (-within..=within).any(|dx| at(b, x + dx, y + dy) == color));
++            (count, wrong) = (count + 1, wrong + !has(at(a, x, y)) as u32);
++        }
++        wrong as f32 * 100.0 / count as f32
++    }
++
++    /// in how many of a hundred rows a line beside somebody isn't as wide as it
++    /// is, there or within two pixels of it. where one across meets it can't
++    /// be told.
++    fn broken(picture: &[u8], body: i32) -> f32 {
++        let rows = (217..444).filter(|y: &i32| ((y - 330).abs() - 40).abs() > 4).flat_map(|y| [540, 654].map(|x| (x + body, y)));
++        let off = rows.clone().filter(|&(from, y)| !(5..=7).contains(&(from - 2..from + 8).filter(|&x| at(picture, x, y) == INK).count())).count();
++        off as f32 * 100.0 / rows.count() as f32
++    }
++
++    fn between(earlier: &[u8], newer: &[u8], times: &[f32]) -> Option<Vec<Vec<u8>>> {
++        shown_sized(earlier.to_vec(), newer.to_vec(), (WIDTH, HEIGHT), times, (WIDTH, HEIGHT), false)
++    }
++
++    /// everything goes evenly along, each at its own pace, and what stands
++    /// still stands still.
++    #[test]
++    fn all_of_it_is_where_it_should_be_by_then() {
++        let (earlier, newer) = (scene((0, 0), (0, 0)), scene((-24, 12), (12, 0)));
++        let Some(made) = between(&earlier, &newer, &[0.25, 0.5, 0.75]) else { return };
++        for (made, (ground, body)) in made.iter().zip([((-6, 3), 3), ((-12, 6), 6), ((-18, 9), 9)]) {
++            let should = scene(ground, (body, 0));
++            let (off, lines) = (wrong(made, &should, 1), broken(made, body));
++            assert!(broken(&should, body) == 0.0 && lines < 1.0, "{lines}% of the lines around somebody are broken");
++            assert!(off < 3.0, "{off}% of it is not");
++            for x in (0..WIDTH).step_by(7) {
++                assert_eq!(at(made, x, 621), WORDS, "the line under it all has a gap at {x}");
++            }
++        }
++        assert!(wrong(&earlier, &scene((-12, 6), (6, 0)), 1) > 5.0, "it moves enough to tell");
++    }
++
++    /// whatever moves however, a pixel is one of either picture's own: no line
++    /// is half there.
++    #[test]
++    fn nothing_is_there_twice() {
++        let earlier = scene((0, 0), (0, 0));
++        for newer in [scene((-24, 12), (12, 0)), scene((0, 0), (45, -60)), scene((700, 300), (0, 0))] {
++            let Some(made) = between(&earlier, &newer, &[0.25, 0.5, 0.75]) else { return };
++            for made in made {
++                assert!(made.chunks(4).all(|pixel| GROUND.iter().chain(&[INK, SHIRT, WORDS]).any(|color| pixel[..3] == *color)));
++            }
++        }
++    }
++
++    /// another picture altogether comes whole, halfway, and none of it before.
++    #[test]
++    fn a_cut_stays_a_cut() {
++        let earlier = scene((0, 0), (0, 0));
++        let newer: Vec<u8> = scene((1511, 977), (-300, 0)).chunks(4).flat_map(|p| [255 - p[1], p[0], 255 - p[2], 255]).collect();
++        let Some(made) = between(&earlier, &newer, &[0.25, 0.75]) else { return };
++        let off = [wrong(&made[0], &earlier, 0), wrong(&made[1], &newer, 0)];
++        assert!(off == [0.0; 2], "{off:?}% of it is not");
++    }
++
++    /// something that opens over a part of it comes whole as well, halfway,
++    /// while the rest moves on.
++    #[test]
++    fn what_opens_is_there_at_once() {
++        let (earlier, mut newer) = (scene((0, 0), (0, 0)), scene((-9, 3), (0, 0)));
++        // a light panel with a frame and dark words
++        let (left, top, right, bottom) = (300, 300, 1000, 600);
++        for (x, y) in (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))) {
++            let frame = x - left < 9 || right - x <= 9 || y - top < 9 || bottom - y <= 9;
++            let words = (y - top) % 60 > 30 && odd(x / 9, y / 15) % 2 == 0;
++            let color = PANEL[if frame { 0 } else { 1 + words as usize }];
++            let from = (((HEIGHT - 1 - y) * WIDTH + x) * 4) as usize;
++            newer[from..from + 3].copy_from_slice(&color);
++        }
++        let Some(made) = between(&earlier, &newer, &[0.25, 0.75]) else { return };
++        let all = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
++        let part = |off: usize| off as f32 * 100.0 / ((right - left) * (bottom - top)) as f32;
++        let early = part(all.clone().filter(|&(x, y)| PANEL.contains(&at(&made[0], x, y))).count());
++        let late = part(all.filter(|&(x, y)| at(&made[1], x, y) != at(&newer, x, y)).count());
++        assert!(early < 0.5 && late < 0.5, "{early}% of it is there before, {late}% is not after");
++        let around = scene((-2, 1), (0, 0));
++        let off = (60..250).flat_map(|y| (60..500).map(move |x| (x, y))).filter(|&(x, y)| at(&made[0], x, y) != at(&around, x, y)).count();
++        assert!(off < 190 * 440 / 8, "what is beside it stands still, {off}");
++    }
++
++    /// all of it getting darker is as dark as it is by then, not taken for
++    /// something that moves.
++    #[test]
++    fn it_gets_darker_evenly() {
++        let earlier = scene((0, 0), (0, 0));
++        let dark = |by: f32| -> Vec<u8> { earlier.chunks(4).flat_map(|p| [(p[0] as f32 * by).round() as u8, (p[1] as f32 * by).round() as u8, (p[2] as f32 * by).round() as u8, 255]).collect() };
++        let Some(made) = between(&earlier, &dark(0.8), &[0.25, 0.5, 0.75]) else { return };
++        for (made, by) in made.iter().zip([0.95, 0.9, 0.85]) {
++            let off = made.iter().zip(&dark(by)).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
++            assert!(off <= 3, "{off} at {by}");
++        }
++    }
++
++    /// one between two that are the same is scaled as that is when it goes up
++    /// whole, on a panel smaller, larger and much smaller than it, smoothly and
++    /// not.
++    #[test]
++    fn they_are_scaled_as_whole_ones() {
++        let picture = scene((0, 0), (0, 0));
++        for panel in [(986, 624), (1972, 1248), (410, 250), (1200, 720)] {
++            for smooth in [true, false] {
++                let Some(made) = shown_sized(picture.clone(), picture.clone(), (WIDTH, HEIGHT), &[0.25, 0.75], panel, smooth) else { return };
++                // as a screen has it, its top row first
++                let upright: Vec<u8> = picture.chunks((WIDTH * 4) as usize).rev().flatten().copied().collect();
++                let gles = Gles::new().unwrap();
++                let gl = gles.gl;
++                let whole = gles.worker.run(move || unsafe {
++                    let texture = |size: (i32, i32)| {
++                        let texture = gl.create_texture().unwrap();
++                        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
++                        gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, size.0, size.1);
++                        texture
++                    };
++                    let source = texture((WIDTH, HEIGHT));
++                    gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, WIDTH, HEIGHT, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&upright)));
++                    let output = texture(panel);
++                    let framebuffer = gl.create_framebuffer().unwrap();
++                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++                    gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(output), 0);
++                    gl.bind_vertex_array(Some(gl.create_vertex_array().unwrap()));
++                    let linear = gl.create_sampler().unwrap();
++                    for (parameter, value) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] {
++                        gl.sampler_parameter_i32(linear, parameter, value as i32);
++                    }
++                    let program = link(&gl, PACK_VERTEX_SOURCE, PRESENT_SOURCE).unwrap();
++                    present_one(&gl, program, source, [0, 0, panel.0, panel.1], [WIDTH, HEIGHT, 0, 0], 1, smooth.then_some(linear));
++                    let mut pixels = vec![0u8; (panel.0 * panel.1 * 4) as usize];
++                    gl.read_pixels(0, 0, panel.0, panel.1, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut pixels)));
++                    pixels
++                });
++                for made in made {
++                    let off = made.iter().zip(&whole).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
++                    assert!(off <= 2, "{off} on {panel:?}, smooth {smooth}");
++                }
++            }
++        }
++    }
++}

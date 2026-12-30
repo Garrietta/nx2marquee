@@ -1,0 +1,527 @@
+A glow as soft as the console's, however big the picture is drawn.
+
+Pokemon Sun, Moon, Ultra Sun and Ultra Moon light a scene up with a picture of itself: made so small that one of its pixels goes over
+some seven of the screen's, and laid over the scene again and again around where it is. Those few pixels are what makes the light soft.
+Drawn ten times the console's size with everything else it has ten times as many each way and is no longer soft: faint sharp copies of
+all there is are beside it, of a head above that head, of the panes of a door below the door.
+
+A flat draw that spreads a picture the GPU drew over twice its area or more now takes it at the console's size, each pixel what is
+around it in the bigger one. One of more than 65536 pixels, as one of the whole screen that a scene goes over into the next by coming
+closer with, stays as sharp as it is. For these four games alone (one/mod.rs), any other's draws are as they were. ZAKURO_SHARP_GLOWS
+leaves it out.
+
+  soft.rs       which draws, and the program that makes the small picture, for both renderers.
+  two_screens.rs  draws such a glow four times the console's size and holds it against the software renderer's.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0008 before it. By nx2marquee, 2026-12-30.
+
+diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
+index a681f41..633a8c1 100644
+--- a/engine/gpu/src/lib.rs
++++ b/engine/gpu/src/lib.rs
+@@ -1449,6 +1449,18 @@ impl Gpu {
+         Ok(name)
+     }
+ 
++    /// whether a picture the GPU drew that a flat draw spreads over many times
++    /// its size, as a glow is, is as soft there as on the console, rather than
++    /// as sharp as all the rest is drawn. asks for enable_hardware_renderer.
++    pub fn soften_glows(&mut self, soften: bool) {
++        #[cfg(feature = "gles")]
++        if let Some(hardware) = self.resources.hardware.as_mut() {
++            hardware.soften = soften && !switch("ZAKURO_SHARP_GLOWS", "glows as sharp as they are drawn");
++        }
++        #[cfg(not(feature = "gles"))]
++        let _ = soften;
++    }
++
+     /// draws the texture pack's pictures in place of the textures they
+     /// replace, or no pack's. only the host's GPU draws them, so a pack waits
+     /// for enable_hardware_renderer, and says whether it is drawn.
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index c21e001..780dabd 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -37,6 +37,7 @@ mod packed;
+ mod pieces;
+ mod prepare;
+ mod programs;
++mod soft;
+ mod sources;
+ #[cfg(feature = "vulkan")]
+ #[cfg_attr(not(test), allow(dead_code))]
+@@ -3500,6 +3501,11 @@ pub struct Gles {
+     /// the memory rows a texture over a drawing last had, to upload them
+     /// again only when they change.
+     over_drawing: rustc_hash::FxHashMap<DrawnTexture, Vec<u8>>,
++    /// whether what is spread out over a picture is as soft as the console has
++    /// it, those drawn so, and the program that does, see soft.rs.
++    pub(crate) soften: bool,
++    soft: rustc_hash::FxHashMap<DrawnTexture, soft::Soft>,
++    softener: Option<glow::Program>,
+     flushes: u64,
+     /// the batch surfaces left unused are next looked for.
+     retire_at: u64,
+@@ -3751,6 +3757,9 @@ impl Gles {
+                 copies: Default::default(),
+                 copied: Default::default(),
+                 over_drawing: Default::default(),
++                soften: false,
++                soft: Default::default(),
++                softener: None,
+                 flushes: 0,
+                 retire_at: RETIRE_EVERY,
+                 program_used: Default::default(),
+@@ -8209,36 +8218,7 @@ impl Gles {
+                 let mut pts = [[0.0f32; 2]; 6];
+                 let mut state = crate::shader::ShaderState::new();
+                 for (k, &raw_idx) in shading.indices.iter().enumerate() {
+-                    let input = if let Some(fetched) = shading.fetched {
+-                        let rel = raw_idx;
+-                        let mut regs = [[0.0f32; 4]; crate::shader::INPUT_REGISTERS];
+-                        for (reg, spec) in fetched.inputs.iter().enumerate() {
+-                            match *spec {
+-                                Input::Constant(val) => regs[reg] = val,
+-                                Input::Array { array, offset, ty, count } => {
+-                                    let arr = &fetched.arrays[array];
+-                                    let base = rel as usize * arr.stride as usize + offset as usize;
+-                                    let csize = match ty { 0 | 1 => 1, 2 => 2, _ => 4 };
+-                                    let mut v = [0.0, 0.0, 0.0, 1.0];
+-                                    for c in 0..(count as usize).min(4) {
+-                                        let p = base + c * csize;
+-                                        if p + csize > arr.bytes.len() { return false; }
+-                                        v[c] = match ty {
+-                                            0 => arr.bytes[p] as i8 as f32,
+-                                            1 => arr.bytes[p] as f32,
+-                                            2 => i16::from_le_bytes([arr.bytes[p], arr.bytes[p + 1]]) as f32,
+-                                            _ => f32::from_bits(u32::from_le_bytes([arr.bytes[p], arr.bytes[p + 1], arr.bytes[p + 2], arr.bytes[p + 3]])),
+-                                        };
+-                                    }
+-                                    regs[reg] = v;
+-                                }
+-                            }
+-                        }
+-                        regs
+-                    } else {
+-                        let Some(&regs) = shading.inputs.get(raw_idx as usize) else { return false };
+-                        regs
+-                    };
++                    let Some(input) = soft::corner_input(shading, raw_idx) else { return false };
+                     state.input = input;
+                     crate::shader::run(shading.unit, &mut state);
+                     let get_comp = |slot: u32| -> f32 {
+@@ -8454,10 +8434,12 @@ impl Gles {
+         let mut cube = None;
+         let mut sources = [None; 3];
+         let (mut enabled, mut split) = (0, 0);
++        let (soften, mut spreads) = (self.soften && self.quarters > 4, None);
+         for (unit, texture) in draw.textures.iter().enumerate() {
+             if let Some(texture) = texture {
+                 let sampler = self.sampler(texture.linear, texture.wrap_s, texture.wrap_t, texture.lod, texture.levels > 1 && texture.drawn.is_none())?;
+                 let image = match &texture.drawn {
++                    Some(drawn) if soften && drawn.width * drawn.height <= soft::MOST && spreads.get_or_insert_with(|| Self::spreads(draw)).is_some_and(|spreads| spreads[unit] >= soft::SPREAD) => self.soft_texture(memory, drawn, color)?,
+                     Some(drawn) => match self.whole_surface(drawn).filter(|&index| index != color && self.surfaces[index].dirty.is_some()) {
+                         Some(index) => {
+                             self.take_others(memory, drawn)?;
+diff --git a/engine/gpu/src/raster/gles/soft.rs b/engine/gpu/src/raster/gles/soft.rs
+new file mode 100644
+index 0000000..3b38051
+--- /dev/null
++++ b/engine/gpu/src/raster/gles/soft.rs
+@@ -0,0 +1,277 @@
++//! a picture drawn over many times its own size, as a glow is, as soft as the console has it.
++//!
++//! Sun and Moon and the Ultra pair light a scene up with a picture of itself, made so small that a pixel of it goes over
++//! some seven of the screen's, and laid over the scene again and again around where it is. those few pixels are what
++//! makes the light soft. drawn as many times bigger as all the rest it has many more, and there are faint sharp copies
++//! of everything beside it: of a head above the head, of a door's panes below the door.
++//!
++//! so where a flat draw spreads such a picture over twice its area or more it is given one of the console's size, each
++//! pixel what is around it in the bigger one, for the texture unit to go between as the console's does.
++
++use super::*;
++
++/// the most pixels a picture made to be spread out has. one of the whole screen, for a scene to go over into the next by
++/// coming closer, has more and stays sharp.
++pub(super) const MOST: u32 = 256 * 256;
++
++/// how much more of its target than of the picture itself a draw goes over, in area.
++pub(super) const SPREAD: f32 = 2.0;
++
++/// triangles of a draw looked at, nine rectangles and a few more.
++const TRIANGLES: usize = 32;
++
++/// each pixel of the small picture from the big one's up to a pixel of its own away, the less the further.
++const SOFT_SOURCE: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++precision highp image2D;
++layout(local_size_x = 8, local_size_y = 8) in;
++layout(binding = 0, rgba8) uniform readonly image2D source;
++layout(binding = 1, rgba8) uniform writeonly image2D target;
++uniform ivec2 size;
++uniform ivec2 from;
++uniform int turned;
++void main() {
++    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
++    if (at.x >= size.x || at.y >= size.y) {
++        return;
++    }
++    vec2 texel = vec2(from) / vec2(size);
++    vec2 middle = (vec2(at) + 0.5) * texel;
++    vec4 sum = vec4(0.0);
++    for (int y = -5; y < 5; y++) {
++        for (int x = -5; x < 5; x++) {
++            vec2 away = (vec2(float(x), float(y)) + 0.5) / 5.0;
++            ivec2 place = clamp(ivec2(floor(middle + away * texel)), ivec2(0), from - 1);
++            place.y = turned != 0 ? from.y - 1 - place.y : place.y;
++            sum += imageLoad(source, place) * (1.0 - abs(away.x)) * (1.0 - abs(away.y));
++        }
++    }
++    imageStore(target, at, sum / 25.0);
++}
++"#;
++
++/// a soft picture, what draws into it, and what it was made of last, none when that can't be told.
++pub(super) type Soft = (glow::Texture, glow::Framebuffer, Option<(glow::Texture, u64, u32)>);
++
++impl Gles {
++    /// how many pixels of its target a flat draw of a few triangles goes over for each it takes of its units' textures,
++    /// the console's own of both. none for any other draw.
++    pub(super) fn spreads(draw: &Draw) -> Option<[f32; 3]> {
++        // each corner's place on the target, and its three coordinates in textures
++        let mut corners: Vec<([f32; 2], [[f32; 2]; 3])> = Vec::new();
++        match draw.geometry {
++            Geometry::Triangles(triangles) => {
++                if triangles.len() > TRIANGLES {
++                    return None;
++                }
++                let first = triangles.first()?[0].inv_w;
++                for corner in triangles.iter().flatten() {
++                    if !(corner.inv_w > 0.0 && (corner.inv_w - first).abs() <= first * 1e-3) {
++                        return None;
++                    }
++                    corners.push(([corner.x, corner.y], corner.texcoords_over_w.map(|over| over.map(|c| c / corner.inv_w))));
++                }
++            }
++            Geometry::Shaded(shading) => {
++                if shading.indices.len() > TRIANGLES * 3 {
++                    return None;
++                }
++                let (_, _, width, height) = shading.viewport;
++                let mut state = crate::shader::ShaderState::new();
++                let mut first = None;
++                for &index in shading.indices {
++                    state.input = corner_input(shading, index)?;
++                    crate::shader::run(shading.unit, &mut state);
++                    let output = |which: usize| match shading.semantics[which] {
++                        slot if slot < 64 => state.output[(slot >> 2) as usize][(slot & 3) as usize],
++                        _ => 0.0,
++                    };
++                    // one that leans away takes more of its texture in one place than in another
++                    let w = output(3);
++                    let first = *first.get_or_insert(w);
++                    if !(w > 0.0 && (w - first).abs() <= first * 1e-3) {
++                        return None;
++                    }
++                    corners.push(([output(0) / w * width / 2.0, output(1) / w * height / 2.0], [8, 10, 12].map(|which| [output(which), output(which + 1)])));
++                }
++            }
++        }
++        let twice = |[a, b, c]: [[f32; 2]; 3]| ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs();
++        let (mut over, mut taken) = (0.0, [0.0; 3]);
++        for corners in corners.chunks_exact(3) {
++            over += twice([0, 1, 2].map(|corner| corners[corner].0));
++            for (coordinate, taken) in taken.iter_mut().enumerate() {
++                *taken += twice([0, 1, 2].map(|corner| corners[corner].1[coordinate]));
++            }
++        }
++        // unit 2 may go by unit 1's
++        let shares = draw.registers[REG_TEXTURE_CONFIG] & (1 << 13) != 0;
++        Some(std::array::from_fn(|unit| {
++            let pixels = draw.textures[unit].as_ref().and_then(|texture| texture.drawn.as_ref()).map_or(0, |drawn| drawn.width * drawn.height);
++            let taken = taken[if unit == 2 && shares { 1 } else { unit }] * pixels as f32;
++            if taken > 0.0 { over / taken } else { 0.0 }
++        }))
++    }
++
++    /// a texture the GPU drew at the console's size, the right way up, for a draw into another surface than target.
++    pub(super) fn soft_texture<M: GpuMemory>(&mut self, memory: &mut M, texture: &DrawnTexture, target: usize) -> Result<glow::Texture, String> {
++        // the drawing itself or a copy, as any other draw would take it
++        let (image, stamp, from, turned) = match self.whole_surface(texture).filter(|&index| index != target && self.surfaces[index].dirty.is_some()) {
++            Some(index) => {
++                self.take_others(memory, texture)?;
++                let s = &mut self.surfaces[index];
++                s.used = self.flushes;
++                (s.texture, Some((s.texture, s.version, u32::MAX)), (s.phys_x(s.width), s.phys_y(s.height)), true)
++            }
++            None => {
++                let copy = self.copy_texture(memory, texture)?;
++                let q = self.copies.get(texture).ok_or("the copy of a texture is gone")?.2;
++                // some of it from memory, that may have changed and the drawing not
++                let stamp = self.copied.get(texture).filter(|_| !self.over_drawing.contains_key(texture)).copied();
++                (copy, stamp, (texture.width * q.0 / 4, texture.height * q.1 / 4), false)
++            }
++        };
++        let (soft, framebuffer) = match self.soft.get(texture) {
++            Some(&(soft, _, before)) if stamp.is_some() && before == stamp => return Ok(soft),
++            Some(&(soft, framebuffer, _)) => (soft, framebuffer),
++            None => self.soft_objects(texture)?,
++        };
++        let program = match self.softener {
++            Some(program) => program,
++            None => {
++                let worker = self.worker.clone();
++                let program = worker.run(|| {
++                    if vulkan() {
++                        return self.compute(SOFT_SOURCE);
++                    }
++                    disturb();
++                    self.graphics(PACK_VERTEX_SOURCE, &sources::drawn(SOFT_SOURCE, "ivec2(gl_FragCoord.xy)"))
++                })?;
++                self.softener = Some(program);
++                program
++            }
++        };
++        self.soft.insert(*texture, (soft, framebuffer, stamp));
++        let (gl, size, from) = (self.gl, [texture.width as i32, texture.height as i32], [from.0 as i32, from.1 as i32]);
++        self.worker.post_keeping(move || {
++            #[cfg(feature = "vulkan")]
++            if vulkan() {
++                let values: [(&str, &[i32]); 3] = [("size", &size), ("from", &from), ("turned", &[turned as i32])];
++                let groups = ((size[0] as u32).div_ceil(8), (size[1] as u32).div_ceil(8));
++                if let Err(error) = vk(|vk| vk.dispatch(program, [image, soft], &values, groups, [0, 0, size[0], size[1]])) {
++                    log::error!("Vulkan could not make a picture soft, {error}");
++                }
++                return;
++            }
++            flush_clears(Some(image));
++            disturb();
++            // SAFETY: on the GL thread, the framebuffer is the soft picture's and all of it is drawn
++            unsafe {
++                pixels_into(&gl, program, image, Some(framebuffer), [0, 0, size[0], size[1]], true);
++                gl.uniform_2_i32(gl.get_uniform_location(program, "size").as_ref(), size[0], size[1]);
++                gl.uniform_2_i32(gl.get_uniform_location(program, "from").as_ref(), from[0], from[1]);
++                gl.uniform_1_i32(gl.get_uniform_location(program, "turned").as_ref(), turned as i32);
++                gl.draw_arrays(glow::TRIANGLES, 0, 3);
++            }
++        });
++        Ok(soft)
++    }
++
++    fn soft_objects(&mut self, texture: &DrawnTexture) -> Result<(glow::Texture, glow::Framebuffer), String> {
++        let gl = self.gl;
++        // a game has two or three of them. more are left from scenes before
++        if self.soft.len() >= 16 {
++            let old: Vec<Soft> = self.soft.drain().map(|(_, soft)| soft).collect();
++            self.worker.post_keeping(move || {
++                disturb();
++                for (texture, framebuffer, _) in old {
++                    // SAFETY: on the GL thread, after every draw that used them
++                    unsafe {
++                        delete_framebuffer(&gl, framebuffer);
++                        delete_texture(&gl, texture);
++                    }
++                }
++            });
++        }
++        let (soft, framebuffer) = (self.texture_name()?, self.framebuffer_name()?);
++        let (width, height) = (texture.width, texture.height);
++        self.worker.post_keeping(move || {
++            #[cfg(feature = "vulkan")]
++            if vulkan() {
++                if let Err(error) = vk(|vk| vk.storage(soft, glow::RGBA8, (width, height), 1, false, None).and_then(|_| vk.make_target(framebuffer, Some(soft), None, None))) {
++                    log::error!("Vulkan could not make a soft picture, {error}");
++                }
++                return;
++            }
++            disturb();
++            // SAFETY: on the GL thread, the names are new
++            unsafe {
++                gl.bind_texture(glow::TEXTURE_2D, Some(soft));
++                gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, width as i32, height as i32);
++                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(soft), 0);
++            }
++        });
++        Ok((soft, framebuffer))
++    }
++}
++
++#[cfg(test)]
++impl Gles {
++    /// a drawing as it is, from its last row up, and its size.
++    pub(crate) fn as_drawn(&mut self, addr: u32) -> Option<(Vec<u8>, (u32, u32))> {
++        let index = self.surfaces.iter().position(|s| s.addr == addr && matches!(s.kind, Kind::Color(_)))?;
++        let framebuffer = self.framebuffer(Some(index), None).ok()?;
++        let s = &self.surfaces[index];
++        let (texture, size, gl) = (s.texture, (s.phys_x(s.width), s.phys_y(s.height)), self.gl);
++        let pixels = self.worker.run(move || {
++            flush_clears(Some(texture));
++            #[cfg(feature = "vulkan")]
++            if vulkan() {
++                return vk(|vk| vk.read(texture, 4)).unwrap();
++            }
++            disturb();
++            let mut pixels = vec![0; (size.0 * size.1 * 4) as usize];
++            // SAFETY: on the GL thread, there is room for all of it
++            unsafe {
++                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
++                gl.read_pixels(0, 0, size.0 as i32, size.1 as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut pixels)));
++            }
++            pixels
++        });
++        Some((pixels, size))
++    }
++}
++
++/// a vertex's input registers.
++pub(super) fn corner_input(shading: &Shading, index: u32) -> Option<[[f32; 4]; crate::shader::INPUT_REGISTERS]> {
++    let Some(fetched) = shading.fetched else { return shading.inputs.get(index as usize).copied() };
++    let mut registers = [[0.0f32; 4]; crate::shader::INPUT_REGISTERS];
++    for (register, input) in registers.iter_mut().zip(&fetched.inputs) {
++        match *input {
++            Input::Constant(value) => *register = value,
++            Input::Array { array, offset, ty, count } => {
++                let array = &fetched.arrays[array];
++                let base = index as usize * array.stride as usize + offset as usize;
++                let size = match ty {
++                    0 | 1 => 1,
++                    2 => 2,
++                    _ => 4,
++                };
++                *register = [0.0, 0.0, 0.0, 1.0];
++                for (component, value) in register.iter_mut().enumerate().take(count as usize) {
++                    let at = base + component * size;
++                    let bytes = array.bytes.get(at..at + size)?;
++                    *value = match ty {
++                        0 => bytes[0] as i8 as f32,
++                        1 => bytes[0] as f32,
++                        2 => i16::from_le_bytes([bytes[0], bytes[1]]) as f32,
++                        _ => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
++                    };
++                }
++            }
++        }
++    }
++    Some(registers)
++}
+diff --git a/engine/gpu/src/two_screens.rs b/engine/gpu/src/two_screens.rs
+index 1d08943..4f44db2 100644
+--- a/engine/gpu/src/two_screens.rs
++++ b/engine/gpu/src/two_screens.rs
+@@ -329,3 +329,85 @@ fn the_top_screen_is_right_with_the_bottom_one_in_its_buffer() {
+         }
+     }
+ }
++
++/// a glow as Sun and Moon have it: the scene made as small as 32 by 64, and laid over the screen nine times around where it
++/// is, here with nothing below, in one or as two textures that are half of it each. where what is shown went.
++fn glow(side: &mut Side, number: u32, halves: bool) -> u32 {
++    let shown = TOPS[(number & 1) as usize];
++    let whole = Into { color: COLOR, depth: DEPTH, size: (256, 512), view: [0, 112, 240, 400] };
++    let small = Into { color: APART, depth: DEPTH, size: (32, 64), view: [0, 0, 32, 64] };
++    let white = [1.0; 4];
++    side.gpu.next_frame(false, false, 3);
++    side.fill(COLOR, Some((0, 512)), 0x0000_00FF);
++    let mut list = List::default();
++    list.quad(whole, [-0.31, -0.84, 0.37, -0.29], 0.0, white, Test::Off, None);
++    list.quad(whole, [0.61, 0.52, 0.63, 0.9], 0.0, white, Test::Off, None);
++    side.run(list);
++    let mut list = List::default();
++    list.quad(small, [-1.0, -1.0, 1.0, 1.0], 0.0, white, Test::Off, Some(Texture { addr: COLOR, size: (256, 512), at: SHOWN }));
++    side.run(list);
++    side.fill(COLOR, Some((0, 512)), 0x0000_00FF);
++    let mut list = List::default();
++    for tap in 0..9 {
++        let (up, along) = ((tap % 3 - 1) as f32 * 10.0 / 120.0, (tap / 3 - 1) as f32 * 15.0 / 200.0);
++        // each over those before it, so that all count for as much
++        let share = [1.0, 1.0, 1.0, 1.0 / (tap + 1) as f32];
++        let mut lay = |from: f32, to: f32, addr: u32, rows: u32| {
++            list.quad(whole, [up - 1.0, along + from, up + 1.0, along + to], 0.0, share, Test::Off, Some(Texture { addr, size: (32, rows), at: [0.0, 0.0, 1.0, 1.0] }));
++        };
++        match halves {
++            false => lay(-1.0, 1.0, APART, 64),
++            // a picture's first rows in memory are its highest
++            true => {
++                lay(-1.0, 0.0, APART + 32 * 32 * 4, 32);
++                lay(0.0, 1.0, APART, 32);
++            }
++        }
++    }
++    side.run(list);
++    side.gpu.display_transfer(&mut side.memory, COLOR, shown, 256 | 512 << 16, 240 | 400 << 16, 0x1004);
++    side.gpu.set_framebuffer(0, number & 1, shown, shown, 720, 1);
++    side.gpu.next_frame(false, false, 3);
++    shown
++}
++
++/// drawn four times the console's size a glow goes from one pixel to the next no more than half as far as the console's
++/// does, and is as bright. left as it is drawn it has the edges of what it was made from.
++#[test]
++fn a_glow_is_as_soft_as_the_consoles_at_any_size() {
++    const SCALE: usize = 4;
++    let steepest = |green: &[u8], width: usize| {
++        let across = green.chunks(width).flat_map(|row| row.windows(2)).map(|pair| pair[0].abs_diff(pair[1])).max();
++        let down = green.iter().zip(&green[width..]).map(|(a, b)| a.abs_diff(*b)).max();
++        across.max(down).unwrap()
++    };
++    let mean = |green: &[u8]| green.iter().map(|&g| g as f64).sum::<f64>() / green.len() as f64;
++    let mut here = Side { gpu: Gpu::new(), memory: Flat(vec![0; SIZE], 0x3000_0000) };
++    let shown = glow(&mut here, 0, false);
++    let console: Vec<u8> = upright(&here.memory, shown).iter().map(|p| p[1]).collect();
++    assert!(mean(&console) > 10.0, "{} on the console", mean(&console));
++    for soften in [true, false] {
++        let mut gpu = Gpu::new();
++        if gpu.enable_hardware_renderer(SCALE as f32).is_err() {
++            return;
++        }
++        gpu.soften_glows(soften);
++        let mut there = Side { gpu, memory: Flat(vec![0; SIZE], 0x4000_0000) };
++        there.gpu.forget_memory(&mut there.memory);
++        for number in 0..4 {
++            glow(&mut there, number, number >= 2);
++            let (pixels, (width, height)) = there.gpu.resources.hardware.as_mut().unwrap().as_drawn(there.memory.translate(COLOR)).unwrap();
++            assert_eq!((width, height), (256 * SCALE as u32, 512 * SCALE as u32));
++            // the part of it that is the screen, each of its columns a row
++            let green: Vec<u8> = pixels.chunks(256 * SCALE * 4).skip(112 * SCALE).flat_map(|row| row[..240 * SCALE * 4].chunks(4).map(|p| p[1])).collect();
++            if let Some(folder) = std::env::var_os("GLOW_SHOTS") {
++                let shot = |name: String, size: (usize, usize), green: &[u8]| std::fs::write(std::path::Path::new(&folder).join(name), [format!("P5 {} {} 255\n", size.0, size.1).as_bytes(), green].concat()).unwrap();
++                shot(format!("glow-{soften}-{number}.pgm"), (240 * SCALE, 400 * SCALE), &green);
++                shot("glow-console.pgm".into(), (400, 240), &console);
++            }
++            let (step, there, console_step) = (steepest(&green, 240 * SCALE), mean(&green), steepest(&console, 400));
++            assert!((there - mean(&console)).abs() < 2.0, "softened {soften}, picture {number}: {there} bright instead of {}", mean(&console));
++            assert_eq!(step * 2 <= console_step, soften, "softened {soften}, picture {number}: steps of up to {step}, {console_step} on the console");
++        }
++    }
++}
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index eeff4d0..e3be94b 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -430,6 +430,7 @@ pub fn run(mut args: Vec<String>) {
+     let own = system.title.as_ref().filter(|_| profile.name.is_empty()).and_then(zakuro_core::loader::name_of);
+     let title = if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { own.unwrap_or_else(|| game_name(&profile, title_id)) };
+     log::info!("Pocket Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
++    system.gpu.soften_glows(one::glows(title_id));
+     log::info!("{}", settings::changed(&settings, &game, &profile));
+     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
+     let mut full_rate = apply_options(&mut system, &game, &profile, &base_drops);
+diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
+index a4d560b..7258717 100644
+--- a/frontend/src/one/mod.rs
++++ b/frontend/src/one/mod.rs
+@@ -77,6 +77,12 @@ fn game(title: u64) -> Option<Game> {
+     }
+ }
+ 
++/// whether a game lights its scenes up with pictures of themselves, as Sun and
++/// Moon and the Ultra pair do.
++pub fn glows(title: u64) -> bool {
++    matches!(game(title), Some(Game::Sun | Game::Ultra))
++}
++
+ /// whether the game that is played is one it knows, for the menu.
+ static KNOWN: AtomicBool = AtomicBool::new(false);
+ 

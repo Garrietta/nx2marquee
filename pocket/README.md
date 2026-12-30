@@ -47,10 +47,18 @@ In the engine's source, by `engine/`:
 - `0004-phones-newer-than-the-list`: a phone whose processor the engine doesn't name was taken for a slow one, and so started at the
   3DS's own resolution with those speed hacks. The ones since are listed, and what comes after them is as good as they are; the newest
   start at three times the resolution, and a heavy scene no longer takes it below two. Settings from before are raised once.
-- `0005-no-picture-without-what-was-drawn`: on an Adreno 8xx the Vulkan driver is told to draw straight to memory (`TU_DEBUG=sysmem`).
-  Left to choose, it lost what a picture had in it before its last strokes now and then: stripes, and the other screen's picture. And
-  a picture that is presented again isn't copied to the display's side again.
+- `0005-no-picture-without-what-was-drawn`: on an Adreno 8xx the Vulkan driver is told to draw straight to memory (`TU_DEBUG=sysmem`),
+  and a picture that is presented again isn't copied to the display's side again. The first was meant against the flashes there, and
+  wasn't what they came from: that is `0008`.
 - `0006-a-menu-to-touch`: a game's menu is a sheet for a finger ("The menu" below) wherever there is a screen to touch.
+- `0007-pictures-between-from-real-ones`: where a game's pictures are shown more often than it draws them, each picture between two is
+  made of pieces of those two, moved to where they are by then. The engine's way was for pictures of the console's size: at several
+  times that the thin lines around characters were half as dark, in pieces or gone in all but every fourth picture, and flickered.
+- `0008-clears-drawn`: on an Adreno 8xx a buffer is cleared by drawing over it. The Vulkan driver's own clears went missing there for
+  whole pictures on end, on a Galaxy Z Fold 8, which flashed. OpenGL ES draws on such a GPU now unless Vulkan is chosen, for the same
+  reason: nobody has seen yet that Vulkan is right there with this.
+- `0009-a-glow-as-soft-as-the-consoles`: Sun, Moon and the Ultra games lay a small soft picture of a scene over it as its glow. Drawn
+  ten times the size that was sharp, and there were faint second copies of heads and doors beside them.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 

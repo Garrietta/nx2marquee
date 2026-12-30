@@ -1,0 +1,564 @@
+Clears drawn on an Adreno 8xx, and OpenGL ES first there.
+
+On a Galaxy Z Fold 8 (Adreno 840, the Turnip of Mesa 26.3.2 the engine carries) Pokemon Ultra Sun flashed with Vulkan, more the more
+often a picture was presented, with 0005 as without it, and not at all with the phone's own OpenGL ES. Recordings at 120 a second show
+what is wrong in a picture: everything drawn in it is there, and none of what was to be cleared before was, not the colors, not the
+depth, on neither screen, for four to nine pictures on end. So the last picture's depth hides most of the new one.
+
+From the Adreno 750 on Turnip leaves every clear, of an image, of a part of one and as a pass starts, to the unit that moves tiles in
+and out of the GPU's tile memory. That unit has registers since the 8xx that Turnip never sets (RB_RESOLVE_GMEM_BUFFER_CNTL,
+RB_RESOLVE_CNTL_4), so what the system's own driver left in them for the display may turn it off. That is what fits, not what was seen
+in the GPU: it couldn't be tried on one before this went out.
+
+  vk.rs         A clear is a triangle over what is to be cleared there, drawn with its color, its depth and its stencil, at the start of
+                the pass that goes on from it where there is one. That is what ordinary drawing does, which came out right.
+                ZAKURO_DRAWN_CLEARS=0 or 1 says instead. A test has them leave what a driver's own do, in every format there is.
+                And a clear of a part takes its value whatever else the target has.
+  vulkan.rs     The pipeline for it.
+  gles.rs       TU_DEBUG=sysmem,nolrz: the coarse depth is cleared by that unit too.
+  settings.rs   OpenGL ES draws on an Adreno 8xx until Vulkan is chosen, as after Vulkan crashed. A choice made before stays.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0007 before it. By nx2marquee, 2026-12-30.
+
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 3450c3e..c21e001 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -3581,11 +3581,10 @@ pub struct Gles {
+     aa_forbidden: rustc_hash::FxHashSet<(u32, u32, u32)>,
+ }
+ 
+-/// whether Turnip is told to draw straight to memory on this GPU, by GL's name for it: the Adreno 8xx. left to
+-/// choose, it draws some of a picture's passes in the GPU's tile memory, and there one now and then went on without
+-/// what was drawn before it: what other passes had left in the tile memory stood in its place, the other screen's
+-/// picture and stripes of this one, most with 120 presents a second (a Galaxy Z Fold 8, Mesa 26.3.2). Mesa has the
+-/// same advice against such pictures. TU_DEBUG set by hand stays as it is, other drivers don't read it.
++/// whether Turnip is told to draw straight to memory on this GPU, by GL's name for it, and without its coarse depth: the
++/// Adreno 8xx. whole batches went without a single clear there, of the colors and of the depth (see vk's draws_clears):
++/// the unit that does Turnip's clears also moves the tiles in and out of the GPU's tile memory and clears the coarse
++/// depth, so none of the three is left to it. TU_DEBUG set by hand stays as it is, other drivers don't read it.
+ #[cfg(feature = "vulkan")]
+ fn draws_past_tile_memory(gpu: &str) -> bool {
+     let Some(at) = gpu.find("Adreno") else { return false };
+@@ -3648,8 +3647,8 @@ impl Gles {
+             if let Some(driver) = chosen {
+                 let _ = crate::raster::vulkan::DRIVER.set(driver);
+                 if draws_past_tile_memory(&name) && std::env::var_os("TU_DEBUG").is_none() {
+-                    std::env::set_var("TU_DEBUG", "sysmem");
+-                    log::info!("Turnip draws straight to memory on this GPU, TU_DEBUG=sysmem");
++                    std::env::set_var("TU_DEBUG", "sysmem,nolrz");
++                    log::info!("Turnip draws straight to memory on this GPU, TU_DEBUG=sysmem,nolrz");
+                 }
+                 if let Err(error) = vk::start() {
+                     log::error!("Vulkan did not start, drawing through OpenGL ES: {error}");
+diff --git a/engine/gpu/src/raster/gles/vk.rs b/engine/gpu/src/raster/gles/vk.rs
+index b054886..0628f77 100644
+--- a/engine/gpu/src/raster/gles/vk.rs
++++ b/engine/gpu/src/raster/gles/vk.rs
+@@ -580,6 +580,9 @@ pub(super) struct VkExec {
+     /// what copies are drawn with: the vertex shader, and a pass that does
+     /// not load what the target held where they go
+     painter: Option<(vk::ShaderModule, vk::RenderPass)>,
++    /// whether clears are drawn, see draws_clears, and what with
++    drawn_clears: bool,
++    clearer: Option<Clearer>,
+     /// display transfers' shaders by scale, flip and formats
+     transfers: HashMap<[i32; 5], glow::Program>,
+     /// float depth packed into bytes on the GPU, and where, by size
+@@ -607,6 +610,53 @@ pub(super) struct Exported {
+     pub(super) done: i32,
+ }
+ 
++/// what clears are drawn with: the stages, the constants the fragment stage takes, and a pipeline for each pass and what
++/// of its color and its depth is cleared.
++struct Clearer {
++    stages: (vk::ShaderModule, vk::ShaderModule),
++    constants: Vec<(String, usize, usize)>,
++    pipelines: HashMap<(vk::RenderPass, [bool; 2]), vk::Pipeline>,
++}
++
++/// what a target is cleared to: its color's bytes, its depth and stencil.
++#[derive(Clone, Copy, Default)]
++struct Cleared {
++    color: Option<[u8; 4]>,
++    depth: Option<(f32, u32)>,
++}
++
++impl Cleared {
++    fn to(mut self, kind: Kind, pixel: &[u8]) -> Cleared {
++        match kind {
++            Kind::Color(format) => self.color = Some(format.decode(pixel)),
++            Kind::Depth(_) => {
++                // SAFETY: clear_value gives a depth this
++                let value = unsafe { clear_value(kind, pixel).1.depth_stencil };
++                self.depth = Some((value.depth, value.stencil));
++            }
++        }
++        self
++    }
++
++    fn parts(&self) -> [bool; 2] {
++        [self.color.is_some(), self.depth.is_some()]
++    }
++}
++
++/// whether clears are drawn rather than asked of the driver: with Turnip on an Adreno 8xx. on a Galaxy Z Fold 8 (840, Mesa
++/// 26.3.2) four to nine of Ultra Sun's pictures on end had all that was drawn in them and none of what was cleared before,
++/// the last one's depth and the other screen's colors left standing, most with 120 presents a second. from the 750 on
++/// Turnip has every clear, of an image, of a part and as a pass starts, done by the unit that moves tiles in and out of the
++/// GPU's tile memory. that has registers the 8xx brought which Turnip never sets (RB_RESOLVE_GMEM_BUFFER_CNTL,
++/// RB_RESOLVE_CNTL_4): likely what another program left in them turned it off. what is drawn doesn't go through there.
++fn draws_clears(name: &str, driver: &str) -> bool {
++    match std::env::var("ZAKURO_DRAWN_CLEARS").as_deref() {
++        Ok(set) => set != "0",
++        // VK_DRIVER_ID_MESA_TURNIP
++        Err(_) => driver.contains("(driver id 18)") && super::draws_past_tile_memory(name),
++    }
++}
++
+ struct Compute {
+     module: vk::ShaderModule,
+     pipeline: vk::Pipeline,
+@@ -628,6 +678,18 @@ void main() {
+ }
+ ";
+ 
++/// a clear's color, its four bytes in one.
++const CLEAR_SOURCE: &str = "#version 310 es
++precision highp float;
++precision highp int;
++layout(location = 0) out vec4 painted;
++uniform int pixel;
++void main() {
++    ivec4 bytes = ivec4(pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255, (pixel >> 24) & 255);
++    painted = vec4(bytes) / 255.0;
++}
++";
++
+ /// COPY_COLOR_SOURCE as a compute shader, for a drawn texture's copy.
+ pub(super) const COPY_COMPUTE_SOURCE: &str = r#"#version 310 es
+ precision highp float;
+@@ -1170,6 +1232,10 @@ impl VkExec {
+             .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE);
+         let nearest = unsafe { device.device.create_sampler(&info, None) }.map_err(vk_error("create a sampler"))?;
+         log::info!("drawing with Vulkan on {}, {} {:?}", device.name, device.driver, device.caps);
++        let drawn_clears = draws_clears(&device.name, &device.driver);
++        if drawn_clears {
++            log::info!("clears are drawn on this GPU");
++        }
+         Ok(VkExec {
+             device,
+             layout,
+@@ -1213,6 +1279,8 @@ impl VkExec {
+             computes: Slab::default(),
+             compute_layout: None,
+             painter: None,
++            drawn_clears,
++            clearer: None,
+             transfers: HashMap::new(),
+             depth_reader: None,
+             shared: [None, None],
+@@ -1562,6 +1630,21 @@ impl VkExec {
+             return;
+         }
+         self.recorder.end_pass(&self.device);
++        if self.drawn_clears {
++            // those no pass can have for a target go on below
++            let (due, others) = std::mem::take(&mut self.clears).into_iter().partition(|(texture, ..)| only(*texture));
++            self.clears = others;
++            for (texture, kind, pixel) in Vec::from_iter::<Vec<_>>(due) {
++                match self.draw_whole_clear(texture, kind, &pixel) {
++                    Ok(true) => {}
++                    Ok(false) => self.clears.push((texture, kind, pixel)),
++                    Err(error) => log::error!("Vulkan could not draw a clear, {error}"),
++                }
++            }
++            if !self.clears.iter().any(|(texture, ..)| only(*texture)) {
++                return;
++            }
++        }
+         let command = self.recorder.command;
+         self.device.barrier(command);
+         let mut i = 0;
+@@ -1584,15 +1667,92 @@ impl VkExec {
+         self.device.copied(command);
+     }
+ 
++    /// the pipeline that clears those of a pass's color and depth.
++    fn clear_pipeline(&mut self, pass: vk::RenderPass, parts: [bool; 2]) -> Result<vk::Pipeline, String> {
++        if self.compute_layout.is_none() {
++            self.compute_layout = Some(self.device.compute_layout()?);
++        }
++        if self.clearer.is_none() {
++            let (glsl, constants) = vulkan_compute(CLEAR_SOURCE);
++            let vertex = self.device.module(&helper_spirv(naga::ShaderStage::Vertex, PAINT_VERTEX_SOURCE)?)?;
++            let fragment = self.device.module(&helper_spirv(naga::ShaderStage::Fragment, &glsl)?)?;
++            self.clearer = Some(Clearer { stages: (vertex, fragment), constants, pipelines: HashMap::new() });
++        }
++        let has_color = self.passes.iter().any(|((color, _), &known)| known == pass && color.is_some());
++        let (Some(clearer), Some(layout)) = (&mut self.clearer, &self.compute_layout) else { return Err("nothing to draw a clear with".to_owned()) };
++        if let Some(&made) = clearer.pipelines.get(&(pass, parts)) {
++            return Ok(made);
++        }
++        let made = self.device.clear_pipeline(layout, pass, clearer.stages, has_color, parts)?;
++        clearer.pipelines.insert((pass, parts), made);
++        Ok(made)
++    }
++
++    /// a clear drawn over an area of the targets of the pass that is open.
++    fn draw_clear(device: &Device, recorder: &mut Recorder, (clearer, layout): (&Option<Clearer>, &Option<Layout>), pipeline: vk::Pipeline, cleared: Cleared, extent: (u32, u32), area: vk::Rect2D) -> Result<(), String> {
++        let (Some(clearer), Some(layout)) = (clearer, layout) else { return Err("nothing to draw a clear with".to_owned()) };
++        let (depth, stencil) = cleared.depth.unwrap_or_default();
++        let bytes = push_constants(&clearer.constants, &[("pixel", &[i32::from_le_bytes(cleared.color.unwrap_or_default())])])?;
++        let command = recorder.command;
++        // SAFETY: inside a pass the pipeline was made for, the area inside its targets
++        unsafe {
++            let d = &device.device;
++            d.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, pipeline);
++            d.cmd_set_viewport(command, 0, &[vk::Viewport { x: 0.0, y: 0.0, width: extent.0 as f32, height: extent.1 as f32, min_depth: depth, max_depth: depth }]);
++            d.cmd_set_scissor(command, 0, &[area]);
++            d.cmd_set_stencil_reference(command, vk::StencilFaceFlags::FRONT_AND_BACK, stencil);
++            d.cmd_push_constants(command, layout.pipeline, vulkan::COPIES, 0, &bytes);
++            d.cmd_draw(command, 3, 1, 0, 0);
++        }
++        (recorder.pipeline, recorder.cache) = (vk::Pipeline::null(), Cache::default());
++        Ok(())
++    }
++
++    /// a pass over an area of a target, no more than a clear of it drawn: nothing in it is loaded, all of it is drawn over.
++    fn draw_clear_alone(&mut self, base: vk::RenderPass, framebuffer: vk::Framebuffer, extent: (u32, u32), area: vk::Rect2D, cleared: Cleared) -> Result<(), String> {
++        let pipeline = self.clear_pipeline(base, cleared.parts())?;
++        let load_key = cleared.parts().map(|cleared| if cleared { 2 } else { 0 });
++        let pass = Self::pass_starting(&self.device, &self.passes, &mut self.clearing, (base, load_key, false))?;
++        let info = vk::RenderPassBeginInfo::default().render_pass(pass).framebuffer(framebuffer).render_area(area);
++        // SAFETY: outside of a pass, the area inside the target
++        unsafe { self.device.device.cmd_begin_render_pass(self.recorder.command, &info, vk::SubpassContents::INLINE) };
++        let drawn = Self::draw_clear(&self.device, &mut self.recorder, (&self.clearer, &self.compute_layout), pipeline, cleared, extent, area);
++        // SAFETY: begun above
++        unsafe { self.device.device.cmd_end_render_pass(self.recorder.command) };
++        self.recorder.recorded += 1;
++        drawn
++    }
++
++    /// a whole image cleared so, false for one that can't be a target.
++    fn draw_whole_clear(&mut self, texture: NonZeroU32, kind: Kind, pixel: &[u8]) -> Result<bool, String> {
++        let Some((format, extent, plain)) = self.images.get(texture).map(|image| (image.format, image.extent, image.levels == 1 && image.layers == 1)) else { return Ok(true) };
++        let base = match kind {
++            Kind::Color(_) if plain && format == vk::Format::R8G8B8A8_UNORM => self.pass(Some(format), None)?,
++            Kind::Depth(_) if plain && format == self.device.depth_format() => self.pass(None, Some(format))?,
++            _ => return Ok(false),
++        };
++        let image = self.images.get_mut(texture).ok_or("no such texture")?;
++        if image.framebuffer == vk::Framebuffer::null() {
++            image.framebuffer = self.device.framebuffer(base, &[image.view], extent)?;
++        }
++        let (framebuffer, area) = (image.framebuffer, vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: extent.0, height: extent.1 } });
++        self.draw_clear_alone(base, framebuffer, extent, area, Cleared::default().to(kind, pixel))?;
++        Ok(true)
++    }
++
+     /// an area of a target cleared, what is around it kept: a pass over no more than that, which starts by clearing.
+     pub(super) fn clear_part(&mut self, framebuffer: glow::Framebuffer, kind: Kind, pixel: &[u8], [x, y, width, height]: [i32; 4]) -> Result<(), String> {
+         let target = self.targets.get(framebuffer.0).ok_or("no such framebuffer")?;
+-        let (pass, framebuffer, held) = (target.pass, target.framebuffer, [target.color, target.depth]);
++        let (pass, framebuffer, held, extent) = (target.pass, target.framebuffer, [target.color, target.depth], target.extent);
+         self.flush_clears(|pending| held.contains(&Some(pending)));
+         self.recorder.end_pass(&self.device);
++        if self.drawn_clears {
++            let area = vk::Rect2D { offset: vk::Offset2D { x, y }, extent: vk::Extent2D { width: width as u32, height: height as u32 } };
++            return self.draw_clear_alone(pass, framebuffer, extent, area, Cleared::default().to(kind, pixel));
++        }
+         let load_key = if matches!(kind, Kind::Color(_)) { [1, 0] } else { [0, 1] };
+         let pass = Self::pass_starting(&self.device, &self.passes, &mut self.clearing, (pass, load_key, false))?;
+-        let values = [clear_value(kind, pixel).1];
++        let values = [clear_value(kind, pixel).1; 2];
+         let area = vk::Rect2D { offset: vk::Offset2D { x, y }, extent: vk::Extent2D { width: width as u32, height: height as u32 } };
+         let info = vk::RenderPassBeginInfo::default().render_pass(pass).framebuffer(framebuffer).render_area(area).clear_values(&values);
+         let command = self.recorder.command;
+@@ -2914,6 +3074,9 @@ void main() {
+             self.recorder.submit(&self.device)?;
+         }
+         self.recorder.recorded += 1;
++        // what of its targets is still to be cleared is drawn over first, where clears are drawn
++        let due = [color, depth].map(|target| self.drawn_clears && target.is_some_and(|target| self.clears.iter().any(|(texture, ..)| *texture == target)));
++        let clear_pipeline = if due == [false; 2] { None } else { Some(self.clear_pipeline(pass, due)?) };
+         let device = &self.device;
+         let dynamic = device.dynamic.as_ref().ok_or("no extended dynamic state")?;
+         let push = device.push.as_ref().ok_or("no push descriptors")?;
+@@ -2923,10 +3086,12 @@ void main() {
+             // what is cleared first need not be loaded
+             let mut values = [vk::ClearValue::default(); 2];
+             let mut cleared = [false; 2];
++            let mut drawn = Cleared::default();
+             let clears = &mut self.clears;
+             clears.retain(|(texture, kind, pixel)| {
+                 let Some(n) = [color, depth].iter().position(|attachment| *attachment == Some(*texture)) else { return true };
+                 (values[n], cleared[n]) = (clear_value(*kind, pixel).1, true);
++                drawn = drawn.to(*kind, pixel);
+                 false
+             });
+             if let Some(c) = color {
+@@ -2971,15 +3136,20 @@ void main() {
+                 && job.overwrite_scissor
+                 && render_area == job_sc
+                 && render_area.extent.width > 0 && render_area.extent.height > 0;
++            // cleared as it starts, or with whatever is there where the clear is drawn over all of it
++            let clear = if clear_pipeline.is_some() { 2u8 } else { 1u8 };
+             let load_key = [
+-                if cleared[0] { 1u8 } else if want_dc { 2u8 } else { 0u8 },
+-                if cleared[1] { 1u8 } else { 0u8 },
++                if cleared[0] { clear } else if want_dc { 2u8 } else { 0u8 },
++                if cleared[1] { clear } else { 0u8 },
+             ];
+             let depth_ro = device.caps.store_op_none && depth.is_some() && !cleared[1] && !writes_ds && !self.no_depth_ro.contains(&(color, depth));
+             let pass = Self::pass_starting(device, &self.passes, &mut self.clearing, (pass, load_key, depth_ro))?;
+             let values = if color.is_none() { &values[1..] } else { &values[..] };
+             let info = vk::RenderPassBeginInfo::default().render_pass(pass).framebuffer(framebuffer).render_area(render_area).clear_values(values);
+             unsafe { device.device.cmd_begin_render_pass(command, &info, vk::SubpassContents::INLINE) };
++            if let Some(pipeline) = clear_pipeline {
++                Self::draw_clear(device, &mut self.recorder, (&self.clearer, &self.compute_layout), pipeline, drawn, extent, whole)?;
++            }
+             self.recorder.pass = Some(target_id);
+             self.recorder.pass_area = render_area;
+             self.recorder.pass_depth_ro = depth_ro;
+@@ -2994,6 +3164,19 @@ void main() {
+             }
+             self.recorder.pass_used_depth = true;
+         }
++        if let Some(pipeline) = clear_pipeline {
++            let mut drawn = Cleared::default();
++            self.clears.retain(|(texture, kind, pixel)| {
++                let left = Some(*texture) != color && Some(*texture) != depth;
++                if !left {
++                    drawn = drawn.to(*kind, pixel);
++                }
++                left
++            });
++            if drawn.parts() != [false; 2] {
++                Self::draw_clear(device, &mut self.recorder, (&self.clearer, &self.compute_layout), pipeline, drawn, extent, whole)?;
++            }
++        }
+         let mut i = 0;
+         while i < self.clears.len() {
+             let (texture, kind, pixel) = &self.clears[i];
+@@ -3242,6 +3425,13 @@ impl Drop for VkExec {
+                     device.device.destroy_shader_module(paint.fragment, None);
+                 }
+             }
++            if let Some(clearer) = self.clearer.take() {
++                for (_, pipeline) in clearer.pipelines {
++                    device.device.destroy_pipeline(pipeline, None);
++                }
++                device.device.destroy_shader_module(clearer.stages.0, None);
++                device.device.destroy_shader_module(clearer.stages.1, None);
++            }
+             if let Some((vertex, pass)) = self.painter.take() {
+                 device.device.destroy_shader_module(vertex, None);
+                 device.device.destroy_render_pass(pass, None);
+@@ -3314,6 +3504,85 @@ mod tests {
+         }
+     }
+ 
++    /// clears drawn leave what the driver's own do: of a whole image nothing is drawn to after, of an area, as a pass
++    /// starts, of both of a target and of one with the other kept, in every format there is.
++    #[test]
++    fn drawn_clears_leave_what_the_drivers_do() {
++        const SIDE: (u32, u32) = (48, 40);
++        let pictures = |drawn: bool| -> Option<Vec<Vec<u8>>> {
++            let mut exec = match VkExec::new() {
++                Ok(exec) => exec,
++                Err(error) => {
++                    eprintln!("no Vulkan here, skipped: {error}");
++                    return None;
++                }
++            };
++            exec.drawn_clears = drawn;
++            let depth_format = exec.device.depth_format();
++            let color = exec.texture(vk::Format::R8G8B8A8_UNORM, SIDE).unwrap();
++            let depth = exec.texture(depth_format, SIDE).unwrap();
++            let blank = exec.texture(vk::Format::R8G8B8A8_UNORM, (1, 1)).unwrap();
++            exec.upload(blank, &[0, 0, 0, 255]).unwrap();
++            let both = exec.target(color, Some(depth)).unwrap();
++            let alone = [(Some(color), None), (None, Some(depth))].map(|(color, depth)| {
++                let id = exec.reserve_framebuffer();
++                exec.make_target(id, color, depth, None).unwrap();
++                id
++            });
++            let program = exec.program(VERTEX_SOURCE, &fragments().0).unwrap();
++            let unused = glow::NativeVertexArray(NonZeroU32::new(1).unwrap());
++            let mut seen = Vec::new();
++            let mut look = |exec: &mut VkExec| {
++                seen.push(exec.read(color, 4).unwrap());
++                seen.push(exec.read_depth(depth).unwrap());
++            };
++            let words: Vec<u8> = (0..SIDE.0 * SIDE.1).flat_map(|i| i.wrapping_mul(0x9E37_79B1).to_le_bytes()).collect();
++            for (n, format) in [ColorFormat::Rgba8, ColorFormat::Rgb8, ColorFormat::Rgb5A1, ColorFormat::Rgb565, ColorFormat::Rgba4].into_iter().enumerate() {
++                let (tint, deep) = ([0x37 + n as u8, 0xC4, 0x91 - n as u8, 0x5A], [0x21, 0x43 + n as u8, 0x65, 0x87]);
++                let kinds = [(Kind::Color(format), color, &tint[..]), (Kind::Depth([2, 3, 4][n % 3]), depth, &deep[..])];
++                // the images alone, over something else
++                exec.upload(color, &words).unwrap();
++                exec.upload_depth(depth, 0, SIDE, &words).unwrap();
++                for (kind, texture, pixel) in kinds {
++                    exec.clear(texture, kind, pixel);
++                }
++                look(&mut exec);
++                // some of them
++                exec.upload(color, &words).unwrap();
++                exec.upload_depth(depth, 0, SIDE, &words).unwrap();
++                for ((kind, _, pixel), alone) in kinds.into_iter().zip(alone) {
++                    exec.clear_part(alone, kind, pixel, [3, 5, 30, 17 + n as i32]).unwrap();
++                    exec.clear_part(both, kind, pixel, [0, 30, 48, 10 - n as i32]).unwrap();
++                }
++                look(&mut exec);
++                // and with something drawn over, of both, of one and of the other
++                for part in [0..2, 0..1, 1..2] {
++                    exec.upload(color, &words).unwrap();
++                    exec.upload_depth(depth, 0, SIDE, &words).unwrap();
++                    for (kind, texture, pixel) in &kinds[part] {
++                        exec.clear(*texture, *kind, pixel);
++                    }
++                    for i in 0..3 {
++                        let mut job = small_draw(both, program, blank, (unused, unused), i * 40);
++                        job.scissor = [0, 0, SIDE.0 as i32, SIDE.1 as i32];
++                        if let Submit::Shaded { viewport, .. } = &mut job.geometry {
++                            *viewport = [0, 0, SIDE.0 as i32, SIDE.1 as i32];
++                        }
++                        exec.submit(job).unwrap();
++                    }
++                    look(&mut exec);
++                }
++            }
++            Some(seen)
++        };
++        let (Some(asked), Some(drawn)) = (pictures(false), pictures(true)) else { return };
++        assert_eq!(asked.len(), drawn.len());
++        for (n, (asked, drawn)) in asked.iter().zip(&drawn).enumerate() {
++            let differ = asked.chunks(4).zip(drawn.chunks(4)).enumerate().filter(|(_, (a, b))| a != b).map(|(at, (a, b))| (at % SIDE.0 as usize, at / SIDE.0 as usize, a.to_vec(), b.to_vec())).collect::<Vec<_>>();
++            assert!(differ.is_empty(), "picture {n}: {} pixels differ, {:?}", differ.len(), &differ[..differ.len().min(4)]);
++        }
++    }
++
+     #[test]
+     fn source_replace_shares_the_unblended_pipeline() {
+         assert_eq!(pipeline_blend(Some(0x0101_0000)), None);
+diff --git a/engine/gpu/src/raster/vulkan.rs b/engine/gpu/src/raster/vulkan.rs
+index d1ab721..bd54ded 100644
+--- a/engine/gpu/src/raster/vulkan.rs
++++ b/engine/gpu/src/raster/vulkan.rs
+@@ -956,6 +956,37 @@ impl Device {
+         unsafe { self.device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) }.map(|pipelines| pipelines[0]).map_err(|(_, error)| vk_error("create a pipeline")(error))
+     }
+ 
++    /// a triangle over the whole target that leaves one color there, or one depth and stencil, or both, whatever was: a
++    /// clear, drawn as anything else is. the depth is where the viewport starts and ends.
++    pub(crate) fn clear_pipeline(&self, layout: &Layout, pass: vk::RenderPass, (vertex, fragment): (vk::ShaderModule, vk::ShaderModule), has_color: bool, [color, depth]: [bool; 2]) -> Result<vk::Pipeline, String> {
++        let stages = [(vk::ShaderStageFlags::VERTEX, vertex), (vk::ShaderStageFlags::FRAGMENT, fragment)].map(|(stage, module)| vk::PipelineShaderStageCreateInfo::default().stage(stage).module(module).name(c"main"));
++        let input = vk::PipelineVertexInputStateCreateInfo::default();
++        let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
++        let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
++        let raster = vk::PipelineRasterizationStateCreateInfo::default().polygon_mode(vk::PolygonMode::FILL).line_width(1.0);
++        let multisample = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
++        let (always, put) = (vk::CompareOp::ALWAYS, vk::StencilOp::REPLACE);
++        let stencil = vk::StencilOpState::default().fail_op(put).pass_op(put).depth_fail_op(put).compare_op(always).compare_mask(0xFF).write_mask(0xFF);
++        let depth = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(depth).depth_write_enable(depth).depth_compare_op(always).stencil_test_enable(depth).front(stencil).back(stencil);
++        let attachments = [vk::PipelineColorBlendAttachmentState::default().color_write_mask(if color { vk::ColorComponentFlags::RGBA } else { vk::ColorComponentFlags::empty() })];
++        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments[..has_color as usize]);
++        let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR, vk::DynamicState::STENCIL_REFERENCE]);
++        // no fragment stage where there is no color for it to write
++        let info = vk::GraphicsPipelineCreateInfo::default()
++            .stages(&stages[..1 + has_color as usize])
++            .vertex_input_state(&input)
++            .input_assembly_state(&assembly)
++            .viewport_state(&viewport)
++            .rasterization_state(&raster)
++            .multisample_state(&multisample)
++            .depth_stencil_state(&depth)
++            .color_blend_state(&blend)
++            .dynamic_state(&dynamic)
++            .layout(layout.pipeline)
++            .render_pass(pass);
++        unsafe { self.device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) }.map(|pipelines| pipelines[0]).map_err(|(_, error)| vk_error("create a pipeline")(error))
++    }
++
+     pub(crate) fn pass(&self, color: Option<vk::Format>, depth: Option<vk::Format>) -> Result<vk::RenderPass, String> {
+         self.pass_loading(color, depth, [vk::AttachmentLoadOp::LOAD; 2])
+     }
+diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
+index 908d79d..7cf9654 100644
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -629,8 +629,8 @@ impl Settings {
+ }
+ 
+ /// what draws where nothing was chosen: Vulkan with the built-in Turnip on an
+-/// Adreno in the Android app, unless Vulkan crashed there before; else
+-/// OpenGL ES.
++/// Adreno in the Android app, unless Vulkan crashed there before or the GPU
++/// is one Turnip is new to, see waits_for_vulkan; else OpenGL ES.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct Defaults {
+     pub renderer: Renderer,
+@@ -652,7 +652,7 @@ impl Defaults {
+     /// of, with whether the engine carries PanVK.
+     fn on(android: bool, gpu: &str, crashed: bool, carried: impl Fn() -> bool) -> Defaults {
+         if android {
+-            return Defaults::with_vulkan(turnip_draws_on(gpu).then_some(BUILT_IN), crashed);
++            return Defaults::with_vulkan(turnip_draws_on(gpu).then_some(BUILT_IN), crashed || waits_for_vulkan(gpu));
+         }
+         // on a Mali the carried PanVK, for Vulkan turned on by hand
+         let driver = if gpu.contains("Mali") && carried() { PANVK } else { "system" };
+@@ -708,6 +708,14 @@ pub fn turnip_draws_on(gpu: &str) -> bool {
+     digits == 3 && matches!(rest.as_bytes()[0], b'6'..=b'8')
+ }
+ 
++/// whether Vulkan is there on that GPU for those who ask for it and OpenGL
++/// ES draws until then: an Adreno 8xx, as Drivers.java judges it too. on a
++/// Galaxy Z Fold 8's 840 Ultra Sun flashed with the Turnip of Mesa 26.3.2,
++/// and with the phone's own OpenGL ES it didn't.
++fn waits_for_vulkan(gpu: &str) -> bool {
++    turnip_draws_on(gpu) && gpu.find("Adreno").is_some_and(|at| gpu[at..].trim_start_matches(|c: char| !c.is_ascii_digit()).starts_with('8'))
++}
++
+ /// the PanVK Linux engines carry in engine/drivers.
+ pub const PANVK: &str = "panvk";
+ 
+@@ -1493,13 +1501,15 @@ mod tests {
+     }
+ 
+     /// Vulkan with the built-in Turnip by default in the Android app on an
+-    /// Adreno 6xx to 8xx, OpenGL ES on any other GPU, older or unknown
+-    /// Adrenos, off Android, and after Vulkan crashed there by default.
++    /// Adreno 6xx or 7xx, there to be chosen on an 8xx and after it crashed
++    /// by default, OpenGL ES on any other GPU, older or unknown Adrenos and
++    /// off Android.
+     #[test]
+     fn the_defaults_go_by_platform_and_gpu() {
+         let (vulkan, gles, crashed) = (Defaults { renderer: Renderer::Vulkan, driver: BUILT_IN }, Defaults::default(), Defaults { renderer: Renderer::Gles, driver: BUILT_IN });
+         for (gpu, android) in [
+-            ("Adreno (TM) 830 (OpenGL ES 3.2 V@0800.37)", vulkan),
++            ("Adreno (TM) 840 (OpenGL ES 3.2 V@0842.14)", crashed),
++            ("Adreno (TM) 830 (OpenGL ES 3.2 V@0800.37)", crashed),
+             ("Adreno (TM) 740", vulkan),
+             ("Adreno (TM) 642L", vulkan),
+             ("Adreno (TM) 610", vulkan),
+@@ -1518,7 +1528,7 @@ mod tests {
+         ] {
+             assert_eq!(Defaults::of(true, gpu, false), android, "{gpu}");
+             assert_eq!(Defaults::of(false, gpu, false), gles, "{gpu}");
+-            assert_eq!(Defaults::of(true, gpu, true), if android == vulkan { crashed } else { gles }, "{gpu}");
++            assert_eq!(Defaults::of(true, gpu, true), if android == gles { gles } else { crashed }, "{gpu}");
+         }
+         assert_eq!(Defaults::with_vulkan(Some(BUILT_IN), false), vulkan);
+         assert_eq!(Defaults::with_vulkan(Some(PANVK), true), Defaults { renderer: Renderer::Gles, driver: PANVK });
+@@ -1534,8 +1544,9 @@ mod tests {
+     /// else the device's; what starts by default and with which driver.
+     #[test]
+     fn chosen_values_go_over_the_defaults() {
+-        let adreno = Defaults::of(true, "Adreno (TM) 830", false);
+-        let crashed = Defaults::of(true, "Adreno (TM) 830", true);
++        let adreno = Defaults::of(true, "Adreno (TM) 740", false);
++        let crashed = Defaults::of(true, "Adreno (TM) 740", true);
++        assert_eq!(Defaults::of(true, "Adreno (TM) 840", false), crashed);
+         let turnip = Some(Some(drivers_dir().join(BUILT_IN)));
+         let unchosen = Settings::default();
+         assert_eq!((unchosen.renderer(adreno), unchosen.gpu_driver(adreno)), (Renderer::Vulkan, BUILT_IN));

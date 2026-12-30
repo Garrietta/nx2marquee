@@ -100,15 +100,15 @@ final class Drivers {
         return setting(context, "gpu_driver", turnip ? BUILT_IN : "system").replace("\"", "");
     }
 
-    /** whether the next game draws with Vulkan: as chosen, else where Turnip draws and Vulkan never crashed by default. */
-    static boolean vulkan(Context context, boolean turnip) {
+    /** whether the next game draws with Vulkan: as chosen, else where that comes first and never crashed by default. */
+    static boolean vulkan(Context context, boolean first) {
         String renderer = setting(context, "renderer", "").replace("\"", "");
-        return renderer.isEmpty() ? turnip && !crashed(context) : renderer.equals("vulkan");
+        return renderer.isEmpty() ? first && !crashed(context) : renderer.equals("vulkan");
     }
 
     /** whether OpenGL ES is the default since Vulkan crashed by default, nothing chosen. */
-    static boolean crashedHere(Context context, boolean turnip) {
-        return turnip && setting(context, "renderer", "").isEmpty() && crashed(context);
+    static boolean crashedHere(Context context, boolean first) {
+        return first && setting(context, "renderer", "").isEmpty() && crashed(context);
     }
 
     /** what a crash with Vulkan by default left, as settings.rs keeps it: vulkan.starting still there, or vulkan.crashed. */
@@ -135,6 +135,14 @@ final class Drivers {
             digits++;
         }
         return digits == 3 && rest.charAt(0) >= '6' && rest.charAt(0) <= '8';
+    }
+
+    /**
+     * whether Vulkan with Turnip is what draws on that GPU until another is
+     * chosen: not on an 8xx, which Turnip is new to, as settings.rs judges it.
+     */
+    static boolean vulkanFirst(String gpu) {
+        return turnipDraws(gpu) && !gpu.substring(gpu.indexOf("Adreno")).replaceFirst("\\D+", "").startsWith("8");
     }
 
     /** the driver the next game starts with: "system" or a name list gives. */
