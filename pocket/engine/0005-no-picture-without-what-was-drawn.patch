@@ -1,0 +1,200 @@
+No picture without what was drawn in it before.
+
+On a Galaxy Z Fold 8 (Adreno 840, the Turnip of Mesa 26.3.2 the engine carries), a picture of Pokemon Ultra Sun now and then had the
+other screen's in it, stripes of its own out of place and noise, with only what was drawn last, the characters' outlines, where it
+belongs: every second one for two seconds with 120 presents a second, single ones otherwise. What is wrong in them is as wide and as
+high as the tiles of the GPU's own memory, and lies where that is a cache while a pass is drawn straight to memory. So a pass that goes
+on from what was drawn before it was drawn in tile memory without that. Turnip chooses for every pass, by how much it has to do, whether
+it is drawn there or not.
+
+  gles.rs       Turnip is told to draw straight to memory on an Adreno 8xx, with TU_DEBUG=sysmem as it starts, which Mesa advises
+                against such pictures. One set by hand stays.
+                And a picture that is presented again, as each is four times at 120 a second in a game that draws 30, isn't copied for
+                the display's OpenGL ES again: that has it, and each copy cut the next picture's drawing short to be sent off before it.
+  display.rs    A screen comes with its version, for that.
+
+Not tried on such a GPU before it went out: the recording is what there is of it.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0004 before it. By nx2marquee, 2026-12-30.
+
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 3521faf..9056f9c 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -2067,6 +2067,7 @@ unsafe fn let_go_buffer(gl: &glow::Context, fns: &BufferFns, screen: BufferScree
+ #[cfg(all(feature = "vulkan", target_os = "android"))]
+ unsafe fn let_go_buffers(gl: &glow::Context) {
+     let Some(fns) = BUFFERING.with(|buffering| buffering.get().and_then(Option::as_ref).map(|fns| fns as *const BufferFns)) else { return };
++    MIRRORED.set([None; 2]);
+     gl.finish();
+     for (slot, screen) in BUFFER_SCREENS.with_borrow_mut(|screens| screens.each_mut().map(Option::take)).into_iter().enumerate() {
+         if let Some(screen) = screen {
+@@ -2114,11 +2115,37 @@ unsafe fn through_buffer(gl: &glow::Context, texture: glow::Texture, slot: usize
+     }
+ }
+ 
++/// a picture of a screen by Vulkan's texture and its version, and GL's with the same in it.
++#[cfg(feature = "vulkan")]
++type Mirrored = Option<((glow::Texture, u64), glow::Texture)>;
++
++#[cfg(feature = "vulkan")]
++thread_local! {
++    /// what GL has of both screens, for one that is presented again.
++    static MIRRORED: std::cell::Cell<[Mirrored; 2]> = const { std::cell::Cell::new([None; 2]) };
++}
++
+ /// a Vulkan screen as a GL texture of the top or bottom panel's, shared with
+-/// GL where it can be.
++/// GL where it can be, and whether it had to be copied there: one that is
++/// presented again, as four times are at 120 a second for a game drawing 30,
++/// is there already, and its copy would cut short the drawing of the next.
+ /// SAFETY: on the GL thread
+ #[cfg(feature = "vulkan")]
+-unsafe fn mirrored(gl: &glow::Context, texture: glow::Texture, slot: usize) -> Option<glow::Texture> {
++unsafe fn mirrored(gl: &glow::Context, texture: glow::Texture, version: u64, slot: usize) -> Option<(glow::Texture, bool)> {
++    if let Some((_, shown)) = MIRRORED.get()[slot].filter(|(of, _)| *of == (texture, version)) {
++        return Some((shown, false));
++    }
++    let shown = mirror_through_memory(gl, texture, slot);
++    // read after it, sharing that failed forgot both
++    let mut known = MIRRORED.get();
++    known[slot] = shown.map(|shown| ((texture, version), shown));
++    MIRRORED.set(known);
++    shown.map(|shown| (shown, true))
++}
++
++/// SAFETY: as mirrored
++#[cfg(feature = "vulkan")]
++unsafe fn mirror_through_memory(gl: &glow::Context, texture: glow::Texture, slot: usize) -> Option<glow::Texture> {
+     #[cfg(target_os = "android")]
+     if let Some(shown) = through_buffer(gl, texture, slot) {
+         return Some(shown);
+@@ -2149,6 +2176,7 @@ unsafe fn mirrored(gl: &glow::Context, texture: glow::Texture, slot: usize) -> O
+                 // both sides let go of everything and sharing stops
+                 log::error!("Vulkan could not share a screen with GL, reading them back from now on: {error}");
+                 SHARE_OFF.set(true);
++                MIRRORED.set([None; 2]);
+                 gl.finish();
+                 for (slot, screen) in SCREENS.with_borrow_mut(|screens| screens.each_mut().map(Option::take)).into_iter().enumerate() {
+                     if let Some(screen) = screen {
+@@ -3550,6 +3578,18 @@ pub struct Gles {
+     aa_forbidden: rustc_hash::FxHashSet<(u32, u32, u32)>,
+ }
+ 
++/// whether Turnip is told to draw straight to memory on this GPU, by GL's name for it: the Adreno 8xx. left to
++/// choose, it draws some of a picture's passes in the GPU's tile memory, and there one now and then went on without
++/// what was drawn before it: what other passes had left in the tile memory stood in its place, the other screen's
++/// picture and stripes of this one, most with 120 presents a second (a Galaxy Z Fold 8, Mesa 26.3.2). Mesa has the
++/// same advice against such pictures. TU_DEBUG set by hand stays as it is, other drivers don't read it.
++#[cfg(feature = "vulkan")]
++fn draws_past_tile_memory(gpu: &str) -> bool {
++    let Some(at) = gpu.find("Adreno") else { return false };
++    let number: String = gpu[at..].chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
++    number.len() == 3 && number.starts_with('8')
++}
++
+ impl Gles {
+     pub fn new() -> Result<Gles, String> {
+         // the tests start more than one, each on its own thread
+@@ -3604,6 +3644,10 @@ impl Gles {
+             #[cfg(feature = "vulkan")]
+             if let Some(driver) = chosen {
+                 let _ = crate::raster::vulkan::DRIVER.set(driver);
++                if draws_past_tile_memory(&name) && std::env::var_os("TU_DEBUG").is_none() {
++                    std::env::set_var("TU_DEBUG", "sysmem");
++                    log::info!("Turnip draws straight to memory on this GPU, TU_DEBUG=sysmem");
++                }
+                 if let Err(error) = vk::start() {
+                     log::error!("Vulkan did not start, drawing through OpenGL ES: {error}");
+                     VULKAN_NOTE.set(Some("Vulkan failed to start, using OpenGL ES")).ok();
+@@ -7496,7 +7540,7 @@ impl Gles {
+                         let smooth = smooth && (top || self.scaled());
+                         let mid = self.mids.iter().flatten().find(|mid| top && mid.addr == s.addr && mid.version == Some(s.version)).map(|mid| mid.texture);
+                         let drawn = drawn.take_if(|_| !top);
+-                        parts.push(Part::Surface { texture: s.texture, screen, area, smooth, top, full, picture: interpolate.filter(|_| top).map(|timing| (s.version, timing)), mid, drawn });
++                        parts.push(Part::Surface { texture: s.texture, version: s.version, screen, area, smooth, top, full, picture: interpolate.filter(|_| top).map(|timing| (s.version, timing)), mid, drawn });
+                     }
+                 }
+                 crate::PanelImage::Pixels(pixels, width, height) => parts.push(Part::Pixels { index, pixels, width, height, area, smooth: smooth && index == 0 }),
+@@ -7522,17 +7566,17 @@ impl Gles {
+             // the shown screens' clears, those of pictures still being drawn
+             // wait for their draws
+             #[cfg(feature = "vulkan")]
+-            let mut reads = Vec::new();
++            let (mut reads, mut copied) = (Vec::new(), false);
+             for (_index, part) in parts.iter_mut().enumerate() {
+                 if let Part::Surface { texture, .. } = part {
+                     flush_clears(Some(*texture));
+                 }
+                 // read back for the panel's GL where that has no way into Vulkan's images
+                 #[cfg(feature = "vulkan")]
+-                if let (true, Part::Surface { texture, top, .. }) = (vulkan(), part) {
++                if let (true, Part::Surface { texture, version, top, .. }) = (vulkan(), part) {
+                     // SAFETY: on the GL thread
+-                    match unsafe { mirrored(&gl, *texture, !*top as usize) } {
+-                        Some(mirror) => *texture = mirror,
++                    match unsafe { mirrored(&gl, *texture, *version, !*top as usize) } {
++                        Some((mirror, anew)) => (*texture, copied) = (mirror, copied || anew),
+                         None => match unsafe { plane_later(&gl, *texture) } {
+                             Some((read, plane)) => reads.push((_index, read, Some(plane))),
+                             None => match vk(|vk| vk.read_later(*texture)) {
+@@ -7552,6 +7596,13 @@ impl Gles {
+                 LATE.with_borrow_mut(|late| late.push_back(Late { parts, reads, frames, presenting, waiter }));
+                 return;
+             }
++            // the next picture's drawing so far goes to the GPU with a copy, and with a picture shown again without one
++            #[cfg(feature = "vulkan")]
++            if vulkan() && !copied {
++                if let Err(error) = vk(|vk| vk.send()) {
++                    log::error!("Vulkan could not send its work, {error}");
++                }
++            }
+             show_counted(gl, parts, frames, &presenting, &waiter);
+         });
+     }
+@@ -9069,6 +9120,17 @@ mod tests {
+         assert_eq!(out, [9, 1, 0, 0xFF, 0xFF, 2, 0, 0, 0, 3, 0, 1, 0]);
+     }
+ 
++    #[cfg(feature = "vulkan")]
++    #[test]
++    fn turnip_draws_straight_to_memory_on_the_adreno_8xx() {
++        for name in ["Adreno (TM) 840 (OpenGL ES 3.2 V@0840.1)", "Adreno (TM) 830", "Adreno 825"] {
++            assert!(draws_past_tile_memory(name), "{name}");
++        }
++        for name in ["Adreno (TM) 740 (OpenGL ES 3.2 V@0762.8)", "Adreno (TM) 650", "Mali-G710 MC10", "Adreno (TM) 80", "llvmpipe (LLVM 8.0, 256 bits)", ""] {
++            assert!(!draws_past_tile_memory(name), "{name}");
++        }
++    }
++
+     #[test]
+     fn load_rows_decodes_as_pixel_by_pixel() {
+         for (width, height, tiled) in [(8, 8, true), (16, 24, true), (40, 16, true), (16, 24, false), (12, 10, false)] {
+diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
+index 97c0201..88d2980 100644
+--- a/engine/gpu/src/raster/gles/display.rs
++++ b/engine/gpu/src/raster/gles/display.rs
+@@ -952,10 +952,10 @@ impl Fit {
+ 
+ pub(super) enum Part {
+     Cursor { x: i32, y: i32 },
+-    /// a screen's buffer, the top one's version and the present's time when
+-    /// it is interpolated, and what the pictures were drawn with the bottom
+-    /// one is shown with, where that is watched for.
+-    Surface { texture: glow::Texture, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, full: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture>, drawn: Option<Box<[crate::marks::Drawn; 2]>> },
++    /// a screen's buffer and its version, the top one's again and the
++    /// present's time when it is interpolated, and what the pictures were
++    /// drawn with the bottom one is shown with, where that is watched for.
++    Surface { texture: glow::Texture, version: u64, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, full: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture>, drawn: Option<Box<[crate::marks::Drawn; 2]>> },
+     Pixels { index: usize, pixels: Vec<u8>, width: u32, height: u32, area: [i32; 4], smooth: bool },
+     Overlay(Arc<crate::Overlay>),
+ }
+@@ -1250,7 +1250,7 @@ pub(super) unsafe fn draw_parts(
+                         gl.disable(glow::SCISSOR_TEST);
+                         continue;
+                     }
+-                    Part::Surface { texture, screen, area, smooth, top, full, picture, mid, drawn } => {
++                    Part::Surface { texture, screen, area, smooth, top, full, picture, mid, drawn, .. } => {
+                         with = drawn;
+                         let whole = fit.area(area);
+                         if let (true, Some(marks)) = (top, &marks) {

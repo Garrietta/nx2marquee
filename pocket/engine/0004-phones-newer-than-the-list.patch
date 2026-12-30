@@ -38,7 +38,7 @@ index 0489e85..2a1321f 100644
  /// each, the path, D for a folder or F and what opens the file. answers the
  /// game's path and the kit's line for each, and "skip" and the path for an
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index d3fc02b..ab12860 100644
+index 581afa9..6e733e4 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -299,6 +299,9 @@ pub fn run(mut args: Vec<String>) {
@@ -71,7 +71,7 @@ index d3fc02b..ab12860 100644
      zakuro_gpu::smaller(0);
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
-@@ -977,7 +984,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -978,7 +985,7 @@ pub fn run(mut args: Vec<String>) {
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
@@ -80,7 +80,7 @@ index d3fc02b..ab12860 100644
                          zakuro_gpu::smaller(0);
                      }
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
-@@ -1268,7 +1275,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1269,7 +1276,7 @@ pub fn run(mut args: Vec<String>) {
          if skip {
              // two skips in two seconds waiting on the GPU: a quarter step smaller,
              // for longer each time going back up brings it straight back

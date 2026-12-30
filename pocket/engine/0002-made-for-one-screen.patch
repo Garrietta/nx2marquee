@@ -2,8 +2,8 @@ A game made for two screens played as if it were made for one: the top screen al
 do with it. For Pokemon X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon, and some hacks made of them.
 
 A battle's buttons are cut out of the bottom screen and laid over the battle, and so is the X menu over the game, on a dark panel with
-as many of its buttons as there are yet; its pages are there while they are up, by themselves, with the top screen or with what that
-says about what is picked, or as a card over the game; a question's answers are bars over it, and saving is one card from its first
+as many of its buttons as there are yet; its pages are there while they are up, by themselves, with the top screen, on a long display
+side by side over all of its width, or with what that says about what is picked, or as a card over the game; a question's answers are bars over it, and saving is one card from its first
 word to its last; and a map that is only there to look at isn't. What is on it is told by the textures it is
 drawn with, by which of its parts the game has loaded, and by its picture. What isn't known goes to the small screen of 0001, as in
 every other game.
@@ -1889,7 +1889,7 @@ index bd3f24f..90c78f3 100644
  
      #[test]
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 171c4f3..d3fc02b 100644
+index 171c4f3..581afa9 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -40,7 +40,9 @@ mod layout;
@@ -1961,7 +1961,7 @@ index 171c4f3..d3fc02b 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -778,8 +791,45 @@ pub fn run(mut args: Vec<String>) {
+@@ -778,8 +791,46 @@ pub fn run(mut args: Vec<String>) {
          // there, the finger touching nothing the first time. it is there
          // under the menu, which has its settings, and under a keyboard
          let goes = layout::comes_and_goes(&settings);
@@ -1982,6 +1982,7 @@ index 171c4f3..d3fc02b 100644
 +                mark: touch::mark(corner, (wide, tall)),
 +                thumbs: on_screen.is_some(),
 +                between: on_screen.as_ref().and_then(|_| controls.between()),
++                face: on_screen.as_ref().and_then(|_| controls.face()),
 +                larger: settings.screens.one_size,
 +                fine: zakuro_gpu::layout_scale(),
 +            };
@@ -2008,7 +2009,7 @@ index 171c4f3..d3fc02b 100644
              let small = layout::shown(&settings)[1];
              let on_it = screen_touch.is_some_and(|at| layout::within(small, at).is_some());
              let screen_touch = rest.finger(screen_touch, on_it);
-@@ -842,6 +892,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,6 +893,10 @@ pub fn run(mut args: Vec<String>) {
              }
              held = keys.clone();
              if let Some(open) = &typing {
@@ -2019,7 +2020,7 @@ index 171c4f3..d3fc02b 100644
                  if !typing_drawn {
                      let mut canvas = Canvas::new(&font, PANEL);
                      open.draw(&mut canvas);
-@@ -850,7 +904,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -850,7 +905,7 @@ pub fn run(mut args: Vec<String>) {
                      overlay = Some(Arc::new(drawn));
                      system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      typing_drawn = true;
@@ -2028,7 +2029,7 @@ index 171c4f3..d3fc02b 100644
                      // a desktop window's events, the keys typed among them,
                      // come as it goes up
                      system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
-@@ -918,7 +972,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -918,7 +973,8 @@ pub fn run(mut args: Vec<String>) {
                  }
                  Action::Changed => {
                      filters::apply(&settings.screens.filter);
@@ -2038,7 +2039,7 @@ index 171c4f3..d3fc02b 100644
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
                      if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
-@@ -963,6 +1018,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -963,6 +1019,9 @@ pub fn run(mut args: Vec<String>) {
                          menu.open = false;
                          hotkeys.closed();
                          (overlay, status, next, note) = (None, None, Instant::now(), Some(("State loaded", Instant::now())));
@@ -2048,7 +2049,7 @@ index 171c4f3..d3fc02b 100644
                          (counted_transfers, counted_top, counted_bottom, counted_shown) = (system.transfers(), system.top_pictures(), system.bottom_pictures(), system.shown());
                      }
                      Err(error) => {
-@@ -984,6 +1042,25 @@ pub fn run(mut args: Vec<String>) {
+@@ -984,6 +1043,25 @@ pub fn run(mut args: Vec<String>) {
                      });
                      menu_drawn = false;
                  }
@@ -2074,7 +2075,7 @@ index 171c4f3..d3fc02b 100644
                  Action::EditControls => {
                      settings::save(&settings_path, &settings);
                      (overlay, status) = (None, None);
-@@ -1072,7 +1149,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -1072,7 +1150,8 @@ pub fn run(mut args: Vec<String>) {
                      menu_drawn = false;
                  }
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
@@ -2084,7 +2085,7 @@ index 171c4f3..d3fc02b 100644
                      if !menu_drawn {
                          let mut canvas = Canvas::new(&font, PANEL);
                          menu::set_wireless(zakuro_core::services::uds::activity(&system), zakuro_core::services::uds::found(&system), zakuro_core::services::uds::room(&system), zakuro_core::services::uds::room_status(&system), &settings);
-@@ -1278,6 +1356,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1278,6 +1357,9 @@ pub fn run(mut args: Vec<String>) {
              cursor = (across * 320.0, down * 240.0);
              touching = true;
          }
@@ -2094,7 +2095,7 @@ index 171c4f3..d3fc02b 100644
          let input = if menu.open {
              InputState::default()
          } else if probe.is_some() && script.is_empty() {
-@@ -1291,6 +1372,13 @@ pub fn run(mut args: Vec<String>) {
+@@ -1291,6 +1373,13 @@ pub fn run(mut args: Vec<String>) {
          if goes {
              rest.plays(began, input.buttons, (input.circle_x, input.circle_y), input.touch.is_some() || cursor != was);
          }
@@ -2108,7 +2109,7 @@ index 171c4f3..d3fc02b 100644
          console += 1.0 / vblank_rate;
          system.set_input(input);
          input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
-@@ -1448,12 +1536,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -1448,12 +1537,16 @@ pub fn run(mut args: Vec<String>) {
                      let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
                      // the speed beside the fps when it isn't the game's own
                      let speed = (fast.is_some() || !(97..=103).contains(&last_speed)).then_some(last_speed);
@@ -2129,7 +2130,7 @@ index 171c4f3..d3fc02b 100644
                          });
                          status = now;
                      }
-@@ -1465,9 +1557,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1465,9 +1558,9 @@ pub fn run(mut args: Vec<String>) {
                  let cursor_shown = match settings.cursor {
                      Cursor::Shown => true,
                      Cursor::Hidden => false,
@@ -2141,7 +2142,7 @@ index 171c4f3..d3fc02b 100644
                  let timing = interpolating.then(|| zakuro_gpu::Timing { at: frame_number as f64 + at, step: if per_frame > 1.0 { 1.0 / per_frame } else if filling { 1.0 } else { every as f64 } });
                  let shown_over = if menu.open && menu_shown.is_some() { &menu_shown } else { &overlay };
                  system.present_panel(areas, pointer, overlays(shown_over, &controls_overlay), settings.smooth, timing, skipped_one);
-@@ -1763,6 +1855,13 @@ pub static PICK_DRIVER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock:
+@@ -1763,6 +1856,13 @@ pub static PICK_DRIVER: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock:
  pub static WIRELESS: std::sync::OnceLock<fn(bool)> = std::sync::OnceLock::new();
  pub use menu::{driver_picked, Picked};
  
@@ -5304,10 +5305,10 @@ index 0000000..5b88899
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..874ec60
+index 0000000..a4d560b
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1931 @@
+@@ -0,0 +1,1969 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -5347,6 +5348,7 @@ index 0000000..874ec60
 +use see::{Shot, Small};
 +use shapes::{Label, Shapes};
 +use six::Six;
++use crate::touch::Cover;
 +use zakuro_core::services::hid::PadState;
 +use zakuro_gpu::{marks::Drawn, Look, Piece, Seen, Sheet};
 +
@@ -5512,6 +5514,9 @@ index 0000000..874ec60
 +    shop: bool,
 +    keys: bool,
 +    mail: bool,
++    /// the later games' title and what is picked there to go on with, with
++    /// nothing to do on the bottom screen.
++    title: bool,
 +    /// of PAGES, the last one loaded that isn't the keyboard: whether that is
 +    /// there, the later games' textures say.
 +    page: Option<usize>,
@@ -5532,6 +5537,7 @@ index 0000000..874ec60
 +            parts.shop |= name == "Shop";
 +            parts.keys |= name == "StrInput";
 +            parts.mail |= name == "HologramMail";
++            parts.title |= !six && name.starts_with("Title");
 +            let any = (six && !["Battle", "Field"].contains(&name) && !QUIET.contains(&name)).then_some(PAGES.len() - 1);
 +            let known = |name: &str| PAGES.iter().position(|(other, _)| *other == name);
 +            if let Some(page) = known(whole).or_else(|| known(name)).or(any).filter(|&page| page != KEYS) {
@@ -5801,6 +5807,8 @@ index 0000000..874ec60
 +    /// none of them are, sideways.
 +    pub thumbs: bool,
 +    pub between: Option<[f32; 2]>,
++    /// the part of it the face buttons are in, sideways.
++    pub face: Option<[f32; 4]>,
 +    /// how big the buttons are, in percent.
 +    pub larger: u32,
 +    /// how many of the display's pixels one of the layout's is.
@@ -5829,7 +5837,7 @@ index 0000000..874ec60
 +
 +    /// whether both screens are there for a page that needs that much.
 +    fn has_both(&self, needs: Needs) -> bool {
-+        let ([wide, tall], page) = (self.size, self.both().0);
++        let ([wide, tall], page) = (self.size, self.strip().0);
 +        match needs {
 +            Needs::Bottom => false,
 +            Needs::Both | Needs::Over | Needs::Small => true,
@@ -5891,7 +5899,7 @@ index 0000000..874ec60
 +            }
 +            _ => return None,
 +        };
-+        (parts.0[2] >= 1.1 * self.both().0[2]).then_some(parts)
++        (parts.0[2] >= 1.1 * self.strip().0[2]).then_some(parts)
 +    }
 +
 +    /// where a page goes over the game: at its right and up to its foot, or
@@ -5912,9 +5920,35 @@ index 0000000..874ec60
 +        Some([right - w, if small { top } else { self.tall - margin - 0.75 * w }, w, 0.75 * w])
 +    }
 +
-+    /// where a page goes with the top screen, and where that does: over it and
-+    /// as wide, or beside it and a bit smaller, wherever the page is bigger.
++    /// where a page goes with the top screen, and where that does: side by side
++    /// on a display that is long, but where the page is much smaller for it.
 +    fn both(&self) -> ([f32; 4], [f32; 4]) {
++        let strip = self.strip();
++        self.beside().filter(|(page, _)| page[2] >= 0.85 * strip.0[2]).unwrap_or(strip)
++    }
++
++    /// the two side by side over all of the display's width, the pads over the
++    /// top screen's picture as over the game. the face buttons are under the
++    /// page but for the upper one, which may be over its corner: none where
++    /// they are too high up for that.
++    fn beside(&self) -> Option<([f32; 4], [f32; 4])> {
++        let [wide, tall] = self.size;
++        let margin = wide.min(tall) * 0.012;
++        let gap = margin * 1.2;
++        let fits = |low: f32| ((wide - 2.0 * margin - gap) / 632.0).min((low - 2.0 * margin) / 240.0);
++        let low = self.face.map_or(self.tall, |[_, top, _, high]| (top + 0.3 * high).min(self.tall));
++        let times = fits(low);
++        if wide < tall * LONG || times < 0.8 * fits(self.tall) {
++            return None;
++        }
++        let left = (wide - gap - 632.0 * times) / 2.0;
++        let at = |x: f32, across: f32, down: f32| [x, (low - down * times) / 2.0, across * times, down * times];
++        Some((at(left + 312.0 * times + gap, 320.0, 240.0), at(left, 312.0, 187.2)))
++    }
++
++    /// both in what the touch controls leave between them: one over the other
++    /// and as wide, or side by side, wherever the page is bigger.
++    fn strip(&self) -> ([f32; 4], [f32; 4]) {
 +        let ([x, y, w, h], gap) = self.free(true);
 +        let wide = w.min((h - gap) / 1.35);
 +        let beside = ((w - gap) / 632.0).min(h / 240.0);
@@ -6235,9 +6269,9 @@ index 0000000..874ec60
 +    /// over the touch controls.
 +    whole: Option<[f32; 4]>,
 +    over: bool,
-+    covers: Vec<[f32; 4]>,
++    covers: Vec<Cover>,
 +    /// the last there was over those, and when.
-+    covered: (Vec<[f32; 4]>, Instant),
++    covered: (Vec<Cover>, Instant),
 +    mark: [f32; 4],
 +    finger: Option<Finger>,
 +    /// a touch that was too short to be seen, and until when it lasts.
@@ -6772,7 +6806,7 @@ index 0000000..874ec60
 +            // one the player doesn't want to see
 +            Some(page) if self.hushed(page.which) => View::Game,
 +            Some(page) => View::Page(page.which),
-+            None if since(self.strange, now) >= if known { STRANGER } else { GLITCH } => View::Corner,
++            None if !parts.title && since(self.strange, now) >= if known { STRANGER } else { GLITCH } => View::Corner,
 +            None => View::Game,
 +        }
 +    }
@@ -6991,7 +7025,7 @@ index 0000000..874ec60
 +        let Pen { mut pieces, hits, signs, .. } = pen;
 +        self.far = space.unit * if self.followed { 18.0 } else { 56.0 };
 +        pieces.iter_mut().for_each(|piece| piece.layout[2] = (1.0 - there) * self.far);
-+        self.covers.extend(hits.iter().map(Hit::reach).chain(signs));
++        self.covers.extend(hits.iter().map(Hit::reach).chain(signs).map(Cover::all));
 +        self.hits = hits;
 +        pieces
 +    }
@@ -7017,6 +7051,7 @@ index 0000000..874ec60
 +            _ => None,
 +        };
 +        self.over = over.is_some() || view == View::Asks;
++        let mut pads = true;
 +        let area = match view {
 +            _ if let Some(area) = over => {
 +                pieces.extend(draw::card(false, area, unit));
@@ -7053,12 +7088,16 @@ index 0000000..874ec60
 +                pieces.push(draw::backdrop(room.size, area, both || little));
 +                for [from, to] in beside {
 +                    // all of it goes there from where it was
-+                    if from == [0.0, 0.0, 400.0, 240.0] {
++                    let all = from == [0.0, 0.0, 400.0, 240.0];
++                    if all {
 +                        card = Some(to);
 +                    } else {
 +                        pieces.extend(draw::part(true, from, to, unit));
 +                    }
-+                    self.covers.push(to);
++                    // the pads stay over both side by side as they are over the
++                    // game
++                    pads = !(all && to[0] + to[2] <= area[0]);
++                    self.covers.push(Cover { area: to, pads });
 +                }
 +                // by itself it goes over into what is beside it, and as a card
 +                // where the touch controls are
@@ -7081,7 +7120,7 @@ index 0000000..874ec60
 +            let side = if self.over && view != View::Asks && room.size[0] > room.size[1] { 2 } else { 3 };
 +            piece.layout[side] = (1.0 - there) * 0.025 * room.size[1];
 +        }
-+        self.covers.push(area);
++        self.covers.push(Cover { area, pads });
 +        self.whole = Some(area);
 +        (pieces, card)
 +    }
@@ -7149,9 +7188,9 @@ index 0000000..874ec60
 +
 +    /// and whether there is a mark for it, in a battle only where there was
 +    /// nothing to pick for longer than a turn takes: something may not be
-+    /// known then.
++    /// known then. none over the title.
 +    pub fn marked(&self, now: Instant) -> bool {
-+        self.turns_over() && (self.whole.is_some() || self.waits.is_none() || since(self.waits, now) >= LONG_TURN)
++        self.turns_over() && (self.whole.is_some() || !self.parts.title && (self.waits.is_none() || since(self.waits, now) >= LONG_TURN))
 +    }
 +
 +    /// a touch in the corner: a page the other way, by itself or with the top
@@ -7230,7 +7269,7 @@ index 0000000..874ec60
 +    /// what is over the touch controls, which have to make room, and was a
 +    /// moment ago: they don't come back for as long as there is nothing between
 +    /// two menus.
-+    pub fn covers(&self) -> &[[f32; 4]] {
++    pub fn covers(&self) -> &[Cover] {
 +        &self.covered.0
 +    }
 +
@@ -9222,10 +9261,10 @@ index 0000000..5510626
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..3e7a51f
+index 0000000..db555f0
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,1993 @@
+@@ -0,0 +1,2039 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -10846,6 +10885,46 @@ index 0000000..3e7a51f
 +    assert!(wide[59] == there[2] && wide.iter().all(|&wide| wide == all[2] || wide == there[2]), "{wide:?}");
 +}
 +
++/// the two screens of a page are side by side over all of a display that is
++/// long, with the face buttons under the page, where the player has them low
++/// enough, and the pads over the top screen's picture.
++#[test]
++fn two_screens_are_side_by_side_on_a_long_display() {
++    // as they are on a phone folded
++    let mine = Room { between: Some([402.0, 1531.0]), face: Some([1531.0, 633.0, 365.0, 370.0]), ..room([1972.0, 1248.0], true) };
++    let mut played = Played::new(ULTRA);
++    played.room = mine;
++    played.sees(&Drawn::strange(), &["|static|", "Zukan"], 60);
++    let (page, top) = mine.both();
++    assert_eq!((played.one.view, played.one.whole), (View::Page(POKEDEX), Some(page)));
++    assert!(top[0] + top[2] < page[0] && top[0] < 50.0 && page[0] + page[2] > 1922.0 && page[1] < 20.0 && page[1] + page[3] < 746.0, "{page:?} {top:?}");
++    assert!((top[1] + top[3] / 2.0 - page[1] - page[3] / 2.0).abs() < 1.0 && (page[2] / page[3] - 4.0 / 3.0).abs() < 0.01 && (top[2] / top[3] - 5.0 / 3.0).abs() < 0.01);
++    assert_eq!(played.one.covers, [Cover { area: top, pads: false }, Cover { area: page, pads: false }]);
++    // the same without the touch controls, only bigger and in its middle
++    let (alone, _) = room([1972.0, 1248.0], false).both();
++    assert!(alone[2] > page[2] && (alone[1] + alone[3] / 2.0 - 624.0).abs() < 1.0, "{alone:?}");
++    // one over the other between them where the face buttons are higher up, and
++    // on a display that isn't long
++    for room in [room([1972.0, 1248.0], true), room([2448.0, 1848.0], true), Room { face: Some([1531.0, 300.0, 365.0, 370.0]), ..mine }] {
++        let (page, top) = room.both();
++        let [left, right] = room.between.unwrap();
++        assert!(top[1] + top[3] < page[1] && page[0] >= left && page[0] + page[2] <= right, "{page:?} {top:?}");
++    }
++}
++
++/// the small screen isn't over the title, but there for a touch in its corner.
++#[test]
++fn the_title_has_nothing_over_it() {
++    let mut played = Played::new(ULTRA);
++    played.sees(&Drawn::strange(), &["|static|", "TitleMenu"], 60);
++    assert_eq!((played.one.view, played.one.shown, played.one.sheet.is_some(), played.one.marked(played.now)), (View::Game, Shown::Nothing, false, false));
++    played.turns().sees(&Drawn::strange(), &["|static|", "TitleMenu"], 10);
++    assert_eq!((played.one.view, played.one.marked(played.now)), (View::Called, true));
++    // what comes after it and isn't known is there in the corner
++    played.turns().turns().sees(&Drawn::strange(), &["|static|"], 60);
++    assert_eq!(played.one.view, View::Corner);
++}
++
 +/// a name is asked for over the keyboard, both between the touch controls.
 +#[test]
 +fn a_name_is_asked_for_over_the_keyboard() {
@@ -11103,7 +11182,10 @@ index 0000000..3e7a51f
 +    let Some(folder) = std::env::var_os("ONE_PICTURES").map(std::path::PathBuf::from) else { return };
 +    let whole = |name: &str, size: [i32; 2]| -> Vec<[u8; 4]> { std::fs::read(folder.join(format!("{name}.{}x{}.rgba", size[0], size[1]))).unwrap().as_chunks::<4>().0.to_vec() };
 +    let wanted: Vec<String> = std::env::var("ONE_ONLY").map(|names| names.split(',').map(str::to_owned).collect()).unwrap_or_default();
-+    let displays: Vec<([f32; 2], bool)> = std::env::var("ONE_DISPLAYS").unwrap_or("1502x950".into()).split(',').map(|size| {
++    // with a t after it the touch controls are there, and with an l as well
++    // the face buttons lower, as some have them
++    let lower = std::env::var("ONE_DISPLAYS").is_ok_and(|displays| displays.ends_with("tl"));
++    let displays: Vec<([f32; 2], bool)> = std::env::var("ONE_DISPLAYS").unwrap_or("1502x950".into()).trim_end_matches('l').split(',').map(|size| {
 +        let (size, thumbs) = size.strip_suffix('t').map_or((size, false), |size| (size, true));
 +        let (w, h) = size.split_once('x').unwrap();
 +        ([w.parse().unwrap(), h.parse().unwrap()], thumbs)
@@ -11153,7 +11235,10 @@ index 0000000..3e7a51f
 +                    drawn[1].with[super::marks::named(mark) as usize] = times.parse().unwrap();
 +                }
 +            }
-+            let (now, room) = (Instant::now(), room(size, thumbs));
++            let (now, mut room) = (Instant::now(), room(size, thumbs));
++            if let Some(face) = room.face.as_mut().filter(|_| lower) {
++                face[1] = 633.0 / 1248.0 * size[1];
++            }
 +            // the world alone, before the X menu is over it
 +            for step in 0..20 {
 +                let at = now + Duration::from_millis(33 * step);
@@ -11217,7 +11302,7 @@ index 0000000..3e7a51f
 +    let top = [((wide - w) / 2.0) as i32, if upright && thumbs { 0 } else { ((down - h) / 2.0) as i32 }, w as i32, h as i32];
 +    let u = wide.min(tall) * 0.075;
 +    let corner = [(wide - 0.35 * h * 4.0 / 3.0) as i32, 0, (0.35 * h * 4.0 / 3.0) as i32, (0.35 * h) as i32];
-+    Room { size: [wide, tall], tall: down, top, corner, mark: [wide - 1.6 * u, 0.4 * u, 1.2 * u, 0.9 * u], thumbs, between: (thumbs && !upright).then_some([4.1 * u, wide - 4.48 * u]), larger: 100, fine: 1.0 }
++    Room { size: [wide, tall], tall: down, top, corner, mark: [wide - 1.6 * u, 0.4 * u, 1.2 * u, 0.9 * u], thumbs, between: (thumbs && !upright).then_some([4.1 * u, wide - 4.48 * u]), face: (thumbs && !upright).then_some([wide - 4.48 * u, 0.48 * tall - 1.98 * u, 3.96 * u, 3.96 * u]), larger: 100, fine: 1.0 }
 +}
 diff --git a/frontend/src/pictures.rs b/frontend/src/pictures.rs
 new file mode 100644
@@ -11311,21 +11396,56 @@ index 512832b..ee01d54 100644
  }
  
 diff --git a/frontend/src/touch.rs b/frontend/src/touch.rs
-index 2755288..ff261f4 100644
+index 2755288..00db625 100644
 --- a/frontend/src/touch.rs
 +++ b/frontend/src/touch.rs
-@@ -171,6 +171,10 @@ pub struct Controls {
+@@ -29,6 +29,34 @@ enum Kind {
+     Tilt,
+ }
+ 
++impl Kind {
++    /// whether it is one of the pads or the face buttons, which most is played
++    /// with.
++    fn pad(self) -> bool {
++        match self {
++            Kind::Stick | Kind::Dpad => true,
++            Kind::Round(key, _) => [A, B, X, Y].contains(&key),
++            _ => false,
++        }
++    }
++}
++
++/// a part of the layout something of the game's is over, left, top, width and
++/// height, and whether the pads and the face buttons are gone under it as the
++/// others are.
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub struct Cover {
++    pub area: [f32; 4],
++    pub pads: bool,
++}
++
++impl Cover {
++    /// one nothing stays over.
++    pub fn all(area: [f32; 4]) -> Cover {
++        Cover { area, pads: true }
++    }
++}
++
+ /// a part of a control: how far from its middle, and its radius, in units,
+ /// see [unit]. a flat one's goes by its name.
+ type Part = (Kind, f32, f32, f32);
+@@ -171,6 +199,10 @@ pub struct Controls {
      solid: u32,
      /// the area of the small screen that isn't there, none otherwise.
      small: Option<[i32; 4]>,
 +    /// what the game has over them, and the placed controls that are gone for
 +    /// that.
-+    covered: Vec<[f32; 4]>,
++    covered: Vec<Cover>,
 +    gone: HashSet<usize>,
      grips: HashMap<i32, Grip>,
      custom: Custom,
      editing: Option<Editing>,
-@@ -180,6 +184,16 @@ fn path() -> std::path::PathBuf {
+@@ -180,6 +212,16 @@ fn path() -> std::path::PathBuf {
      crate::settings::config_dir().join("touch.toml")
  }
  
@@ -11342,7 +11462,7 @@ index 2755288..ff261f4 100644
  /// the control nearest a point, within its reach, of those which takes.
  fn nearest(placed: &[Control], (x, y): (f32, f32), which: impl Fn(&Control) -> bool) -> Option<usize> {
      let reach = |control: &Control| control.radius * if matches!(control.kind, Kind::Stick | Kind::CStick | Kind::Tilt) { 1.6 } else { 1.3 };
-@@ -303,6 +317,44 @@ impl Controls {
+@@ -303,6 +345,51 @@ impl Controls {
                  })
              })
              .collect();
@@ -11351,7 +11471,7 @@ index 2755288..ff261f4 100644
 +
 +    /// the controls something of the game's is over aren't there as long as it
 +    /// is, but the menu's: it is pressed itself.
-+    pub fn give_way(&mut self, covered: &[[f32; 4]]) {
++    pub fn give_way(&mut self, covered: &[Cover]) {
 +        if self.covered != covered {
 +            self.covered = covered.to_vec();
 +            self.make_room();
@@ -11361,7 +11481,8 @@ index 2755288..ff261f4 100644
 +    fn make_room(&mut self) {
 +        let under = |control: &&Control| {
 +            let ([x, y], r, tall) = (control.at, control.radius * 0.9, control.tall * 0.9);
-+            control.kind != Kind::Flat(FN, "Menu") && self.covered.iter().any(|[left, top, w, h]| x + r > *left && x - r < left + w && y + tall > *top && y - tall < top + h)
++            let over = |&Cover { area: [left, top, w, h], pads }: &Cover| (pads || !control.kind.pad()) && x + r > left && x - r < left + w && y + tall > top && y - tall < top + h;
++            control.kind != Kind::Flat(FN, "Menu") && self.covered.iter().any(over)
 +        };
 +        let gone = self.placed.iter().filter(under).map(|control| control.of).collect();
 +        if self.gone != gone {
@@ -11377,17 +11498,23 @@ index 2755288..ff261f4 100644
 +        if size.1 > size.0 || self.placed.is_empty() {
 +            return None;
 +        }
-+        let counts = |control: &&Control| match control.kind {
-+            Kind::Stick | Kind::Dpad => true,
-+            Kind::Round(key, _) => [A, B, X, Y].contains(&key),
-+            _ => false,
-+        };
-+        let ends = |left: bool| self.placed.iter().filter(counts).filter(move |control| (control.at[0] < middle) == left);
++        let ends = |left: bool| self.placed.iter().filter(|control| control.kind.pad()).filter(move |control| (control.at[0] < middle) == left);
 +        Some([ends(true).map(|control| control.at[0] + control.radius).fold(0.0, f32::max), ends(false).map(|control| control.at[0] - control.radius).fold(size.0 as f32, f32::min)])
++    }
++
++    /// the part of a layout held sideways the face buttons are in, left, top,
++    /// width and height. none before they are placed.
++    pub fn face(&self) -> Option<[f32; 4]> {
++        self.around.filter(|(size, _)| size.0 >= size.1)?;
++        let round = |control: &&Control| matches!(control.kind, Kind::Round(key, _) if [A, B, X, Y].contains(&key));
++        let [left, top, right, low] = self.placed.iter().filter(round).fold([f32::MAX, f32::MAX, 0.0, 0.0], |[left, top, right, low], Control { at: [x, y], radius, .. }| {
++            [left.min(x - radius), top.min(y - radius), right.max(x + radius), low.max(y + radius)]
++        });
++        (left < right).then_some([left, top, right - left, low - top])
      }
  
      /// what fingers at these places in the layout hold, by their ids: each
-@@ -311,9 +363,10 @@ impl Controls {
+@@ -311,9 +398,10 @@ impl Controls {
          self.place(font, size, screens);
          self.grips.retain(|id, _| fingers.iter().any(|finger| finger.0 == *id));
          let mut held = Held { keys: HashSet::new(), stick: None, c_stick: None, tilt: None, free: Vec::new() };
@@ -11400,7 +11527,7 @@ index 2755288..ff261f4 100644
                  Some(index) if !button(&self.placed[index]) => Grip::Control(index),
                  Some(_) => Grip::Buttons,
                  None => Grip::Free,
-@@ -404,18 +457,14 @@ impl Controls {
+@@ -404,18 +492,14 @@ impl Controls {
          let shade = |on| shade(on, self.solid);
          let label = |canvas: &mut Canvas, face, name: &str, at| label(canvas, face, name, at, if self.solid >= DARK_LABELS { [24; 3] } else { [255; 3] });
          if let Some(area) = self.small {
@@ -11422,7 +11549,7 @@ index 2755288..ff261f4 100644
              let ([x, y], r) = (control.at, control.radius);
              let on = lit(control);
              match control.kind {
-@@ -727,6 +776,41 @@ mod tests {
+@@ -727,6 +811,52 @@ mod tests {
          }
      }
  
@@ -11443,7 +11570,7 @@ index 2755288..ff261f4 100644
 +        };
 +        let area = |[x, y]: [f32; 2]| [x - 9.0, y - 9.0, 18.0, 18.0];
 +        assert_eq!(on(&mut controls, a), (HashSet::from([A]), 0));
-+        controls.give_way(&[area(a), area(menu)]);
++        controls.give_way(&[area(a), area(menu)].map(Cover::all));
 +        // the four of them go together
 +        assert_eq!(on(&mut controls, a), (HashSet::new(), 1));
 +        assert_eq!(on(&mut controls, b), (HashSet::new(), 1));
@@ -11452,13 +11579,24 @@ index 2755288..ff261f4 100644
 +        controls.give_way(&[]);
 +        assert_eq!(on(&mut controls, b), (HashSet::from([B]), 0));
 +
++        // over the top screen's picture beside a page the pads stay
++        let shoulder = at(&controls, Kind::Round(L1, "L"));
++        controls.give_way(&[a, pad, shoulder].map(|at| Cover { area: area(at), pads: false }));
++        assert_eq!((on(&mut controls, a), on(&mut controls, [pad[0] - 40.0, pad[1]])), ((HashSet::from([A]), 0), (HashSet::from([LEFT]), 0)));
++        assert_eq!(on(&mut controls, shoulder), (HashSet::new(), 1));
++        controls.give_way(&[]);
++
++        // the face buttons all four, with their edges
++        let [x, y, w, h] = controls.face().unwrap();
++        assert!(x < b[0] && x + w > a[0] && y < a[1] && y + h > b[1] && (w - h).abs() < 1.0 && w < 400.0, "{x} {y} {w} {h}");
++
 +        // what a page has between them
 +        let [left, right] = controls.between().unwrap();
 +        assert!(pad[0] < left && left < 500.0 && right > 1000.0 && right < b[0], "{left} {right}");
 +        let mut upright = Controls::default();
 +        assert_eq!(upright.between(), None);
 +        upright.hold(&font, UPRIGHT.0, UPRIGHT.1, &[]);
-+        assert_eq!(upright.between(), None);
++        assert_eq!((upright.between(), upright.face()), (None, None));
 +    }
 +
      #[test]

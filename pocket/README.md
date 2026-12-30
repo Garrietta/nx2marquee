@@ -47,6 +47,9 @@ In the engine's source, by `engine/`:
 - `0004-phones-newer-than-the-list`: a phone whose processor the engine doesn't name was taken for a slow one, and so started at the
   3DS's own resolution with those speed hacks. The ones since are listed, and what comes after them is as good as they are; the newest
   start at three times the resolution, and a heavy scene no longer takes it below two. Settings from before are raised once.
+- `0005-no-picture-without-what-was-drawn`: on an Adreno 8xx the Vulkan driver is told to draw straight to memory (`TU_DEBUG=sysmem`).
+  Left to choose, it lost what a picture had in it before its last strokes now and then: stripes, and the other screen's picture. And
+  a picture that is presented again isn't copied to the display's side again.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 
@@ -96,13 +99,13 @@ the first start after an update from before it sets that once.
 | The moves, Mega Evolution, Z-Power, Z-moves, targets, a move's details | The game's own buttons cut out along their edges, at the same place |
 | Yes and no, or other answers, in a battle or as whether someone new gets a name | Bars over the message box, only as wide as what is written on them |
 | The X menu | Its buttons at the right over the game on a dark panel, as many as there are yet, with L and R once it has another page |
-| A page: the bag, a summary, the Pokédex, the map, the passport and whatever else fills it | The page with the top screen beside it or over it. One that is fine without (the party) by itself, as big as it goes, unless the display is big enough for both |
+| A page: the bag, a summary, the Pokédex, the map, the passport and whatever else fills it | The page with the top screen: side by side over the whole width of a display that is long, as a folded phone's, where the touch controls are seen through over them; one over the other between the touch controls on one that isn't. One that is fine without (the party) by itself, as big as it goes, unless the display is big enough for both |
 | The PC's boxes, the options | The page, and of the top screen what it says about what is picked, at the side or at the foot, where that leaves the page bigger |
 | The party, the bag and the move to forget in a battle, the keyboard, the Ride Pager, Quick Link | A card at the right over the game, which is seen beside it |
 | What Rotom has to say, the Roto Loto, Festival Plaza's menu | A small card under the corner's mark, while the game goes on beside it. A touch on the mark makes it larger, and another sends it away until it is wanted again |
 | Saving: the notebook, whether to, and that it is done | One card over the game, which is darker behind it, from the first to the last |
 | A question that looks like none of these | A card over the game, the same way |
-| The Rotom Pokédex and its map while walking about, a battle while a turn goes on | Nothing |
+| The Rotom Pokédex and its map while walking about, a battle while a turn goes on, the title and what is picked there | Nothing |
 | What isn't known | The small screen of "One screen" below |
 
 X, Y, Omega Ruby and Alpha Sapphire have the same (`one/six.rs`): FIGHT, BAG, RUN and POKéMON, the moves with Mega Evolution, the
