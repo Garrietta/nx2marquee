@@ -16,7 +16,7 @@
 	url = https://github.com/libsndfile/libsamplerate
 [submodule "android/libretrodroid/src/main/cpp/soundtouch"]
 	path = android/libretrodroid/src/main/cpp/soundtouch
-	url = https://codeberg.org/soundtouch/soundtouch
+	url = https://github.com/RPCS3/soundtouch
 [submodule "android/libretrodroid/src/main/cpp/glslang"]
 	path = android/libretrodroid/src/main/cpp/glslang
 	url = https://github.com/KhronosGroup/glslang
