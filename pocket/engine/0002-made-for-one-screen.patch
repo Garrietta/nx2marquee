@@ -16,6 +16,10 @@ page tells which one comes, and nothing half drawn, dark or on its way out is sh
 The four older games put a bar at the foot of the top screen while their X menu is there. The top screen's picture is kept each time
 it is another one without that, and its foot drawn over the bar, as dark as the game has made the rest.
 
+What Omega Ruby and Alpha Sapphire have behind a battle's bag and party, where nothing says where its buttons are, is cut out by what is
+behind it: the battle's commands, blurred. What that looks like is known from the commands and from what the bag and the party leave
+free of it, and what isn't that on a page is what the page has to say.
+
 Under [screens] in the settings, and in such a game's menu: one_screen, on by default, where the layout is Overlay and small_shows is
 not "Always"; and one_size, how big the buttons are, in percent. The menu also saves a picture of both screens, with what was told by
 them and every texture they have, for a screen that isn't right.
@@ -30,8 +34,9 @@ the time are at the top in the middle while the touch controls are up, whose but
                 is awaited on it, which is in a battle and after a button, so that a menu is there with the picture the game has it on
                 first.
   frontend      one/: what is on the bottom screen (marks.rs, alola.rs, see.rs), what it is cut out by (shapes.rs, outline.rs), what
-                goes where (battle.rs, menu.rs, draw.rs), all of that for the four games before (six.rs), and what is there when
-                (mod.rs), with tests on pictures drawn by hand; pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
+                goes where (battle.rs, menu.rs, draw.rs), all of that for the four games before (six.rs) and for a page of theirs
+                that isn't known better (loose.rs), and what is there when (mod.rs), with tests on pictures drawn by hand;
+                pictures.rs; layout.rs, touch.rs, menu.rs, settings.rs, lib.rs.
 
 The battle's buttons are FullDex's: how they look, where they go, how each is cut out and the pieces' shader, from its add-on for Ultra
 Sun and Ultra Moon (tools/pc/usum-addon in github.com/mamesj/fulldex; by CharizardMT and FullDex's contributors, GPL-3.0-or-later). The
@@ -44,7 +49,7 @@ GPL-3.0), and so are the colors and the places of the answers, of the save card 
 docs/LAYOUTS.md and Sources/Actions.cpp).
 
 Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 before it, and under the GPL-3.0. By nx2marquee,
-2026-12-27.
+2026-12-30.
 
 diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
 index b46168c..6eb35a1 100644
@@ -601,7 +606,7 @@ index e1a7732..97c0201 100644
  thread_local! {
 diff --git a/engine/gpu/src/raster/gles/pieces.rs b/engine/gpu/src/raster/gles/pieces.rs
 new file mode 100644
-index 0000000..6c07a18
+index 0000000..c28baba
 --- /dev/null
 +++ b/engine/gpu/src/raster/gles/pieces.rs
 @@ -0,0 +1,1044 @@
@@ -628,7 +633,7 @@ index 0000000..6c07a18
 +pub const SEEN: [usize; 2] = [320, 240];
 +
 +/// how wide and high the shapes' texture is, a byte each.
-+pub const SHAPES: [usize; 2] = [512, 1024];
++pub const SHAPES: [usize; 2] = [512, 1152];
 +
 +/// the bottom screen's picture as it was: which one, its pixels, red, green
 +/// and blue, its top row first, and what it and the top screen's were drawn
@@ -3505,10 +3510,10 @@ index 0000000..a760db6
 +}
 diff --git a/frontend/src/one/draw.rs b/frontend/src/one/draw.rs
 new file mode 100644
-index 0000000..ae102b7
+index 0000000..64c84e4
 --- /dev/null
 +++ b/frontend/src/one/draw.rs
-@@ -0,0 +1,516 @@
+@@ -0,0 +1,521 @@
 +//! what is laid over the top screen: panels in a thin frame filled with a
 +//! button's own picture, pieces cut out of the bottom screen, and where a
 +//! finger on each goes.
@@ -3884,6 +3889,11 @@ index 0000000..ae102b7
 +        self.hits.push(Hit { at, source: [at[0], at[1], at[0] + at[2], at[1] + at[3]], outline, by: by + more, to: Some(to) });
 +    }
 +
++    /// a part of the bottom screen that is touched wherever it is.
++    pub fn touches(&mut self, at: [f32; 4], source: [f32; 4]) {
++        self.hits.push(Hit { at, source, outline: Outline::area(source), by: 0.0, to: None });
++    }
++
 +    /// the button to go back: a clean square with its letter at a corner.
 +    pub fn back(&mut self, x: f32, y: f32, size: f32, kept: bool, unit: f32) {
 +        const TO: [f32; 2] = [13.5, 224.5];
@@ -4024,6 +4034,674 @@ index 0000000..ae102b7
 +    let mut piece = Piece::new(Fill::Art, area).of([0.0, 0.0, WIDE as f32, TALL as f32]);
 +    piece.misc[2] = fades;
 +    piece
++}
+diff --git a/frontend/src/one/loose.rs b/frontend/src/one/loose.rs
+new file mode 100644
+index 0000000..62d9672
+--- /dev/null
++++ b/frontend/src/one/loose.rs
+@@ -0,0 +1,662 @@
++//! a page that isn't known better, cut out by what is behind it. in a battle
++//! of Omega Ruby and Alpha Sapphire all that comes after its commands, the
++//! things in a pocket of the bag or a Pokémon that was picked, is over those,
++//! blurred: the bag and the party, whose plates are known, leave some of that
++//! free to know it by, and the commands themselves say what the rest of it is
++//! like. what looks so on another page is what is behind that one, and the rest
++//! is what it has to say.
++//!
++//! all of a picture is gone over a few times for that, as few as may be: it is
++//! done between two pictures of the game.
++
++use std::ops::Range;
++
++use super::see::{Shot, TALL, WIDE};
++
++const ACROSS: usize = WIDE as usize;
++const DOWN: usize = TALL as usize;
++const ALL: usize = ACROSS * DOWN;
++
++/// how much another color the next pixel has at most where it is blurred, and
++/// how much another one it is than what is known to be behind there, or only
++/// guessed.
++const SOFT: u8 = 16;
++const NEAR: u8 = 18;
++const NEARLY: u8 = 30;
++/// how large an area is to be told by its colors, how much of it has to be
++/// where that is known, and how much for what shows through it.
++const TOLD: usize = 40;
++const KNOWN: u32 = 30;
++const THROUGH: u32 = 100;
++/// how much of that shows through a place with nothing on it at least, which on
++/// a plate is none of it and on those half, by how much what is behind it has
++/// to differ to say so, and how near two of them look.
++const SHOWS: f32 = 0.2;
++const DIFFERS: f32 = 20.0;
++const ALIKE: u8 = 14;
++/// how much of the screen has to be what is behind it for all of this to hold,
++/// and how much lighter some of that is than the rest: the dark at the edges
++/// of one page is like that of any.
++const BEHIND: usize = ALL / 10;
++const VARIES: u8 = 70;
++/// how far the frame of a place with nothing on it goes around that.
++const FRAME: f32 = 8.5;
++/// how large what has a plate is at least, and how far its middle is from its
++/// edge, how thin what sticks out of one, and how large a place in it that
++/// looks like what is behind it at most. how much there is along an edge of the
++/// screen between that and a plate that nearly reaches it, and how white a
++/// plate's frame is: what is on that is next to it, and what isn't next to the
++/// dark line around it.
++const PLATE: usize = 100;
++const THICK: f32 = 6.0;
++const THIN: f32 = 2.0;
++const HOLE: usize = 1500;
++const BETWEEN: usize = 8;
++const WHITE: u8 = 140;
++/// how dark the line around a plate's light frame is at most, and how light
++/// that one at least, how wide the line, and how far from the frame it is.
++const DARK: u8 = 100;
++const LIGHT: u8 = 170;
++const LINE: f32 = 5.5;
++const BESIDE: f32 = 4.5;
++/// how high letters are that have no plate, how wide a word or two, and how
++/// much lighter than what is around them.
++const LETTERS: [usize; 2] = [5, 20];
++const WORDS: usize = 200;
++const LIGHTER: u8 = 110;
++/// what part of the area around it a strip with something to read on it has,
++/// and how far around that is what its edge is mixed with.
++const STRIP: f32 = 0.75;
++const MIXED: usize = 4;
++
++/// the commands are kept a quarter as large, and what is behind the pages is
++/// one of these many of those pixels more blurred.
++const SMALL: usize = 4;
++const BLURS: [f32; 7] = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
++/// how far off that is where it is known what is there for it to be a guess,
++/// and how many times what it is off by there goes on to the next pixels, for
++/// it to be right where the two meet.
++const GUESSES: u8 = 16;
++const GOES_ON: usize = 80;
++/// how much other commands differ from those before for what was behind their
++/// pages to be something else as well.
++const ANOTHER: f32 = 8.0;
++
++/// red, green and blue, and nothing.
++type Color = [u8; 4];
++
++/// how it is known what is behind there.
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Is {
++    Unknown,
++    Guessed,
++    Seen,
++}
++
++/// what is behind a battle's pages.
++pub struct Backdrop {
++    colors: Vec<Color>,
++    is: Vec<Is>,
++    /// the battle's commands, and those that were before what is known was
++    /// seen, and whether all there is to guess from them is.
++    front: Option<Vec<[f32; 3]>>,
++    before: Option<Vec<[f32; 3]>>,
++    guessed: bool,
++}
++
++/// what an area on a page is.
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum What {
++    /// what is behind it, that much of its color and that color over it: all of
++    /// it, or a place with nothing on it, which it shows through.
++    Behind(Look),
++    Through(Look),
++    Plate,
++}
++
++/// how much of what is behind shows, and what is added to that.
++#[derive(Clone, Copy, PartialEq, Debug)]
++struct Look {
++    much: f32,
++    over: [f32; 3],
++}
++
++const AS_IT_IS: Look = Look { much: 1.0, over: [0.0; 3] };
++
++impl Look {
++    /// how much another color it is than what is behind it looks like so.
++    fn off(&self, color: Color, back: Color) -> u8 {
++        let is = std::array::from_fn(|part| if part < 3 { (back[part] as f32 * self.much + self.over[part]) as u8 } else { 0 });
++        apart(color, is)
++    }
++}
++
++/// areas of the screen, the places of each in one row.
++struct Areas {
++    places: Vec<u32>,
++    each: Vec<Range<usize>>,
++}
++
++impl Areas {
++    /// each area that is joined and set.
++    fn of(set: &[bool]) -> Areas {
++        // what is set in a row without a gap, from where to where, and which of
++        // those over it that is joined to
++        let mut runs: Vec<(u32, u32)> = Vec::new();
++        let mut joined: Vec<u32> = Vec::new();
++        let mut over = 0..0;
++        for (y, row) in set.chunks_exact(ACROSS).enumerate() {
++            let (first, mut above) = (runs.len(), over.clone());
++            let mut x = 0;
++            while let Some(from) = row[x..].iter().position(|set| *set).map(|from| x + from) {
++                let to = row[from..].iter().position(|set| !*set).map_or(ACROSS, |to| from + to);
++                let this = runs.len() as u32;
++                let start = (y * ACROSS) as u32;
++                runs.push((start + from as u32, start + to as u32));
++                joined.push(this);
++                // those over it end after it begins, and begin before it ends
++                while above.start < above.end && runs[above.start].1 + ACROSS as u32 <= start + from as u32 {
++                    above.start += 1;
++                }
++                for other in above.clone().take_while(|&other| runs[other].0 + (ACROSS as u32) < start + to as u32) {
++                    let (a, b) = (first_of(&mut joined, other as u32), first_of(&mut joined, this));
++                    joined[a.max(b) as usize] = a.min(b);
++                }
++                x = to;
++                if x == ACROSS {
++                    break;
++                }
++            }
++            over = first..runs.len();
++        }
++        // how large each is, and then where its places go
++        let mut ends = vec![0; runs.len()];
++        for index in 0..runs.len() {
++            joined[index] = joined[joined[index] as usize];
++            ends[joined[index] as usize] += (runs[index].1 - runs[index].0) as usize;
++        }
++        let (mut each, mut at) = (Vec::new(), 0);
++        for size in ends.iter_mut().filter(|size| **size > 0) {
++            each.push(at..at + *size);
++            (*size, at) = (at, at + *size);
++        }
++        let mut places = vec![0; at];
++        for (&(from, to), &area) in runs.iter().zip(&joined) {
++            let end = &mut ends[area as usize];
++            places[*end..][..(to - from) as usize].iter_mut().zip(from..to).for_each(|(into, place)| *into = place);
++            *end += (to - from) as usize;
++        }
++        Areas { places, each }
++    }
++
++    fn iter(&self) -> impl Iterator<Item = &[u32]> {
++        self.each.iter().map(|area| &self.places[area.clone()])
++    }
++}
++
++/// the first of those a run is joined to, which it is told for the next time.
++fn first_of(joined: &mut [u32], mut of: u32) -> u32 {
++    while joined[of as usize] != of {
++        joined[of as usize] = joined[joined[of as usize] as usize];
++        of = joined[of as usize];
++    }
++    of
++}
++
++/// how often there is each of what is counted, for the one in the middle.
++struct Counts {
++    each: [u32; 256],
++    all: u32,
++}
++
++impl Counts {
++    const NONE: Counts = Counts { each: [0; 256], all: 0 };
++
++    fn of(counted: impl Iterator<Item = u8>) -> Counts {
++        let mut counts = Counts::NONE;
++        counted.for_each(|one| counts.add(one));
++        counts
++    }
++
++    fn add(&mut self, one: u8) {
++        self.each[one as usize] += 1;
++        self.all += 1;
++    }
++
++    fn middle(&self) -> u8 {
++        let mut before = 0;
++        let over = |many: &u32| {
++            before += many;
++            before * 2 > self.all
++        };
++        self.each.iter().position(over).unwrap_or(255) as u8
++    }
++}
++
++impl Backdrop {
++    pub fn new() -> Backdrop {
++        Backdrop { colors: vec![[0; 4]; ALL], is: vec![Is::Unknown; ALL], front: None, before: None, guessed: false }
++    }
++
++    /// another battle has another one.
++    pub fn forget(&mut self) {
++        self.is.fill(Is::Unknown);
++        (self.front, self.before, self.guessed) = (None, None, false);
++    }
++
++    /// whether anything is known of it.
++    pub fn known(&self) -> bool {
++        self.is.contains(&Is::Seen)
++    }
++
++    /// takes in what is where a page has nothing over it.
++    pub fn learn(&mut self, shot: &Shot, free: &[bool]) {
++        if let (Some(front), Some(before)) = (&self.front, &self.before) {
++            let off = front.iter().zip(before).map(|(a, b)| (0..3).map(|part| (a[part] - b[part]).abs()).fold(0.0, f32::max)).sum::<f32>();
++            if off > ANOTHER * front.len() as f32 {
++                self.is.fill(Is::Unknown);
++            }
++        }
++        self.before.clone_from(&self.front);
++        for (place, color) in shot.pixels().iter().enumerate().filter(|(place, _)| free[*place]) {
++            (self.colors[place], self.is[place]) = (*color, Is::Seen);
++        }
++        self.guessed = false;
++    }
++
++    /// takes in the commands, which are it once they are blurred.
++    pub fn fronts(&mut self, shot: &Shot) {
++        let across = ACROSS / SMALL;
++        let mut front = vec![[0.0; 3]; ALL / (SMALL * SMALL)];
++        for (place, color) in shot.pixels().iter().enumerate() {
++            let into = &mut front[place / ACROSS / SMALL * across + place % ACROSS / SMALL];
++            (0..3).for_each(|part| into[part] += color[part] as f32 / (SMALL * SMALL) as f32);
++        }
++        (self.front, self.guessed) = (Some(front), false);
++    }
++
++    /// what is where no page has left it free yet: the commands as blurred,
++    /// light and colored as they are most like it where it is known.
++    fn guess(&mut self) {
++        if std::mem::replace(&mut self.guessed, true) {
++            return;
++        }
++        self.is.iter_mut().filter(|is| **is == Is::Guessed).for_each(|is| *is = Is::Unknown);
++        let Some(front) = &self.front else { return };
++        let seen: Vec<usize> = (0..ALL).step_by(7).filter(|&place| self.is[place] == Is::Seen).collect();
++        if seen.len() < 200 {
++            return;
++        }
++        let tries = BLURS.map(|by| {
++            let blurred = blur(front, by);
++            let light = fit(&seen, &blurred, &self.colors);
++            let off = seen.iter().map(|&place| apart(shine(between(&blurred, place), light), self.colors[place]));
++            (Counts::of(off).middle(), blurred, light)
++        });
++        let Some((_, blurred, light)) = tries.into_iter().filter(|(off, ..)| *off < GUESSES).min_by_key(|(off, ..)| *off) else { return };
++        let off = goes_on(|place| {
++            let (is, seen) = (shine(between(&blurred, place), light), self.colors[place]);
++            (self.is[place] == Is::Seen).then(|| std::array::from_fn(|part| seen[part] as f32 - is[part] as f32))
++        });
++        // both of them for one place
++        let whole: Vec<[f32; 3]> = blurred.iter().zip(&off).map(|(color, off)| std::array::from_fn(|part| color[part] * light[part][0] + light[part][1] + off[part])).collect();
++        for place in 0..ALL {
++            if self.is[place] == Is::Unknown {
++                (self.colors[place], self.is[place]) = (shine(between(&whole, place), [[1.0, 0.0]; 3]), Is::Guessed);
++            }
++        }
++    }
++
++    /// what is over it, none where too little of it is to be seen.
++    pub fn over(&mut self, shot: &Shot) -> Option<Vec<bool>> {
++        self.guess();
++        let colors = shot.pixels();
++        let mut areas = Areas::of(&soft(colors));
++        areas.each.retain(|area| area.len() >= TOLD);
++        let mut what = self.tell(colors, &areas);
++        let (mut many, mut darkest, mut lightest) = (0, 255, 0);
++        for (area, _) in areas.iter().zip(&what).filter(|(_, what)| **what != What::Plate) {
++            many += area.len();
++            area.iter().map(|&place| light(colors[place as usize])).for_each(|light| (darkest, lightest) = (darkest.min(light), lightest.max(light)));
++        }
++        if many < BEHIND || lightest.saturating_sub(darkest) < VARIES {
++            return None;
++        }
++        // which area each place is of, from 1 on
++        let mut of = vec![0u16; ALL];
++        for (index, area) in areas.iter().enumerate() {
++            area.iter().for_each(|&place| of[place as usize] = index as u16 + 1);
++        }
++        // of what isn't soft that which is as what is behind it as well
++        let mut looks = vec![AS_IT_IS];
++        what.iter().for_each(|what| if let What::Through(look) | What::Behind(look) = what { if !looks.contains(look) { looks.push(*look) } });
++        let mut rest: Vec<bool> = (0..ALL)
++            .map(|place| match (of[place], self.is[place]) {
++                (0, Is::Unknown) => true,
++                (0, is) => looks.iter().all(|look| look.off(colors[place], self.colors[place]) >= if is == Is::Seen { NEAR } else { NEARLY }),
++                (index, _) => what[index as usize - 1] == What::Plate,
++            })
++            .collect();
++        // a place with something to read on it isn't one with nothing on it
++        let mut read = vec![false; what.len()];
++        for [left, top, right, bottom] in letters(&Areas::of(&rest), colors).into_iter().map(bounds_of) {
++            let beside = |x: usize| of[(top + bottom) / 2 * ACROSS + x.min(ACROSS - 1)] as usize;
++            [beside(left.saturating_sub(2)), beside(right + 1)].into_iter().filter(|index| *index > 0).for_each(|index| read[index - 1] = true);
++        }
++        let mut shows = false;
++        for (index, area) in areas.iter().enumerate() {
++            if !matches!(what[index], What::Through(_)) {
++                continue;
++            }
++            let [left, top, right, bottom] = bounds_of(area);
++            if !read[index] || (area.len() as f32) < STRIP * ((right - left) * (bottom - top)) as f32 {
++                shows = true;
++                continue;
++            }
++            what[index] = What::Plate;
++            // straight along its edges, whatever is behind those
++            for y in top.saturating_sub(MIXED)..(bottom + MIXED).min(DOWN) {
++                for x in left.saturating_sub(MIXED)..(right + MIXED).min(ACROSS) {
++                    let place = y * ACROSS + x;
++                    if (left..right).contains(&x) && (top..bottom).contains(&y) {
++                        (rest[place], of[place]) = (true, index as u16 + 1);
++                    } else if of[place] == 0 {
++                        rest[place] = false;
++                    }
++                }
++            }
++        }
++        // and the frame of one with nothing on it isn't one of a plate's
++        let on_plate = |place: usize| of[place] > 0 && what[of[place] as usize - 1] == What::Plate;
++        if shows {
++            let empty = far(|place| of[place] > 0 && matches!(what[of[place] as usize - 1], What::Through(_)));
++            let plate = far(on_plate);
++            rest.iter_mut().zip(empty.iter().zip(&plate)).for_each(|(rest, (empty, plate))| *rest &= *empty > FRAME || *plate <= FRAME);
++        }
++        let joined = Areas::of(&rest);
++        let words = letters(&joined, colors);
++        // what of all that has a plate, up to its light frame and without what
++        // sticks out of it, and letters without one
++        let mut over = vec![false; ALL];
++        for area in joined.iter().filter(|area| area.iter().filter(|&&place| on_plate(place as usize)).count() >= PLATE) {
++            area.iter().for_each(|&place| over[place as usize] = true);
++        }
++        let (within, beside) = (far(|place| !over[place]), far(|place| over[place] && light(colors[place]) >= LIGHT));
++        for place in 0..ALL {
++            over[place] &= light(colors[place]) >= DARK || within[place] > LINE || beside[place] > BESIDE;
++        }
++        let within = far(|place| !over[place]);
++        let whole = far(|place| within[place] > THIN);
++        over.iter_mut().zip(whole).for_each(|(over, whole)| *over &= whole <= THIN + 0.6);
++        for area in Areas::of(&over).iter().filter(|area| area.iter().all(|&place| within[place as usize] < THICK)) {
++            area.iter().for_each(|&place| over[place as usize] = false);
++        }
++        words.into_iter().flatten().for_each(|place| over[*place as usize] = true);
++        // what looks like it within a plate is that one's
++        let free: Vec<bool> = over.iter().map(|over| !over).collect();
++        for area in Areas::of(&free).iter().filter(|area| area.len() < HOLE && !at_edge(bounds_of(area))) {
++            area.iter().for_each(|&place| over[place as usize] = true);
++        }
++        Some(over)
++    }
++
++    /// what each of the soft areas of a picture is.
++    fn tell(&self, colors: &[Color], areas: &Areas) -> Vec<What> {
++        let mut what: Vec<What> = areas.iter().map(|area| self.what(colors, area)).collect();
++        // one that looks like another with nothing on it is one as well, though
++        // what is behind it is too much alike to say so
++        let empty: Vec<Look> = what.iter().filter_map(|what| if let What::Through(look) = what { Some(*look) } else { None }).collect();
++        for (area, what) in areas.iter().zip(&mut what).filter(|(_, what)| **what == What::Plate) {
++            let known = || area.iter().map(|&place| place as usize).filter(|&place| self.is[place] != Is::Unknown);
++            let like = |look: &&Look| {
++                let off = Counts::of(known().map(|place| look.off(colors[place], self.colors[place])));
++                off.all >= THROUGH && off.middle() < ALIKE
++            };
++            if let Some(look) = empty.iter().find(like) {
++                *what = What::Through(*look);
++            }
++        }
++        what
++    }
++
++    /// what a soft area is, by the places in it where it is known what is
++    /// behind, or guessed where that is nowhere.
++    fn what(&self, colors: &[Color], area: &[u32]) -> What {
++        if sliver(colors, area) {
++            return What::Behind(AS_IT_IS);
++        }
++        // how far it is off, and the sums of either color, of the square of
++        // what is behind and of their product
++        let (mut seen, mut known) = (Counts::NONE, Counts::NONE);
++        let mut sums = [[0i64; 4]; 3];
++        for place in area.iter().map(|&place| place as usize).filter(|&place| self.is[place] != Is::Unknown) {
++            let (on, back) = (colors[place], self.colors[place]);
++            let off = apart(on, back);
++            known.add(off);
++            if self.is[place] == Is::Seen {
++                seen.add(off);
++            }
++            for (part, sums) in sums.iter_mut().enumerate() {
++                let (on, back) = (on[part] as i64, back[part] as i64);
++                *sums = [sums[0] + on, sums[1] + back, sums[2] + back * back, sums[3] + on * back];
++            }
++        }
++        let (by, near) = if seen.all >= KNOWN { (&seen, NEAR) } else { (&known, NEARLY) };
++        if by.all >= KNOWN && by.middle() < near {
++            return What::Behind(AS_IT_IS);
++        }
++        if known.all < THROUGH {
++            return What::Plate;
++        }
++        // how much of what differs behind it differs on it: on a plate nothing
++        let many = known.all as f32;
++        let (mut both, mut alone) = (0.0, 0.0);
++        for [on, back, square, product] in sums.map(|sums| sums.map(|sum| sum as f32)) {
++            both += product - on * back / many;
++            alone += square - back * back / many;
++        }
++        if (alone / (3.0 * many)).max(0.0).sqrt() < DIFFERS || both / alone < SHOWS {
++            return What::Plate;
++        }
++        let much = both / alone;
++        let look = Look { much, over: sums.map(|[on, back, ..]| (on as f32 - much * back as f32) / many) };
++        // all of it dimmer or lighter, as behind a question
++        let [_, top, _, bottom] = bounds_of(area);
++        if area.len() >= BEHIND && top == 0 && bottom == DOWN { What::Behind(look) } else { What::Through(look) }
++    }
++}
++
++/// which places are nearly as the next ones are.
++fn soft(colors: &[Color]) -> Vec<bool> {
++    let mut soft = vec![true; ALL];
++    for place in 0..ALL {
++        if place % ACROSS + 1 < ACROSS && apart(colors[place], colors[place + 1]) >= SOFT {
++            (soft[place], soft[place + 1]) = (false, false);
++        }
++        if place + ACROSS < ALL && apart(colors[place], colors[place + ACROSS]) >= SOFT {
++            (soft[place], soft[place + ACROSS]) = (false, false);
++        }
++    }
++    soft
++}
++
++/// whether an area is only what is between a plate and an edge of the screen:
++/// next to the dark line around that one, and not to its frame.
++fn sliver(colors: &[Color], area: &[u32]) -> bool {
++    let [left, top, right, bottom] = bounds_of(area);
++    if right > BETWEEN && bottom > BETWEEN && left + BETWEEN < ACROSS && top + BETWEEN < DOWN {
++        return false;
++    }
++    let framed = |&&place: &&u32| {
++        let (x, y) = ((place % ACROSS as u32) as i32, (place / ACROSS as u32) as i32);
++        [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(across, down)| {
++            let next = (1..=4).map(|by| (x + by * across, y + by * down)).take_while(|(x, y)| (0..WIDE).contains(x) && (0..TALL).contains(y));
++            let mut next = next.map(|(x, y)| colors[y as usize * ACROSS + x as usize]);
++            next.find(|color| light(*color) < DARK || color[..3].iter().min() >= Some(&WHITE)).is_some_and(|color| light(color) >= DARK)
++        })
++    };
++    area.iter().filter(framed).count() * 20 < area.len()
++}
++
++/// how much one color differs from another, by the part that does most.
++fn apart(a: Color, b: Color) -> u8 {
++    a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1])).max(a[2].abs_diff(b[2]))
++}
++
++fn light([r, g, b, _]: Color) -> u8 {
++    r.max(g).max(b)
++}
++
++/// a small picture blurred by so many of its pixels.
++fn blur(small: &[[f32; 3]], by: f32) -> Vec<[f32; 3]> {
++    let (across, down) = (ACROSS / SMALL, DOWN / SMALL);
++    let far = (3.0 * by).ceil() as i32;
++    let much: Vec<f32> = (-far..=far).map(|off| (-(off * off) as f32 / (2.0 * by * by)).exp()).collect();
++    let all: f32 = much.iter().sum();
++    let along = |of: &[[f32; 3]], step: usize, many: usize, place: usize| {
++        let at = place / step % many;
++        let mut sum = [0.0; 3];
++        for (much, off) in much.iter().zip(-far..=far) {
++            let other = (at as i32 + off).clamp(0, many as i32 - 1) as usize;
++            of[place + other * step - at * step].iter().zip(&mut sum).for_each(|(part, sum)| *sum += part * much / all);
++        }
++        sum
++    };
++    let first: Vec<[f32; 3]> = (0..small.len()).map(|place| along(small, 1, across, place)).collect();
++    (0..small.len()).map(|place| along(&first, across, down, place)).collect()
++}
++
++/// a small picture's color at a place of the screen, between its pixels.
++fn between(small: &[[f32; 3]], place: usize) -> [f32; 3] {
++    let (across, down) = (ACROSS / SMALL, DOWN / SMALL);
++    let at = |at: usize, many: usize| {
++        let at = ((at as f32 + 0.5) / SMALL as f32 - 0.5).clamp(0.0, many as f32 - 1.0);
++        let from = (at as usize).min(many - 2);
++        (from, at - from as f32)
++    };
++    let ((x, right), (y, low)) = (at(place % ACROSS, across), at(place / ACROSS, down));
++    let [a, b, c, d] = [y * across + x, y * across + x + 1, (y + 1) * across + x, (y + 1) * across + x + 1].map(|at| small[at]);
++    std::array::from_fn(|part| (a[part] * (1.0 - right) + b[part] * right) * (1.0 - low) + (c[part] * (1.0 - right) + d[part] * right) * low)
++}
++
++/// what is known at some places as a small picture that goes on from there
++/// where nothing is.
++fn goes_on(known: impl Fn(usize) -> Option<[f32; 3]>) -> Vec<[f32; 3]> {
++    let (across, down) = (ACROSS / SMALL, DOWN / SMALL);
++    let mut of = vec![([0.0; 3], 0.0); across * down];
++    // every other one of them is enough
++    for place in (0..ALL).filter(|place| (place / ACROSS + place).is_multiple_of(2)) {
++        if let Some(color) = known(place) {
++            let (sum, many) = &mut of[place / ACROSS / SMALL * across + place % ACROSS / SMALL];
++            color.iter().zip(sum).for_each(|(part, sum)| *sum += part);
++            *many += 1.0;
++        }
++    }
++    let mut is: Vec<[f32; 3]> = of.iter().map(|(sum, many)| sum.map(|part| part / f32::max(*many, 1.0))).collect();
++    let unknown: Vec<usize> = (0..is.len()).filter(|&place| of[place].1 == 0.0).collect();
++    for _ in 0..GOES_ON {
++        // each from what the others are by then
++        for &place in &unknown {
++            let (x, y) = (place % across, place / across);
++            let beside = [y * across + x.saturating_sub(1), y * across + (x + 1).min(across - 1), y.saturating_sub(1) * across + x, (y + 1).min(down - 1) * across + x].map(|other| is[other]);
++            is[place] = std::array::from_fn(|part| beside.iter().map(|other| other[part]).sum::<f32>() / 4.0);
++        }
++    }
++    is
++}
++
++/// how much of each part of a small picture's colors and how much more is
++/// nearest to what is known at these places.
++fn fit(places: &[usize], from: &[[f32; 3]], to: &[Color]) -> [[f32; 2]; 3] {
++    // the sums of either, of the one's square and of their product
++    let mut sums = [[0.0f64; 4]; 3];
++    for &place in places {
++        let (from, to) = (between(from, place), to[place]);
++        for (part, sums) in sums.iter_mut().enumerate() {
++            let (a, b) = (from[part] as f64, to[part] as f64);
++            [a, b, a * a, a * b].iter().zip(sums).for_each(|(of, sum)| *sum += of);
++        }
++    }
++    let many = places.len().max(1) as f64;
++    sums.map(|[a, b, square, both]| {
++        let differs = square - a * a / many;
++        let much = if differs > many { ((both - a * b / many) / differs).clamp(0.3, 1.3) } else { 1.0 };
++        [much as f32, ((b - much * a) / many) as f32]
++    })
++}
++
++fn shine(color: [f32; 3], light: [[f32; 2]; 3]) -> Color {
++    std::array::from_fn(|part| if part < 3 { (color[part] * light[part][0] + light[part][1]).round() as u8 } else { 0 })
++}
++
++/// white letters, or black ones in a light rim: as high as those are, and not
++/// what is left of a frame, or of what is behind along an edge of the screen.
++fn letters<'a>(areas: &'a Areas, colors: &[Color]) -> Vec<&'a [u32]> {
++    let is = |area: &&[u32]| {
++        if area.len() < 8 {
++            return false;
++        }
++        let [left, top, right, bottom] = bounds_of(area);
++        if at_edge([left, top, right, bottom]) || !(LETTERS[0]..=LETTERS[1]).contains(&(bottom - top)) || right - left > WORDS {
++            return false;
++        }
++        // and what is right beside them, none of them being at an edge
++        let all = area.iter().map(|&place| place as usize).flat_map(|place| [place, place - 1, place + 1, place - ACROSS, place + ACROSS]);
++        let (least, most) = all.map(|place| light(colors[place])).fold((255, 0), |(least, most), light| (light.min(least), light.max(most)));
++        most - least >= LIGHTER
++    };
++    areas.iter().filter(is).collect()
++}
++
++/// how many pixels each place is from the nearest that is set, about: a step to
++/// the next one is 3, one to a corner 4, first from the top down and then back.
++fn far(set: impl Fn(usize) -> bool) -> Vec<f32> {
++    const NONE: u16 = u16::MAX / 2;
++    // with one more all around, which none is at
++    const W: usize = ACROSS + 2;
++    let mut off = vec![NONE; W * (DOWN + 2)];
++    for y in 0..DOWN {
++        let row = &mut off[(y + 1) * W + 1..][..ACROSS];
++        row.iter_mut().enumerate().for_each(|(x, off)| if set(y * ACROSS + x) { *off = 0 });
++    }
++    for y in 1..=DOWN {
++        let (over, row) = off[(y - 1) * W..][..2 * W].split_at_mut(W);
++        for x in 1..=ACROSS {
++            row[x] = row[x].min(over[x - 1] + 4).min(over[x] + 3).min(over[x + 1] + 4);
++        }
++        (1..=ACROSS).for_each(|x| row[x] = row[x].min(row[x - 1] + 3));
++    }
++    for y in (1..=DOWN).rev() {
++        let (row, under) = off[y * W..][..2 * W].split_at_mut(W);
++        for x in 1..=ACROSS {
++            row[x] = row[x].min(under[x - 1] + 4).min(under[x] + 3).min(under[x + 1] + 4);
++        }
++        (1..=ACROSS).rev().for_each(|x| row[x] = row[x].min(row[x + 1] + 3));
++    }
++    (0..DOWN).flat_map(|y| (y + 1) * W + 1..(y + 1) * W + 1 + ACROSS).map(|at| off[at] as f32 / 3.0).collect()
++}
++
++/// left, top, right and bottom of an area.
++fn bounds_of(area: &[u32]) -> [usize; 4] {
++    let all = area.iter().fold([ACROSS as u32, DOWN as u32, 0, 0], |[l, t, r, b], place| {
++        let (x, y) = (place % ACROSS as u32, place / ACROSS as u32);
++        [l.min(x), t.min(y), r.max(x + 1), b.max(y + 1)]
++    });
++    all.map(|side| side as usize)
++}
++
++fn at_edge([left, top, right, bottom]: [usize; 4]) -> bool {
++    left == 0 || top == 0 || right == ACROSS || bottom == DOWN
++}
++
++/// how many pixels are in one of two and not in the other.
++pub fn differ(a: &[bool], b: &[bool]) -> usize {
++    a.iter().zip(b).filter(|(a, b)| a != b).count()
++}
++
++/// how many are set, and left, top, right and bottom of them.
++pub fn bounds(over: &[bool]) -> (usize, [i32; 4]) {
++    let set: Vec<u32> = (0..ALL as u32).filter(|&place| over[place as usize]).collect();
++    let [left, top, right, bottom] = bounds_of(&set);
++    (set.len(), [left.min(right), top.min(bottom), right, bottom].map(|side| side as i32))
 +}
 diff --git a/frontend/src/one/marks.rs b/frontend/src/one/marks.rs
 new file mode 100644
@@ -4626,10 +5304,10 @@ index 0000000..5b88899
 +}
 diff --git a/frontend/src/one/mod.rs b/frontend/src/one/mod.rs
 new file mode 100644
-index 0000000..cc93908
+index 0000000..64d887e
 --- /dev/null
 +++ b/frontend/src/one/mod.rs
-@@ -0,0 +1,1756 @@
+@@ -0,0 +1,1924 @@
 +//! a game made for two screens played as if it were made for one: the top
 +//! screen all the time, and of the bottom one only what there is to do with
 +//! it. a battle's buttons are cut out of it and laid over the battle, and so
@@ -4648,6 +5326,7 @@ index 0000000..cc93908
 +mod alola;
 +mod battle;
 +mod draw;
++mod loose;
 +mod marks;
 +mod menu;
 +mod outline;
@@ -4905,7 +5584,7 @@ index 0000000..cc93908
 +
 +    /// whether it is a menu of a battle's something is picked from for good.
 +    fn decides(&self) -> bool {
-+        matches!(self, Says::Battle(Battle { state: State::Moves | State::ZMoves | State::Targets | State::TwoBars, .. }) | Says::Six(Six::Moves(..) | Six::Targets { .. } | Six::Item | Six::Picked { .. }))
++        matches!(self, Says::Battle(Battle { state: State::Moves | State::ZMoves | State::Targets | State::TwoBars, .. }) | Says::Six(Six::Moves(..) | Six::Targets { .. } | Six::Item | Six::Picked { .. } | Six::Loose { .. }))
 +    }
 +
 +    /// a battle's commands.
@@ -5058,6 +5737,26 @@ index 0000000..cc93908
 +/// likely a page of theirs, and how long that isn't known before it is shown.
 +const DEEPER: Duration = Duration::from_millis(1500);
 +const STRANGE_THERE: Duration = Duration::from_millis(200);
++/// how long it takes to see what is behind a page that is cut out by itself,
++/// and how long that one to be where it belongs.
++const FINDS: Duration = Duration::from_millis(200);
++const SLIDES: Duration = Duration::from_millis(900);
++/// how much of it is another picture for it to be looked at anew, once in a
++/// while, and how much at once.
++const LOOKS: Duration = Duration::from_millis(100);
++const OTHERS: f32 = 0.004;
++const NEW: f32 = 0.1;
++/// how long what is cut out is the same by then but for so many of its pixels,
++/// longer where it was seen on its way, or where something on it is never still
++/// but for some more. it is another page where that many are others, and how
++/// many there are at least.
++const STEADY: [(usize, Duration); 2] = [(200, Duration::from_millis(60)), (1500, Duration::from_millis(350))];
++const STANDS: Duration = Duration::from_millis(100);
++const LEAST: usize = 1000;
++/// how long such a page is there once the game has nothing there any more.
++const LEAVES: Duration = Duration::from_millis(150);
++/// how far around the way back there is nothing else.
++const AROUND_BACK: f32 = 9.0;
 +
 +/// how long a touch on a button lasts at least: a game looks for one once a
 +/// frame, and some of them only every other.
@@ -5259,6 +5958,103 @@ index 0000000..cc93908
 +    called: Option<Instant>,
 +}
 +
++/// what is cut out by itself of a page that isn't known better, in a battle of
++/// Omega Ruby and Alpha Sapphire.
++struct Loose {
++    /// what is behind all of them, and where the bag and the party leave it
++    /// free.
++    back: loose::Backdrop,
++    free: [Vec<bool>; 2],
++    /// how far each place is from the way back, which all of them have.
++    way: Vec<f32>,
++    /// what was cut out last, how many pages there were by then and in which of
++    /// its places its outline is, and the picture that was looked at last and
++    /// when.
++    over: Vec<bool>,
++    pages: u32,
++    place: usize,
++    looked: Option<(Small, Instant)>,
++    /// what is to be cut out next, unless it moves yet, and since when, for each
++    /// of how steady that may be.
++    next: [Option<(Vec<bool>, Instant)>; 2],
++    /// since when that is looked for, whether what is behind it was seen soon,
++    /// and whether it moved.
++    since: Option<Instant>,
++    soon: bool,
++    moves: bool,
++}
++
++impl Loose {
++    fn new() -> Loose {
++        Loose { back: loose::Backdrop::new(), free: six::free(), way: six::way_back(), over: Vec::new(), pages: 0, place: 0, looked: None, next: [None, None], since: None, soon: false, moves: false }
++    }
++
++    /// nothing is looked for.
++    fn rests(&mut self) {
++        (self.next, self.since, self.soon, self.moves) = ([None, None], None, false, false);
++    }
++
++    /// whether something is, for as long as that may take.
++    fn looks(&self, now: Instant) -> bool {
++        self.since.is_some_and(|since| now.saturating_duration_since(since) < SLIDES)
++    }
++
++    /// what there is on a picture of such a page, and what there was: nothing
++    /// yet while it is on its way, and none where it can't be told.
++    fn finds(&mut self, now: Instant, shot: &Shot, small: &Small, there: Option<Six>) -> Option<Says> {
++        if !self.back.known() {
++            return None;
++        }
++        if let (Some(six), [None, None], Some((looked, at))) = (there, &self.next, &self.looked) {
++            let other = 1.0 - small.same(looked);
++            if other < OTHERS || other < NEW && now.saturating_duration_since(*at) < LOOKS {
++                self.rests();
++                return Some(Says::Six(six));
++            }
++        }
++        let long = now.saturating_duration_since(*self.since.get_or_insert(now));
++        if long >= SLIDES {
++            return None;
++        }
++        self.looked = Some((small.clone(), now));
++        let mut found = self.back.over(shot).filter(|over| loose::bounds(over).0 >= LEAST);
++        if let Some(over) = found.as_mut().filter(|_| six::goes_back(shot)) {
++            over.iter_mut().zip(&self.way).filter(|(_, way)| **way <= AROUND_BACK).for_each(|(over, way)| *over = *way < 1.0);
++        }
++        self.soon |= found.is_some() && long < FINDS;
++        let waits = (self.soon || long < FINDS).then_some(Says::Rotom);
++        let Some(over) = found else {
++            self.next = [None, None];
++            return waits;
++        };
++        let moved = if there.is_some() { loose::differ(&over, &self.over) } else { usize::MAX };
++        if moved < STEADY[0].0 {
++            self.rests();
++            return there.map(Says::Six);
++        }
++        let mut steady = false;
++        for (next, (few, long)) in self.next.iter_mut().zip(STEADY) {
++            match next {
++                Some((next, from)) if loose::differ(&over, next) < few => steady |= now.saturating_duration_since(*from) >= if self.moves { long.max(STANDS) } else { long },
++                _ => {
++                    self.moves |= next.is_some();
++                    *next = Some((over.clone(), now));
++                }
++            }
++        }
++        if steady {
++            self.pages += (moved >= STEADY[1].0) as u32;
++            self.place = 1 - self.place;
++            six::draw_page(&over, self.place);
++            self.over = over;
++            self.rests();
++            return Some(Says::Six(Six::Loose { page: self.pages, place: self.place, bounds: loose::bounds(&self.over).1 }));
++        }
++        // something goes about on it, or it is another one
++        if moved < STEADY[1].0 { there.map(Says::Six) } else { waits }
++    }
++}
++
 +/// where the top screen's picture is, and where it comes from, and since when.
 +#[derive(Clone, Copy, Debug)]
 +struct Goes {
@@ -5381,6 +6177,7 @@ index 0000000..cc93908
 +    level: (f32, Instant),
 +    best: Option<(Six, f32)>,
 +    dim: Option<Instant>,
++    loose: Option<Loose>,
 +    /// how bright the X menu is and since when, how bright it was at most, and
 +    /// whether it was there last, but for the dark since.
 +    light: (f32, Instant),
@@ -5414,6 +6211,8 @@ index 0000000..cc93908
 +    came: Instant,
 +    followed: bool,
 +    menu: u32,
++    /// from how far to the right a menu comes.
++    far: f32,
 +    /// what is drawn, and what goes.
 +    sheet: Option<Sheet>,
 +    going: Option<(Sheet, Instant)>,
@@ -5487,6 +6286,7 @@ index 0000000..cc93908
 +            level: (0.0, now),
 +            best: None,
 +            dim: None,
++            loose: (game == Some(Game::Hoenn)).then(Loose::new),
 +            light: (0.0, now),
 +            lit: 0.0,
 +            menus: false,
@@ -5506,6 +6306,7 @@ index 0000000..cc93908
 +            came: now,
 +            followed: false,
 +            menu: 0,
++            far: 0.0,
 +            sheet: None,
 +            going: None,
 +            lost: None,
@@ -5556,6 +6357,10 @@ index 0000000..cc93908
 +    /// shown yet to be. false where it isn't known what is on that, and the
 +    /// screens go as in other games.
 +    pub fn frame(&mut self, now: Instant, mut parts: Parts, seen: Option<Seen>, newest: &Drawn, room: &Room) -> bool {
++        // another battle may have something else behind its pages
++        if let Some(loose) = self.loose.as_mut().filter(|_| parts.battle && !self.battle) {
++            loose.back.forget();
++        }
 +        (self.on, self.battle) = (true, parts.battle);
 +        self.mark = room.mark;
 +        if let Some((of, at, drawn, shot)) = seen.and_then(|seen| Some((seen.of, seen.at, seen.drawn, Shot::new(seen.pixels)?))) {
@@ -5640,9 +6445,10 @@ index 0000000..cc93908
 +        if (level - self.level.0).abs() > 0.015 {
 +            self.level = (level, now);
 +        }
-+        // but for the X menu, which takes a moment to be believed, and one that
-+        // is dimmer than it was, which may stay so
-+        let again = again && (!menu(&told) || self.says.menu()) && self.dim.is_none();
++        // but for the X menu, which takes a moment to be believed, one that is
++        // dimmer than it was, which may stay so, and one that is looked for
++        let looks = self.loose.as_ref().is_some_and(|loose| loose.looks(now));
++        let again = again && (!menu(&told) || self.says.menu()) && self.dim.is_none() && !looks;
 +        let says = if again { self.says } else { self.reads(now, shot, &small, told, &parts) };
 +        (self.told, self.parts) = (told, parts);
 +        if again {
@@ -5652,7 +6458,7 @@ index 0000000..cc93908
 +        if !says.like(&self.says) {
 +            self.since = now;
 +        }
-+        if matches!(says, Says::Six(Six::Bag { .. } | Six::Party(_) | Six::Items(_) | Six::Item | Six::Picked { .. })) {
++        if matches!(says, Says::Six(Six::Bag { .. } | Six::Party(_) | Six::Items(_) | Six::Item | Six::Picked { .. } | Six::Loose { .. })) {
 +            self.deep = Some(now);
 +        }
 +        let between = matches!(says, Says::Battle(Battle { state: State::Between, .. }));
@@ -5714,9 +6520,29 @@ index 0000000..cc93908
 +            },
 +            _ => says,
 +        };
++        // what comes after an older game's commands and isn't known better
++        let strange = parts.battle && !parts.keys && matches!(says, Says::Other | Says::Page(_) | Says::Told(FIGHTING));
++        if let Some(loose) = &mut self.loose {
++            let there = if let Says::Six(six @ Six::Loose { .. }) = self.says { Some(six) } else { None };
++            match strange.then(|| loose.finds(now, shot, small, there)) {
++                Some(Some(found)) => says = found,
++                // it was looked at for as long as that isn't known
++                Some(None) => self.strange = self.strange.or(loose.since),
++                None => loose.rests(),
++            }
++        }
 +        self.dim = if matches!(says, Says::Six(six) if self.dims(now, six)) { self.dim.or(Some(now)) } else { None };
 +        if self.dim.is_some() {
 +            says = Says::Rotom;
++        }
++        // which is over the commands, blurred, and of that the bag and the party
++        // leave some free
++        let lit = self.best.is_some_and(|(_, most)| self.level.0 >= 0.98 * most);
++        match (says, &mut self.loose) {
++            (Says::Six(Six::Commands), Some(loose)) if lit => loose.back.fronts(shot),
++            (Says::Six(Six::Bag { .. }), Some(loose)) if lit => loose.back.learn(shot, &loose.free[0]),
++            (Says::Six(Six::Party(_)), Some(loose)) if lit => loose.back.learn(shot, &loose.free[1]),
++            _ => {}
 +        }
 +        match (&mut says, &self.says) {
 +            (Says::Battle(is), Says::Battle(was)) if is.state == was.state => {
@@ -5742,7 +6568,7 @@ index 0000000..cc93908
 +    /// than that takes: it is there then. what it has to pick from is gone, or
 +    /// isn't there yet.
 +    fn dims(&mut self, now: Instant, six: Six) -> bool {
-+        if matches!(six, Six::Menu { .. }) {
++        if matches!(six, Six::Menu { .. } | Six::Loose { .. }) {
 +            return false;
 +        }
 +        let (light, since) = self.level;
@@ -5976,12 +6802,18 @@ index 0000000..cc93908
 +        let leads = self.battle && match self.shown {
 +            Shown::Six(Six::Commands) => !self.runs,
 +            Shown::Six(Six::Bag { .. } | Six::Party(_) | Six::Items(_)) => true,
++            Shown::Six(Six::Loose { .. }) if self.loose.as_ref().is_some_and(|loose| loose.looks(now)) => true,
 +            Shown::Six(_) => self.returns(now),
 +            _ => false,
 +        };
 +        let glitch = match self.says {
-+            Says::Other | Says::Page(_) | Says::Blank | Says::Rotom if leads => if self.game == Game::Kalos { STRANGE_IN_KALOS } else { LEADS },
++            Says::Other | Says::Page(_) | Says::Blank | Says::Rotom if leads => match &self.loose {
++                Some(loose) if loose.looks(now) => SLIDES,
++                Some(_) => LEADS,
++                None => STRANGE_IN_KALOS,
++            },
 +            Says::Other | Says::Page(_) => GLITCH,
++            Says::Rotom | Says::Blank if matches!(self.shown, Shown::Six(Six::Loose { .. })) => LEAVES,
 +            Says::Blank => FLICKER,
 +            // an older game's that is drawn yet, but not as it is when it is
 +            // there
@@ -5996,6 +6828,14 @@ index 0000000..cc93908
 +                self.hits.clear();
 +                self.finger = self.finger.map(|_| Finger::Nothing);
 +            }
++            // and it comes all the way until then, as what was there before goes
++            let there = eased(self.came, now, if self.followed { NEXT } else { COMES });
++            let light = matches!(self.shown, Shown::Menu(_) | Shown::Six(Six::Menu { .. }));
++            if let Some(sheet) = &mut self.sheet {
++                sheet.solid = if light { sheet.solid } else { there };
++                sheet.pieces.iter_mut().for_each(|piece| piece.layout[2] = (1.0 - there) * self.far);
++            }
++            self.lays(now, room, None);
 +            return;
 +        }
 +        if !wanted.same(&self.shown) {
@@ -6043,16 +6883,25 @@ index 0000000..cc93908
 +                None
 +            }
 +        };
++        self.sheet = sheet;
++        self.lays(now, room, card);
++        let page = self.whole.map_or(room.corner, |area| area.map(|side| side.round() as i32));
++        self.stage = (self.view != View::Corner).then_some(([Some(room.top), Some(page)], look));
++        *STAGE.lock().unwrap() = self.stage;
++    }
++
++    /// lays what is drawn over the top screen, with what goes under it, and has
++    /// all of the top one where it is beside a page.
++    fn lays(&mut self, now: Instant, room: &Room, card: Option<[f32; 4]>) {
 +        // the top screen's picture isn't seen twice: all of a page is there
 +        // under it as that goes to its place, and what was beside it as it
 +        // comes back from there
 +        let mut picture = self.goes(now, room, card);
 +        let returns = picture.is_some() && card.is_none();
-+        self.sheet = sheet.map(|mut sheet| {
++        if let Some(sheet) = &mut self.sheet {
 +            sheet.pieces.iter_mut().for_each(|piece| (piece.layout[0], piece.layout[1]) = (room.size[0], room.size[1]));
 +            sheet.solid = if card.is_some() && picture.is_some() && picture != card { 1.0 } else { sheet.solid };
-+            sheet
-+        });
++        }
 +        // under a page that is all over it stays until that is there
 +        let covered = returns || self.whole.is_some() && !self.over;
 +        self.going.take_if(|(_, from)| now.saturating_duration_since(*from) >= if returns { MOVES } else if covered { OPENS } else { GOES });
@@ -6064,7 +6913,7 @@ index 0000000..cc93908
 +            if !covered {
 +                let gone = eased(*from, now, GOES);
 +                sheet.solid *= 1.0 - gone;
-+                if wanted == Shown::Nothing {
++                if self.shown == Shown::Nothing {
 +                    sheet.pieces.iter_mut().for_each(|piece| piece.layout[2] += gone * 0.02 * room.size[0]);
 +                }
 +            }
@@ -6087,9 +6936,6 @@ index 0000000..cc93908
 +        #[cfg(test)]
 +        (self.laid = sheets.clone());
 +        zakuro_gpu::lay(sheets);
-+        let page = self.whole.map_or(room.corner, |area| area.map(|side| side.round() as i32));
-+        self.stage = (self.view != View::Corner).then_some(([Some(room.top), Some(page)], look));
-+        *STAGE.lock().unwrap() = self.stage;
 +    }
 +
 +    /// where the top screen's picture is by now where it isn't all over the
@@ -6135,9 +6981,9 @@ index 0000000..cc93908
 +            _ => {}
 +        }
 +        pen.shift([room.top[0] as f32, room.top[1] as f32]);
-+        let off = (1.0 - there) * space.unit * if self.followed { 18.0 } else { 56.0 };
 +        let Pen { mut pieces, hits, signs, .. } = pen;
-+        pieces.iter_mut().for_each(|piece| piece.layout[2] = off);
++        self.far = space.unit * if self.followed { 18.0 } else { 56.0 };
++        pieces.iter_mut().for_each(|piece| piece.layout[2] = (1.0 - there) * self.far);
 +        self.covers.extend(hits.iter().map(Hit::reach).chain(signs));
 +        self.hits = hits;
 +        pieces
@@ -6469,10 +7315,10 @@ index 0000000..e71db22
 +}
 diff --git a/frontend/src/one/see.rs b/frontend/src/one/see.rs
 new file mode 100644
-index 0000000..3ff9bb4
+index 0000000..3863ecf
 --- /dev/null
 +++ b/frontend/src/one/see.rs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,124 @@
 +//! the bottom screen's picture, 320 by 240, and what its pixels say.
 +
 +/// how wide and high it is.
@@ -6490,6 +7336,11 @@ index 0000000..3ff9bb4
 +impl Shot {
 +    pub fn new(pixels: Vec<[u8; 4]>) -> Option<Shot> {
 +        (pixels.len() == (WIDE * TALL) as usize).then_some(Shot { pixels })
++    }
++
++    /// all of them, row by row.
++    pub fn pixels(&self) -> &[[u8; 4]] {
++        &self.pixels
 +    }
 +
 +    /// red, green and blue there, or at the nearest place that is on it.
@@ -7100,10 +7951,10 @@ index 0000000..057b991
 +}
 diff --git a/frontend/src/one/six.rs b/frontend/src/one/six.rs
 new file mode 100644
-index 0000000..01799c4
+index 0000000..5510626
 --- /dev/null
 +++ b/frontend/src/one/six.rs
-@@ -0,0 +1,1155 @@
+@@ -0,0 +1,1258 @@
 +//! X and Y, and Omega Ruby and Alpha Sapphire: what is on their bottom
 +//! screen, and where its buttons go over the top one. a battle's commands,
 +//! moves, targets, bag and party, in X and Y what is behind those two as well,
@@ -7147,6 +7998,10 @@ index 0000000..01799c4
 +    Items(u8),
 +    Item,
 +    Picked { says: bool },
++    /// a page of Omega Ruby and Alpha Sapphire's that isn't known better, the
++    /// how manieth, in which of two places its outline is, and left, top, right
++    /// and bottom of what there is on it.
++    Loose { page: u32, place: usize, bounds: [i32; 4] },
 +    /// the X menu, with this many of its six: some aren't there from the
 +    /// start.
 +    Menu { many: usize },
@@ -7160,6 +8015,7 @@ index 0000000..01799c4
 +    pub fn same(self, other: Six) -> bool {
 +        match (self, other) {
 +            (Six::Moves(..), Six::Moves(..)) | (Six::Bag { .. }, Six::Bag { .. }) | (Six::Party(_), Six::Party(_)) | (Six::Items(_), Six::Items(_)) | (Six::Menu { .. }, Six::Menu { .. }) => true,
++            (Six::Loose { page, .. }, Six::Loose { page: other, .. }) => page == other,
 +            _ => self == other,
 +        }
 +    }
@@ -7552,20 +8408,26 @@ index 0000000..01799c4
 +}
 +
 +/// Omega Ruby and Alpha Sapphire's bag in a battle: its four pockets, yellow
-+/// in a white frame each.
++/// in a white frame each, up to where that ends once they are where they
++/// belong.
 +fn pockets(shot: &Shot) -> bool {
-+    [(60, 31, 28), (240, 46, 43), (60, 101, 98), (240, 116, 113)].into_iter().all(|(x, y, top)| {
++    [(60, 31, 28, 126), (240, 46, 43, 190), (60, 101, 98, 126), (240, 116, 113, 190)].into_iter().all(|(x, y, top, end)| {
 +        let [r, g, b] = shot.at(x, y);
-+        r > 190 && g > 150 && r - b > 100 && along(shot, [x - 40, x + 50, top]) > along(shot, [x - 40, x + 50, top - 3]) + 0.3
++        let framed = |[from, to]: [i32; 2]| along(shot, [from, to, top]) > along(shot, [from, to, top - 3]) + 0.2;
++        r > 190 && g > 150 && r - b > 100 && [[x - 40, x + 5], [x + 5, x + 50], [end, end + 4]].into_iter().all(framed)
 +    })
 +}
 +
-+/// and the party there: six places in a light frame each, whoever is on them.
++/// and the party there: six places in a light frame each, whoever is on them,
++/// up to where that ends as well.
 +fn party(shot: &Shot) -> bool {
 +    const LINES: [(i32, i32, i32); 6] = [(20, 7, 50), (190, 14, 57), (20, 67, 110), (190, 74, 117), (20, 127, 170), (190, 134, 177)];
 +    let line = |left: i32, y: i32, beyond: i32| {
-+        let light = |y: i32| along(shot, [left, left + 110, y]);
-+        light(y).max(light(y + beyond.signum())) > light(y + beyond) + 0.11
++        let end = if left < 160 { 138 } else { 180 };
++        [[left, left + 56], [left + 56, left + 112], [end, end + 4]].into_iter().all(|[from, to]| {
++            let light = |y: i32| along(shot, [from, to, y]);
++            light(y).max(light(y + beyond.signum())) > light(y + beyond) + 0.07
++        })
 +    };
 +    LINES.into_iter().map(|(left, top, bottom)| line(left, top, -3) as u32 + line(left, bottom, 4) as u32).sum::<u32>() >= 11
 +}
@@ -7855,13 +8717,67 @@ index 0000000..01799c4
 +    // and only what is joined to its middle
 +    let middle = size[1] / 2 * size[0] + size[0] / 2;
 +    let whole = flood(size, std::iter::once(middle), |place| within[place] && !outside[place]);
-+    let (out, inside) = (far(size, |place| whole[place]), far(size, |place| !whole[place]));
-+    let off = |place: usize| if whole[place] { 0.5 - inside[place] } else { out[place] - 0.5 };
-+    for place in 0..all {
-+        // smoother than its pixels
++    edge(size, &whole, field.at, rows);
++}
++
++/// how far each place of an area is from the edge of what is set, smoother than
++/// its pixels, into the rows of the shapes from there on.
++fn edge(size: [usize; 2], set: &[bool], [x, y]: [usize; 2], rows: &mut [u8]) {
++    let (out, inside) = (far(size, |place| set[place]), far(size, |place| !set[place]));
++    let off = |place: usize| if set[place] { 0.5 - inside[place] } else { out[place] - 0.5 };
++    for place in 0..size[0] * size[1] {
 +        let (sum, many) = around(size, place, 1).fold((0.0, 0.0), |(sum, many), other| (sum + off(other), many + 1.0));
-+        rows[(field.at[1] + place / size[0]) * SHAPES[0] + field.at[0] + place % size[0]] = bytes(sum / many);
++        rows[(y + place / size[0]) * SHAPES[0] + x + place % size[0]] = bytes(sum / many);
 +    }
++}
++
++/// how wide and high the field of a page that is cut out by itself is, all of
++/// the screen with some room around it, and in which row of the shapes either
++/// of its two is, under all the others: the last one is there yet as the next
++/// one comes.
++const PAGE: [usize; 2] = [WIDE as usize + 2 * AROUND, TALL as usize + 2 * AROUND];
++fn page_row(place: usize) -> usize {
++    fields(true).iter().map(|field| field.at[1] + field.size[1]).max().unwrap_or(0) + place * PAGE[1]
++}
++
++/// draws what a page has on it, a place of the screen each, as an outline.
++pub fn draw_page(over: &[bool], place: usize) {
++    let mut set = vec![false; PAGE[0] * PAGE[1]];
++    for (row, line) in over.chunks_exact(WIDE as usize).enumerate() {
++        set[(row + AROUND) * PAGE[0] + AROUND..][..line.len()].copy_from_slice(line);
++    }
++    let mut rows = vec![255; SHAPES[0] * PAGE[1]];
++    edge(PAGE, &set, [0, 0], &mut rows);
++    zakuro_gpu::shape(page_row(place), rows);
++}
++
++/// where the bag and the party of Omega Ruby and Alpha Sapphire have nothing
++/// over what is behind them: a bit further than any of their plates, and than
++/// where the party says what to do.
++pub fn free() -> [Vec<bool>; 2] {
++    const SAYS: [Button; 1] = [sign(Shape::Area([0.0, 200.0, 262.0, 232.0], 0.0))];
++    [(&HOENN.bag[..], &[][..]), (&HOENN.party[..], &SAYS[..])].map(|(plates, says)| {
++        let on = beside(&plates.iter().chain(says).chain([&HOENN.moves.0[4]]).collect::<Vec<_>>());
++        on.into_iter().map(|on| on > 6.0).collect()
++    })
++}
++
++/// how far each place of the screen is from the nearest that some buttons have.
++fn beside(buttons: &[&Button]) -> Vec<f32> {
++    let size = [WIDE as usize, TALL as usize];
++    far(size, |place| buttons.iter().any(|button| button.shape.has([(place % size[0]) as f32 + 0.5, (place / size[0]) as f32 + 0.5])))
++}
++
++/// how far each place is from the way back in Omega Ruby and Alpha Sapphire's
++/// battles, which all of their pages have in the same place, and whether a
++/// picture has that there.
++pub fn way_back() -> Vec<f32> {
++    beside(&[&HOENN.moves.0[4]])
++}
++
++pub fn goes_back(shot: &Shot) -> bool {
++    const BLUE: [Point; 5] = [(276, 206, [62, 160, 222]), (292, 206, [62, 162, 226]), (308, 206, [62, 162, 226]), (264, 224, [48, 174, 214]), (276, 236, [104, 200, 230])];
++    shot.points(&BLUE, [0, 0], 34) >= 0.8 && along(shot, [276, 316, 201]) > along(shot, [276, 316, 198]) + 0.25
 +}
 +
 +/// how many units high what there is of it is, 0 for what goes over the
@@ -7877,6 +8793,7 @@ index 0000000..01799c4
 +        Six::Items(there) => rows(there, 42.0 * THINGS) + 45.0 * SIGNS + GAP,
 +        Six::Item => 110.0 * THINGS + GAP + 28.0 * PILLS + 26.0,
 +        Six::Picked { says } => 99.0 * SIGNS + GAP + if says { 36.0 } else { 2.0 * 28.0 * PILLS + GAP } + 26.0,
++        Six::Loose { .. } => TALL as f32 * PLATES + 26.0,
 +        Six::Menu { .. } => 0.0,
 +    }
 +}
@@ -7912,7 +8829,38 @@ index 0000000..01799c4
 +const BAND: [f32; 4] = [0.085, 0.095, 0.105, 1.0];
 +const LINE: [f32; 4] = [0.5, 0.53, 0.54, 1.0];
 +
++/// a page that is cut out by itself, all of it as it is, as large as the moves.
++fn page_lay(pen: &mut Pen, bounds: [f32; 4], place: usize, space: &Space) {
++    let (u, [wide, tall], row) = (space.unit, [WIDE as f32, TALL as f32], page_row(place) as f32);
++    let times = PLATES * u;
++    let (left, top) = (space.w - 22.0 * u - wide * times, space.h - 20.0 * u - tall * times);
++    let area = |[a, b, c, d]: [f32; 4]| [left + a * times, top + b * times, (c - a) * times, (d - b) * times];
++    let room = AROUND as f32;
++    let part = |fill: Fill, source: [f32; 4], by: f32, color: [f32; 4]| {
++        let mut piece = Piece::new(fill, area(source)).of(source);
++        piece.misc[1] = by;
++        piece.color = color;
++        piece.colors[6] = [0.5 - room, 0.5 - room, wide + room - 0.5, tall + room - 0.5];
++        piece.colors[7] = [1.0, room, row + room, STEPS];
++        piece
++    };
++    let around = [-4.0, -4.0, wide + 4.0, tall + 4.0];
++    let mut shade = part(Fill::Glow, around, 1.0, DARK);
++    (shade.at[0], shade.at[1]) = (shade.at[0] + 2.0 * u, shade.at[1] + 3.0 * u);
++    (shade.info[3], shade.glow) = (7.0 / PLATES, [0.0, 0.0, 0.0, 0.45]);
++    pen.pieces.extend([shade, part(Fill::Solid, around, 1.4, DARK), part(Fill::Art, [0.0, 0.0, wide, tall], -0.7, DARK)]);
++    // a plate that ends with the screen has its light frame there as well
++    let light = [0.93, 0.94, 0.92, 1.0];
++    for side in [[0.0, 0.0, FRAME, tall], [wide - FRAME, 0.0, wide, tall], [0.0, tall - FRAME, wide, tall]] {
++        pen.pieces.push(part(Fill::Solid, side, -0.7, light));
++    }
++    pen.touches(area(bounds), bounds);
++}
++
 +pub fn lay(pen: &mut Pen, of: Six, hoenn: bool, space: &Space) {
++    if let Six::Loose { bounds, place, .. } = of {
++        return page_lay(pen, bounds.map(|side| side as f32), place, space);
++    }
 +    let u = space.unit;
 +    let fields = fields(hoenn);
 +    let size = |index: usize| {
@@ -8037,6 +8985,8 @@ index 0000000..01799c4
 +            }
 +            foot(left - 16.0 * u, &[BACK], &mut put);
 +        }
++        // that has gone its own way
++        Six::Loose { .. } => {}
 +        Six::Menu { many } => {
 +            // on a panel at the right as the later games', as many rows as
 +            // there are, and the one that closes it under them
@@ -8214,6 +9164,7 @@ index 0000000..01799c4
 +            Six::Picked { says } => if says { vec![PICKED, BACK] } else { vec![PICKED, PICKED + 1, PICKED + 2, PICKED + 3, BACK] },
 +            Six::Menu { many } => (MENU..MENU + many.min(6)).chain([CLOSE]).collect(),
 +            Six::Targets { three } => if three { THREE..THREE + 6 } else { TWO..THREE }.chain([BACK]).collect(),
++            Six::Loose { .. } => Vec::new(),
 +        }
 +    }
 +
@@ -8255,16 +9206,19 @@ index 0000000..01799c4
 +    /// whether every field is in the shapes, and none on another.
 +    pub fn fits(hoenn: bool) -> bool {
 +        let fields = fields(hoenn);
++        if hoenn && page_row(1) + PAGE[1] > SHAPES[1] {
++            return false;
++        }
 +        let on = |a: &Field, b: &Field| (0..2).all(|side| a.at[side] < b.at[side] + b.size[side] && b.at[side] < a.at[side] + a.size[side]);
 +        fields.iter().enumerate().all(|(index, field)| (0..2).all(|side| field.at[side] + field.size[side] <= SHAPES[side]) && (field.shared || !fields[..index].iter().any(|other| on(field, other))))
 +    }
 +}
 diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
 new file mode 100644
-index 0000000..d22ce72
+index 0000000..dab7db8
 --- /dev/null
 +++ b/frontend/src/one/tests.rs
-@@ -0,0 +1,1725 @@
+@@ -0,0 +1,1976 @@
 +//! pictures drawn by hand: what is told by them, where what is on them goes,
 +//! and what a finger there touches.
 +
@@ -9548,6 +10502,238 @@ index 0000000..d22ce72
 +    assert_eq!(played.one.shown, Shown::Six(Six::Commands));
 +}
 +
++/// Alpha Sapphire's commands, a red round on grey between two dark bands with a
++/// yellow and a green one under it, and as they are behind the pages that come
++/// after them: blurred, and a bit darker.
++fn ground() -> Drawn {
++    let mut drawn = Drawn::of([198; 3]).area([0, 0, 320, 16], [8; 3]).area([0, 200, 320, 240], [30; 3]).area([0, 190, 80, 240], [240, 196, 40]);
++    for y in 0..240i32 {
++        for x in 0..320i32 {
++            let round = |[a, b, wide, tall]: [f32; 4]| ((x as f32 - a) / wide).hypot((y as f32 - b) / tall) <= 1.0;
++            if round([160.0, 104.0, 100.0, 70.0]) || round([289.0, 234.0, 56.0, 57.0]) {
++                drawn = drawn.area([x, y, x + 1, y + 1], if y < 175 { [232, 20, 8] } else { [70, 215, 90] });
++            }
++        }
++    }
++    drawn.points(six::drawn::points(Six::Commands, true, false))
++}
++
++fn behind() -> Drawn {
++    blurred(&ground())
++}
++
++fn blurred(ground: &Drawn) -> Drawn {
++    let mut is: Vec<[f32; 3]> = ground.0.iter().map(|&[r, g, b, _]| [r, g, b].map(|part| part as f32 * 0.88)).collect();
++    for step in [1i32, 320].into_iter().cycle().take(6) {
++        let was = is.clone();
++        for (place, is) in is.iter_mut().enumerate() {
++            let (x, y) = (place as i32 % 320, place as i32 / 320);
++            let near = |by: i32| if step == 1 { y * 320 + (x + by).clamp(0, 319) } else { (y + by).clamp(0, 239) * 320 + x };
++            *is = std::array::from_fn(|part| (-5..=5).map(|by| was[near(by) as usize][part]).sum::<f32>() / 11.0);
++        }
++    }
++    Drawn(is.into_iter().map(|[r, g, b]| [r as u8, g as u8, b as u8, 255]).collect())
++}
++
++/// a plate in a white frame and a dark line around that, with something on it,
++/// and one with nothing on it, which what is behind it shows through.
++fn plate(drawn: Drawn, [left, top, right, bottom]: [i32; 4], color: [i32; 3]) -> Drawn {
++    let within = |by: i32| {
++        let [left, right] = [left + by, right - by].map(|side| side.clamp(0, 320));
++        [left, top + by, right.max(left), (bottom - by).min(240)]
++    };
++    let plain = drawn.area(within(-2), [14; 3]).area(within(0), [246, 246, 238]).area(within(2), color);
++    let letters = (left.max(0) + 16..(right - 20).min(310)).step_by(8);
++    letters.fold(plain, |drawn, x| drawn.area([x, (top + bottom) / 2 - 5, x + 3, (top + bottom) / 2 + 5], [24; 3]))
++}
++
++fn see_through(mut drawn: Drawn, [left, top, right, bottom]: [i32; 4], color: [i32; 3], much: f32, framed: bool) -> Drawn {
++    for (x, y) in (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))) {
++        let frame = framed && (x == left || x + 1 == right || y == top || y + 1 == bottom);
++        let place = &mut drawn.0[(y * 320 + x) as usize];
++        let (color, much) = if frame { ([236; 3], 0.2) } else { (color, much) };
++        (0..3).for_each(|part| place[part] = (place[part] as f32 * much + color[part] as f32 * (1.0 - much)) as u8);
++    }
++    drawn
++}
++
++/// the way back as all of those have it.
++fn way_back(drawn: Drawn) -> Drawn {
++    let steps = [[260, 213], [267, 206], [273, 200]];
++    let drawn = steps.into_iter().fold(drawn, |drawn, [x, y]| drawn.area([x - 3, y - 3, 320, 240], [14; 3]));
++    let drawn = steps.into_iter().fold(drawn, |drawn, [x, y]| drawn.area([x, y, 320, 240], [200, 214, 210]));
++    steps.into_iter().fold(drawn, |drawn, [x, y]| drawn.area([x + 2, y + 2, 320, 240], [62, 164, 222]))
++}
++
++/// a page of a battle's that is told: its plates over what is behind it.
++fn over_it(of: Six) -> Drawn {
++    over(behind(), of)
++}
++
++fn over(behind: Drawn, of: Six) -> Drawn {
++    let drawn = six::drawn::plates(of).into_iter().fold(behind, |drawn, (area, color)| drawn.area(area, color));
++    way_back(six::drawn::written(of, true).into_iter().fold(drawn, Drawn::written))
++}
++
++/// six things as another page may have them, those that are there, so far from
++/// where they belong, with a word under them that has no plate.
++fn things(there: usize, off: i32) -> Drawn {
++    things_over(behind(), there, off)
++}
++
++fn things_over(behind: Drawn, there: usize, off: i32) -> Drawn {
++    let drawn = (0..6).fold(behind, |drawn, index| {
++        let (x, y) = (index as i32 % 2, 12 + index as i32 / 2 * 56 + index as i32 % 2 * 8);
++        let area = if x == 0 { [-8 - off, y, 150 - off, y + 40] } else { [170 + off, y, 328 + off, y + 40] };
++        if index < there { plate(drawn, area, [250, 212, 60]) } else { see_through(drawn, area.map(|side| side.clamp(0, 320)), [250, 212, 60], 0.5, true) }
++    });
++    let word = (0..5).fold(drawn, |drawn, letter| drawn.area([92 + 8 * letter, 212, 97 + 8 * letter, 224], [14; 3]).area([93 + 8 * letter, 213, 96 + 8 * letter, 223], [250; 3]));
++    way_back(word)
++}
++
++/// what a page has on it is told by what is behind it, which the bag and the
++/// party say in part and the commands the rest of: plates, words without one and
++/// a strip to be read, but no place with nothing on it, as light or not as that
++/// is on this one. and one with something else behind it isn't told.
++#[test]
++fn a_page_is_cut_out_by_what_is_behind_it() {
++    let known = |pages: &[(usize, Six)]| {
++        let mut back = loose::Backdrop::new();
++        back.fronts(&ground().shot());
++        assert!(!back.known());
++        pages.iter().for_each(|&(index, of)| back.learn(&over_it(of).shot(), &six::free()[index]));
++        assert!(back.known());
++        back
++    };
++    let (bag, party) = ((0, Six::Bag { last: false }), (1, Six::Party(0b00_0111)));
++    let at = |over: &[bool], places: &[(i32, i32)]| places.iter().map(|&(x, y)| over[(y * 320 + x) as usize]).collect::<Vec<_>>();
++    let strip = |drawn: Drawn| {
++        let read = see_through(plate(drawn, [-8, 10, 328, 60], [250, 212, 60]), [0, 84, 320, 140], [10; 3], 0.3, false);
++        let read = (0..30).fold(read, |drawn, letter| drawn.area([12 + 9 * letter, 96, 15 + 9 * letter, 106], [250; 3]));
++        way_back(plate(read, [-8, 176, 216, 230], [230, 60, 50]))
++    };
++    for pages in [&[bag][..], &[party], &[bag, party]] {
++        let mut back = known(pages);
++        // on each of the plates and its frame, between them, on the word and the
++        // way back, and around those
++        let on = [(70, 30), (1, 30), (147, 30), (250, 36), (70, 90), (250, 156), (94, 218), (300, 220), (262, 230)];
++        let beside = [(160, 30), (70, 58), (250, 64), (160, 118), (20, 190), (60, 218), (200, 210), (255, 206), (160, 236)];
++        for by in [1.0, 0.6] {
++            let mut drawn = things(6, 0);
++            if by < 1.0 {
++                // all that is behind the plates darker than on the others
++                let (page, dark) = (things(6, 0), behind());
++                drawn = page.clone();
++                (0..320 * 240).filter(|&place| page.0[place] == dark.0[place]).for_each(|place| drawn.0[place] = dark.0[place].map(|part| (part as f32 * by) as u8));
++            }
++            let over = back.over(&drawn.shot()).unwrap();
++            assert!(at(&over, &on).iter().all(|on| *on), "{pages:?} {by}: {:?}", at(&over, &on));
++            assert!(at(&over, &beside).iter().all(|on| !on), "{pages:?} {by}: {:?}", at(&over, &beside));
++        }
++        // two of them there, and nothing of the others
++        let over = back.over(&things(2, 0).shot()).unwrap();
++        assert_eq!(at(&over, &[(70, 30), (250, 36), (70, 90), (1, 90), (250, 98), (170, 98), (70, 150), (250, 156), (94, 218)]), [true, true, false, false, false, false, false, false, true], "{pages:?}");
++        // all of a strip that has something on it, straight along its edges
++        let over = back.over(&strip(behind()).shot()).unwrap();
++        for x in (3..320).step_by(7) {
++            assert_eq!(at(&over, &[(x, 30), (x, 72), (x, 87), (x, 112), (x, 137), (x, 150), (x, 170)]), [true, false, true, true, true, false, false], "{pages:?} {x}");
++        }
++        assert_eq!(at(&over, &[(100, 200), (240, 200), (100, 237)]), [true, false, false]);
++        // and not where something else is behind it, or only the dark is alike
++        for other in [strip(Drawn::of([120, 170, 230])), strip(Drawn::of([198; 3]).area([0, 0, 320, 16], [8; 3])), summary(), Drawn::strange(), Drawn::dark()] {
++            assert!(back.over(&other.shot()).is_none(), "{pages:?}");
++        }
++    }
++    // other commands leave something else behind, whatever was there before
++    let other = Drawn::of([40, 70, 190]).area([0, 150, 320, 240], [230, 230, 120]).area([90, 40, 230, 150], [30, 180, 60]);
++    let mut back = known(&[party]);
++    back.fronts(&other.shot());
++    back.learn(&over(blurred(&other), bag.1).shot(), &six::free()[bag.0]);
++    let is = back.over(&things_over(blurred(&other), 6, 0).shot()).unwrap();
++    assert_eq!(at(&is, &[(70, 30), (250, 156), (94, 218), (160, 30), (70, 58), (160, 118), (60, 218)]), [true, true, true, false, false, false, false]);
++    assert!(back.over(&things(6, 0).shot()).is_none());
++    // and the next battle has something else there as well
++    let mut back = known(&[bag]);
++    back.forget();
++    assert!(!back.known() && back.over(&things(6, 0).shot()).is_none());
++}
++
++/// such a page comes once it is where it belongs, and what led to it is there
++/// until then. one that can't be told is all of the bottom screen.
++#[test]
++fn pages_that_arent_known_come_as_they_are() {
++    const BATTLE: &[&str] = &["|static|", "DllBattle"];
++    let bag = over_it(Six::Bag { last: false });
++    let to_bag = |played: &mut Played| {
++        played.with(60, &[(Mark::Fight, 1)]).sees(&ground(), BATTLE, 12);
++        assert_eq!(played.one.shown, Shown::Six(Six::Commands));
++        played.with(60, &[]).sees(&bag, BATTLE, 12);
++        assert_eq!(played.one.shown, Shown::Six(Six::Bag { last: false }));
++    };
++    let is = |played: &Played| matches!(played.one.shown, Shown::Six(Six::Loose { .. }));
++    let mut played = Played::new(SAPPHIRE);
++    to_bag(&mut played);
++    for off in [150, 100, 60, 30, 12, 4] {
++        played.sees(&things(6, off), BATTLE, 1);
++        assert_eq!((played.one.shown, played.one.view), (Shown::Six(Six::Bag { last: false }), View::Game), "{off}");
++    }
++    played.sees(&things(6, 0), BATTLE, 5);
++    assert!(is(&played) && played.one.followed && played.one.view == View::Game);
++    // a touch goes to what is there under it, wherever that is on it
++    let (hit, [left, top, right, bottom]) = (played.one.hits[0], [0.0, 12.0, 320.0, 240.0]);
++    assert_eq!((played.one.hits.len(), played.one.covers.len()), (1, 1));
++    for (x, y) in [(70.0, 30.0), (250.0, 156.0), (300.0, 220.0)] {
++        let at = (hit.at[0] + hit.at[2] * (x - left) / (right - left), hit.at[1] + hit.at[3] * (y - top) / (bottom - top));
++        let to = played.touches(Some(at), 10).unwrap();
++        assert!((to.0 - x).abs() < 1.6 && (to.1 - y).abs() < 1.6, "{to:?} for {x} {y}");
++        played.touches(None, 200);
++    }
++    // it is on the display in every size of that
++    for (size, thumbs) in [([1502.0, 950.0], true), ([1864.0, 1408.0], true), ([950.0, 1502.0], true), ([2340.0, 1080.0], true), ([640.0, 480.0], false)] {
++        played.room = room(size, thumbs);
++        played.sees(&things(6, 0), BATTLE, 1);
++        let [x, y, w, h] = played.one.hits[0].at;
++        assert!(x >= 0.0 && y >= 0.0 && x + w <= size[0] && y + h <= size[1], "{size:?} {thumbs}: {:?}", played.one.hits[0].at);
++    }
++    // more of them follow with nothing between them, each cut out by its own
++    // outline, and what is another by next to nothing is the same one
++    let place = |played: &Played| if let Shown::Six(Six::Loose { place, .. }) = played.one.shown { place } else { panic!("{:?}", played.one.shown) };
++    let (which, was) = (played.one.menu, place(&played));
++    for _ in 0..8 {
++        played.sees(&things(2, 0), BATTLE, 1);
++        assert!(is(&played) && place(&played) == (was + played.one.menu as usize - which as usize) % 2);
++    }
++    assert_eq!((played.one.menu, played.one.loose.as_ref().map(|loose| loose.over[90 * 320 + 70])), (which + 1, Some(false)));
++    played.sees(&plate(things(2, 0), [100, 88, 130, 118], [250, 212, 60]), BATTLE, 8);
++    assert_eq!((played.one.menu, place(&played)), (which + 1, was));
++    // it is gone soon after the game has nothing there
++    played.with(2, &[]).sees(&Drawn::dark().area([0, 0, 320, 120], [40, 60, 50]), BATTLE, 3);
++    assert!(is(&played));
++    played.sees(&Drawn::dark().area([0, 0, 320, 120], [40, 60, 50]), BATTLE, 4);
++    assert_eq!(played.one.shown, Shown::Nothing);
++    to_bag(&mut played);
++    played.sees(&things(6, 0), BATTLE, 8);
++    assert!(is(&played));
++    // back
++    played.one.holds(played.now, PadState::B, false);
++    played.sees(&bag, BATTLE, 3);
++    assert_eq!(played.one.shown, Shown::Six(Six::Bag { last: false }));
++    // one that has nothing to do with it is a page, for as long as it is there,
++    // and until then the bag is
++    played.sees(&bag, BATTLE, 30);
++    let mut before = 0;
++    for _ in 0..11 {
++        played.sees(&summary(), BATTLE, 1);
++        assert!(before == 0 && played.one.shown == Shown::Six(Six::Bag { last: false }) || played.one.view == View::Page(FIGHTING), "{before} {:?}", played.one.shown);
++        before += (played.one.view == View::Page(FIGHTING)) as u32;
++    }
++    assert!(before >= 3);
++    // and in the next battle nothing is known of it before the bag was there
++    played.sees(&Drawn::strange(), &["|static|", "DllField"], 3).with(60, &[(Mark::Fight, 1)]).sees(&ground(), BATTLE, 12);
++    played.with(60, &[]).sees(&things(6, 0), BATTLE, 20);
++    assert_eq!(played.one.view, View::Page(FIGHTING));
++}
++
 +/// the world behind an older game's X menu stays where it is, and goes on where
 +/// the game has its bar, from a picture that was taken before.
 +#[test]
@@ -9853,6 +11039,7 @@ index 0000000..d22ce72
 +                    Six::Items(_) => (&[Mark::KalosItems], 6),
 +                    Six::Item => (&[Mark::KalosItem], 1),
 +                    Six::Picked { .. } => (&[Mark::KalosParty], 1),
++                    Six::Loose { .. } => unreachable!("it has no buttons of its own"),
 +                    Six::Targets { three } => (&[Mark::Targets, Mark::Horde][..1 + (three && !hoenn) as usize], if three { 6 } else { 4 }),
 +                    Six::Menu { .. } => (&[Mark::SixMenu, Mark::KalosPokedex, Mark::KalosPokemon], 1),
 +                };
@@ -9950,10 +11137,28 @@ index 0000000..d22ce72
 +                (drawn[1].picture, drawn[1].textures, drawn[1].with) = (1, 60, [0; zakuro_gpu::marks::MOST]);
 +                one.frame(at, Parts::of(["DllField"].into_iter()), Some(Seen { of: 1, at, pixels: Drawn::strange().0, drawn }), &drawn[1], &room);
 +            }
-+            for step in 20..60 {
-+                let at = now + Duration::from_millis(33 * step);
++            // and the pages that were there before, which another is told by
++            let mut step = 20;
++            for before in of("after ").unwrap_or_default() {
++                let marks = std::fs::read_to_string(folder.join(format!("{before}.txt"))).unwrap_or_default();
++                let marks = marks.lines().find_map(|line| line.strip_prefix("marks ")).unwrap_or_default();
++                let small = std::fs::read(folder.join(format!("{before}.small.rgb"))).unwrap();
++                let pixels: Vec<[u8; 4]> = small.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]).collect();
++                let mut drawn = drawn;
++                drawn[1].with = [0; zakuro_gpu::marks::MOST];
++                for (mark, times) in marks.split_whitespace().filter_map(|mark| mark.split_once('=')) {
++                    drawn[1].with[super::marks::named(mark) as usize] = times.parse().unwrap();
++                }
++                for _ in 0..20 {
++                    let at = now + Duration::from_millis(33 * step);
++                    one.frame(at, parts, Some(Seen { of: 1, at, pixels: pixels.clone(), drawn }), &drawn[1], &room);
++                    step += 1;
++                }
++            }
++            for later in 0..40 {
++                let at = now + Duration::from_millis(33 * (step + later));
 +                one.frame(at, parts, Some(Seen { of: 1, at, pixels: pixels.clone(), drawn }), &drawn[1], &room);
-+                if step == 30 && name.ends_with("_small") || (30..32).contains(&step) && name.ends_with("_large") {
++                if later == 10 && name.ends_with("_small") || (10..12).contains(&later) && name.ends_with("_large") {
 +                    one.turn_over(at);
 +                }
 +            }

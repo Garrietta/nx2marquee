@@ -110,11 +110,15 @@ arrows of a Rotation Battle and SHIFT of a Triple one, the targets, two or three
 be there four buttons of it yet or six, are the game's own buttons cut out along their edges. A place with nothing on it isn't there, as
 a move not learned yet or a party of one, and a button that ends where the touch screen does has an edge of its own there. What is
 behind a pocket or someone of the party is cut out the same way in X and Y, six things with the arrows to more, one of them with what
-it does, and what there is to do with a Pokémon; in Omega Ruby and Alpha Sapphire it is a card over the game. The top screen has a bar
-at its foot under the X menu that says to look at the other one: the world goes on there as it was a moment before, as dark as the game
-has made the rest. Omega Ruby and Alpha Sapphire ask the player's name on the top screen, and what they ask is right over the keyboard.
-Nothing is there of the PlayNav or the PSS while walking about, but for the DexNav while a Pokémon is searched for, in a small card. A
-photo spot's camera has both screens.
+it does, and what there is to do with a Pokémon. In Omega Ruby and Alpha Sapphire those pages are cut out by what is behind them
+(`one/loose.rs`), whatever they have on them: that is the battle's commands, blurred, as the commands themselves say and what the bag
+and the party leave free of it. What looks so on a page is left out, and so is a place with nothing on it, which that shows through;
+the rest is over the battle as it is. A page with something else behind it is a card over the game.
+
+The top screen has a bar at its foot under the X menu that says to look at the other one: the world goes on there as it was a moment
+before, as dark as the game has made the rest. Omega Ruby and Alpha Sapphire ask the player's name on the top screen, and what they ask
+is right over the keyboard. Nothing is there of the PlayNav or the PSS while walking about, but for the DexNav while a Pokémon is
+searched for, in a small card. A photo spot's camera has both screens.
 
 What the game's cursor is on has a gold edge. A touch goes to the button that is under it and nowhere else, and
 one that is down while a menu changes touches nothing in the next. The corner at the top right, marked while the touch controls are
@@ -143,7 +147,8 @@ What isn't known for a while goes to the small screen, so no game stops for it.
 None of the games were at hand here: `one/tests.rs` has pictures drawn by hand for every one of these screens, and on every size of
 display each button is where a finger on it touches the right place. How long each screen takes to give way to the next, and how the first
 battle, the X menu, its pages and saving look, is held against a player's recordings of Ultra Sun's and Alpha Sapphire's first minutes.
-How X's and Y's bag and party and what is behind them look, and how long they take, is as FullDex's code has it, and wasn't seen. What a
+How X's and Y's bag and party and what is behind them look, and how long they take, is as FullDex's code has it, and wasn't seen. Nor
+was what is behind Omega Ruby's and Alpha Sapphire's: that is tried on pages drawn over what is behind the two in the recording. What a
 player finds isn't right is best shown by **Save both screens** in the game's menu: the picture's comment has what the engine took them
 for, and the size and the hash of every texture they were drawn with, which is what a screen that isn't known yet is added by.
 
