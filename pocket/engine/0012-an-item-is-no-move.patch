@@ -1,0 +1,129 @@
+What an item in a battle's bag does is a page, not the moves.
+
+In Ultra Sun and Ultra Moon a Z-move is told by its gold bar where its move was, the moves by the blue "i" each has, and both only on the
+arena darkened behind a menu. The page of an item in the bag is its pocket's color from one edge to the other, gold for the balls, over
+the bag darkened as much: it was cut into four plates at the side of the picture, a line of its words on each.
+
+  one/alola.rs  a page of one color at both edges at the height of the first two moves is none of a battle's menus, and what a move or a
+                target is told by has to stand out from what is beside it.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0011 before it. By nx2marquee, 2026-12-31.
+
+diff --git a/frontend/src/one/alola.rs b/frontend/src/one/alola.rs
+index 154622b..728dfad 100644
+--- a/frontend/src/one/alola.rs
++++ b/frontend/src/one/alola.rs
+@@ -193,6 +193,23 @@ fn notebook(shot: &Shot) -> bool {
+     page && frame >= 28
+ }
+ 
++/// whether a menu's points are there, and what is that far beside them isn't
++/// the same: on a page of the color they have, all of it is.
++fn stands_out(shot: &Shot, points: &[Point], [across, down]: [i32; 2], beside: [i32; 2], least: f32) -> bool {
++    shot.points(points, [across, down], 36) >= least && shot.points(points, [across + beside[0], down + beside[1]], 36) < 0.5
++}
++
++/// what something in the bag does, whose page is one color from edge to edge
++/// at the height of the first two moves: those have the arena left of them.
++/// the bag behind it can be as dark in the corners as that.
++fn in_the_bag(shot: &Shot) -> bool {
++    [56, 64, 72].iter().all(|&y| {
++        let first = shot.at(10, y);
++        let near = |x: &i32| shot.at(*x, y).iter().zip(first).all(|(is, was)| (is - was).abs() <= 20);
++        first.iter().any(|&color| color >= 150) && [25, 40, 285, 300, 310].iter().all(near)
++    })
++}
++
+ /// how much of a battle's arena there is in the corners, lit and darkened.
+ fn corners(shot: &Shot, sun: bool) -> [f32; 2] {
+     match sun {
+@@ -216,10 +233,13 @@ pub fn battle(shot: &Shot, sun: bool) -> Battle {
+     }
+     let [lit, dark] = corners(shot, sun);
+     let back = shot.points(&BACK, [0, 0], 36);
++    if back >= 0.75 && in_the_bag(shot) {
++        return is;
++    }
+     if dark >= 0.75 && back >= 0.75 {
+         is.state = State::Between;
+-        is.moves = std::array::from_fn(|index| shot.points(&MOVE_INFO, [0, 50 * (index as i32 - 1)], 36) >= 0.75);
+-        let targets = TARGETS.iter().any(|target| shot.points(target, [0, 0], 36) >= 0.6);
++        is.moves = std::array::from_fn(|index| stands_out(shot, &MOVE_INFO, [0, 50 * (index as i32 - 1)], [-26, 0], 0.75));
++        let targets = TARGETS.iter().any(|target| stands_out(shot, target, [0, 0], [0, -6], 0.6));
+         // the gold bar of each move that has a Z-move, where that move was,
+         // before targets: the plates' edges behind it can read as those
+         is.gold = std::array::from_fn(|index| {
+@@ -333,7 +353,7 @@ pub fn asks(shot: &Shot) -> Battle {
+ /// whether it is a battle's arena at all, however little of it shows.
+ pub fn arena(shot: &Shot, sun: bool) -> bool {
+     let [lit, dark] = corners(shot, sun);
+-    lit >= 0.5 || dark >= 0.5 || shot.points(&ARENA_FAR, [0, 0], 36) >= 0.5
++    (lit >= 0.5 || dark >= 0.5 || shot.points(&ARENA_FAR, [0, 0], 36) >= 0.5) && !in_the_bag(shot)
+ }
+ 
+ /// each row of the X menu: where its buttons begin and end down it, and what
+diff --git a/frontend/src/one/tests.rs b/frontend/src/one/tests.rs
+index db555f0..0feaf58 100644
+--- a/frontend/src/one/tests.rs
++++ b/frontend/src/one/tests.rs
+@@ -104,6 +104,20 @@ fn party() -> Drawn {
+     plates.points(drawn::GOES_BACK)
+ }
+ 
++/// what one of the items in a battle's bag does: its name and how many there
++/// are on a band of its pocket's color, what it does under that, and the
++/// button to use it, from one edge to the other. what is over it is as dark as
++/// the arena behind the moves.
++fn item([light, full]: [[i32; 3]; 2]) -> Drawn {
++    let dark = full.map(|color| color * 3 / 10);
++    let page = Drawn::of(dark).area([0, 0, 320, 22], [20, 44, 60]).points(drawn::DARKENED).area([4, 22, 316, 98], light).area([4, 98, 316, 183], full);
++    let named = page.area([128, 34, 190, 44], [90, 70, 20]).area([128, 58, 190, 68], [40; 3]).area([182, 82, 216, 92], [40; 3]);
++    let page = (0..3).fold(named, |drawn, line| drawn.area([8, 118 + 20 * line, 300 - 90 * line, 130 + 20 * line], [250; 3]));
++    page.area([66, 208, 300, 236], [214, 252, 255]).area([0, 210, 36, 240], [90, 182, 255]).points(drawn::GOES_BACK)
++}
++
++const POCKETS: [[[i32; 3]; 2]; 3] = [[[254, 228, 86], [250, 150, 14]], [[120, 230, 150], [25, 127, 93]], [[85, 187, 255], [34, 153, 255]]];
++
+ fn summary() -> Drawn {
+     Drawn::of([190, 120, 160]).area([20, 20, 150, 200], [250, 250, 240]).area([170, 30, 300, 60], [240, 120, 60]).area([0, 210, 320, 240], [90, 182, 255]).points(drawn::GOES_BACK)
+ }
+@@ -258,6 +272,13 @@ fn a_battles_menus_are_told_apart() {
+     let is = battle(&plates.clone().area([0, 157, 11, 168], [238, 0, 0]), false);
+     assert_eq!((is.state, is.on), (State::Targets, Some(2)));
+ 
++    // none of it is told by what an item's page in the bag has all over
++    for pocket in POCKETS {
++        assert_eq!((item(pocket).fights(false), alola::arena(&item(pocket).shot(), false)), (Says::Page(Page::Whole), false), "{pocket:?}");
++    }
++    let blue = moves(&[]).area([0, 24, 320, 200], [85, 187, 255]).area([0, 50, 60, 80], [16; 3]);
++    assert_eq!(battle(&blue, false).state, State::Between);
++
+     assert_eq!(battle(&Drawn::new().points(drawn::DARKENED).points(drawn::ANSWERS), false).state, State::TwoBars);
+     let answers = Drawn::of([90, 200, 120]).points(drawn::ANSWERS).area([20, 146, 34, 160], [238, 0, 0]);
+     assert_eq!((battle(&answers, false).state, battle(&answers, false).on), (State::TwoBars, Some(1)));
+@@ -533,7 +554,15 @@ fn the_textures_say_what_is_up() {
+     let bag = [(Mark::UltraBag, 1), (Mark::UltraPocketToo, 1)];
+     played.with(40, &bag).sees(&Drawn::strange(), BATTLE, 1);
+     assert_eq!((played.one.view, played.one.over), (View::Page(FIGHTING), true));
+-    played.sees(&moves(&[0, 1]), BATTLE, 3);
++    // and what something in it does is all there, with the bag's textures and
++    // without, as long as it is up
++    for marks in [&bag[..], &[]] {
++        for _ in 0..30 {
++            played.with(40, marks).sees(&item(POCKETS[0]), BATTLE, 1);
++            assert_eq!((played.one.view, matches!(played.one.shown, Shown::Battle(_))), (View::Page(FIGHTING), false));
++        }
++    }
++    played.with(40, &bag).sees(&moves(&[0, 1]), BATTLE, 3);
+     assert!(matches!(played.one.shown, Shown::Battle(Battle { state: State::Moves, .. })));
+ }
+ 
+@@ -608,7 +637,7 @@ fn a_battle_goes_from_one_menu_to_the_next() {
+     played.sees(&moves(&[]), BATTLE, 10);
+     assert_eq!(played.one.view, View::Page(FIGHTING));
+     // and so is a page with a bit of it
+-    let half = Drawn::of([200, 120, 90]).area([100, 100, 200, 200], [60, 90, 200]).points(&drawn::DARKENED[..4]).points(drawn::GOES_BACK);
++    let half = Drawn::of([200, 120, 90]).area([100, 50, 320, 200], [60, 90, 200]).points(&drawn::DARKENED[..4]).points(drawn::GOES_BACK);
+     assert_eq!(half.fights(false), Says::Page(Page::Whole));
+     played.sees(&waits, BATTLE, 3).sees(&half, BATTLE, 8);
+     assert_eq!(played.one.view, View::Game);

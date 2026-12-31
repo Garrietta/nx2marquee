@@ -59,6 +59,12 @@ In the engine's source, by `engine/`:
   reason: nobody has seen yet that Vulkan is right there with this.
 - `0009-a-glow-as-soft-as-the-consoles`: Sun, Moon and the Ultra games lay a small soft picture of a scene over it as its glow. Drawn
   ten times the size that was sharp, and there were faint second copies of heads and doors beside them.
+- `0010-what-jumps-in-one-piece`: somebody who leaps or turns around, or a health bar that goes, can't be followed from one picture to
+  the next, and was in scraps in those between. All of it is as one of the two pictures has it now, while the rest goes on.
+- `0011-as-large-as-is-of-use`: a game is drawn a quarter larger than the display shows it at most, whatever is set, and smaller for as
+  long as the GPU can't keep up or the phone is warm. Ten times the console's size was four times the work for a folded phone, and at
+  120 pictures a second it was late for them.
+- `0012-an-item-is-no-move`: the page of an item in a battle's bag, in Ultra Sun and Ultra Moon, was taken for the moves and cut apart.
 
 In the compiled engine, by `stage.py`, each in place and at its own length:
 

@@ -1,0 +1,557 @@
+What jumps, comes or goes between two pictures stays in one piece in those between them.
+
+0007 finds for each part of a picture where it is in the next one and shows it on its way there. A Pokemon that leaps, turns around or
+flaps its wings can be further on by then than is looked for, or another shape, and a health bar can be gone. Then some of it was found
+by chance in something else and the rest nowhere, and for the time of a picture it was in scraps, on a Galaxy Z Fold 8 in many moves of
+a battle of Ultra Sun.
+
+Once both ways are known each part is asked again: whether it has no like in the other picture though nothing comes over it there, and
+whether what is beside it goes another way than it could. Where there is much of either in one place all of that is one piece now: it is
+as the nearer of the two pictures has it, and goes along with the ground around it. What goes through there for sure still does. What is
+in one of the two only is there for as long as what covers it in the other is on its way, and no longer. And a part that goes a way next
+to nothing around it goes isn't there. What can be followed goes as it did.
+
+  flow.rs       drift, how the ground goes; odd, what has no like; loose, where that is much; and crumbs, once for each picture made. The
+                programs for a picture take them in. What is kept for them stays when a game is drawn at another size. A test has
+                somebody jump three times as far as is looked for, leave and come.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0009 before it. By nx2marquee, 2026-12-31.
+
+diff --git a/engine/gpu/src/raster/gles/flow.rs b/engine/gpu/src/raster/gles/flow.rs
+index 7fd77bb..8b9649b 100644
+--- a/engine/gpu/src/raster/gles/flow.rs
++++ b/engine/gpu/src/raster/gles/flow.rs
+@@ -9,10 +9,12 @@
+ //! to agree with what is around them and with what was found the other way;
+ //! what is another picture altogether, which stays as it is in one of them;
+ //! what cannot be trusted, as what is covered in one of them, taken along with
+-//! what is behind; and what stands still before it all. then for each present:
++//! what is behind; how the ground goes everywhere, and what has no like in the
++//! other picture that is more than an edge, as what jumps or goes, which stays
++//! in one piece; and what stands still before it all. then for each present:
+ //! which motion goes through each place at that time and in which of the two
+-//! it can be seen, and for each pixel the one of those around it that finds
+-//! the same in both.
++//! it can be seen, without the crumbs, and for each pixel the one of those
++//! around it that finds the same in both.
+ 
+ use glow::HasContext;
+ 
+@@ -419,7 +421,7 @@ void main() {
+         return;
+     }
+     float nearest = 1e9;
+-    vec2 best = vec2(0.0);
++    vec2 best = whole;
+     for (int i = 0; i < 48; i++) {
+         float turn = float(i) * 0.7853982 + float(i / 8) * 0.39;
+         ivec2 from = clamp(at + ivec2(round(vec2(cos(turn), sin(turn)) * float(1 + i / 8))), ivec2(0), size);
+@@ -436,6 +438,150 @@ void main() {
+ }
+ "#;
+ 
++/// how the ground goes there, of the earlier picture and of the newer one: the
++/// motion the most of what is around it shares, sooner one like the whole
++/// picture's than another
++const DRIFT: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D ahead;
++uniform highp isampler2D behind;
++uniform highp isampler2D camera;
++layout(location = 0) out highp ivec4 found;
++const int N = 49;
++const float ALIKE = 96.0;
++const float LIKE = 512.0;
++const float WIDE = 10.0;
++const float LEAST = 0.6;
++ivec2 cell, size;
++vec2 whole;
++vec2 with_most(highp isampler2D motions) {
++    vec3 all[N];
++    for (int i = 0; i < N; i++) {
++        vec2 off = vec2(i % 7 - 3, i / 7 - 3) * 3.0;
++        ivec4 of = texelFetch(motions, clamp(cell + ivec2(off), ivec2(0), size), 0);
++        all[i] = vec3(of.xy, of.w == 1 ? exp(-dot(off, off) / (2.0 * WIDE * WIDE)) : 0.0);
++    }
++    float most = LEAST;
++    vec2 best = whole;
++    for (int i = 0; i < N; i++) {
++        if (all[i].z == 0.0) {
++            continue;
++        }
++        vec3 sum = vec3(0.0);
++        for (int k = 0; k < N; k++) {
++            float with = all[k].z * max(0.0, 1.0 - distance(all[i].xy, all[k].xy) / ALIKE);
++            sum += vec3(all[k].xy * with, with);
++        }
++        float good = sum.z * exp(-distance(all[i].xy, whole) / LIKE);
++        if (good > most) {
++            most = good;
++            best = sum.xy / sum.z;
++        }
++    }
++    return best;
++}
++void main() {
++    cell = ivec2(gl_FragCoord.xy) * 4 + 2;
++    size = textureSize(ahead, 0) - 1;
++    whole = vec2(texelFetch(camera, ivec2(0), 0).xy);
++    found = ivec4(round(vec4(with_most(ahead), with_most(behind))));
++}
++"#;
++
++/// what has no like in the other picture though nothing comes over it there,
++/// the earlier one's in r and the newer one's in g, and how much of what is
++/// beside it goes another way and couldn't go along, in b and a
++const ODD: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform highp isampler2D ahead;
++uniform highp isampler2D behind;
++uniform highp isampler2D drift;
++layout(location = 0) out vec4 color;
++const int LOST = 160;
++const float APART = 160.0;
++const float CELL = 2.0;
++const float AWAY = 1.5;
++const float ALIKE = 0.015;
++ivec2 size;
++// whether two of them beside each other go apart: neither is as well where
++// the other's motion would take it, as anything plain is
++float splits(highp sampler2D here, highp sampler2D there, vec2 cell, vec2 beside, vec2 own, vec2 other, float way) {
++    if (distance(own, other) < APART) {
++        return 0.0;
++    }
++    vec2 all = vec2(textureSize(here, 0)), a = cell * CELL, b = beside * CELL;
++    vec3 one = abs(texture(here, a / all).rgb - texture(there, (a + way * other / 64.0) / all).rgb);
++    vec3 two = abs(texture(here, b / all).rgb - texture(there, (b + way * own / 64.0) / all).rgb);
++    return min(dot(one, vec3(0.3, 0.45, 0.25)), dot(two, vec3(0.3, 0.45, 0.25))) < ALIKE ? 0.0 : 0.5;
++}
++// whether what one of them has there is on its way elsewhere for sure: both
++// say so, and so does what is around it
++bool goes(highp isampler2D ones, highp isampler2D others, vec2 from, float way, vec2 ground) {
++    ivec2 cell = ivec2(floor(from));
++    ivec4 of = texelFetch(ones, clamp(cell, ivec2(0), size), 0);
++    vec2 d = vec2(of.xy) / 64.0;
++    ivec4 back = texelFetch(others, clamp(ivec2(floor(from + way * d / CELL)), ivec2(0), size), 0);
++    if (of.w == 0 || back.w == 0 || distance(d, ground) < AWAY || distance(vec2(back.xy) / 64.0, d) > 1.0) {
++        return false;
++    }
++    int with = 0;
++    for (int i = 0; i < 4; i++) {
++        ivec2 beside = cell + (i < 2 ? ivec2(i * 2 - 1, 0) : ivec2(0, i * 2 - 5));
++        with += distance(vec2(texelFetch(ones, clamp(beside, ivec2(0), size), 0).xy) / 64.0, d) < 1.0 ? 1 : 0;
++    }
++    return with > 2;
++}
++void main() {
++    ivec2 cell = ivec2(gl_FragCoord.xy);
++    size = textureSize(ahead, 0) - 1;
++    ivec4 a = texelFetch(ahead, cell, 0), b = texelFetch(behind, cell, 0), ground = texelFetch(drift, cell / 4, 0);
++    vec2 rough = vec2(0.0);
++    for (int i = 0; i < 2; i++) {
++        ivec2 to = min(cell + ivec2(1 - i, i), size);
++        vec2 beside = vec2(to) + 0.5;
++        rough.x += splits(earlier, newer, gl_FragCoord.xy, beside, vec2(a.xy), vec2(texelFetch(ahead, to, 0).xy), 1.0);
++        rough.y += splits(newer, earlier, gl_FragCoord.xy, beside, vec2(b.xy), vec2(texelFetch(behind, to, 0).xy), -1.0);
++    }
++    vec2 one = vec2(ground.xy) / 64.0, other = vec2(ground.zw) / 64.0;
++    bool lost = a.z > LOST && !goes(behind, ahead, gl_FragCoord.xy + one / CELL, -1.0, one);
++    bool came = b.z > LOST && !goes(ahead, behind, gl_FragCoord.xy - other / CELL, 1.0, other);
++    color = vec4(lost ? 1.0 : 0.0, came ? 1.0 : 0.0, rough);
++}
++"#;
++
++/// where that is more than the edge of something: what jumps further than is
++/// looked for, comes or goes, or is another shape by then. r the earlier
++/// picture's, g the newer one's, and in b and a with a bit around it
++const LOOSE: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp sampler2D odd;
++layout(location = 0) out vec4 color;
++const float LOST = 0.42;
++const float ROUGH = 0.36;
++const float BOTH = 0.55;
++void main() {
++    vec2 size = vec2(textureSize(odd, 0)), cell = gl_FragCoord.xy * 2.0;
++    vec2 middle = vec2(0.0), all = vec2(0.0);
++    for (int k = 0; k < 5; k++) {
++        vec2 at = cell + (k == 0 ? vec2(0.0) : k < 3 ? vec2(float(k) * 4.0 - 6.0, 0.0) : vec2(0.0, float(k) * 4.0 - 14.0));
++        vec4 near = vec4(0.0);
++        for (int i = 0; i < 25; i++) {
++            near += texture(odd, (at + vec2(i % 5 - 2, i / 5 - 2) * 2.0) / size);
++        }
++        near /= 25.0;
++        vec2 most = max(max(near.rg / LOST, near.ba / ROUGH), (near.rg + near.ba) / BOTH);
++        all = max(all, most);
++        middle = k == 0 ? most : middle;
++    }
++    color = vec4(step(1.0, middle), step(1.0, all));
++}
++"#;
++
+ /// what is the same in both pictures, half a pixel of the console's each
+ const STILL: &str = r#"#version 310 es
+ precision highp float;
+@@ -507,6 +653,8 @@ uniform highp isampler2D camera;
+ uniform highp sampler2D earlier;
+ uniform highp sampler2D newer;
+ uniform highp sampler2D held;
++uniform highp sampler2D loose;
++uniform highp isampler2D drift;
+ uniform float at;
+ layout(location = 0) out highp ivec4 found;
+ const float CELL = 2.0;
+@@ -519,6 +667,9 @@ const float RICH = 12.0;
+ const float OWN = 1.0;
+ const float AROUND = 0.1;
+ const float OUTSIDE = 5.0;
++// how much of what is around it has to go along with what goes through what
++// has no like
++const float WITH = 2.5;
+ ivec2 size;
+ vec2 here;
+ // whether that motion was found there in the earlier picture and in the newer
+@@ -552,6 +703,30 @@ float within(vec2 place) {
+     vec2 all = vec2(textureSize(earlier, 0));
+     return place.x > 0.0 && place.y > 0.0 && place.x < all.x && place.y < all.y ? 1.0 : 0.0;
+ }
++// whether what is there in either is part of what has no like, and whether it
++// is that or around it
++vec4 astray(vec2 one, vec2 other) {
++    vec4 a = texture(loose, one / vec2(size + 1)), b = texture(loose, other / vec2(size + 1));
++    return vec4(a.r, b.g, a.b, b.a);
++}
++// whether what one of them has there is on its way elsewhere for sure: both
++// say so, and so does what is around it
++const float AWAY = 3.0;
++bool goes(highp isampler2D ones, highp isampler2D others, vec2 from, float way, vec2 ground) {
++    ivec2 cell = ivec2(floor(from));
++    ivec4 of = texelFetch(ones, clamp(cell, ivec2(0), size), 0);
++    vec2 d = vec2(of.xy) / 64.0;
++    ivec4 back = texelFetch(others, clamp(ivec2(floor(from + way * d / CELL)), ivec2(0), size), 0);
++    if (of.w == 0 || back.w == 0 || distance(d, ground) < AWAY || distance(vec2(back.xy) / 64.0, d) > 1.0) {
++        return false;
++    }
++    int with = 0;
++    for (int i = 0; i < 4; i++) {
++        ivec2 beside = cell + (i < 2 ? ivec2(i * 2 - 1, 0) : ivec2(0, i * 2 - 5));
++        with += distance(vec2(texelFetch(ones, clamp(beside, ivec2(0), size), 0).xy) / 64.0, d) < 1.0 ? 1 : 0;
++    }
++    return with > 2;
++}
+ void main() {
+     size = textureSize(ahead, 0) - 1;
+     here = gl_FragCoord.xy;
+@@ -559,20 +734,36 @@ void main() {
+         found = ivec4(0, 0, 3, 0);
+         return;
+     }
++    // the way the ground goes there in either
++    vec2 whole = vec2(texelFetch(camera, ivec2(0), 0).xy) / 64.0;
++    vec2 one = vec2(texelFetch(drift, clamp(ivec2(floor(here - at * whole / CELL)), ivec2(0), size) / 4, 0).xy) / 64.0;
++    vec2 other = vec2(texelFetch(drift, clamp(ivec2(floor(here + (1.0 - at) * whole / CELL)), ivec2(0), size) / 4, 0).zw) / 64.0;
++    vec2 left = here - at * one / CELL, next = here + (1.0 - at) * other / CELL;
++    vec4 lost = astray(left, next);
++    bool stray = max(lost.z, lost.w) > 0.5;
+     float most = 0.0, both = 0.0;
+     vec2 best = vec2(0.0), seen = vec2(0.0);
++    bool edge = false;
+     for (int i = 0; i < 20; i++) {
+         vec2 d = vec2(0.0);
+         if (i < 18) {
+             ivec2 from = clamp(ivec2(here) + ivec2(i % 3 - 1, i / 3 % 3 - 1) * 2, ivec2(0), size);
+             d = vec2((i < 9 ? texelFetch(ahead, from, 0) : texelFetch(behind, from, 0)).xy) / 64.0;
+         } else if (i == 18) {
+-            d = vec2(texelFetch(camera, ivec2(0), 0).xy) / 64.0;
++            d = whole;
+         }
+         if (i > 0 && distance(d, best) < 0.05) {
+             continue;
+         }
+-        vec2 own = there(vec2(0.0), d), off = apart(d), around = vec2(0.0);
++        vec2 own = there(vec2(0.0), d);
++        // only what is sure to go through there does, all of it together
++        if (stray) {
++            vec4 from = astray(here - at * d / CELL, here + (1.0 - at) * d / CELL);
++            if (min(own.x, own.y) < 0.9 || max(from.x, from.y) > 0.5) {
++                continue;
++            }
++        }
++        vec2 off = apart(d), around = vec2(0.0);
+         float same = 1.0 - smoothstep(0.0, 0.16, off.x);
+         // what is on its way in or out is in one of them for sure
+         vec2 inside = vec2(within(here * CELL - at * d), within(here * CELL + (1.0 - at) * d));
+@@ -586,6 +777,9 @@ void main() {
+         for (int k = 0; k < 4; k++) {
+             around += there(k < 2 ? vec2(float(k) * 4.0 - 2.0, 0.0) : vec2(0.0, float(k) * 4.0 - 10.0), d);
+         }
++        if (stray && min(around.x, around.y) < WITH) {
++            continue;
++        }
+         // a line that goes through there is there, however plain all is
+         // without it
+         float good = same * (BOTH + RICH * min(off.y, 0.1)) + OWN * (own.x + own.y) + AROUND * (around.x + around.y);
+@@ -595,10 +789,76 @@ void main() {
+             best = d;
+             seen = own;
+             both = same;
++            edge = inside.x != inside.y;
++        }
++    }
++    int from = both > 0.5 ? 3 : seen.x > seen.y ? 1 : 2;
++    if (from != 3 || most == 0.0) {
++        // what is in one of them only is there for as long as what covers it
++        // in the other is on its way, or was. all else comes and goes halfway,
++        // in one piece, along with the ground around it
++        bool leaves = lost.x < 0.5 && goes(ahead, behind, left, 1.0, one), comes = lost.y < 0.5 && goes(behind, ahead, next, -1.0, other);
++        bool first = leaves == comes ? at < 0.5 : comes;
++        if (most == 0.0 || !edge && first != (from == 1)) {
++            best = first ? one : other;
++            from = first ? 1 : 2;
+         }
+     }
+     // in both of them, or in one only: the earlier, the newer
+-    found = ivec4(ivec2(round(best * 64.0)), both > 0.5 || most == 0.0 ? 3 : seen.x > seen.y ? 1 : 2, 0);
++    found = ivec4(ivec2(round(best * 64.0)), from, 0);
++}
++"#;
++
++/// what goes a way that next to nothing around it goes isn't there: it goes the
++/// way the most of that does, unless only its own finds the same in both
++const CRUMBS: &str = r#"#version 310 es
++precision highp float;
++precision highp int;
++uniform highp isampler2D motions;
++uniform highp sampler2D earlier;
++uniform highp sampler2D newer;
++uniform float at;
++layout(location = 0) out highp ivec4 found;
++const float CELL = 2.0;
++const float ALIKE = 96.0;
++const int FEW = 1;
++const float WORSE = 0.05;
++float apart(vec2 d) {
++    vec2 all = vec2(textureSize(earlier, 0)), place = gl_FragCoord.xy * CELL;
++    float most = 0.0;
++    for (int i = 0; i < 4; i++) {
++        vec2 from = place + vec2(i & 1, i >> 1) - 0.5;
++        most = max(most, dot(abs(texture(earlier, (from - at * d) / all).rgb - texture(newer, (from + (1.0 - at) * d) / all).rgb), vec3(0.3, 0.45, 0.25)));
++    }
++    return most;
++}
++void main() {
++    ivec2 cell = ivec2(gl_FragCoord.xy), size = textureSize(motions, 0) - 1;
++    ivec4 own = texelFetch(motions, cell, 0), near[8];
++    int with = 0;
++    for (int i = 0; i < 8; i++) {
++        int k = i < 4 ? i : i + 1;
++        near[i] = texelFetch(motions, clamp(cell + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), size), 0);
++        with += distance(vec2(near[i].xy), vec2(own.xy)) < ALIKE ? 1 : 0;
++    }
++    found = own;
++    if (with > FEW) {
++        return;
++    }
++    int most = with + 1;
++    for (int i = 0; i < 8; i++) {
++        int like = 0;
++        for (int k = 0; k < 8; k++) {
++            like += distance(vec2(near[i].xy), vec2(near[k].xy)) < ALIKE ? 1 : 0;
++        }
++        if (like > most) {
++            most = like;
++            found = near[i];
++        }
++    }
++    if (own.z == 3 && (found.z != 3 || apart(vec2(found.xy) / 64.0) > apart(vec2(own.xy) / 64.0) + WORSE)) {
++        found = own;
++    }
+ }
+ "#;
+ 
+@@ -712,17 +972,24 @@ enum Pass {
+     Another,
+     Held,
+     Fill,
++    Drift,
++    Odd,
++    Loose,
+     Still,
+     Stands,
+     Project,
++    Crumbs,
+     Show,
+ }
+ 
+-const SOURCES: [&str; 14] = [SMALL, TONE, TONED, COARSE, FINER, CAMERA, AGREE, ANOTHER, HELD, FILL, STILL, STANDS, PROJECT, SHOW];
++const SOURCES: [&str; 18] = [SMALL, TONE, TONED, COARSE, FINER, CAMERA, AGREE, ANOTHER, HELD, FILL, DRIFT, ODD, LOOSE, STILL, STANDS, PROJECT, CRUMBS, SHOW];
+ 
+ /// how many times the motions are made to agree.
+ const AGREES: usize = 3;
+ 
++/// the texture units a pass has at most.
++const UNITS: u32 = 8;
++
+ #[derive(Clone, Copy)]
+ struct Target {
+     texture: glow::Texture,
+@@ -730,10 +997,10 @@ struct Target {
+     size: (i32, i32),
+ }
+ 
+-/// what is kept for pictures of one size, the earlier one's first where there
+-/// are two.
++/// what is kept for pictures of one shape, however large they are drawn, the
++/// earlier one's first where there are two.
+ struct Sized {
+-    size: (i32, i32),
++    wide: i32,
+     /// at the console's size, a half, a quarter and a sixteenth of it, and
+     /// the earlier one's again as bright as the newer.
+     small: [[Target; 4]; 2],
+@@ -752,8 +1019,13 @@ struct Sized {
+     /// how much the other picture doesn't have, and where that is all of it.
+     another: Target,
+     held: Target,
+-    /// for one present.
++    /// how the ground goes, what has no like, and where that is much.
++    drift: Target,
++    odd: Target,
++    loose: Target,
++    /// for one present, as it is found and without the crumbs.
+     there: Target,
++    clean: Target,
+ }
+ 
+ #[derive(Default)]
+@@ -790,7 +1062,10 @@ impl Flow {
+     }
+ 
+     unsafe fn prepare(&mut self, gl: &glow::Context, size: (i32, i32)) -> Result<(), String> {
+-        if self.sized.as_ref().is_some_and(|sized| sized.size == size) {
++        // 240 of the console's pixels down, and across what is as wide as they
++        // are high, in whole parts at each size
++        let (wide, tall) = ((size.0 * 240 / size.1 + 8) / 16 * 16, 240);
++        if self.sized.as_ref().is_some_and(|sized| sized.wide == wide) {
+             return Ok(());
+         }
+         if let Some(old) = self.sized.take() {
+@@ -799,9 +1074,6 @@ impl Flow {
+                 gl.delete_framebuffer(target.framebuffer);
+             });
+         }
+-        // 240 of the console's pixels down, and across what is as wide as they
+-        // are high, in whole parts at each size
+-        let (wide, tall) = ((size.0 * 240 / size.1 + 8) / 16 * 16, 240);
+         let target = |format: u32, size: (i32, i32), filter: u32| -> Result<Target, String> {
+             let texture = gl.create_texture()?;
+             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+@@ -821,7 +1093,7 @@ impl Flow {
+         let picture = |of: i32| target(glow::RGBA8, part(of), glow::LINEAR);
+         let motions = |size: (i32, i32)| target(glow::RGBA16I, size, glow::NEAREST);
+         let sized = Sized {
+-            size,
++            wide,
+             small: [[picture(1)?, picture(2)?, picture(4)?, picture(16)?], [picture(1)?, picture(2)?, picture(4)?, picture(16)?]],
+             toned: [picture(1)?, picture(2)?, picture(4)?],
+             tone: motions((2, 1))?,
+@@ -836,7 +1108,11 @@ impl Flow {
+             stands: target(glow::R8, (wide * 2, tall * 2), glow::LINEAR)?,
+             another: target(glow::RG8, part(4), glow::NEAREST)?,
+             held: target(glow::R8, part(4), glow::NEAREST)?,
++            drift: motions(part(8))?,
++            odd: target(glow::RGBA8, part(2), glow::LINEAR)?,
++            loose: target(glow::RGBA8, part(4), glow::LINEAR)?,
+             there: motions(part(2))?,
++            clean: motions(part(2))?,
+         };
+         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(sized.nothing.framebuffer));
+         gl.clear_buffer_i32_slice(glow::COLOR, 0, &[0; 4]);
+@@ -946,6 +1222,16 @@ impl Flow {
+             self.using(gl, Pass::Fill, &[("motions", sized.fine[index].texture), ("others", sized.fine[1 - index].texture), ("camera", sized.camera.texture)], &[("way", way)]);
+             draw();
+         }
++        let sure = [("ahead", sized.sure[0].texture), ("behind", sized.sure[1].texture)];
++        into(&sized.drift);
++        self.using(gl, Pass::Drift, &[sure[0], sure[1], ("camera", sized.camera.texture)], &[]);
++        draw();
++        into(&sized.odd);
++        self.using(gl, Pass::Odd, &[("earlier", sized.toned[0].texture), ("newer", sized.small[1][0].texture), sure[0], sure[1], ("drift", sized.drift.texture)], &[]);
++        draw();
++        into(&sized.loose);
++        self.using(gl, Pass::Loose, &[("odd", sized.odd.texture)], &[]);
++        draw();
+         if through {
+             gl.enable(glow::BLEND);
+         }
+@@ -957,18 +1243,21 @@ impl Flow {
+     /// SAFETY: as for find, which was done for the two
+     pub(super) unsafe fn draw(&self, gl: &glow::Context, pictures: [glow::Texture; 2], linear: glow::Sampler, onto: &Onto, at: f32) -> Result<(), String> {
+         let sized = self.sized.as_ref().ok_or("nothing was found")?;
+-        for unit in 0..6 {
++        for unit in 0..UNITS {
+             gl.bind_sampler(unit, None);
+         }
+         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(sized.there.framebuffer));
+         gl.viewport(0, 0, sized.there.size.0, sized.there.size.1);
+-        let found = [("ahead", sized.sure[0].texture), ("behind", sized.sure[1].texture), ("camera", sized.camera.texture), ("earlier", sized.toned[0].texture), ("newer", sized.small[1][0].texture), ("held", sized.held.texture)];
++        let found = [("ahead", sized.sure[0].texture), ("behind", sized.sure[1].texture), ("camera", sized.camera.texture), ("earlier", sized.toned[0].texture), ("newer", sized.small[1][0].texture), ("held", sized.held.texture), ("loose", sized.loose.texture), ("drift", sized.drift.texture)];
+         self.using(gl, Pass::Project, &found, &[("at", at)]);
+         gl.draw_arrays(glow::TRIANGLES, 0, 3);
++        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(sized.clean.framebuffer));
++        self.using(gl, Pass::Crumbs, &[("motions", sized.there.texture), ("earlier", sized.toned[0].texture), ("newer", sized.small[1][0].texture)], &[("at", at)]);
++        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+         let [x, y, width, height] = onto.area;
+         gl.bind_framebuffer(glow::FRAMEBUFFER, onto.framebuffer);
+         gl.viewport(x, y, width, height);
+-        self.using(gl, Pass::Show, &[("earlier", pictures[0]), ("newer", pictures[1]), ("motions", sized.there.texture), ("stands", sized.stands.texture), ("tone", sized.tone.texture)], &[("at", at)]);
++        self.using(gl, Pass::Show, &[("earlier", pictures[0]), ("newer", pictures[1]), ("motions", sized.clean.texture), ("stands", sized.stands.texture), ("tone", sized.tone.texture)], &[("at", at)]);
+         let place = |name: &str| gl.get_uniform_location(self.programs[Pass::Show as usize], name);
+         gl.uniform_4_i32(place("area").as_ref(), x, y, width, height);
+         gl.uniform_1_i32(place("turned").as_ref(), onto.turned as i32);
+@@ -982,7 +1271,7 @@ impl Flow {
+         }
+         gl.draw_arrays(glow::TRIANGLES, 0, 3);
+         gl.disable(glow::SCISSOR_TEST);
+-        for unit in (0..6).rev() {
++        for unit in (0..UNITS).rev() {
+             gl.active_texture(glow::TEXTURE0 + unit);
+             gl.bind_sampler(unit, None);
+             gl.bind_texture(glow::TEXTURE_2D, None);
+@@ -994,7 +1283,7 @@ impl Flow {
+ impl Sized {
+     fn all(&self) -> impl Iterator<Item = Target> + '_ {
+         let pairs = [self.coarse, self.middle, self.fine, self.sure];
+-        self.small.iter().flatten().chain(&self.toned).copied().chain(pairs.into_iter().flatten()).chain([self.tone, self.spare, self.camera, self.nothing, self.still, self.stands, self.another, self.held, self.there])
++        self.small.iter().flatten().chain(&self.toned).copied().chain(pairs.into_iter().flatten()).chain([self.tone, self.spare, self.camera, self.nothing, self.still, self.stands, self.another, self.held, self.drift, self.odd, self.loose, self.there, self.clean])
+     }
+ }
+ 
+@@ -1144,6 +1433,22 @@ mod tests {
+         assert!(off < 190 * 440 / 8, "what is beside it stands still, {off}");
+     }
+ 
++    /// somebody who jumps further than they are looked for, or is in one of
++    /// them only, is whole as they are in the nearer one, and goes along with
++    /// the ground.
++    #[test]
++    fn what_cannot_be_followed_stays_in_one_piece() {
++        let away = (2000, 0);
++        for (from, to) in [((0, 0), (240, -30)), ((-150, 30), away), (away, (120, 0))] {
++            let (earlier, newer) = (scene((0, 0), from), scene((-24, 12), to));
++            let Some(made) = between(&earlier, &newer, &[0.25, 0.75]) else { return };
++            for (made, ground, body) in [(&made[0], (-6, 3), (from.0 - 6, from.1 + 3)), (&made[1], (-18, 9), (to.0 + 6, to.1 - 3))] {
++                let off = wrong(made, &scene(ground, body), 1);
++                assert!(off < 1.4, "{off}% of it is not, {from:?} to {to:?}");
++            }
++        }
++    }
++
+     /// all of it getting darker is as dark as it is by then, not taken for
+     /// something that moves.
+     #[test]

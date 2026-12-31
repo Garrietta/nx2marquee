@@ -1,0 +1,1153 @@
+As large as is of use on the display, smaller while the GPU can't keep up or the device is warm.
+
+A game set to ten times the console's size was drawn so on every display. A Galaxy Z Fold 8's outer one shows it at five times that:
+three of four pixels were for nothing, and outdoors the GPU was too late for the game, which left pictures out, and for those between
+them, which came and went by the second. It got warm from that too.
+
+With Dynamic resolution on, as it is unless it is turned off:
+
+  pacing.rs     Size: a game is drawn a quarter larger than the top screen is on the display at most, or as large as is set where that is
+                less. When the GPU is late for three half seconds of that in a row, as much smaller as it takes to leave it a quarter of
+                its time, not a quarter step; and larger again once there is time, less often each time that was too much. As large as on
+                the display where the device is warm, a bit less where it is hot.
+                Filling: a frame that is left out has 60 pictures a second made for a while, not 120, and only the next one none.
+  heat.rs       how near the device is to being slowed down for its heat, by Android's thermal headroom.
+  gles/clock.rs how long the GPU was at work, in OpenGL ES too, by a sync file at the end of each present, as Vulkan has them.
+  gpu/lib.rs    draw_at instead of steps under the set size, and how large the top screen is on the display.
+  gles.rs       a change of size waits for the GPU before and after: once, half of a picture was black for a moment on an Adreno 840 as
+                if copied before it was drawn.
+  menu.rs       the line with the pictures a second says how large the game is drawn.
+
+Against Pocket Native v0.7.5, d16a3f8f55dfe152a1a78537603d355c67436b19, with 0001 to 0010 before it. By nx2marquee, 2026-12-31.
+
+diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
+index 633a8c1..c187491 100644
+--- a/engine/gpu/src/lib.rs
++++ b/engine/gpu/src/lib.rs
+@@ -26,11 +26,12 @@ use format::ColorFormat;
+ use registers::*;
+ pub use overlay::{fitted, Ink, InkVertex, Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+ pub use renderer::{DrawCall, Renderer, SoftwareRenderer};
+-/// the quarter steps to draw under the set resolution, the GPU falling behind.
+-static SMALLER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++/// the quarters of the console's size to draw at where that is less than the
++/// set resolution, 0 for that.
++static DRAWS_AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+ 
+-pub fn smaller(steps: u32) {
+-    SMALLER.store(steps, std::sync::atomic::Ordering::Relaxed);
++pub fn draw_at(quarters: u32) {
++    DRAWS_AT.store(quarters, std::sync::atomic::Ordering::Relaxed);
+ }
+ 
+ /// the quarters of the console's resolution drawn at, 0 before any are.
+@@ -40,6 +41,46 @@ pub fn quarters() -> u32 {
+     QUARTERS.load(std::sync::atomic::Ordering::Relaxed)
+ }
+ 
++/// how large the top screen was on the display lately, in quarters of the
++/// console's size, rounded up, 0 before there is one: where it is larger one
++/// way than the other, in the middle of both, but no less than most of the
++/// larger. and for how many presents it wasn't as large.
++static SHOWN: [std::sync::atomic::AtomicU32; 2] = [const { std::sync::atomic::AtomicU32::new(0) }; 2];
++
++/// the presents after which how large it was before doesn't count.
++const LATELY: u32 = 1800;
++
++pub fn shown_quarters() -> u32 {
++    SHOWN[0].load(std::sync::atomic::Ordering::Relaxed)
++}
++
++/// the quarters of the console's size the top screen has, that many pixels
++/// wide and high.
++#[cfg_attr(not(feature = "gles"), allow(dead_code))]
++fn quarters_of([width, height]: [i32; 2]) -> u32 {
++    let (across, down) = (width.max(0) as f32 / 400.0, height.max(0) as f32 / 240.0);
++    ((across * down).sqrt().max(across.max(down) / 1.25) * 4.0 - 0.01).ceil().max(0.0) as u32
++}
++
++/// it goes up so large.
++#[cfg_attr(not(feature = "gles"), allow(dead_code))]
++pub(crate) fn note_shown(size: [i32; 2]) {
++    let quarters = quarters_of(size);
++    let since = SHOWN[1].load(std::sync::atomic::Ordering::Relaxed) + 1;
++    let counts = quarters >= shown_quarters() || since > LATELY;
++    if counts {
++        SHOWN[0].store(quarters, std::sync::atomic::Ordering::Relaxed);
++    }
++    SHOWN[1].store(if counts { 0 } else { since }, std::sync::atomic::Ordering::Relaxed);
++}
++
++/// the display is that size from now on: how large it can be there, until it is.
++#[cfg_attr(not(feature = "gles"), allow(dead_code))]
++pub(crate) fn expect_shown((width, height): (i32, i32)) {
++    SHOWN[0].store(0, std::sync::atomic::Ordering::Relaxed);
++    note_shown([width, if width >= height { height } else { width * 3 / 5 }]);
++}
++
+ /// the microseconds the GPU was at work so far, 0 where nothing tells.
+ static GPU_BUSY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+@@ -2510,6 +2551,14 @@ fn external_index(gsp_offset: u32) -> Option<usize> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn it_is_as_large_as_the_display_has_it() {
++        // a fold's outer display, its inner one filled and at 5:3, upright, and
++        // much wider than high
++        let sizes = [[1972, 1248], [2448, 1848], [2448, 1469], [1248, 749], [400, 240], [1200, 240], [0, 0]];
++        assert_eq!(sizes.map(quarters_of), [21, 28, 25, 13, 4, 10, 0]);
++    }
++
+     /// guest memory as one flat block starting at address zero.
+     struct FlatMemory(Vec<u8>);
+ 
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index 780dabd..8ac8c11 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -27,6 +27,7 @@ use crate::shader::{ShaderUnit, DESCRIPTOR_SIZE, FLOAT_UNIFORMS, INPUT_REGISTERS
+ use crate::{GpuMemory, Picture, ScreenRef};
+ 
+ mod between;
++mod clock;
+ mod display;
+ mod filter;
+ mod flow;
+@@ -3299,6 +3300,7 @@ impl Worker {
+                     SHARE_GROUP.set(egl as *const Egl as usize);
+                     let _ = ready.send(Ok((GlRef(gl), Compiler::start(egl))));
+                     while let Some((keeps_clears, job)) = next_job(&receiver, GlRef(gl)) {
++                        clock::goes();
+                         if !keeps_clears {
+                             flush_clears(None);
+                         }
+@@ -4293,9 +4295,12 @@ impl Gles {
+         Ok(())
+     }
+ 
+-    /// as many quarter steps under the set resolution as smaller() asks for.
++    /// as large as draw_at() asks for, the set resolution at most.
+     pub(crate) fn follow_scale(&mut self) -> Result<(), String> {
+-        let quarters = self.set_quarters.saturating_sub(crate::SMALLER.load(std::sync::atomic::Ordering::Relaxed)).max(self.set_quarters.min(4));
++        let quarters = match crate::DRAWS_AT.load(std::sync::atomic::Ordering::Relaxed) {
++            0 => self.set_quarters,
++            at => at.max(4).min(self.set_quarters),
++        };
+         if quarters == self.quarters {
+             return Ok(());
+         }
+@@ -4473,6 +4478,11 @@ impl Gles {
+             // SAFETY: on the GL thread after every draw into the surfaces,
+             // each blit inside both textures
+             unsafe {
++                // the GPU is done with all of them before and after. that is GL's
++                // to see to, but once in a while half of a picture was black on
++                // an Adreno, as if copied from before it was drawn, and this is
++                // seldom enough to wait for
++                gl.finish();
+                 let (read, draw) = (gl.create_framebuffer()?, gl.create_framebuffer()?);
+                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read));
+                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(draw));
+@@ -4502,6 +4512,7 @@ impl Gles {
+                 gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                 gl.delete_framebuffer(read);
+                 gl.delete_framebuffer(draw);
++                gl.finish();
+                 Ok(made)
+             }
+         })?;
+@@ -10925,9 +10936,9 @@ mod tests {
+             index
+         }).collect();
+         for steps in [1, 3, 2, 0] {
+-            crate::smaller(steps);
++            crate::draw_at(7 - steps);
+             let followed = gles.follow_scale();
+-            crate::smaller(0);
++            crate::draw_at(0);
+             followed.unwrap();
+             assert_eq!((gles.quarters, crate::quarters()), (7 - steps, 7 - steps));
+             for &index in &drawn {
+diff --git a/engine/gpu/src/raster/gles/clock.rs b/engine/gpu/src/raster/gles/clock.rs
+new file mode 100644
+index 0000000..cfe9284
+--- /dev/null
++++ b/engine/gpu/src/raster/gles/clock.rs
+@@ -0,0 +1,187 @@
++//! how long the GPU is at work, by the sync files it is done with: each says
++//! when that was, and what was sent to it before counts from when it went out,
++//! or from when what was sent before that was done.
++
++use std::cell::RefCell;
++use std::collections::VecDeque;
++use std::ffi::c_void;
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++
++use glow::HasContext;
++
++use super::display::Egl;
++
++/// nanoseconds of the clock the files say when by.
++pub(super) fn now() -> u64 {
++    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
++    // SAFETY: written to alone
++    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
++    now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
++}
++
++/// when all the file stands for was done, none while it isn't.
++pub(super) fn done_at(file: &OwnedFd) -> Option<u64> {
++    #[repr(C)]
++    #[derive(Clone, Copy)]
++    struct Fence {
++        names: [u8; 64],
++        status: i32,
++        flags: u32,
++        at: u64,
++    }
++    #[repr(C)]
++    struct File {
++        name: [u8; 32],
++        status: i32,
++        flags: u32,
++        count: u32,
++        pad: u32,
++        fences: u64,
++    }
++    let mut fences = [Fence { names: [0; 64], status: 0, flags: 0, at: 0 }; 8];
++    let mut info = File { name: [0; 32], status: 0, flags: 0, count: fences.len() as u32, pad: 0, fences: fences.as_mut_ptr() as u64 };
++    // SAFETY: SYNC_IOC_FILE_INFO, which fills in as many fences as fit
++    let told = unsafe { libc::ioctl(file.as_raw_fd(), 0xC038_3E04u32 as _, &mut info) } == 0;
++    // 0 while it is at it, less where it went wrong, which is over as well
++    let at = fences.iter().take(info.count.min(8) as usize).map(|fence| fence.at).max().unwrap_or(0);
++    (!told || info.status != 0).then_some(if told { at } else { 0 })
++}
++
++/// adds up what is told, each moment once.
++#[derive(Default)]
++pub(super) struct Busy {
++    free: u64,
++}
++
++impl Busy {
++    /// what went out then was done at that.
++    pub(super) fn add(&mut self, from: u64, at: u64) {
++        crate::GPU_BUSY.fetch_add(self.takes(from, at) / 1000, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    fn takes(&mut self, from: u64, at: u64) -> u64 {
++        if at <= from {
++            return 0;
++        }
++        let more = at.saturating_sub(from.max(self.free));
++        self.free = self.free.max(at);
++        more
++    }
++}
++
++type Make = unsafe extern "system" fn(*const c_void, u32, *const i32) -> *const c_void;
++type File = unsafe extern "system" fn(*const c_void, *const c_void) -> i32;
++type Drop = unsafe extern "system" fn(*const c_void, *const c_void) -> u32;
++
++const NATIVE_FENCE: u32 = 0x3144;
++const NONE: [i32; 1] = [0x3038];
++
++/// the files out at once, more of them than a GPU is behind by.
++const MOST: usize = 12;
++
++/// OpenGL's, one at the end of each present.
++struct Clock {
++    display: *const c_void,
++    make: Make,
++    file: File,
++    drop: Drop,
++    /// from when what isn't timed yet went out.
++    from: Option<u64>,
++    out: VecDeque<(u64, OwnedFd)>,
++    busy: Busy,
++}
++
++thread_local! {
++    /// none before the first present asks for it, then what there is.
++    static CLOCK: RefCell<Option<Option<Clock>>> = const { RefCell::new(None) };
++}
++
++/// more work goes to the GPU from now on.
++pub(super) fn goes() {
++    CLOCK.with_borrow_mut(|clock| {
++        if let Some(Some(clock)) = clock {
++            clock.from.get_or_insert_with(now);
++        }
++    });
++}
++
++/// all of a present's went out, its picture swapped in.
++pub(super) fn went(egl: &Egl, gl: &glow::Context) {
++    CLOCK.with_borrow_mut(|clock| {
++        let it = clock.get_or_insert_with(|| Clock::new(egl));
++        if it.as_mut().is_some_and(|clock| !clock.went(gl)) {
++            log::info!("EGL makes no sync files, the GPU's work isn't timed");
++            *it = None;
++        }
++    });
++}
++
++impl Clock {
++    /// takes in what is done and has the rest timed as well, false where that
++    /// can't be.
++    fn went(&mut self, gl: &glow::Context) -> bool {
++        while let Some((from, at)) = self.out.front().and_then(|(from, file)| Some((*from, done_at(file)?))) {
++            self.out.pop_front();
++            self.busy.add(from, at);
++        }
++        let from = self.from.take().unwrap_or_else(now);
++        if self.out.len() >= MOST {
++            return true;
++        }
++        // SAFETY: on the GL thread with its context current, by EGL's
++        // signatures, the file descriptor a new one of ours
++        unsafe {
++            let sync = (self.make)(self.display, NATIVE_FENCE, NONE.as_ptr());
++            if sync.is_null() {
++                return false;
++            }
++            gl.flush();
++            let file = (self.file)(self.display, sync);
++            (self.drop)(self.display, sync);
++            if file >= 0 {
++                self.out.push_back((from, OwnedFd::from_raw_fd(file)));
++            }
++        }
++        true
++    }
++
++    fn new(egl: &Egl) -> Option<Clock> {
++        // SAFETY: plain queries, and functions by EGL's own signatures, each
++        // checked for before it is called
++        unsafe {
++            let told = egl.egl.QueryString(egl.display, glutin_egl_sys::egl::EXTENSIONS as i32);
++            if told.is_null() || !std::ffi::CStr::from_ptr(told).to_string_lossy().split(' ').any(|name| name == "EGL_ANDROID_native_fence_sync") {
++                return None;
++            }
++            let find = |name: &std::ffi::CStr| egl.egl.GetProcAddress(name.as_ptr()) as *const c_void;
++            let [make, file, drop] = [c"eglCreateSyncKHR", c"eglDupNativeFenceFDANDROID", c"eglDestroySyncKHR"].map(find);
++            if [make, file, drop].iter().any(|found| found.is_null()) {
++                return None;
++            }
++            let clock = Clock {
++                display: egl.display,
++                make: std::mem::transmute::<*const c_void, Make>(make),
++                file: std::mem::transmute::<*const c_void, File>(file),
++                drop: std::mem::transmute::<*const c_void, Drop>(drop),
++                from: None,
++                out: VecDeque::new(),
++                busy: Busy::default(),
++            };
++            log::info!("the GPU's work is timed by EGL's sync files");
++            Some(clock)
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn each_moment_counts_once() {
++        let mut busy = Busy::default();
++        // one after another with time between, then two that overlap, the
++        // second waiting for the first, and one that says nothing
++        assert_eq!([(100, 150), (200, 260), (220, 300), (300, 300), (310, 0), (290, 340)].map(|(from, at)| busy.takes(from, at)), [50, 60, 40, 0, 0, 40]);
++    }
++}
+diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
+index 7c91dab..e957a48 100644
+--- a/engine/gpu/src/raster/gles/display.rs
++++ b/engine/gpu/src/raster/gles/display.rs
+@@ -877,6 +877,7 @@ pub(super) fn set_layout(panel: (i32, i32)) {
+     LAYOUT.store((width as u64) << 32 | height as u64, std::sync::atomic::Ordering::Relaxed);
+     LAYOUT_SCALE.store((panel.0 as f32 / width as f32).to_bits(), std::sync::atomic::Ordering::Relaxed);
+     log::info!("screens laid out in {width}x{height}");
++    crate::expect_shown(panel);
+ }
+ 
+ pub(super) fn layout_for((width, height): (i32, i32)) -> (i32, i32) {
+@@ -1268,6 +1269,9 @@ pub(super) unsafe fn draw_parts(
+                     Part::Surface { texture, screen, area, smooth, top, full, picture, mid, drawn, .. } => {
+                         with = drawn;
+                         let whole = fit.area(area);
++                        if top {
++                            crate::note_shown([whole[2], whole[3]]);
++                        }
+                         if let (true, Some(marks)) = (top, &marks) {
+                             if pieces::take_before(gl, &mut panel.pieces, marks, linear, texture, screen, 0)? {
+                                 gl.bind_framebuffer(glow::FRAMEBUFFER, framebuffer);
+@@ -1605,6 +1609,9 @@ pub(super) fn show(gl: GlRef, parts: Vec<Part>, frames: u32) -> Result<(), Strin
+                 }
+                 // held up by the GPU's last picture, as a flip queued behind it would hold a panel
+                 thread_local! { static SHOWN: std::cell::Cell<Option<glow::Fence>> = const { std::cell::Cell::new(None) }; }
++                if !vulkan() {
++                    clock::went(panel.egl, &gl);
++                }
+                 if let Some(old) = SHOWN.replace(gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0).ok()) {
+                     gl.client_wait_sync(old, glow::SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000);
+                     gl.delete_sync(old);
+@@ -1637,6 +1644,9 @@ pub(super) fn show(gl: GlRef, parts: Vec<Part>, frames: u32) -> Result<(), Strin
+             if panel.egl.egl.SwapBuffers(panel.egl.display, panel.egl.surface()) == 0 {
+                 return Err("could not swap the panel's buffers".into());
+             }
++            if !vulkan() {
++                clock::went(panel.egl, &gl);
++            }
+             if let Some((surface, size)) = second {
+                 draw_second(&gl, panel, program, linear, empty, surface, size, second_parts)?;
+             }
+diff --git a/engine/gpu/src/raster/gles/vk.rs b/engine/gpu/src/raster/gles/vk.rs
+index 0628f77..e6ea5c9 100644
+--- a/engine/gpu/src/raster/gles/vk.rs
++++ b/engine/gpu/src/raster/gles/vk.rs
+@@ -145,45 +145,13 @@ impl Doomed {
+ /// how long the GPU was at work, by the submissions' sync files.
+ struct Clock {
+     semaphore: vk::Semaphore,
+-    free: u64,
++    busy: clock::Busy,
+ }
+ 
+ impl Clock {
+-    fn now() -> u64 {
+-        let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+-        // SAFETY: written to alone
+-        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+-        now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
+-    }
+-
+     fn done(&mut self, (from, file): (u64, std::os::fd::OwnedFd)) {
+-        #[repr(C)]
+-        #[derive(Clone, Copy)]
+-        struct Fence {
+-            names: [u8; 64],
+-            status: i32,
+-            flags: u32,
+-            at: u64,
+-        }
+-        #[repr(C)]
+-        struct File {
+-            name: [u8; 32],
+-            status: i32,
+-            flags: u32,
+-            count: u32,
+-            pad: u32,
+-            fences: u64,
+-        }
+-        let mut fences = [Fence { names: [0; 64], status: 0, flags: 0, at: 0 }; 8];
+-        let mut info = File { name: [0; 32], status: 0, flags: 0, count: fences.len() as u32, pad: 0, fences: fences.as_mut_ptr() as u64 };
+-        // SAFETY: SYNC_IOC_FILE_INFO, which fills in as many fences as fit
+-        if unsafe { libc::ioctl(std::os::fd::AsRawFd::as_raw_fd(&file), 0xC038_3E04u32 as _, &mut info) } != 0 {
+-            return;
+-        }
+-        let at = fences.iter().take(info.count as usize).map(|fence| fence.at).max().unwrap_or(0);
+-        if at > from {
+-            crate::GPU_BUSY.fetch_add(at.saturating_sub(from.max(self.free)) / 1000, std::sync::atomic::Ordering::Relaxed);
+-            self.free = self.free.max(at);
++        if let Some(at) = clock::done_at(&file) {
++            self.busy.add(from, at);
+         }
+     }
+ }
+@@ -346,7 +314,7 @@ impl Recorder {
+     fn new(device: &Device) -> Result<Recorder, String> {
+         let info = vk::CommandPoolCreateInfo::default().queue_family_index(device.family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
+         let pool = unsafe { device.device.create_command_pool(&info, None) }.map_err(vk_error("create a command pool"))?;
+-        let clock = if device.caps.sync_files { device.sync_semaphore().ok().map(|semaphore| Clock { semaphore, free: 0 }) } else { None };
++        let clock = if device.caps.sync_files { device.sync_semaphore().ok().map(|semaphore| Clock { semaphore, busy: clock::Busy::default() }) } else { None };
+         let mut recorder = Recorder { pool, clock, timed: VecDeque::new(), command: vk::CommandBuffer::null(), serial: 1, done: 0, flying: VecDeque::new(), spare: Vec::new(), doomed: VecDeque::new(), pass: None, pass_area: vk::Rect2D::default(), pass_depth_ro: false, pass_promoted: None, pass_used_depth: false, pipeline: vk::Pipeline::null(), cache: Cache::default(), recorded: 0, stand_in: 0 };
+         recorder.begin(device)?;
+         Ok(recorder)
+@@ -394,7 +362,7 @@ impl Recorder {
+             device.device.end_command_buffer(self.command).map_err(vk_error("end a command buffer"))?;
+             let fence = device.device.create_fence(&vk::FenceCreateInfo::default(), None).map_err(vk_error("create a fence"))?;
+             let signals: Vec<_> = signal.into_iter().chain(self.clock.as_ref().map(|clock| clock.semaphore)).collect();
+-            let (commands, waits, stages, now) = ([self.command], wait.as_slice(), [vk::PipelineStageFlags::TRANSFER], Clock::now());
++            let (commands, waits, stages, now) = ([self.command], wait.as_slice(), [vk::PipelineStageFlags::TRANSFER], clock::now());
+             let submit = [vk::SubmitInfo::default().command_buffers(&commands).wait_semaphores(waits).wait_dst_stage_mask(&stages[..waits.len()]).signal_semaphores(&signals)];
+             if let Err(error) = device.device.queue_submit(device.queue, &submit, fence) {
+                 device.device.destroy_fence(fence, None);
+diff --git a/frontend/src/heat.rs b/frontend/src/heat.rs
+new file mode 100644
+index 0000000..6ef92bd
+--- /dev/null
++++ b/frontend/src/heat.rs
+@@ -0,0 +1,92 @@
++//! how warm the device is, as Android has it: how near it is to where the
++//! system slows it down for that. Android 12 on, looked up as it runs.
++
++use std::ffi::c_void;
++use std::time::{Duration, Instant};
++
++pub struct Heat {
++    manager: *mut c_void,
++    /// 1 where it gets slowed down, for so many seconds from now.
++    headroom: unsafe extern "C" fn(*mut c_void, i32) -> f32,
++    asked: Instant,
++    warm: Warm,
++}
++
++/// asked more often than that it says nothing.
++const EVERY: Duration = Duration::from_secs(10);
++
++/// 0 for as it should be, 1 warm, 2 hot, and back a bit under where that began.
++#[derive(Clone, Copy, Default, PartialEq, Debug)]
++struct Warm(usize);
++
++impl Warm {
++    const FROM: [f32; 2] = [0.86, 0.95];
++    const BACK: f32 = 0.06;
++
++    fn takes(&mut self, near: f32) {
++        // it isn't told
++        if !near.is_finite() || near < 0.0 {
++            return;
++        }
++        while self.0 < 2 && near >= Self::FROM[self.0] {
++            self.0 += 1;
++        }
++        while self.0 > 0 && near < Self::FROM[self.0 - 1] - Self::BACK {
++            self.0 -= 1;
++        }
++    }
++}
++
++impl Heat {
++    /// none where the system doesn't tell.
++    pub fn new() -> Option<Heat> {
++        if !cfg!(target_os = "android") {
++            return None;
++        }
++        // SAFETY: the system's own library and functions, by their documented
++        // signatures, each checked for before it is called
++        unsafe {
++            let library = libc::dlopen(c"libandroid.so".as_ptr(), libc::RTLD_NOW);
++            if library.is_null() {
++                return None;
++            }
++            let (acquire, headroom) = (libc::dlsym(library, c"AThermal_acquireManager".as_ptr()), libc::dlsym(library, c"AThermal_getThermalHeadroom".as_ptr()));
++            if acquire.is_null() || headroom.is_null() {
++                return None;
++            }
++            let manager = std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> *mut c_void>(acquire)();
++            if manager.is_null() {
++                return None;
++            }
++            let headroom = std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void, i32) -> f32>(headroom);
++            Some(Heat { manager, headroom, asked: Instant::now(), warm: Warm::default() })
++        }
++    }
++
++    /// 0 for as it should be, 1 warm, 2 hot, looked at now and then.
++    pub fn warm(&mut self) -> usize {
++        if self.asked.elapsed() >= EVERY {
++            self.asked = Instant::now();
++            // SAFETY: the manager made in new
++            let near = unsafe { (self.headroom)(self.manager, 5) };
++            let was = self.warm;
++            self.warm.takes(near);
++            if self.warm != was {
++                log::info!("the device is {} now, {near:.2} of what it may be", ["cool enough", "warm", "hot"][self.warm.0]);
++            }
++        }
++        self.warm.0
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn it_is_warm_until_it_is_clearly_not() {
++        let mut warm = Warm::default();
++        let told = [0.5, 0.85, 0.86, 0.82, f32::NAN, 0.79, 0.97, 0.9, 0.88, 0.7, 1.4, -1.0, 0.0];
++        assert_eq!(told.map(|near| { warm.takes(near); warm.0 }), [0, 0, 1, 1, 1, 0, 2, 2, 1, 0, 2, 2, 0]);
++    }
++}
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index e3be94b..a3aa8b5 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -30,6 +30,7 @@ mod crash;
+ mod download_play;
+ mod filters;
+ mod font;
++mod heat;
+ mod hint;
+ #[cfg(target_os = "linux")]
+ mod installed;
+@@ -79,9 +80,6 @@ const NEXT: i32 = 4;
+ const DOWNLOAD_PLAY_NAME: &str = "Download Play";
+ static DOWNLOAD_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ const PANEL: (u32, u32) = (640, 480);
+-/// frames drawn a quarter step smaller before the set resolution is tried
+-/// again, where nothing tells how long the GPU was at work.
+-const SMALLER_FRAMES: u64 = 1800;
+ 
+ /// takes up the game's options: the draws they leave out, on top of
+ /// ZAKURO_DROP_DRAWS, the bottom screen's rate and skipping, and the right
+@@ -622,13 +620,19 @@ pub fn run(mut args: Vec<String>) {
+     // title held up by its own code gains nothing from a skip and loses the
+     // pictures, as Minecraft and Bravely's video did
+     let mut gpu_share = 1.0;
+-    // interpolation waits for a second without skipping, it has no time then
+-    let mut last_skip = 0u64;
+-    // skips before counts_from (shader builds, a change just made) don't count
+-    let (mut smaller_at, mut bigger_at, mut smaller_for, mut counts_from) = (None::<u64>, 0u64, SMALLER_FRAMES, 300u64);
+-    let smaller = || pacing::Smaller::no_less(settings::least_quarters());
+-    let (mut sized, played, mut worked_before) = (smaller(), Instant::now(), 0u64);
+-    zakuro_gpu::smaller(0);
++    // those between two of the game's pictures, fewer after a skip
++    let mut filling_in = pacing::Filling::default();
++    // frames before counts_from (shader builds, a change just made) don't count
++    let mut counts_from = 300u64;
++    // how large to draw: no larger than is of use on the display, nor than the
++    // GPU keeps up with
++    let set = (system.config.resolution * 4.0).round().max(1.0) as u32;
++    let whole = || pacing::Size::new(set, settings::least_quarters(), zakuro_gpu::shown_quarters());
++    let (mut sized, played, mut worked_before) = (whole(), Instant::now(), 0u64);
++    let mut heat = if probe.is_none() { heat::Heat::new() } else { None };
++    // a probe draws all of it
++    let draws_at = |dynamic: bool, sized: &pacing::Size, probing: bool| zakuro_gpu::draw_at(if dynamic && !probing { sized.quarters } else { 0 });
++    draws_at(dynamic, &sized, probe.is_some());
+     // fast forward, since when, and the sound kept of it; the frames run
+     // in the second the fps counter counts, and how fast they went
+     let mut fast: Option<(Instant, pacing::Skipping)> = None;
+@@ -995,9 +999,9 @@ pub fn run(mut args: Vec<String>) {
+                     whole_rate = full_rate;
+                     let advanced = Advanced::of(&game, &profile);
+                     (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
+-                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+-                        (sized, smaller_at) = (smaller(), None);
+-                        zakuro_gpu::smaller(0);
++                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) != dynamic {
++                        sized = whole();
++                        draws_at(dynamic, &sized, probe.is_some());
+                     }
+                     if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
+                         rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
+@@ -1285,31 +1289,20 @@ pub fn run(mut args: Vec<String>) {
+             counts_from = counts_from.max(frame_number + 120);
+         }
+         if skip {
+-            // two skips in two seconds waiting on the GPU: a quarter step smaller,
+-            // for longer each time going back up brings it straight back
+-            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && zakuro_gpu::quarters() > settings::least_quarters() && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
+-                smaller_for = if frame_number < bigger_at + 600 { (smaller_for * 2).min(SMALLER_FRAMES * 8) } else { SMALLER_FRAMES };
+-                zakuro_gpu::smaller(1);
+-                (smaller_at, counts_from) = (Some(frame_number), frame_number + 180);
+-            }
+-            last_skip = frame_number;
+-        }
+-        if smaller_at.is_some_and(|at| frame_number >= at + smaller_for) {
+-            zakuro_gpu::smaller(0);
+-            (smaller_at, bigger_at, counts_from) = (None, frame_number, frame_number + 180);
++            filling_in.skipped(frame_number);
+         }
+-        let worked = zakuro_gpu::gpu_busy();
+-        if worked > 0 && dynamic && probe.is_none() && zakuro_gpu::quarters() > 0 {
++        if dynamic && probe.is_none() {
++            let now = played.elapsed().as_secs_f64();
++            let mut changed = sized.shown(now, zakuro_gpu::shown_quarters(), heat.as_mut().map_or(0, heat::Heat::warm));
+             if frame_number < counts_from || fast.is_some() {
+                 sized.forget();
+             } else {
+-                let steps = sized.steps;
+                 sized.realtime = system.realtime_gpu;
+-                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters());
+-                if sized.steps != steps {
+-                    zakuro_gpu::smaller(sized.steps);
+-                    counts_from = frame_number + 30;
+-                }
++                changed |= sized.frame(now, pacing::Went { late: behind, busy: zakuro_gpu::gpu_busy(), waiting: gpu_share });
++            }
++            if changed {
++                draws_at(dynamic, &sized, false);
++                counts_from = counts_from.max(frame_number + 30);
+             }
+         }
+         // the pictures a second shown, and every how many frames one goes
+@@ -1317,7 +1310,8 @@ pub fn run(mut args: Vec<String>) {
+         let shown = fixed_cap.unwrap_or_else(|| pacing::shown(game.frame_cap(&settings), zakuro_gpu::refresh_rate()));
+         // above 60 the frames between are filled in with interpolation off too,
+         // unless the game itself goes faster
+-        let interpolating = (settings.interpolation || shown > 60.0) && frame_number > last_skip + 60 && fast.is_none();
++        let filled = filling_in.rate(frame_number, shown);
++        let interpolating = (settings.interpolation || shown > 60.0) && filled.is_some() && fast.is_none();
+         let every = match speed {
+             None => pacing::every(shown),
+             Some(speed) => pacing::fast_every(speed.map_or(1.0 / fast_frame, |speed| 60.0 * speed), shown),
+@@ -1514,7 +1508,7 @@ pub fn run(mut args: Vec<String>) {
+             }
+             // above 60 a second the presents go up evenly through the
+             // game's frames, sleeping between, one too late left out
+-            let per_frame = shown / 60.0;
++            let per_frame = filled.unwrap_or(shown) / 60.0;
+             let presents = if interpolating && per_frame > 1.0 { pacing::presents(frame_number, per_frame) } else { vec![0.0] };
+             for at in presents {
+                 if at > 0.0 && paced {
+diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
+index 6fc18ed..330de19 100644
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -212,7 +212,7 @@ const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 40] = [
+     ("3DS second core", |a| &mut a.second_core, ON_OFF, "Runs the 3DS second core on its own thread. Worth trying on slow games."),
+     ("Unlock frame rate", |a| &mut a.unlock_frame_rate, ON_OFF, "Lets the game draw up to the frame cap. Games that count frames run faster."),
+     ("Cap AA upscaling", |a| &mut a.aa_cap, ON_OFF, "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher."),
+-    ("Dynamic resolution", |a| &mut a.dynamic_resolution, ON_OFF, "Lowers the resolution while the GPU can't keep up."),
++    ("Dynamic resolution", |a| &mut a.dynamic_resolution, ON_OFF, "Draws no larger than your screen has use for, and smaller while the GPU can't keep up or the device is warm."),
+     ("Shared shaders", |a| &mut a.shared_shaders, ON_OFF, "Reuses shader parts on Mali GPUs, for less stutter. Turn off if graphics look wrong."),
+ ];
+ 
+@@ -1225,7 +1225,7 @@ fn help(field: Field, profile: &Profile) -> &str {
+     match field {
+         Field::Layout => "How the screens are arranged.",
+         Field::Aspect => "Screen shape: original, integer scale, 4:3, 16:10, 16:9, stretch or crop.",
+-        Field::Resolution => "Internal resolution. Higher is sharper but heavier. Needs a restart.",
++        Field::Resolution => "Internal resolution at most. Higher is sharper but heavier. Needs a restart.",
+         Field::Smooth => "Smooths the image when scaling. Off is sharper, pixels may be uneven.",
+         Field::Widescreen => "More 3D at the sides, or above and below on 4:3, the HUD stretched. Auto: on for wide screens. From next start.",
+         Field::Stretch => "On two displays, stretches each screen to fill its display.",
+@@ -2277,6 +2277,11 @@ impl Status {
+                 if let Some(speed) = speed {
+                     line += &format!(" · {speed}%");
+                 }
++                // how large it is drawn right now
++                match zakuro_gpu::quarters() {
++                    0..=4 => {}
++                    quarters => line += &format!(" · {}x", quarters as f32 / 4.0),
++                }
+                 if let Some(milli) = read("/sys/class/thermal/thermal_zone0/temp") {
+                     line += &format!(" · {}°C", milli / 1000);
+                 }
+diff --git a/frontend/src/pacing.rs b/frontend/src/pacing.rs
+index 7deaa26..7de0da2 100644
+--- a/frontend/src/pacing.rs
++++ b/frontend/src/pacing.rs
+@@ -149,85 +149,185 @@ impl Skipping {
+     }
+ }
+ 
+-/// how many quarter steps under the set resolution to draw: one more when the
+-/// GPU falls behind, one less once there is time, later each time that brings
+-/// it straight back.
+-pub struct Smaller {
+-    pub steps: u32,
+-    /// no smaller than this many quarters of the console's size
++/// how many quarters of the console's size to draw at: as many as are set, but
++/// no more than are of use on the display, fewer the warmer it gets, and fewer
++/// yet while the GPU can't keep up.
++pub struct Size {
++    set: u32,
+     least: u32,
+     /// the game's time goes on while the GPU draws, so nothing is ever late
+     pub realtime: bool,
++    /// what to draw at, and what is of use now.
++    pub quarters: u32,
++    most: u32,
+     from: Option<(f64, u64)>,
++    frames: u32,
+     late: u32,
+     /// half seconds in a row the GPU was held up in, and had time to spare
+     held: u32,
+     spare: u32,
+     changed: f64,
+-    bigger: f64,
++    raised: f64,
++    fell: f64,
+     wait: f64,
+-    /// how busy the GPU was at each size left for a smaller one
+-    left: Vec<f64>,
+-    /// the last change was to a smaller one
+-    fell: bool,
+ }
+ 
+-impl Default for Smaller {
+-    fn default() -> Self {
+-        Smaller { steps: 0, least: 4, realtime: false, from: None, late: 0, held: 0, spare: 0, changed: 0.0, bigger: f64::MIN, wait: Self::WAIT, left: Vec::new(), fell: false }
+-    }
++/// what there is to tell about a frame: whether it was late, the GPU at work
++/// for so many microseconds so far, 0 where nothing tells, and the share of its
++/// time the game waits for the GPU.
++#[derive(Clone, Copy, Default)]
++pub struct Went {
++    pub late: bool,
++    pub busy: u64,
++    pub waiting: f64,
+ }
+ 
+-impl Smaller {
++impl Size {
++    /// how long until larger is tried again where that isn't known to be fine.
+     const WAIT: f64 = 30.0;
++    /// how much larger than on the display is of use: there is no telling one
++    /// drawn larger yet from it there, only that it takes twice as much. as
++    /// large as on it where it is warm, a bit smaller where it is hot.
++    const OVER: [f32; 3] = [1.25, 1.0, 0.85];
++    /// the part of the GPU's time to leave it with, and the most to try more at.
++    const EASY: f64 = 0.75;
++    const SPARE: f64 = 0.62;
++
++    /// so many of them at most, so many at least, shown at so many.
++    pub fn new(set: u32, least: u32, shown: u32) -> Size {
++        let mut size = Size { set, least: least.min(set), realtime: false, quarters: 0, most: set, from: None, frames: 0, late: 0, held: 0, spare: 0, changed: 0.0, raised: f64::MIN, fell: f64::MIN, wait: Self::WAIT };
++        size.most = size.of_use(shown, 0);
++        size.quarters = size.most;
++        size
++    }
+ 
+-    /// one that keeps to at least so many quarters.
+-    pub fn no_less(least: u32) -> Smaller {
+-        Smaller { least, ..Smaller::default() }
++    fn of_use(&self, shown: u32, warm: usize) -> u32 {
++        match shown {
++            0 => self.set,
++            _ => ((shown as f32 * Self::OVER[warm.min(2)]).round() as u32).clamp(self.least, self.set),
++        }
+     }
+ 
+-    /// a frame done at so many seconds, the GPU at work for so many
+-    /// microseconds so far, the share the game waits on it, drawing at so many
+-    /// quarters.
+-    pub fn frame(&mut self, now: f64, late: bool, busy: u64, waiting: f64, quarters: u32) {
++    /// it is shown at so many quarters from now on, on a device so warm.
++    /// whether that changed what to draw at.
++    pub fn shown(&mut self, now: f64, shown: u32, warm: usize) -> bool {
++        let most = self.of_use(shown, warm);
++        if most == self.most {
++            return false;
++        }
++        let quarters = if self.quarters == self.most { most } else { self.quarters.min(most) };
++        self.most = most;
++        quarters != self.quarters && self.change(now, quarters)
++    }
++
++    /// a frame done at so many seconds. whether that changed what to draw at.
++    pub fn frame(&mut self, now: f64, Went { late, busy, waiting }: Went) -> bool {
+         let (start, before) = *self.from.get_or_insert((now, busy));
+-        self.late += u32::from(late);
++        (self.frames, self.late) = (self.frames + 1, self.late + u32::from(late));
+         let passed = now - start;
+         if passed < 0.5 {
+-            return;
++            return false;
+         }
+-        let (load, late) = ((busy - before) as f64 / 1e6 / passed, self.late > 0);
+-        (self.from, self.late) = (Some((now, busy)), 0);
++        let (frames, late) = (std::mem::take(&mut self.frames), std::mem::take(&mut self.late));
++        self.from = Some((now, busy));
+         // a pause, or a shader built
+         if passed > 1.0 {
+-            return;
++            return false;
++        }
++        let (told, load, speed) = (busy > 0, (busy - before) as f64 / 1e6 / passed, (frames as f64 / 60.0 / passed).clamp(0.2, 1.0));
++        // late for the GPU, by its own work or as far as the game waits for it
++        let by_it = if told { load >= 0.8 || load >= 0.45 && waiting >= 0.2 } else { waiting >= 0.2 };
++        let heavy = late * 12 >= frames && by_it || told && load >= 0.96 && self.realtime;
++        self.held = if heavy { self.held + 1 } else { self.held.saturating_sub(1) };
++        if self.held >= if now < self.fell + 4.0 { 2 } else { 3 } && self.quarters > self.least {
++            // as much smaller as brings what it takes down to that, all of it
++            // taken to go along with the size
++            let by = if told && load < 0.8 { 0.9 } else { (Self::EASY / (if told { load / speed } else { 1.0 / speed }).max(0.8)).sqrt().clamp(0.7, 0.94) };
++            self.wait = if now < self.raised + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
++            self.fell = now;
++            return self.change(now, ((self.quarters as f64 * by) as u32).clamp(self.least, self.quarters - 1));
++        }
++        if self.quarters >= self.most {
++            return false;
+         }
+-        let bigger = ((quarters + 1) as f64 / quarters as f64).powi(2);
+-        self.held = if late && (load >= 0.8 || load >= 0.45 && waiting >= 0.2) || load >= 0.96 && self.realtime { self.held + 1 } else { self.held.saturating_sub(1) };
+-        self.spare = if !late && load * bigger <= self.left.last().map_or(0.8, |left| left * 0.9).min(0.8) { self.spare + 1 } else { 0 };
+-        // the steps after the first come quicker, until it keeps up
+-        let falling = self.fell && now < self.changed + 4.0;
+-        if self.held >= if falling { 2 } else { 4 } && quarters > self.least {
+-            self.wait = if now < self.bigger + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
+-            self.left.push(load);
+-            self.fell = true;
+-            self.change(now, self.steps + 1);
+-        } else if self.steps > 0 && (self.spare >= 8 && now >= self.changed + 8.0 || now >= self.changed + self.wait) {
+-            self.bigger = now;
+-            self.left.pop();
+-            self.fell = false;
+-            self.change(now, self.steps - 1);
++        // as much larger as leaves time to spare by what it takes now, a bit
++        // where that isn't known
++        let by = if told { (Self::SPARE / load.max(0.01)).sqrt().min(1.35) } else { 1.0 };
++        let bigger = ((self.quarters as f64 * by.max(1.12)).round() as u32).clamp(self.quarters + 1, self.most);
++        self.spare = if told && late == 0 && load * (bigger as f64 / self.quarters as f64).powi(2) <= Self::SPARE + 0.02 { self.spare + 1 } else { 0 };
++        // straight away where it is known to be fine, unless it wasn't before
++        let soon = self.spare >= 8 && self.wait <= Self::WAIT && now >= self.changed + 5.0;
++        if soon || late == 0 && self.held == 0 && now >= self.changed + self.wait {
++            self.raised = now;
++            return self.change(now, bigger);
+         }
++        false
+     }
+ 
+     /// starts over from the next frame: nothing measured so far counts.
+     pub fn forget(&mut self) {
+-        (self.from, self.late, self.held, self.spare) = (None, 0, 0, 0);
++        (self.from, self.frames, self.late, self.held, self.spare) = (None, 0, 0, 0, 0);
+     }
+ 
+-    fn change(&mut self, now: f64, steps: u32) {
+-        (self.steps, self.changed) = (steps, now);
++    fn change(&mut self, now: f64, quarters: u32) -> bool {
++        (self.quarters, self.changed) = (quarters, now);
+         self.forget();
++        true
++    }
++}
++
++/// how many pictures go up a second with those in between made: as many as are
++/// asked for, then 60 where that is more, then the game's own alone. a step down
++/// each time a frame had to be left out, as there is no time for them, and up
++/// again after a while, a longer one each time that brings it straight back.
++pub struct Filling {
++    /// how many steps down, 2 at most, and since when.
++    steps: usize,
++    fell: u64,
++    until: u64,
++    /// for each step when it was last gone up again, and how long it takes.
++    raised: [Option<u64>; 2],
++    wait: [u64; 2],
++}
++
++impl Default for Filling {
++    fn default() -> Self {
++        Filling { steps: 0, fell: 0, until: 0, raised: [None; 2], wait: [Self::WAIT; 2] }
++    }
++}
++
++impl Filling {
++    /// frames, sixty a second. those between cost little at 60, so they are
++    /// back sooner than as many as are asked for.
++    const WAIT: u64 = 60;
++    const LONGEST: [u64; 2] = [600, 240];
++    /// one that is left out right after another is for the same reason.
++    const SAME: u64 = 20;
++    const SOON: u64 = 300;
++
++    /// a frame was left out.
++    pub fn skipped(&mut self, frame: u64) {
++        if self.steps == 0 || self.steps < 2 && frame >= self.fell + Self::SAME {
++            let straight = self.raised[self.steps].is_some_and(|raised| frame < raised + Self::SOON);
++            self.wait[self.steps] = if straight { (self.wait[self.steps] * 2).min(Self::LONGEST[self.steps]) } else { Self::WAIT };
++            (self.steps, self.fell) = (self.steps + 1, frame);
++        }
++        self.until = frame + self.wait[self.steps - 1];
++    }
++
++    /// the pictures a second to show of those asked for, none to make no more
++    /// than the game does.
++    pub fn rate(&mut self, frame: u64, shown: f64) -> Option<f64> {
++        if self.steps > 0 && frame >= self.until {
++            self.steps -= 1;
++            self.raised[self.steps] = Some(frame);
++            self.until = frame + self.wait[self.steps.max(1) - 1];
++        }
++        match self.steps {
++            0 => Some(shown),
++            1 if shown > 60.0 => Some(60.0),
++            _ => None,
++        }
+     }
+ }
+ 
+@@ -235,79 +335,128 @@ impl Smaller {
+ mod tests {
+     use super::*;
+ 
+-    /// so many seconds at 60 frames each, the GPU's work for a picture at
+-    /// 1x and what is left at any size given in milliseconds.
+-    fn play(smaller: &mut Smaller, clock: &mut (f64, f64), seconds: u32, (each, fixed): (f64, f64)) {
+-        for _ in 0..seconds * 60 {
+-            let quarters = 7 - smaller.steps;
+-            let work = (each * (quarters * quarters) as f64 / 16.0 + fixed) / 1000.0;
+-            let took = work.max(1.0 / 60.0);
++    /// so many seconds at 60 frames each, the GPU's work for a picture at 1x
++    /// and what is left at any size given in milliseconds, beside the game's own
++    /// or after it. how often what to draw at changed.
++    fn play(size: &mut Size, clock: &mut (f64, f64), seconds: u32, (each, fixed): (f64, f64), after: f64) -> u32 {
++        let (mut changes, until) = (0, clock.0 + seconds as f64);
++        while clock.0 < until {
++            let work = (each * (size.quarters * size.quarters) as f64 / 16.0 + fixed) / 1000.0;
++            let took = (work + after / 1000.0).max(1.0 / 60.0);
+             *clock = (clock.0 + took, clock.1 + work);
+-            smaller.frame(clock.0, work > 1.0 / 60.0, (clock.1 * 1e6) as u64, 0.0, quarters);
++            changes += size.frame(clock.0, Went { late: took > 1.0 / 60.0 + 1e-9, busy: (clock.1 * 1e6) as u64, waiting: if after > 0.0 { work / took } else { 0.0 } }) as u32;
+         }
++        changes
++    }
++
++    #[test]
++    fn it_draws_no_larger_than_is_of_use_there() {
++        // 10x on a display that shows it at 5.2x, then on one at 7.7x, on both
++        // where it is warm, and hot
++        let mut size = Size::new(40, 8, 21);
++        assert_eq!(size.quarters, 26);
++        assert!(size.shown(1.0, 31, 0) && size.quarters == 39);
++        assert!(size.shown(2.0, 31, 1) && size.quarters == 31);
++        assert!(size.shown(3.0, 21, 2) && size.quarters == 18);
++        assert!(!size.shown(4.0, 21, 2) && size.shown(5.0, 21, 0) && size.quarters == 26);
++        // no larger than is set, nor smaller than the least there is
++        assert_eq!((Size::new(8, 8, 21).quarters, Size::new(8, 8, 2).quarters, Size::new(4, 8, 40).quarters, Size::new(40, 8, 0).quarters), (8, 8, 4, 40));
++        // one that is smaller for the GPU stays so
++        size.quarters = 20;
++        assert!(!size.shown(6.0, 31, 0) && size.quarters == 20);
++        assert!(size.shown(7.0, 10, 0) && size.quarters == 13);
+     }
+ 
+     #[test]
+     fn a_game_and_a_gpu_taking_turns_draw_smaller() {
+-        // 13 ms of the game's own, then 5.5 ms a picture at 1x: late at 1.75x
+-        // with the GPU busy for under 60%
+-        let run = |waiting: f64| {
+-            let (mut smaller, mut clock) = (Smaller::default(), (0.0, 0.0));
+-            for _ in 0..600 {
+-                let quarters = 7 - smaller.steps;
+-                let work = 5.5 * (quarters * quarters) as f64 / 16.0 / 1000.0;
+-                clock = (clock.0 + 0.013 + work, clock.1 + work);
+-                smaller.frame(clock.0, 0.013 + work > 1.0 / 60.0, (clock.1 * 1e6) as u64, waiting, quarters);
+-            }
+-            smaller.steps
+-        };
+-        assert!(run(0.6) > 0);
++        // 8.5 ms of the game's own, then 0.25 ms a picture at 1x: late at 6x
++        let (mut size, mut clock) = (Size::new(24, 8, 24), (0.0, 0.0));
++        play(&mut size, &mut clock, 20, (0.25, 0.0), 8.5);
++        assert!(size.quarters < 24 && size.quarters > 18, "{}", size.quarters);
+         // the game busy with its own work gains nothing by it
+-        assert_eq!(run(0.05), 0);
++        let (mut size, mut clock) = (Size::new(24, 8, 24), (0.0, 0.0));
++        play(&mut size, &mut clock, 20, (0.02, 0.0), 18.0);
++        assert_eq!(size.quarters, 24);
+     }
+ 
+     #[test]
+     fn a_busy_gpu_draws_smaller_and_goes_back_up() {
+-        let (mut smaller, mut clock) = (Smaller::default(), (0.0, 0.0));
+-        play(&mut smaller, &mut clock, 60, (4.0, 1.0));
+-        assert_eq!(smaller.steps, 0);
+-        // 31 ms at 1.75x, 16.6 at 1.25x, which it settles at
+-        play(&mut smaller, &mut clock, 10, (9.5, 1.5));
+-        assert_eq!(smaller.steps, 2);
+-        play(&mut smaller, &mut clock, 15, (9.5, 1.5));
+-        assert_eq!(smaller.steps, 2);
+-        // more than 1x takes: no smaller than that
+-        play(&mut smaller, &mut clock, 20, (30.0, 1.0));
+-        assert_eq!(smaller.steps, 3);
+-        // nor than what a strong device keeps to
+-        let (mut strong, mut time) = (Smaller::no_less(6), (0.0, 0.0));
+-        play(&mut strong, &mut time, 20, (30.0, 1.0));
+-        assert_eq!(strong.steps, 1);
+-        // light again, back at the set size within half a minute
+-        play(&mut smaller, &mut clock, 30, (3.5, 1.0));
+-        assert_eq!(smaller.steps, 0);
+-        // a scene just too heavy tries less and less often
+-        let mut changes = [0; 2];
+-        for changes in &mut changes {
+-            for _ in 0..200 {
+-                let before = smaller.steps;
+-                play(&mut smaller, &mut clock, 1, (5.6, 1.0));
+-                *changes += u32::from(smaller.steps != before);
+-            }
+-        }
+-        assert!(changes[1] < changes[0] && changes[1] <= 4, "{changes:?}");
++        // 10x on a display that has use for 8x of it
++        let (mut size, mut clock) = (Size::new(40, 8, 26), (0.0, 0.0));
++        assert_eq!(size.quarters, 33);
++        // 10.5 ms there
++        assert_eq!(play(&mut size, &mut clock, 60, (0.14, 1.0), 0.0), 0);
++        // 28 ms: down within a few seconds to where there is time left, and
++        // there it stays
++        assert!(play(&mut size, &mut clock, 6, (0.4, 1.0), 0.0) <= 2);
++        let there = size.quarters;
++        assert!((20..=24).contains(&there), "{there}");
++        assert_eq!(play(&mut size, &mut clock, 20, (0.4, 1.0), 0.0), 0);
++        // more than the least takes: no smaller than that
++        play(&mut size, &mut clock, 20, (10.0, 1.0), 0.0);
++        assert_eq!(size.quarters, 8);
++        // light again: all of it back in less than a minute and a half
++        play(&mut size, &mut clock, 90, (0.12, 1.0), 0.0);
++        assert_eq!(size.quarters, 33);
++        // a scene too heavy for all of it tries less and less often
++        let changes = [200, 200, 200].map(|seconds| play(&mut size, &mut clock, seconds, (0.25, 1.0), 0.0));
++        assert!(changes[2] <= changes[0] && changes[2] <= 4, "{changes:?}");
+         // a pause counts for nothing
+-        let steps = smaller.steps;
++        let quarters = size.quarters;
+         clock.0 += 100.0;
+-        smaller.frame(clock.0, true, (clock.1 * 1e6) as u64, 0.0, 7 - steps);
+-        assert_eq!(smaller.steps, steps);
++        assert!(!size.frame(clock.0, Went { late: true, busy: (clock.1 * 1e6) as u64, waiting: 0.0 }) && size.quarters == quarters);
+         // full to the brim and on time is as it should be, but for a game
+         // that is never late
+         for realtime in [false, true] {
+-            let (mut smaller, mut clock) = (Smaller { realtime, ..Smaller::default() }, (0.0, 0.0));
+-            play(&mut smaller, &mut clock, 10, (4.9, 1.4));
+-            assert_eq!(smaller.steps, u32::from(realtime));
++            let (mut size, mut clock) = (Size { realtime, ..Size::new(32, 8, 32) }, (0.0, 0.0));
++            play(&mut size, &mut clock, 10, (0.242, 1.0), 0.0);
++            assert_eq!(size.quarters < 32, realtime);
++        }
++    }
++
++    #[test]
++    fn where_nothing_tells_what_the_gpu_does_the_waiting_for_it_does() {
++        let mut size = Size::new(32, 8, 32);
++        let frames = |size: &mut Size, from: f64, seconds: f64, late: bool, waiting: f64| {
++            let each = if late { 0.021 } else { 1.0 / 60.0 };
++            (0..(seconds / each) as u32).filter(|frame| size.frame(from + *frame as f64 * each, Went { late: late && frame % 4 == 0, busy: 0, waiting })).count()
++        };
++        // late with the game waiting for nothing, then for the GPU
++        assert_eq!((frames(&mut size, 0.0, 10.0, true, 0.05), size.quarters), (0, 32));
++        assert!(frames(&mut size, 20.0, 3.0, true, 0.4) >= 1 && size.quarters < 28);
++        // on time it is larger again after a while, bit by bit
++        assert!(frames(&mut size, 40.0, 25.0, false, 0.4) <= 1);
++        frames(&mut size, 70.0, 200.0, false, 0.4);
++        assert_eq!(size.quarters, 32);
++    }
++
++    #[test]
++    fn those_between_go_step_by_step() {
++        let mut filling = Filling::default();
++        assert_eq!(filling.rate(100, 120.0), Some(120.0));
++        // one left out, and a few more for the same reason
++        [101, 103, 107].into_iter().for_each(|frame| filling.skipped(frame));
++        assert_eq!((filling.rate(108, 120.0), filling.rate(166, 120.0), filling.rate(167, 120.0)), (Some(60.0), Some(60.0), Some(120.0)));
++        // another a while later: none are made then, and both come back
++        filling.skipped(1000);
++        filling.skipped(1030);
++        assert_eq!((filling.rate(1031, 120.0), filling.rate(1089, 120.0), filling.rate(1090, 120.0), filling.rate(1149, 120.0), filling.rate(1150, 120.0)), (None, None, Some(60.0), Some(60.0), Some(120.0)));
++        // over and over it takes longer and longer
++        let mut frame = 2000;
++        let mut waits = Vec::new();
++        for _ in 0..6 {
++            filling.skipped(frame);
++            let from = frame;
++            while filling.rate(frame, 120.0) != Some(120.0) {
++                frame += 1;
++            }
++            waits.push(frame - from);
++            frame += 30;
+         }
++        assert_eq!(waits, [60, 120, 240, 480, 600, 600]);
++        // at 90 as well, and at 60 or less there is no step between
++        filling.skipped(frame);
++        assert_eq!((filling.rate(frame, 90.0), filling.rate(frame, 30.0)), (Some(60.0), None));
+     }
+ 
+     #[test]
