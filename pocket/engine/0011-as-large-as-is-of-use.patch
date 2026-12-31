@@ -575,7 +575,7 @@ index 0000000..6ef92bd
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index e3be94b..a3aa8b5 100644
+index e3be94b..4a30760 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod crash;
@@ -669,7 +669,7 @@ index e3be94b..a3aa8b5 100644
 -                    zakuro_gpu::smaller(sized.steps);
 -                    counts_from = frame_number + 30;
 -                }
-+                changed |= sized.frame(now, pacing::Went { late: behind, busy: zakuro_gpu::gpu_busy(), waiting: gpu_share });
++                changed |= sized.frame(now, pacing::Went { late: behind, left_out: skip, busy: zakuro_gpu::gpu_busy(), waiting: gpu_share });
 +            }
 +            if changed {
 +                draws_at(dynamic, &sized, false);
@@ -731,10 +731,10 @@ index 6fc18ed..330de19 100644
                      line += &format!(" · {}°C", milli / 1000);
                  }
 diff --git a/frontend/src/pacing.rs b/frontend/src/pacing.rs
-index 7deaa26..7de0da2 100644
+index 7deaa26..0a2b6f0 100644
 --- a/frontend/src/pacing.rs
 +++ b/frontend/src/pacing.rs
-@@ -149,85 +149,185 @@ impl Skipping {
+@@ -149,85 +149,250 @@ impl Skipping {
      }
  }
  
@@ -750,6 +750,7 @@ index 7deaa26..7de0da2 100644
 +pub struct Size {
 +    set: u32,
      least: u32,
++    shown: u32,
      /// the game's time goes on while the GPU draws, so nothing is ever late
      pub realtime: bool,
 +    /// what to draw at, and what is of use now.
@@ -758,8 +759,12 @@ index 7deaa26..7de0da2 100644
      from: Option<(f64, u64)>,
 +    frames: u32,
      late: u32,
-     /// half seconds in a row the GPU was held up in, and had time to spare
+-    /// half seconds in a row the GPU was held up in, and had time to spare
++    left_out: u32,
++    /// half seconds in a row the GPU was held up in, how those went, and the
++    /// ones it had time to spare in.
      held: u32,
++    went: (f64, f64),
      spare: u32,
      changed: f64,
 -    bigger: f64,
@@ -770,18 +775,25 @@ index 7deaa26..7de0da2 100644
 -    left: Vec<f64>,
 -    /// the last change was to a smaller one
 -    fell: bool,
++    /// what it was drawn at before it was made smaller last, and how that went.
++    before: Option<(u32, (f64, f64))>,
++    /// where smaller gained nothing: until when that isn't tried again unless
++    /// it goes slower than so fast, and for how long the next time.
++    in_vain: (f64, f64),
++    leave: f64,
  }
  
 -impl Default for Smaller {
 -    fn default() -> Self {
 -        Smaller { steps: 0, least: 4, realtime: false, from: None, late: 0, held: 0, spare: 0, changed: 0.0, bigger: f64::MIN, wait: Self::WAIT, left: Vec::new(), fell: false }
 -    }
-+/// what there is to tell about a frame: whether it was late, the GPU at work
-+/// for so many microseconds so far, 0 where nothing tells, and the share of its
-+/// time the game waits for the GPU.
++/// what there is to tell about a frame: whether it was late, whether its picture
++/// is left out for that, the GPU at work for so many microseconds so far, 0
++/// where nothing tells, and the share of its time the game waits for the GPU.
 +#[derive(Clone, Copy, Default)]
 +pub struct Went {
 +    pub late: bool,
++    pub left_out: bool,
 +    pub busy: u64,
 +    pub waiting: f64,
  }
@@ -790,6 +802,8 @@ index 7deaa26..7de0da2 100644
 +impl Size {
 +    /// how long until larger is tried again where that isn't known to be fine.
      const WAIT: f64 = 30.0;
++    /// how long until smaller is tried again where that gained nothing.
++    const LEAVE: f64 = 30.0;
 +    /// how much larger than on the display is of use: there is no telling one
 +    /// drawn larger yet from it there, only that it takes twice as much. as
 +    /// large as on it where it is warm, a bit smaller where it is hot.
@@ -800,7 +814,28 @@ index 7deaa26..7de0da2 100644
 +
 +    /// so many of them at most, so many at least, shown at so many.
 +    pub fn new(set: u32, least: u32, shown: u32) -> Size {
-+        let mut size = Size { set, least: least.min(set), realtime: false, quarters: 0, most: set, from: None, frames: 0, late: 0, held: 0, spare: 0, changed: 0.0, raised: f64::MIN, fell: f64::MIN, wait: Self::WAIT };
++        let mut size = Size {
++            set,
++            least: least.min(set),
++            shown,
++            realtime: false,
++            quarters: 0,
++            most: set,
++            from: None,
++            frames: 0,
++            late: 0,
++            left_out: 0,
++            held: 0,
++            went: (0.0, 0.0),
++            spare: 0,
++            changed: 0.0,
++            raised: f64::MIN,
++            fell: f64::MIN,
++            wait: Self::WAIT,
++            before: None,
++            in_vain: (f64::MIN, 0.0),
++            leave: Self::LEAVE,
++        };
 +        size.most = size.of_use(shown, 0);
 +        size.quarters = size.most;
 +        size
@@ -814,15 +849,25 @@ index 7deaa26..7de0da2 100644
 +            0 => self.set,
 +            _ => ((shown as f32 * Self::OVER[warm.min(2)]).round() as u32).clamp(self.least, self.set),
 +        }
++    }
++
++    /// no smaller than this for the GPU: well over half of what is shown would
++    /// be made up below it. half of what is set where that is less.
++    fn floor(&self) -> u32 {
++        let least = if self.shown == 0 { self.set / 2 } else { (self.shown * 3 / 5).min(self.set / 2) };
++        least.max(self.least).min(self.most)
      }
  
 -    /// a frame done at so many seconds, the GPU at work for so many
 -    /// microseconds so far, the share the game waits on it, drawing at so many
 -    /// quarters.
 -    pub fn frame(&mut self, now: f64, late: bool, busy: u64, waiting: f64, quarters: u32) {
+-        let (start, before) = *self.from.get_or_insert((now, busy));
+-        self.late += u32::from(late);
 +    /// it is shown at so many quarters from now on, on a device so warm.
 +    /// whether that changed what to draw at.
 +    pub fn shown(&mut self, now: f64, shown: u32, warm: usize) -> bool {
++        self.shown = shown;
 +        let most = self.of_use(shown, warm);
 +        if most == self.most {
 +            return false;
@@ -833,10 +878,12 @@ index 7deaa26..7de0da2 100644
 +    }
 +
 +    /// a frame done at so many seconds. whether that changed what to draw at.
-+    pub fn frame(&mut self, now: f64, Went { late, busy, waiting }: Went) -> bool {
-         let (start, before) = *self.from.get_or_insert((now, busy));
--        self.late += u32::from(late);
-+        (self.frames, self.late) = (self.frames + 1, self.late + u32::from(late));
++    pub fn frame(&mut self, now: f64, Went { late, left_out, busy, waiting }: Went) -> bool {
++        let Some((start, before)) = self.from else {
++            self.from = Some((now, busy));
++            return false;
++        };
++        (self.frames, self.late, self.left_out) = (self.frames + 1, self.late + u32::from(late), self.left_out + u32::from(left_out));
          let passed = now - start;
          if passed < 0.5 {
 -            return;
@@ -844,27 +891,11 @@ index 7deaa26..7de0da2 100644
          }
 -        let (load, late) = ((busy - before) as f64 / 1e6 / passed, self.late > 0);
 -        (self.from, self.late) = (Some((now, busy)), 0);
-+        let (frames, late) = (std::mem::take(&mut self.frames), std::mem::take(&mut self.late));
++        let (frames, late, left_out) = (std::mem::take(&mut self.frames), std::mem::take(&mut self.late), std::mem::take(&mut self.left_out));
 +        self.from = Some((now, busy));
          // a pause, or a shader built
          if passed > 1.0 {
 -            return;
-+            return false;
-+        }
-+        let (told, load, speed) = (busy > 0, (busy - before) as f64 / 1e6 / passed, (frames as f64 / 60.0 / passed).clamp(0.2, 1.0));
-+        // late for the GPU, by its own work or as far as the game waits for it
-+        let by_it = if told { load >= 0.8 || load >= 0.45 && waiting >= 0.2 } else { waiting >= 0.2 };
-+        let heavy = late * 12 >= frames && by_it || told && load >= 0.96 && self.realtime;
-+        self.held = if heavy { self.held + 1 } else { self.held.saturating_sub(1) };
-+        if self.held >= if now < self.fell + 4.0 { 2 } else { 3 } && self.quarters > self.least {
-+            // as much smaller as brings what it takes down to that, all of it
-+            // taken to go along with the size
-+            let by = if told && load < 0.8 { 0.9 } else { (Self::EASY / (if told { load / speed } else { 1.0 / speed }).max(0.8)).sqrt().clamp(0.7, 0.94) };
-+            self.wait = if now < self.raised + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
-+            self.fell = now;
-+            return self.change(now, ((self.quarters as f64 * by) as u32).clamp(self.least, self.quarters - 1));
-+        }
-+        if self.quarters >= self.most {
 +            return false;
          }
 -        let bigger = ((quarters + 1) as f64 / quarters as f64).powi(2);
@@ -882,6 +913,42 @@ index 7deaa26..7de0da2 100644
 -            self.left.pop();
 -            self.fell = false;
 -            self.change(now, self.steps - 1);
++        // the part of the time the GPU was at it, and the part of the pictures
++        // there are at full speed that there were
++        let (told, load) = (busy > 0, (busy - before) as f64 / 1e6 / passed);
++        let speed = ((frames - left_out) as f64 / 60.0 / passed).min(1.0);
++        // late for the GPU, by its own work or as far as the game waits for it
++        let by_it = if told { load >= 0.8 || load >= 0.45 && waiting >= 0.2 } else { waiting >= 0.2 };
++        let heavy = late * 12 >= frames && by_it || told && load >= 0.96 && self.realtime;
++        self.held = if heavy { (self.held + 1).min(6) } else { self.held.saturating_sub(1) };
++        if heavy {
++            let went = (speed, late as f64 / frames as f64);
++            self.went = if self.held == 1 { went } else { ((self.went.0 + went.0) / 2.0, (self.went.1 + went.1) / 2.0) };
+         }
++        if heavy && self.held >= if now < self.fell + 4.0 { 2 } else { 3 } {
++            let (speed, late) = self.went;
++            // still late once it was made smaller: where that brought neither
++            // more pictures nor fewer late ones it is something else that takes
++            // so long. as large as before then, and no more of it for a while
++            if let Some((quarters, (speed_before, late_before))) = self.before.take().filter(|_| now < self.fell + 6.0 && !self.realtime) {
++                if speed < speed_before * 1.02 && late > late_before * 0.7 {
++                    (self.in_vain, self.leave) = ((now + self.leave, speed - 0.1), (self.leave * 2.0).min(Self::LEAVE * 8.0));
++                    return self.change(now, quarters.min(self.most));
++                }
++                self.leave = Self::LEAVE;
++            }
++            if self.quarters > self.floor() && (now >= self.in_vain.0 || speed < self.in_vain.1) {
++                // as much smaller as brings what it takes down to that, all of
++                // it taken to go along with the size
++                let by = if told && load < 0.8 { 0.9 } else { (Self::EASY / (if told { load } else { 1.0 } / speed.max(0.2)).max(0.8)).sqrt().clamp(0.7, 0.94) };
++                self.wait = if now < self.raised + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
++                (self.fell, self.before) = (now, Some((self.quarters, (speed, late))));
++                return self.change(now, ((self.quarters as f64 * by) as u32).clamp(self.floor(), self.quarters - 1));
++            }
++        }
++        if self.quarters >= self.most {
++            return false;
++        }
 +        // as much larger as leaves time to spare by what it takes now, a bit
 +        // where that isn't known
 +        let by = if told { (Self::SPARE / load.max(0.01)).sqrt().min(1.35) } else { 1.0 };
@@ -892,14 +959,14 @@ index 7deaa26..7de0da2 100644
 +        if soon || late == 0 && self.held == 0 && now >= self.changed + self.wait {
 +            self.raised = now;
 +            return self.change(now, bigger);
-         }
++        }
 +        false
      }
  
      /// starts over from the next frame: nothing measured so far counts.
      pub fn forget(&mut self) {
 -        (self.from, self.late, self.held, self.spare) = (None, 0, 0, 0);
-+        (self.from, self.frames, self.late, self.held, self.spare) = (None, 0, 0, 0, 0);
++        (self.from, self.frames, self.late, self.left_out, self.held, self.spare) = (None, 0, 0, 0, 0, 0);
      }
  
 -    fn change(&mut self, now: f64, steps: u32) {
@@ -966,7 +1033,7 @@ index 7deaa26..7de0da2 100644
      }
  }
  
-@@ -235,79 +335,128 @@ impl Smaller {
+@@ -235,79 +400,184 @@ impl Smaller {
  mod tests {
      use super::*;
  
@@ -987,7 +1054,7 @@ index 7deaa26..7de0da2 100644
 +            let took = (work + after / 1000.0).max(1.0 / 60.0);
              *clock = (clock.0 + took, clock.1 + work);
 -            smaller.frame(clock.0, work > 1.0 / 60.0, (clock.1 * 1e6) as u64, 0.0, quarters);
-+            changes += size.frame(clock.0, Went { late: took > 1.0 / 60.0 + 1e-9, busy: (clock.1 * 1e6) as u64, waiting: if after > 0.0 { work / took } else { 0.0 } }) as u32;
++            changes += size.frame(clock.0, Went { late: took > 1.0 / 60.0 + 1e-9, left_out: false, busy: (clock.1 * 1e6) as u64, waiting: if after > 0.0 { work / took } else { 0.0 } }) as u32;
          }
 +        changes
 +    }
@@ -1021,23 +1088,46 @@ index 7deaa26..7de0da2 100644
 -                let work = 5.5 * (quarters * quarters) as f64 / 16.0 / 1000.0;
 -                clock = (clock.0 + 0.013 + work, clock.1 + work);
 -                smaller.frame(clock.0, 0.013 + work > 1.0 / 60.0, (clock.1 * 1e6) as u64, waiting, quarters);
--            }
--            smaller.steps
--        };
--        assert!(run(0.6) > 0);
 +        // 8.5 ms of the game's own, then 0.25 ms a picture at 1x: late at 6x
 +        let (mut size, mut clock) = (Size::new(24, 8, 24), (0.0, 0.0));
 +        play(&mut size, &mut clock, 20, (0.25, 0.0), 8.5);
 +        assert!(size.quarters < 24 && size.quarters > 18, "{}", size.quarters);
-         // the game busy with its own work gains nothing by it
--        assert_eq!(run(0.05), 0);
++        // the game busy with its own work gains nothing by it
 +        let (mut size, mut clock) = (Size::new(24, 8, 24), (0.0, 0.0));
 +        play(&mut size, &mut clock, 20, (0.02, 0.0), 18.0);
 +        assert_eq!(size.quarters, 24);
++    }
++
++    #[test]
++    fn what_gains_nothing_is_undone_and_left_alone() {
++        // late for its own work, while the GPU seems at it all the time
++        let mut size = Size::new(40, 8, 21);
++        let (mut now, mut changes) = (0.0, Vec::new());
++        let mut go = |size: &mut Size, seconds: f64, each: f64| {
++            let until = now + seconds;
++            while now < until {
++                now += each;
++                if size.frame(now, Went { late: true, left_out: false, busy: (now * 0.95e6) as u64, waiting: 0.3 }) {
++                    changes.push((now as u32, size.quarters));
++                }
+             }
+-            smaller.steps
++            std::mem::take(&mut changes)
+         };
+-        assert!(run(0.6) > 0);
+-        // the game busy with its own work gains nothing by it
+-        assert_eq!(run(0.05), 0);
++        let changes = go(&mut size, 200.0, 0.0178);
++        // smaller and back within seconds, then only now and then
++        assert_eq!(changes.iter().map(|(_, quarters)| *quarters).collect::<Vec<_>>(), [22, 26, 22, 26, 22, 26]);
++        assert!([0, 2, 4].into_iter().all(|at| changes[at + 1].0 <= changes[at].0 + 3), "{changes:?}");
++        assert!(changes[2].0 >= changes[1].0 + 28 && changes[4].0 >= changes[3].0 + 58, "{changes:?}");
++        // a lot slower than then: tried straight away
++        assert!(matches!(go(&mut size, 4.0, 0.0225)[..], [(_, quarters), ..] if quarters < 26));
      }
  
      #[test]
-     fn a_busy_gpu_draws_smaller_and_goes_back_up() {
+-    fn a_busy_gpu_draws_smaller_and_goes_back_up() {
 -        let (mut smaller, mut clock) = (Smaller::default(), (0.0, 0.0));
 -        play(&mut smaller, &mut clock, 60, (4.0, 1.0));
 -        assert_eq!(smaller.steps, 0);
@@ -1063,9 +1153,32 @@ index 7deaa26..7de0da2 100644
 -                let before = smaller.steps;
 -                play(&mut smaller, &mut clock, 1, (5.6, 1.0));
 -                *changes += u32::from(smaller.steps != before);
--            }
--        }
++    fn pictures_left_out_tell_as_well() {
++        // the game at full speed, as every picture it is late for is left out:
++        // 22 ms of the GPU's for one at 6.5x
++        let mut size = Size::new(40, 8, 21);
++        let (mut now, mut busy, mut ahead, mut changes) = (0.0, 0.0, 0.0, Vec::new());
++        for _ in 0..60 * 60 {
++            now += 1.0 / 60.0;
++            let late = ahead > 0.5 / 60.0;
++            if !late {
++                let work = 0.022 * (size.quarters as f64 / 26.0).powi(2);
++                (busy, ahead) = (busy + work, ahead + work);
++            }
++            ahead = f64::max(ahead - 1.0 / 60.0, 0.0);
++            if size.frame(now, Went { late, left_out: late, busy: (busy * 1e6) as u64, waiting: 0.4 }) {
++                changes.push((now, size.quarters));
+             }
+         }
 -        assert!(changes[1] < changes[0] && changes[1] <= 4, "{changes:?}");
++        // small enough within seconds for all of them, and there it stays
++        assert!((1..=3).contains(&changes.iter().filter(|(at, _)| *at < 8.0).count()), "{changes:?}");
++        assert!(changes.windows(2).all(|pair| pair[1].1 < pair[0].1 || pair[1].0 > pair[0].0 + 25.0), "{changes:?}");
++        assert!((18..=23).contains(&size.quarters), "{changes:?}");
++    }
++
++    #[test]
++    fn a_busy_gpu_draws_smaller_and_goes_back_up() {
 +        // 10x on a display that has use for 8x of it
 +        let (mut size, mut clock) = (Size::new(40, 8, 26), (0.0, 0.0));
 +        assert_eq!(size.quarters, 33);
@@ -1077,9 +1190,10 @@ index 7deaa26..7de0da2 100644
 +        let there = size.quarters;
 +        assert!((20..=24).contains(&there), "{there}");
 +        assert_eq!(play(&mut size, &mut clock, 20, (0.4, 1.0), 0.0), 0);
-+        // more than the least takes: no smaller than that
++        // more than the least takes: no smaller than that, which is well over
++        // half of what is shown
 +        play(&mut size, &mut clock, 20, (10.0, 1.0), 0.0);
-+        assert_eq!(size.quarters, 8);
++        assert_eq!(size.quarters, 15);
 +        // light again: all of it back in less than a minute and a half
 +        play(&mut size, &mut clock, 90, (0.12, 1.0), 0.0);
 +        assert_eq!(size.quarters, 33);
@@ -1092,7 +1206,7 @@ index 7deaa26..7de0da2 100644
          clock.0 += 100.0;
 -        smaller.frame(clock.0, true, (clock.1 * 1e6) as u64, 0.0, 7 - steps);
 -        assert_eq!(smaller.steps, steps);
-+        assert!(!size.frame(clock.0, Went { late: true, busy: (clock.1 * 1e6) as u64, waiting: 0.0 }) && size.quarters == quarters);
++        assert!(!size.frame(clock.0, Went { late: true, left_out: true, busy: (clock.1 * 1e6) as u64, waiting: 0.0 }) && size.quarters == quarters);
          // full to the brim and on time is as it should be, but for a game
          // that is never late
          for realtime in [false, true] {
@@ -1108,16 +1222,23 @@ index 7deaa26..7de0da2 100644
 +    #[test]
 +    fn where_nothing_tells_what_the_gpu_does_the_waiting_for_it_does() {
 +        let mut size = Size::new(32, 8, 32);
-+        let frames = |size: &mut Size, from: f64, seconds: f64, late: bool, waiting: f64| {
-+            let each = if late { 0.021 } else { 1.0 / 60.0 };
-+            (0..(seconds / each) as u32).filter(|frame| size.frame(from + *frame as f64 * each, Went { late: late && frame % 4 == 0, busy: 0, waiting })).count()
++        // so many milliseconds a picture at 8x, or for something else
++        let frames = |size: &mut Size, from: f64, seconds: f64, (gpu, own): (f64, f64), waiting: f64| {
++            let (mut now, mut changes) = (from, 0);
++            while now < from + seconds {
++                let took = ((gpu * (size.quarters as f64 / 32.0).powi(2) + own) / 1000.0).max(1.0 / 60.0);
++                now += took;
++                changes += u32::from(size.frame(now, Went { late: took > 1.0 / 60.0, left_out: false, busy: 0, waiting }));
++            }
++            changes
 +        };
 +        // late with the game waiting for nothing, then for the GPU
-+        assert_eq!((frames(&mut size, 0.0, 10.0, true, 0.05), size.quarters), (0, 32));
-+        assert!(frames(&mut size, 20.0, 3.0, true, 0.4) >= 1 && size.quarters < 28);
++        assert_eq!((frames(&mut size, 0.0, 10.0, (0.0, 21.0), 0.05), size.quarters), (0, 32));
++        assert!(frames(&mut size, 20.0, 6.0, (21.0, 0.0), 0.4) >= 1 && size.quarters < 29);
++        let there = size.quarters;
 +        // on time it is larger again after a while, bit by bit
-+        assert!(frames(&mut size, 40.0, 25.0, false, 0.4) <= 1);
-+        frames(&mut size, 70.0, 200.0, false, 0.4);
++        assert!(frames(&mut size, 40.0, 25.0, (10.0, 0.0), 0.4) <= 1 && size.quarters <= there + 4);
++        frames(&mut size, 70.0, 200.0, (10.0, 0.0), 0.4);
 +        assert_eq!(size.quarters, 32);
 +    }
 +
