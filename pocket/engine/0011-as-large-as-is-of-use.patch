@@ -6,10 +6,11 @@ them, which came and went by the second. It got warm from that too.
 
 With Dynamic resolution on, as it is unless it is turned off:
 
-  pacing.rs     Size: a game is drawn a quarter larger than the top screen is on the display at most, or as large as is set where that is
-                less. When the GPU is late for three half seconds of that in a row, as much smaller as it takes to leave it a quarter of
-                its time, not a quarter step; and larger again once there is time, less often each time that was too much. As large as on
-                the display where the device is warm, a bit less where it is hot.
+  pacing.rs     Size: a game is drawn a quarter larger than the top screen is on the display at most, and only up to 6.5x of that, or as
+                large as is set where that is less. When the GPU is late for three half seconds in a row, as much smaller as it takes to
+                leave it a quarter of its time, not a quarter step, and never under three fifths of what is shown; undone where that
+                brought no more pictures, as something else was late then; and larger again once there is time, less often each time that
+                was too much. As large as on the display where the device is warm, a bit less where it is hot.
                 Filling: a frame that is left out has 60 pictures a second made for a while, not 120, and only the next one none.
   heat.rs       how near the device is to being slowed down for its heat, by Android's thermal headroom.
   gles/clock.rs how long the GPU was at work, in OpenGL ES too, by a sync file at the end of each present, as Vulkan has them.
@@ -731,10 +732,10 @@ index 6fc18ed..330de19 100644
                      line += &format!(" · {}°C", milli / 1000);
                  }
 diff --git a/frontend/src/pacing.rs b/frontend/src/pacing.rs
-index 7deaa26..0a2b6f0 100644
+index 7deaa26..d74eec6 100644
 --- a/frontend/src/pacing.rs
 +++ b/frontend/src/pacing.rs
-@@ -149,85 +149,250 @@ impl Skipping {
+@@ -149,85 +149,253 @@ impl Skipping {
      }
  }
  
@@ -808,6 +809,9 @@ index 7deaa26..0a2b6f0 100644
 +    /// drawn larger yet from it there, only that it takes twice as much. as
 +    /// large as on it where it is warm, a bit smaller where it is hot.
 +    const OVER: [f32; 3] = [1.25, 1.0, 0.85];
++    /// and no larger than that but for one shown larger yet: 6.5x, four
++    /// megapixels. an unfolded phone's 7.7x would be almost nine otherwise.
++    const ENOUGH: u32 = 26;
 +    /// the part of the GPU's time to leave it with, and the most to try more at.
 +    const EASY: f64 = 0.75;
 +    const SPARE: f64 = 0.62;
@@ -847,7 +851,7 @@ index 7deaa26..0a2b6f0 100644
 +    fn of_use(&self, shown: u32, warm: usize) -> u32 {
 +        match shown {
 +            0 => self.set,
-+            _ => ((shown as f32 * Self::OVER[warm.min(2)]).round() as u32).clamp(self.least, self.set),
++            _ => ((shown as f32 * Self::OVER[warm.min(2)]).round() as u32).min(shown.max(Self::ENOUGH)).clamp(self.least, self.set),
 +        }
 +    }
 +
@@ -1033,7 +1037,7 @@ index 7deaa26..0a2b6f0 100644
      }
  }
  
-@@ -235,79 +400,184 @@ impl Smaller {
+@@ -235,79 +403,188 @@ impl Smaller {
  mod tests {
      use super::*;
  
@@ -1061,20 +1065,24 @@ index 7deaa26..0a2b6f0 100644
 +
 +    #[test]
 +    fn it_draws_no_larger_than_is_of_use_there() {
-+        // 10x on a display that shows it at 5.2x, then on one at 7.7x, on both
-+        // where it is warm, and hot
++        // 10x on a display that shows it at 5.2x, then on ones at 6.1x and
++        // 7.7x, that one hot, and on the first again, hot, warm and cool
 +        let mut size = Size::new(40, 8, 21);
 +        assert_eq!(size.quarters, 26);
-+        assert!(size.shown(1.0, 31, 0) && size.quarters == 39);
-+        assert!(size.shown(2.0, 31, 1) && size.quarters == 31);
-+        assert!(size.shown(3.0, 21, 2) && size.quarters == 18);
-+        assert!(!size.shown(4.0, 21, 2) && size.shown(5.0, 21, 0) && size.quarters == 26);
++        assert!(!size.shown(1.0, 24, 0) && size.quarters == 26);
++        assert!(size.shown(2.0, 31, 0) && size.quarters == 31);
++        assert!(!size.shown(3.0, 31, 1) && size.shown(4.0, 31, 2) && size.quarters == 26);
++        assert!(size.shown(5.0, 21, 2) && size.quarters == 18);
++        assert!(!size.shown(6.0, 21, 2) && size.shown(7.0, 21, 1) && size.quarters == 21);
++        assert!(size.shown(8.0, 21, 0) && size.quarters == 26);
++        // and a small one a quarter larger
++        assert_eq!(Size::new(40, 8, 12).quarters, 15);
 +        // no larger than is set, nor smaller than the least there is
 +        assert_eq!((Size::new(8, 8, 21).quarters, Size::new(8, 8, 2).quarters, Size::new(4, 8, 40).quarters, Size::new(40, 8, 0).quarters), (8, 8, 4, 40));
 +        // one that is smaller for the GPU stays so
 +        size.quarters = 20;
-+        assert!(!size.shown(6.0, 31, 0) && size.quarters == 20);
-+        assert!(size.shown(7.0, 10, 0) && size.quarters == 13);
++        assert!(!size.shown(9.0, 31, 0) && size.quarters == 20);
++        assert!(size.shown(10.0, 10, 0) && size.quarters == 13);
      }
  
      #[test]
@@ -1180,7 +1188,7 @@ index 7deaa26..0a2b6f0 100644
 +    #[test]
 +    fn a_busy_gpu_draws_smaller_and_goes_back_up() {
 +        // 10x on a display that has use for 8x of it
-+        let (mut size, mut clock) = (Size::new(40, 8, 26), (0.0, 0.0));
++        let (mut size, mut clock) = (Size::new(40, 8, 33), (0.0, 0.0));
 +        assert_eq!(size.quarters, 33);
 +        // 10.5 ms there
 +        assert_eq!(play(&mut size, &mut clock, 60, (0.14, 1.0), 0.0), 0);
@@ -1193,7 +1201,7 @@ index 7deaa26..0a2b6f0 100644
 +        // more than the least takes: no smaller than that, which is well over
 +        // half of what is shown
 +        play(&mut size, &mut clock, 20, (10.0, 1.0), 0.0);
-+        assert_eq!(size.quarters, 15);
++        assert_eq!(size.quarters, 19);
 +        // light again: all of it back in less than a minute and a half
 +        play(&mut size, &mut clock, 90, (0.12, 1.0), 0.0);
 +        assert_eq!(size.quarters, 33);
