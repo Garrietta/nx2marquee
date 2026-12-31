@@ -156,7 +156,7 @@ shot ports-cover
 adb shell input swipe 600 1500 600 600 300
 sleep 12
 shot ports-cover-scrolled
-adb shell input tap 620 900
+adb shell input tap 620 1250   # (the second card's picture: between two cards there is nothing to open)
 sleep 6
 shot ports-cover-game
 adb shell input keyevent BACK; sleep 2
