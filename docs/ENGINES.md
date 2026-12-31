@@ -68,7 +68,9 @@ have a file of the same name: the workflow stops when they do.
 
 ## DS and GBA
 
-- Fulldex knows a game by the code in its header (`domain/recomp/FulldexGames.kt`), and Marquee offers it for those games only.
+- Fulldex knows a game by the code in its header (`domain/recomp/FulldexGames.kt`), and Marquee offers it for those games only. A GBA ROM
+  hack has its game's code there too, so the cartridge is looked at as well (`FulldexWide.kt`): a hack Fulldex has no widescreen of its
+  own for plays in the emulator, and Fulldex is offered beside it only where its game's widescreen fits.
 - The save goes with the game both ways: `SaveBridge` hands the newer one of the built-in player's and Fulldex's to the one that starts,
   and keeps what it replaces.
 

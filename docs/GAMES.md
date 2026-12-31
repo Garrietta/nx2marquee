@@ -173,7 +173,7 @@ GBA Pokémon games play on one wide screen, all inside the app: see [ENGINES.md]
   screen comes up in a corner when a game shows something new on it. The Pokémon games, from X and Y to Ultra Sun and Ultra
   Moon, play as if they were made for one screen, their buttons set into the picture.
 - **DS and GBA** (Fulldex, `fulldex/README.md`): the Pokémon games it knows start in it, with their saves, unless the
-  player wants the emulator.
+  player wants the emulator. So do the GBA ROM hacks Fulldex has a widescreen for; any other plays in the emulator.
 
 ## Names
 

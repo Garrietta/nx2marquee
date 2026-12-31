@@ -1475,6 +1475,10 @@
     <string name="fulldex_screens_one">One wide screen</string>
     <string name="fulldex_menu_note">While you play, Menu at the top opens its settings. On a controller that is Start.</string>
     <string name="fulldex_use">Play in Fulldex</string>
+    <string name="fulldex_title_hack">Not tried on a wide screen</string>
+    <string name="fulldex_plays_emulator_hack">Play starts the emulator. Fulldex may be able to show this ROM hack on a wide screen, but nobody has checked.</string>
+    <string name="fulldex_plays_hack">Play starts this ROM hack in Fulldex. If you only get a blank screen, go back to the emulator. Your save goes with you both ways.</string>
+    <string name="fulldex_try">Try it in Fulldex</string>
     <!-- Switch 2 games built in the app (swap2/README.md); the engine's own words have names that begin with swap2_ -->
     <string name="swap2card_section">Switch 2 builds</string>
     <string name="swap2card_offer_note">Marquee recompiles this game for your phone, once. Before it starts, it says how long that takes on this phone and how much storage it needs. A big game can take hours, and goes on with Marquee closed.</string>

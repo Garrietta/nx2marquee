@@ -44,17 +44,26 @@ private fun fulldexGame(fulldex: FulldexPlayer, path: String, systemId: String):
 /** Whether Play on this file starts Fulldex rather than the emulator, as far as is known by now. */
 @Composable
 fun playsWide(fulldex: FulldexPlayer, path: String, systemId: String): Boolean =
-    fulldexGame(fulldex, path, systemId) != null && fulldex.playsWide(path)
+    fulldexGame(fulldex, path, systemId)?.let { fulldex.playsWide(path, it) } == true
 
 /** On the page of a DS or GBA game that Fulldex plays: what it does with it, how the screens are shown, and the way back to the emulator. */
 @Composable
 fun FulldexCard(fulldex: FulldexPlayer, path: String, systemId: String) {
     val game = fulldexGame(fulldex, path, systemId) ?: return
-    val wide = fulldex.playsWide(path)
+    val wide = fulldex.playsWide(path, game)
     val ds = systemId == "nds"
     EngineCard {
-        Title(stringResource(if (ds) R.string.fulldex_title else R.string.fulldex_title_gba))
-        Hint(stringResource(if (!wide) R.string.fulldex_plays_emulator else if (ds) R.string.fulldex_plays else R.string.fulldex_plays_gba))
+        Title(stringResource(if (ds) R.string.fulldex_title else if (game.hack) R.string.fulldex_title_hack else R.string.fulldex_title_gba))
+        Hint(
+            stringResource(
+                when {
+                    game.hack -> if (wide) R.string.fulldex_plays_hack else R.string.fulldex_plays_emulator_hack
+                    !wide -> R.string.fulldex_plays_emulator
+                    ds -> R.string.fulldex_plays
+                    else -> R.string.fulldex_plays_gba
+                },
+            ),
+        )
         when (game.state) {
             FulldexState.WELL -> Unit
             FulldexState.BETA -> Hint(stringResource(R.string.fulldex_beta))
@@ -62,8 +71,8 @@ fun FulldexCard(fulldex: FulldexPlayer, path: String, systemId: String) {
         }
         if (ds && wide) FulldexScreensRow(fulldex)
         if (wide) Hint(stringResource(R.string.fulldex_menu_note))
-        TextButton({ fulldex.setPlaysWide(path, !wide) }) {
-            Text(stringResource(if (wide) R.string.pocket_use_emulator else R.string.fulldex_use))
+        TextButton({ fulldex.setPlaysWide(path, game, !wide) }) {
+            Text(stringResource(if (wide) R.string.pocket_use_emulator else if (game.hack) R.string.fulldex_try else R.string.fulldex_use))
         }
     }
 }

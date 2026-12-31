@@ -10,7 +10,7 @@ the APK's libSDL2.so from: its Java and that library check each other's version.
 
 What it writes, under fulldex/:
   src/        the release's Java, then patches/*.patch, and SDL2's
-  gen/        Release.java (the release's version) and the games it plays, as an asset
+  gen/        Release.java (the release's version); as assets, the games it plays and what its widescreen needs of a GBA game
   LICENSE, NOTICE, LICENSE-mGBA.txt, LICENSE-SDL2.txt       the release's own, mGBA's and SDL2's
   release.properties                the tag, the commit, the APK's URL and SHA-256
 """
@@ -77,6 +77,40 @@ def games(repo, tag, tables):
     return out
 
 
+def wides(repo, tag):
+    """What the widescreen for each GBA game needs of a cartridge, as the release itself checks it (PatchFits in gba/frontend/games.h):
+    the code it is put over (same) and calls (call), by place, size and CRC-32, and the room it is written into (free). In the
+    program's order, which takes the first that fits; those made for a ROM hack say so. Before them the games it knows by their whole
+    file (known, by SHA-1)."""
+    listed = git(repo, "show", f"{tag}:gba/tools/embed_patches.py")
+    names = re.findall(r"'([a-z0-9]+)'", re.sub(r"#.*", "", listed[listed.index("GAMES = ["):listed.index("]", listed.index("GAMES = ["))]))
+    games = git(repo, "show", f"{tag}:gba/frontend/games.h")
+    for piece in ('sscanf(line.c_str(), "%7s %x %x %x %95s", kind, &off, &size, &crc, name)', "if (rom[off + i] != 0xFF)",
+                  "doCrc32(rom.data() + off, size) != crc", "same * 4 >= total * 3"):
+        if piece not in games:
+            sys.exit(f"the check of a GBA game's widescreen has changed ({piece})")
+    known = re.findall(r'\{ "([0-9a-f]{40})", "[a-z0-9]+", "[^"]+", "([a-z0-9]+)"', games)
+    hacks = set(re.findall(r'\{ "([a-z0-9]+)", "[^"]+", \{ (?:"[0-9a-f]{40}"|nullptr)', git(repo, "show", f"{tag}:gba/frontend/hack_names.h")))
+    if len(known) < 35 or not {name for _, name in known} <= set(names) or len(hacks & set(names)) < 8:
+        sys.exit(f"{len(known)} GBA games known by their file, {len(hacks & set(names))} hacks: the lists' shape has changed")
+    out, count = [f"known {sha1}" for sha1, _ in known], 0
+    for name in names:
+        lines = [line.split() for line in git(repo, "show", f"{tag}:gba/wide-patches/{name}-wide.safety").splitlines() if line.strip()]
+        if not lines:
+            continue   # a Game Boy game's: chosen by the whole file
+        kinds = {line[0] for line in lines}
+        if not kinds <= {"same", "call", "free"} or "free" not in kinds or any(len(line) < (3 if line[0] == "free" else 4) for line in lines):
+            sys.exit(f"what {name}'s widescreen needs reads otherwise now")
+        out.append(f"[{name}] hack" if name in hacks else f"[{name}]")
+        out += [" ".join(line[:3 if line[0] == "free" else 4]) for line in lines]
+        count += 1
+    if count < 40:
+        sys.exit(f"{count} GBA games with widescreen: the list's shape has changed")
+    return count, (f"# {tag}: the GBA games it knows by their whole file (known, by SHA-1), and what its widescreen for each game or hack needs of a\n"
+                   "# cartridge: code as that game has it (same: put over, call: called) by place, size and CRC-32, and room nobody uses (free)\n"
+                   + "\n".join(out) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
@@ -126,7 +160,9 @@ final class Release {{
     write("gen/assets/fulldex/games.tsv",
           f"# {a.tag}: the games it plays: system, game code (its first letters for a GBA game), name, save, how it runs\n"
           + "".join("\t".join(r) + "\n" for r in rows))
-    print(f"{len(rows)} games")
+    count, needs = wides(a.repo, a.tag)
+    write("gen/assets/fulldex/gba-wide.txt", needs)
+    print(f"{len(rows)} games, widescreen for {count} GBA ones")
 
     for patch in sorted(glob.glob(os.path.join(HERE, "patches", "*.patch"))):
         done = subprocess.run(["git", "apply", "--unsafe-paths", "--directory", os.path.join(HERE, "src/main/java"), patch], cwd="/", capture_output=True)

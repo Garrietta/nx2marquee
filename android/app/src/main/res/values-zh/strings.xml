@@ -1471,6 +1471,10 @@
     <string name="fulldex_screens_one">一个宽屏</string>
     <string name="fulldex_menu_note">游戏中点击顶部的 Menu 打开设置；使用手柄时按 Start。</string>
     <string name="fulldex_use">用 Fulldex 玩</string>
+    <string name="fulldex_title_hack">尚未在宽屏上试过</string>
+    <string name="fulldex_plays_emulator_hack">“开始”会启动模拟器。Fulldex 或许能以宽屏显示这个改版游戏，但还没有人验证过。</string>
+    <string name="fulldex_plays_hack">“开始”会用 Fulldex 启动这个改版游戏。如果只有空白画面，请改回模拟器。存档两边通用。</string>
+    <string name="fulldex_try">用 Fulldex 试试</string>
     <!-- Switch 2 games built in the app (swap2/README.md); the engine's own words have names that begin with swap2_ -->
     <string name="swap2card_section">Switch 2 构建</string>
     <string name="swap2card_offer_note">Marquee 会为你的手机重新编译这款游戏，只需一次。开始之前会先说明在这部手机上需要多长时间和多少存储空间。大型游戏可能需要几个小时，关闭 Marquee 后仍会继续。</string>

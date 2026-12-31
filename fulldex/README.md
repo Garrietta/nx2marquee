@@ -13,7 +13,7 @@ the game's page says so, sets how the two screens are shown, and goes back to th
 | `release.properties` | The release embedded: its tag and commit, its SDL2, and its APK's URL and SHA-256 |
 | `src/` | That release's Java, unchanged but for `patches/`, and SDL2's, unchanged |
 | `patches/` | nx2marquee's changes to it, applied in order (see below) |
-| `gen/` | `Release.java`, and the games the release plays as an asset, both generated |
+| `gen/` | `Release.java`, and as assets the games the release plays and what its widescreen needs of a GBA game, all generated |
 | `embed/` | Marquee's side: `FulldexEmbed` (the folders, the settings that say where they are, the screens), `Start` (the way into a game), and their words |
 | `AndroidManifest.xml` | The release's manifest as a library's |
 | `LICENSE`, `NOTICE`, `LICENSE-mGBA.txt`, `LICENSE-SDL2.txt` | The release's own, mGBA's and SDL2's |
@@ -53,6 +53,21 @@ In the Java, by `patches/`:
 game takes the newer one first (`SaveBridge`). The first start in Fulldex also looks beside the game's file, and where Fulldex's own
 app keeps its saves. A save state belongs to the program that made it: the built-in player does not return to one that is older than
 the save it was given.
+
+## Which GBA games it gets
+
+A ROM hack keeps the code of the game it was made from in its header, whatever became of that game's code behind it. Fulldex's widescreen
+for a game is put over some of the game's functions, calls others where they are, and is written into free room; Fulldex puts it on many
+a hack it does not fit as well ("tried anyway"). One hack was a white screen and nothing else there, with the widescreen on. So Marquee
+asks the cartridge first (`domain/recomp/FulldexWide.kt`), by the release's own lists (`gen/assets/fulldex/gba-wide.txt`):
+
+| The cartridge | Play starts |
+|---|---|
+| A game as it was sold, by its SHA-1, or one of the nine builds of hacks the release has a widescreen for (Monomyth, Radical Red, Unbound, ...) | Fulldex, unless the player wants the emulator |
+| Another hack that has everything its game's widescreen needs | the emulator; the game's page offers to try Fulldex |
+| Any other hack | the emulator, and Fulldex is not offered |
+
+Marquee's log says which it is (`Marquee/Logs/library.log`, `fulldex:`).
 
 ## Updating to another release
 
