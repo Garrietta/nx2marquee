@@ -59,7 +59,8 @@ Small icons have the short name ("GBA"). A system nothing is known of gets its n
 **The art**, first one found:
 
 1. the player's own icon (`IconPicture`, kept in `catalog/art` as `icon-*.jpg`, uncut) and the part of it they framed: one finger moves it, two
-   fingers or a slider zoom it, and it always fills the icon;
+   fingers or a slider zoom it, and it always fills the icon. A picture with clear places (a logo, a figure cut out) stands on its system's
+   colour, or on near white or near black where its outline would be lost on that; one that only lacks its corners goes on into them;
 2. square art fetched on Wi-Fi: Nintendo's own square picture for a Switch game (by its title ID), SteamGridDB's for a game of the same name
    (with a key). A game the player picked a cover for keeps that one instead;
 3. the game's cover as it was found, before it was cut to a poster;
@@ -68,9 +69,11 @@ Small icons have the short name ("GBA"). A system nothing is known of gets its n
 **A cover frames itself** (`domain/look/IconArt.kt`): the system's strip is cut off where it ends (found row by row, for some bow), and so are a
 scan's plain frame, the black frame of a Super Nintendo box and the red tab of a Switch case. An icon's art is wider than what is left of most
 boxes, so the window goes where most of the picture is: how much each row differs from its neighbours, less at the foot, where the age rating
-and the makers' names stand, and no edge through a busy row, which would cut the name in half. It was tuned on some five hundred scans of fifteen
-systems, looked through by eye: the handhelds' names are whole on nearly all of them, a tall case's (GameCube, Wii) or a wide box's (Super
-Nintendo) are now and then cut. The Game Boys' strips are found on all 231 square fronts tried, and on one of the same 231 with their strips cut off.
+and the makers' names stand, and no edge through a busy row, which would cut the name in half: where the header would, the window goes up to the
+quiet place above the name, unless one at the foot would pay for it. It was tuned on some eight hundred scans of fifteen systems, looked
+through by eye: the names are whole on nearly all of them; one that begins beside the wave of a Wii's strip, or that stands at the foot of a tall
+case under a large picture, may lose a line. The Game Boys' strips are found on all 231 square fronts tried, and on one of the same 231 with
+their strips cut off.
 The result is kept in `catalog/icon-looks.txt`.
 
 Icons are drawn from pictures of the very size they are shown at (`Pictures.part`): sharp, and a tenth of the memory of the whole cover.

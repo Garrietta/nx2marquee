@@ -244,13 +244,17 @@ class GamesViewModel @Inject constructor(
     /** No poster for [item]: its card shows the cover the app makes. */
     fun clearPoster(item: GameItem) = art.clearPoster(item.artKey)
 
-    /** The pictures there are for [item]'s icon, by the name the player typed (the game's own at first). */
-    suspend fun searchIcons(item: GameItem, term: String): PosterSearch = art.searchIcons(term, rom = item is GameItem.Rom, titleId = artRequest(item).titleId)
+    /**
+     * The pictures there are for [item]'s icon, by the name the player typed (the game's own at first). What is clear in one gets a ground
+     * that goes with [low], the colour of its system.
+     */
+    suspend fun searchIcons(item: GameItem, term: String, low: Int): PosterSearch =
+        art.searchIcons(term, rom = item is GameItem.Rom, titleId = artRequest(item).titleId, low = low)
 
     /** A picture on the phone, to be framed as an icon; null when it cannot be had. */
-    suspend fun pull(hit: PosterHit, small: Boolean = false): java.io.File? = art.pull(hit, small)
+    suspend fun pull(hit: PosterHit, low: Int, small: Boolean = false): java.io.File? = art.pull(hit, small, low)
 
-    suspend fun pullFrom(uri: android.net.Uri): java.io.File? = art.pullFrom(uri)
+    suspend fun pullFrom(uri: android.net.Uri, low: Int): java.io.File? = art.pullFrom(uri, low)
 
     /** The player's icon for [item]: [frame] of the [picture]. */
     suspend fun useIcon(item: GameItem, picture: java.io.File, frame: IconFrame, source: String?): Boolean = art.useIcon(item.artKey, picture, frame, source)

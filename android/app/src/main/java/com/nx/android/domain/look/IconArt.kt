@@ -77,6 +77,53 @@ object IconArt {
         return Cut(left, top, left + wide, top + high)
     }
 
+    // ---- what a picture with clear places stands on ------------------------------------------------------------
+
+    private const val PALE = 0xFFF3F5F7.toInt()
+    private const val COAL = 0xFF22252B.toInt()
+
+    /** How light a colour looks, 0 to 1. */
+    private fun light(c: Int): Float = (((c shr 16) and 0xFF) * 0.299f + ((c shr 8) and 0xFF) * 0.587f + (c and 0xFF) * 0.114f) / 255f
+
+    private fun darker(c: Int, by: Float): Int {
+        fun ch(s: Int) = (((c shr s) and 0xFF) * (1f - by) + 0.5f).toInt() shl s
+        return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+    }
+
+    /**
+     * The ground for a picture with clear places (a logo, a figure cut out): its system's colour, [low]; near white or near black where the
+     * picture's outline would be lost on that. A picture that only lacks its corners goes on into them. Null when nothing in it is clear.
+     *
+     * @param pixels a small copy of it, [w] by [h] (ARGB)
+     */
+    fun ground(pixels: IntArray, w: Int, h: Int, low: Int): Int? {
+        if (w < 1 || h < 1 || pixels.size < w * h) return null
+        fun clear(x: Int, y: Int) = pixels[y * w + x] ushr 24 < 128
+        var gone = 0
+        var n = 0
+        var r = 0
+        var g = 0
+        var b = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            if (clear(x, y)) {
+                gone++
+                continue
+            }
+            val outline = x > 0 && clear(x - 1, y) || x < w - 1 && clear(x + 1, y) || y > 0 && clear(x, y - 1) || y < h - 1 && clear(x, y + 1)
+            if (!outline) continue
+            val p = pixels[y * w + x]
+            r += (p shr 16) and 0xFF
+            g += (p shr 8) and 0xFF
+            b += p and 0xFF
+            n++
+        }
+        if (n == 0 || gone < w * h * 0.002f) return null
+        val outline = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+        if (gone < w * h * 0.08f) return outline
+        val own = darker(low, if (light(low) > 0.6f) 0.03f else 0.16f)
+        return if (abs(light(outline) - light(own)) >= 0.2f) own else if (light(outline) > 0.5f) COAL else PALE
+    }
+
     // ---- the frame a picture gets by itself ------------------------------------------------------------------
 
     /** A strip that is on boxes of its system and not on the ones made up here (docs/LOOKS.md): the later Genesis boxes' red one. */
@@ -84,6 +131,9 @@ object IconArt {
 
     /** A strip that scans have in another colour than the one the app prints it in. */
     private val SCANNED = mapOf("wiiu" to 0xFF20A3CB.toInt())
+
+    /** Where a strip that swings down to one side is at its lowest, the same on every box: a Wii's is a wave, not a line to be found. */
+    private val LOWEST = mapOf("wii" to 0.134f)
 
     /** The black frame round the art of a Super Nintendo box, once its strip says that it is one: at the top, and at the foot. */
     private const val FRAME_TOP = 0.055f
@@ -166,6 +216,7 @@ object IconArt {
             // a Nintendo 64 box has its strip in any colour, and a yellow corner over it
             val known = !gameBoy && (like >= along * deep * 0.42f || systemId == "n64" && yellowCorner())
             if (!known && !(metal && part >= 0.35f)) return 0f
+            LOWEST[systemId]?.let { return it }
 
             fun edge(a: Int, c: Int) = apart(from(side, a, c - 1), from(side, a, c + 1)) > 40
             val reach = across * 0.055f

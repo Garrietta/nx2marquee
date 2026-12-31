@@ -8,7 +8,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,11 +43,14 @@ import androidx.compose.material.icons.filled.PhotoSizeSelectSmall
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,8 +68,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -128,9 +136,10 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
     var coming by remember(game.key) { mutableStateOf<String?>(null) }
     var framing by remember(game.key) { mutableStateOf<Framing?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val low = headOf(game).low
     val result by produceState<PosterSearch?>(null, game.key, query) {
         value = null
-        value = viewModel.searchIcons(game, query)
+        value = viewModel.searchIcons(game, query, low)
     }
     val now = viewModel.infoOf(game)?.shown
     val nowLook = rememberIconLook(viewModel.icons, now, game)
@@ -153,7 +162,7 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
         }
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) bring("photo", "Photos") { viewModel.pullFrom(uri) }
+        if (uri != null) bring("photo", "Photos") { viewModel.pullFrom(uri, low) }
     }
 
     Box(modifier) {
@@ -165,7 +174,7 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     GoogleImages(
                         address = WebImages.googleIconUrl(query, square),
-                        onPick = { hit -> if (framing == null) bring(hit.url, hit.source) { viewModel.pull(hit, small = true) } },
+                        onPick = { hit -> if (framing == null) bring(hit.url, hit.source) { viewModel.pull(hit, low, small = true) } },
                         onBack = { google = false }, closes = false, modifier = Modifier.fillMaxSize(),
                     )
                     if (coming != null) Waiting()
@@ -197,7 +206,7 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
                     val from = if (hit.source == WebImages.SOURCE) stringResource(R.string.poster_source_web) else hit.source
                     HitTile(
                         if (hit.width > 0 && hit.height > 0) "$from · ${hit.width}×${hit.height}" else from, busy = coming == hit.url, enabled = coming == null,
-                        onClick = { bring(hit.url, hit.source) { viewModel.pull(hit) } },
+                        onClick = { bring(hit.url, hit.source) { viewModel.pull(hit, low) } },
                     ) { side -> HitArt(viewModel, game, r.thumbs[hit], hit.name, side) }
                 } else item(key = "searching", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -222,8 +231,8 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
                 PickerWay(Icons.Filled.ContentPaste, stringResource(R.string.poster_paste), enabled = coming == null) {
                     val (uri, link) = copied(ctx)
                     when {
-                        uri != null -> bring("copy", "Photos") { viewModel.pullFrom(uri) }
-                        link != null -> bring(link, "Link") { viewModel.pull(PosterHit(link, link, game.title, "Link")) }
+                        uri != null -> bring("copy", "Photos") { viewModel.pullFrom(uri, low) }
+                        link != null -> bring(link, "Link") { viewModel.pull(PosterHit(link, link, game.title, "Link"), low) }
                         else -> Toast.makeText(ctx, ctx.getString(R.string.poster_paste_empty), Toast.LENGTH_LONG).show()
                     }
                 }
@@ -299,6 +308,17 @@ private fun BoxScope.HitArt(viewModel: GamesViewModel, game: GameItem, thumb: St
     TileHead(headOf(game), side)
 }
 
+/** What a tap beside the slider zooms by. */
+private const val ZOOM_STEP = 0.1f
+
+@Composable
+private fun ZoomStep(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val view = LocalView.current
+    IconButton(onClick = { view.switchTap(); onClick() }, enabled = enabled) {
+        Icon(icon, label, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /**
  * The picture that is to be a game's icon, large and under its header, and the rest of it faint round it: a finger moves it, two fingers or
  * the slider zoom it. It always fills the icon.
@@ -372,17 +392,27 @@ private fun FrameStep(game: GameItem, picture: Framing, saving: Boolean, onBack:
                 if (image == null || saving) CircularProgressIndicator(color = NxPalette.FocusCyan, modifier = Modifier.align(Alignment.Center))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            val ink = MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(Icons.Filled.PhotoSizeSelectSmall, null, Modifier.size(22.dp), tint = ink)
+        // even steps of the slider are even steps of the zoom
+        fun zoom() = (ln(most / frame.wide) / ln(IconArt.MOST)).coerceIn(0f, 1f)
+        fun zoomTo(to: Float) {
+            frame = IconArt.kept(frame.copy(wide = most / IconArt.MOST.pow(to.coerceIn(0f, 1f))), shape)
+        }
+        var track by remember { mutableIntStateOf(0) }
+        // every picture begins with the slider at its end: a finger that comes down beside it moves it as well
+        val beside = rememberDraggableState { by -> if (track > 0) zoomTo(zoom() + by / track) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).draggable(beside, Orientation.Horizontal, enabled = image != null && !saving),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             val zoomWord = stringResource(R.string.icon_zoom)
-            // even steps of the slider are even steps of the zoom
+            val ink = MaterialTheme.colorScheme.onBackground
+            ZoomStep(Icons.Filled.PhotoSizeSelectSmall, stringResource(R.string.icon_zoom_out), zoom() > 0f) { zoomTo(zoom() - ZOOM_STEP) }
             Slider(
-                value = (ln(most / frame.wide) / ln(IconArt.MOST)).coerceIn(0f, 1f),
-                onValueChange = { frame = IconArt.kept(frame.copy(wide = most / IconArt.MOST.pow(it)), shape) },
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = zoomWord },
+                value = zoom(), onValueChange = ::zoomTo, enabled = image != null && !saving,
+                colors = SliderDefaults.colors(inactiveTrackColor = ink.copy(alpha = 0.16f), inactiveTickColor = ink.copy(alpha = 0.4f)),
+                modifier = Modifier.weight(1f).onSizeChanged { track = it.width }.semantics { contentDescription = zoomWord },
             )
-            Icon(Icons.Filled.PhotoSizeSelectLarge, null, Modifier.size(26.dp), tint = ink)
+            ZoomStep(Icons.Filled.PhotoSizeSelectLarge, stringResource(R.string.icon_zoom_in), zoom() < 1f) { zoomTo(zoom() + ZOOM_STEP) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             QuietButton(stringResource(R.string.common_back), { view.switchTap(); onBack() }, enabled = !saving)

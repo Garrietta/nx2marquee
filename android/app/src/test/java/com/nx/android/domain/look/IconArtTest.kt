@@ -113,6 +113,28 @@ class IconArtTest {
     }
 
     @Test
+    fun `a cut-out picture stands on its system's colour, or on one it shows on`() {
+        val purple = 0xFF4A3F9E.toInt()
+        val white = -1
+        fun ground(low: Int, at: (Float, Float) -> Int) = IconArt.ground(picture(60, 40, at), 60, 40, low)
+        fun logo(color: Int) = { x: Float, y: Float -> if (x in 0.2f..0.8f && y in 0.3f..0.7f) color else 0 }
+
+        // white letters on a Game Boy Advance's purple
+        val own = ground(purple, logo(white)) ?: error("no ground")
+        assertTrue(Integer.toHexString(own), own ushr 24 == 0xFF && (own and 0xFF) > ((own shr 16) and 0xFF) && ((own shr 16) and 0xFF) > ((own shr 8) and 0xFF))
+        // letters as dark as that stand on near white, white ones on a white system on near black
+        assertEquals(0xFFF3F5F7.toInt(), ground(purple, logo(0xFF2A2F66.toInt())))
+        assertEquals(0xFF22252B.toInt(), ground(0xFFF2F4F6.toInt(), logo(white)))
+        // a picture that lacks its corners goes on into them
+        val corners = ground(purple) { x, y -> if ((x < 0.1f || x > 0.9f) && (y < 0.1f || y > 0.9f)) 0 else blue }
+        assertEquals(blue, corners)
+        // nothing is clear, or nothing is there
+        assertNull(ground(purple) { _, _ -> blue })
+        assertNull(ground(purple) { _, _ -> 0 })
+        assertNull(IconArt.ground(IntArray(4), 60, 40, purple))
+    }
+
+    @Test
     fun `frames and looks come back as they were kept`() {
         val frame = IconFrame(0.5123f, 0.25f, 0.785f)
         assertEquals(frame, IconFrame.parse(frame.toString()))

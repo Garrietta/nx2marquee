@@ -35,7 +35,9 @@ import com.nx.android.domain.catalog.SteamStore
 import com.nx.android.domain.catalog.TheGamesDb
 import com.nx.android.domain.catalog.WebImages
 import com.nx.android.domain.discover.EshopArt
+import com.nx.android.domain.look.IconArt
 import com.nx.android.domain.look.IconFrame
+import com.nx.android.domain.look.SystemHeads
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -532,7 +534,7 @@ class GameArt @Inject constructor(
     }
 
     /** The small images of a search's [hits], on the phone in [folder]; a hit without one is left out. The last search's go. */
-    private suspend fun thumbsOf(hits: List<PosterHit>, folder: File): Map<PosterHit, String> {
+    private suspend fun thumbsOf(hits: List<PosterHit>, folder: File, then: (File) -> Unit = {}): Map<PosterHit, String> {
         folder.listFiles()?.forEach { it.delete() }
         folder.mkdirs()
         val gate = Semaphore(6)
@@ -541,7 +543,10 @@ class GameArt @Inject constructor(
                 async {
                     gate.withPermit {
                         val out = File(folder, sha1(hit.thumb) + ".img")
-                        if (fetchTo(hit.thumb, out)) hit to out.path else null
+                        if (fetchTo(hit.thumb, out)) {
+                            then(out)
+                            hit to out.path
+                        } else null
                     }
                 }
             }.awaitAll().filterNotNull().toMap()
@@ -649,9 +654,9 @@ class GameArt @Inject constructor(
     /**
      * The pictures there are for a game's icon, for the picker: SteamGridDB's squares and its art without names, the Steam store's, a
      * Switch game's own square from Nintendo's store ([titleId]), then the web's: square ones first, art of any shape after them, and a
-     * [rom]'s fan-made box art last (a ROM hack often has nothing else).
+     * [rom]'s fan-made box art last (a ROM hack often has nothing else). [low]: the colour of the game's system, for what is clear in them.
      */
-    suspend fun searchIcons(term: String, rom: Boolean, titleId: String?): PosterSearch = withContext(Dispatchers.IO) {
+    suspend fun searchIcons(term: String, rom: Boolean, titleId: String?, low: Int): PosterSearch = withContext(Dispatchers.IO) {
         val name = term.trim()
         val key = steamGridKey()
         if (name.isEmpty()) return@withContext PosterSearch(emptyList(), emptyMap(), key.isNotBlank(), reached = true)
@@ -673,7 +678,7 @@ class GameArt @Inject constructor(
             }
             val web = async { webIcons(name, rom).map { PosterHit(it.url, it.thumb, it.title.ifBlank { name }, WebImages.SOURCE, it.width, it.height) } }
             val hits = (store.await() + grid.await() + steam.await() + web.await()).distinctBy { it.source + it.url }
-            val thumbs = thumbsOf(hits, iconThumbFolder)
+            val thumbs = thumbsOf(hits, iconThumbFolder) { grounded(it, low) }
             PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached = hits.isNotEmpty() || online())
         }
     }
@@ -709,22 +714,50 @@ class GameArt @Inject constructor(
      * A picture the player may make an icon of, on the phone and as it is, to be framed; null when it cannot be had. [small]: the
      * search's small copy will do when its page keeps the picture to itself (a picture the player pointed at).
      */
-    suspend fun pull(hit: PosterHit, small: Boolean): File? = pulled { out ->
+    suspend fun pull(hit: PosterHit, small: Boolean, low: Int): File? = pulled(low) { out ->
         fetchTo(hit.url, out) && usable(out) || small && hit.thumb.isNotEmpty() && fetchTo(hit.thumb, out) && usable(out)
     }
 
     /** The same from the phone's photos, or from what was copied. */
-    suspend fun pullFrom(uri: Uri): File? = pulled { out ->
+    suspend fun pullFrom(uri: Uri, low: Int): File? = pulled(low) { out ->
         runCatching { ctx.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false) && usable(out)
     }
 
-    private suspend fun pulled(fetch: (File) -> Boolean): File? = withContext(Dispatchers.IO) {
+    private suspend fun pulled(low: Int, fetch: (File) -> Boolean): File? = withContext(Dispatchers.IO) {
         // the one before it was used, or was not wanted
         pickFolder.listFiles()?.forEach { it.delete() }
         pickFolder.mkdirs()
         // a new name each time: the pictures on screen are known by their file's
         val out = File(pickFolder, "${System.currentTimeMillis()}.img")
-        if (fetch(out)) out else null.also { out.delete() }
+        if (fetch(out)) out.also { grounded(it, low) } else null.also { out.delete() }
+    }
+
+    /**
+     * A picture with clear places gets its ground in the file itself ([IconArt.ground]; [low]: the system's colour): what is seen while it
+     * is picked and framed is what the icon has.
+     */
+    private fun grounded(file: File, low: Int) {
+        runCatching {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, size)
+            if (size.outMimeType == "image/jpeg") return   // none is clear anywhere
+            var sample = 1
+            while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= ICON_PX) sample *= 2
+            val image = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+            if (!image.hasAlpha()) return
+            val by = minOf(1f, 128f / maxOf(image.width, image.height))
+            val small = Bitmap.createScaledBitmap(image, (image.width * by + 0.5f).toInt().coerceAtLeast(1), (image.height * by + 0.5f).toInt().coerceAtLeast(1), true)
+            val pixels = IntArray(small.width * small.height)
+            small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+            val ground = IconArt.ground(pixels, small.width, small.height, low) ?: return
+            val flat = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+            Canvas(flat).apply { drawColor(ground); drawBitmap(image, 0f, 0f, null) }
+            image.recycle()
+            val part = File(file.path + ".part")
+            val ok = part.outputStream().use { flat.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            flat.recycle()
+            if (!ok || !part.renameTo(file)) part.delete()
+        }
     }
 
     private fun usable(file: File): Boolean = (Pictures.shape(file.path) ?: 0f) in 0.2f..5f
@@ -800,6 +833,7 @@ class GameArt @Inject constructor(
             artFolder.mkdirs()
             try {
                 if (!fetchTo(url, raw)) return null
+                r.system?.let { grounded(raw, SystemHeads.of(it.id, it.name).low) }
                 val file = keepIcon(raw, r.key) ?: return null
                 return IconPicture(file.path, Pictures.shape(file.path) ?: 1f, source = source)
             } finally {

@@ -271,6 +271,8 @@
     <string name="icon_frame_title">Move and zoom</string>
     <string name="icon_frame_hint">Drag the picture. Zoom with two fingers or the slider.</string>
     <string name="icon_zoom">Zoom</string>
+    <string name="icon_zoom_out">Zoom out</string>
+    <string name="icon_zoom_in">Zoom in</string>
     <string name="icon_use">Use this icon</string>
     <string name="icon_set">Icon changed</string>
     <string name="icon_failed">That picture couldn’t be used. Try another one.</string>

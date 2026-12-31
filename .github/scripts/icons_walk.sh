@@ -71,7 +71,7 @@ tap Options; sleep 3; shot ic14-options
 tap "Change icon"; sleep 20; shot ic15-picker
 tap "Now · adjust"; sleep 4; shot ic16-frame
 # the slider zooms it, a finger moves it
-finger Zoom 2 50 40 50 500; sleep 1; finger "Move and zoom" 55 55 30 45 600; sleep 2; shot ic17-framed
+finger Zoom 2 50 32 50 500; sleep 1; tap "Zoom in"; sleep 1; finger "Move and zoom" 55 55 30 45 600; sleep 2; shot ic17-framed
 tap "Use this icon"; sleep 5; shot ic18-set
 adb shell am force-stop $pkg; open; sleep 10; shot ic19-started-again
 tap Options; sleep 3; tap "Change icon"; sleep 6; shot ic20-again; tap Automatic; sleep 5; shot ic20-automatic

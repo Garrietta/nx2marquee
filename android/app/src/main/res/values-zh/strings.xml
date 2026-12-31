@@ -268,6 +268,8 @@
     <string name="icon_frame_title">移动和缩放</string>
     <string name="icon_frame_hint">拖动图片。用两指或滑块缩放。</string>
     <string name="icon_zoom">缩放</string>
+    <string name="icon_zoom_out">缩小</string>
+    <string name="icon_zoom_in">放大</string>
     <string name="icon_use">使用这个图标</string>
     <string name="icon_set">图标已更换</string>
     <string name="icon_failed">这张图片用不了，换一张试试。</string>
