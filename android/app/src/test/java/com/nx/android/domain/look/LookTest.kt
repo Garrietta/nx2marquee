@@ -113,6 +113,12 @@ class LookTest {
         for ((id, ratio) in scans) assertTrue("$id: $ratio", box(id).isFront(ratio))
         // a poster is not a scan of a 3DS box
         assertTrue(!box("3ds").isFront(0.667f))
+        // the shape many scans are kept in, whatever the box's: the whole of it goes on a square box, a scan of a DS one stays as it is
+        val kept = 256f / 229f
+        assertEquals(kept, BoxFit.stretch(box("gba").over(kept)), 0.0001f)
+        assertEquals(1f, BoxFit.stretch(box("nds").over(kept)), 0.02f)
+        assertEquals(1.125f, BoxFit.stretch(1.24f), 0.0001f)
+        assertTrue(BoxFit.near(box("gba").over(kept)) && !BoxFit.near(box("gba").over(0.667f)) && !BoxFit.near(box("gba").over(1.5f)))
         assertEquals(BoxFit.UPRIGHT, BoxFit.of(0.64f / (133f / 109f)))
         assertEquals(BoxFit.ACROSS, BoxFit.of(1.78f / (105f / 158f)))
         assertEquals(BoxFit.FILL, BoxFit.of(0.64f / (105f / 158f)))
@@ -193,6 +199,15 @@ class LookTest {
         val ps4 = ShelfMedias.of("ps4").sheet
         assertTrue(ps4.printedOn(cover { _, y -> if (y < 6) 0xFF0060B0 else 0xFF802010 }, 48))
         assertTrue(!ps4.printedOn(cover { _, _ -> 0xFF802010 }, 48))
+        // a Game Boy Advance's is known by where it ends, for a cover may be as grey as it is: space in black, white and navy
+        val gba = ShelfMedias.of("gba").sheet
+        fun space(x: Int, y: Int) = when (((x + y) / 9 + 2) % 4) { 0 -> 0xFF101014; 1 -> 0xFFE8E8F0; 2 -> 0xFF26262E; else -> 0xFF50508C }
+        fun silver(x: Int, y: Int) = if (x in 3..5 && y in 4..42 && y % 3 > 0) 0xFF202024 else 0xFFE4E6EA - 0x010101L * (y * 2)
+        assertTrue(gba.printedOn(cover { x, y -> if (x < 9) silver(x, y) else space(x, y) }, 48))
+        assertTrue(!gba.printedOn(cover(at = ::space), 48))
+        // grey all over, its edge somewhere else; and a cover that is plain where the strip would be
+        assertTrue(!gba.printedOn(cover { x, y -> if (x < 24) silver(x, y) else space(x, y) }, 48))
+        assertTrue(!gba.printedOn(cover { x, y -> if (x < 10) 0xFF808488 else if (y < 24) 0xFF84888C else 0xFFC03018 }, 48))
         val n3ds = ShelfMedias.of("3ds").sheet
         assertTrue(n3ds.printedOn(cover { x, _ -> if (x >= 43) 0xFFFFFFFF else 0xFF802010 }, 48))
         assertTrue(!n3ds.printedOn(cover { x, _ -> if (x < 5) 0xFFFFFFFF else 0xFF802010 }, 48))

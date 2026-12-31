@@ -246,7 +246,8 @@ internal fun Spine(title: String, media: ShelfMedia, scale: Float, paint: BoxPai
 
 /**
  * A box with its front out, seen straight on as the spines are: its front, and nothing of its side. A picture that is a whole
- * printed front covers it as the real sheet does; any other goes beside the system's own strip.
+ * printed front covers all of it as the real sheet does, in the box's shape whatever its own; any other goes beside the system's
+ * own strip.
  *
  * @param look what the [picture] makes of the box; null while that is not known yet: the picture waits for it
  * @param onWall it stands before a wall, which takes its shade
@@ -296,7 +297,10 @@ internal fun GameBox(
         Box(
             Modifier.padding(start = hinge + frame, top = above).size(w, h).clip(RoundedCornerShape(if (frame > 0.dp) 2.dp else 0.dp)).background(ShelfRoom.Well),
         ) {
-            if (front && picture != null) Image(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+            if (front && picture != null) Image(
+                picture, null, Modifier.matchParentSize(), filterQuality = FilterQuality.High,
+                contentScale = Unstretched(BoxFit.stretch(box.over(picture.width.toFloat() / picture.height))),
+            )
             else Sheet(wrap, label, w, h) { aw, ah ->
                 if (picture == null) empty(aw, ah) else if (look != null) PictureOnBox(picture, name, aw, ah)
             }
@@ -407,7 +411,9 @@ internal fun ItemBox(
     val path = scan ?: whole
     val image by produceState(path?.let { cachedCover(it) }, path, px) { value = path?.let { loadCover(it, px) } }
     val face = rememberFace(viewModel, item, px)
-    val own = image?.takeIf { scan == null || media.box.isFront(it.width.toFloat() / it.height) }
+    // a scan of another shape than the box is no better than the art there is, unless it turns out to be the whole front all the same
+    val scanned = rememberBoxLook(viewModel.looks, scan, media, BoxSource.SCAN)
+    val own = image?.takeIf { scan == null || media.box.isFront(it.width.toFloat() / it.height) || scanned?.front == true }
     val picture = own ?: (face as? Face.Art)?.image
     val source = if (own == null) BoxSource.ART else if (scan != null) BoxSource.SCAN else BoxSource.PICKED
     // an app that has only its icon: the sides take the icon's colour

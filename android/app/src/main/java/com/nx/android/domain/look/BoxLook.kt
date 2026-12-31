@@ -1,6 +1,6 @@
 package com.nx.android.domain.look
 
-/** Where a box's picture came from: that says how close to the box's shape it must be to pass for its whole front. */
+/** Where a box's picture came from: that says whether one of the box's shape passes for its whole front without the system's strip on it. */
 enum class BoxSource { SCAN, PICKED, ART }
 
 /** What a picture makes of its box: whether it is the whole printed front, and the colours it gives the sides. */
@@ -11,12 +11,15 @@ data class BoxLook(val front: Boolean, val paint: BoxPaint?) {
          */
         fun of(pixels: IntArray, size: Int, shape: Float, media: ShelfMedia, source: BoxSource): BoxLook {
             val printed = media.sheet.printedOn(pixels, size)
-            val front = when (source) {
+            val over = media.box.over(shape)
+            // the system's strip on it says that it is the whole front, whatever became of its shape. without one it covers the front
+            // as well when it is too wide for the place beside the strip made up here: it would be small there, over its own name
+            val whole = BoxFit.near(over) && (printed || BoxFit.of(media.sheet.beside(over)) == BoxFit.ACROSS)
+            val front = whole || when (source) {
                 BoxSource.SCAN -> media.box.isFront(shape)
                 // the player chose it for this box: one of the box's own shape goes on as it is
-                BoxSource.PICKED -> media.box.isFront(shape, 0.05f) || printed && media.box.isFront(shape)
-                // found art is a front only when the system's strip is on it
-                BoxSource.ART -> printed && media.box.isFront(shape)
+                BoxSource.PICKED -> media.box.isFront(shape, 0.05f)
+                BoxSource.ART -> false
             }
             return BoxLook(front, LookColors.paint(pixels, size, media.sheet, printed))
         }
@@ -25,7 +28,7 @@ data class BoxLook(val front: Boolean, val paint: BoxPaint?) {
 
 /** The looks as the lines of a small file: the app opens on every box in its own colour, with no picture read. */
 object BoxLookText {
-    private const val HEAD = "box looks 1"
+    private const val HEAD = "box looks 2"
 
     fun write(looks: Map<String, BoxLook>): String = buildString {
         appendLine(HEAD)

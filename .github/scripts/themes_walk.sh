@@ -73,6 +73,9 @@ look shelf 10; shot sh1-home
 across 420 780 490; shot sh1-three-on; across 420 400 500; shot sh1-one-back
 adb shell input swipe 800 420 420 420 90; sleep 4; shot sh1-flick; across 420 100 900; across 420 100 900
 adb shell input tap 620 520; sleep 4; shot sh2-picked
+# a whole front in another shape than its box, and art as wide without the system's strip: both cover the box
+for game in "Moss Kingdom" "Rally Pocket"; do tap "$game"; sleep 4; shot "sh2-$(echo "$game" | tr 'A-Z ' 'a-z-')"; done
+adb shell input swipe 475 500 475 1300 200; sleep 2
 up; shot sh3-down
 adb shell input swipe 475 500 475 1300 200; sleep 2
 tap Options; sleep 3; shot sh4-options; back

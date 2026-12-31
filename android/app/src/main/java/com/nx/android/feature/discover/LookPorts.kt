@@ -378,8 +378,9 @@ internal fun ShopBox(
     val art by remember(entry) { derivedStateOf { viewModel.boxPicture(entry) } }
     val scanned by produceState(scan?.let { cachedCover(it) }, scan, px) { value = scan?.let { loadCover(it, px) } }
     val image by produceState(art?.let { cachedCover(it) }, art, px) { value = art?.let { loadCover(it, px) } }
-    // a scan of another shape than the box (a download's square icon) is no better than the store's art
-    val front = scanned?.takeIf { media.box.isFront(it.width.toFloat() / it.height) }
+    // a scan of another shape than the box (a download's square icon) is no better than the store's art, unless it is the whole front
+    val scanLook = rememberBoxLook(viewModel.looks, scan, media, BoxSource.SCAN)
+    val front = scanned?.takeIf { media.box.isFront(it.width.toFloat() / it.height) || scanLook?.front == true }
     val picture = front ?: image ?: scanned
     val look = rememberBoxLook(viewModel.looks, if (front == null && image != null) art else scan, media, if (front != null) BoxSource.SCAN else BoxSource.ART)
     if (onPaint != null) LaunchedEffect(look) { look?.paint?.let(onPaint) }

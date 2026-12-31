@@ -19,11 +19,13 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -49,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.nx.android.R
 import com.nx.android.core.image.Pictures
 import com.nx.android.domain.catalog.GameSystems
+import com.nx.android.domain.look.BoxFit
+import com.nx.android.domain.look.BoxSource
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.ShelfMedia
 import com.nx.android.domain.look.ShelfMedias
@@ -212,14 +217,28 @@ internal fun rememberWash(image: ImageBitmap): ImageBitmap? {
 }
 
 /**
+ * Fills a place as [ContentScale.Crop] does, with a picture that is [times] as wide as it should be ([BoxFit.stretch]): that is
+ * undone on the way.
+ */
+@Immutable
+internal data class Unstretched(private val times: Float) : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val scale = maxOf(dstSize.width * times / srcSize.width, dstSize.height / srcSize.height)
+        return ScaleFactor(scale / times, scale)
+    }
+}
+
+/**
  * A picture in a frame [shape] wide for its height: it fills the frame when their shapes are close, and stands whole on a
  * wash of its own colours when they are not. A name on a cover is never cut.
+ *
+ * @param stretched how many times too wide the picture is ([BoxFit.stretch])
  */
 @Composable
-internal fun BoxScope.WholePicture(image: ImageBitmap, shape: Float) {
-    val over = image.width.toFloat() / image.height / shape
+internal fun BoxScope.WholePicture(image: ImageBitmap, shape: Float, stretched: Float = 1f) {
+    val over = image.width.toFloat() / image.height / stretched / shape
     if (over in 0.85f..1.18f) {
-        Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+        Image(image, null, Modifier.matchParentSize(), contentScale = Unstretched(stretched), filterQuality = FilterQuality.High)
         return
     }
     rememberWash(image)?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
@@ -231,7 +250,12 @@ internal fun BoxScope.WholePicture(image: ImageBitmap, shape: Float) {
 @Composable
 internal fun BoxScope.CoverFace(viewModel: GamesViewModel, item: GameItem, w: Dp, h: Dp) {
     when (val f = rememberFace(viewModel, item)) {
-        is Face.Art -> WholePicture(f.image, w / h)
+        is Face.Art -> {
+            // the scan of a box in another shape than the box's
+            val media = mediaOf(item)
+            val front = rememberBoxLook(viewModel.looks, viewModel.infoOf(item)?.art, media, BoxSource.ART)?.front == true
+            WholePicture(f.image, w / h, if (front) BoxFit.stretch(media.box.over(f.image.width.toFloat() / f.image.height)) else 1f)
+        }
         is Face.AppIcon -> WholePicture(f.image, w / h)
         Face.Words -> Column(
             Modifier.matchParentSize().background(Color(mediaOf(item).color)).padding(minOf(w, h) * 0.09f),

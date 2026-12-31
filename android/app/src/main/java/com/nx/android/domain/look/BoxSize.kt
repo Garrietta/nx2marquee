@@ -7,11 +7,11 @@ package com.nx.android.domain.look
  * @property top the strip at the front's top it does not cover (the clear band of a PlayStation 3 case)
  */
 data class BoxSize(val width: Float, val height: Float, val depth: Float, val hinge: Float = 0f, val top: Float = 0f) {
-    /** Whether a picture of this shape (its width over its height) is a scan of this box's own front. */
-    fun isFront(ratio: Float, within: Float = 0.08f): Boolean {
-        val printed = (width - hinge) / (height - top)
-        return ratio > printed * (1 - within) && ratio < printed * (1 + within)
-    }
+    /** A picture's shape, its width over its height, over that of the printed front: 1 for a scan of it, more for a wider one. */
+    fun over(ratio: Float): Float = ratio / ((width - hinge) / (height - top))
+
+    /** Whether a picture of this shape is a scan of this box's own front. */
+    fun isFront(ratio: Float, within: Float = 0.08f): Boolean = over(ratio).let { it > 1 - within && it < 1 + within }
 }
 
 /**
@@ -67,5 +67,15 @@ enum class BoxFit {
             over < 0.76f -> UPRIGHT
             else -> FILL
         }
+
+        /** A picture this far off the front's shape may still be the whole of it; one further off is of something else. */
+        fun near(over: Float): Boolean = over in 0.8f..1.25f
+
+        /**
+         * How many times too wide a whole front is that is [over] times as wide as the box's own: a front has its box's shape, so a
+         * picture of another one was stretched (one in five of the Game Boy Advance's scans is 256 by 229, and that box is square).
+         * No more than by an eighth: what is further off was cut or has something beside it, and that is cut here.
+         */
+        fun stretch(over: Float): Float = over.coerceIn(1f / 1.125f, 1.125f)
     }
 }

@@ -66,9 +66,14 @@ mini, Lynx, Jaguar, Neo Geo Pocket, WonderSwan) the size follows the scans' shap
 
 What is on the front, first one found: a cover the player picked; a scan of the real box (`data/catalog/BoxScans.kt`, from
 libretro-thumbnails; the names of its scans are in `assets/boxes`, one list a system, best region first); the home's own art; the app's icon;
-the name. A picture that is a whole printed front covers it as the real sheet does: a scan, a picked cover of the box's own shape, or found
-art that has the system's strip printed on it. Any other art goes beside a strip made up here, and art of quite another shape is shown whole
-on its own colours.
+the name. A picture that is a whole printed front covers it as the real sheet does: a scan, a picked cover of the box's own shape, or any
+picture that has the system's strip printed on it. Its own shape may be off by up to a quarter: one in five of the Game Boy Advance's scans
+is kept in 256 by 229, and that box is square. A front has its box's shape, so such a picture is squeezed back into it, by an eighth at most,
+and what is over is cut (`BoxFit.stretch`). Any other art goes beside a strip made up here, or covers the front without one where it is too
+wide for that place but not for the front. Art of quite another shape is shown whole on its own colours.
+
+A Game Boy's printed strip is known by where it ends (`BoxWrap.printedOn`): it is as grey as many a cover, but only a strip has one edge
+from top to bottom. Of 235 scanned fronts of the three systems 226 are known by it.
 
 ### How the sheet goes round the box
 

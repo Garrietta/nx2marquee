@@ -26,7 +26,7 @@ BARE = {"Tin Parade", "Snail Mail"}
 # names of real games, so that the scans of their boxes are asked for (the files are as empty as the rest)
 if len(sys.argv) > 2 and sys.argv[2] == "real":
     GAMES = {"3ds/3ds": ["Pokemon Ultra Sun (USA)", "Super Mario 3D Land (USA)"], "snes/sfc": ["Super Metroid (Japan, USA)", "Marble Knights"],
-             "gba/gba": ["Pokemon - Emerald Version (USA, Europe)", "Moss Kingdom", "Pokemon - FireRed Version (USA, Europe)", "Pokemon - LeafGreen Version (USA, Europe)", "Metroid Fusion (USA)", "Golden Sun (USA, Europe)", "Advance Wars (USA)"], "psx/chd": ["Crash Bandicoot (USA)"],
+             "gba/gba": ["Pokemon - Emerald Version (USA, Europe)", "Moss Kingdom", "Rally Pocket", "Pokemon - FireRed Version (USA, Europe)", "Pokemon - LeafGreen Version (USA, Europe)", "Metroid Fusion (USA)", "Golden Sun (USA, Europe)", "Advance Wars (USA)"], "psx/chd": ["Crash Bandicoot (USA)"],
              "wii/wbfs": ["Super Mario Galaxy (USA)", "Super Smash Bros. Brawl (USA)"], "n64/z64": ["Super Mario 64 (USA)"],
              "switch/nsp": ["Harbor Lights", "Sky Ferry", "Frostline"], "nds/nds": ["Comet Courier", "New Super Mario Bros. (USA)", "Pokemon - Platinum Version (USA)"], "nes/nes": ["Super Mario Bros. 3 (USA)"]}
     BARE = {n for v in GAMES.values() for n in v if "(" in n}
@@ -41,6 +41,9 @@ if MANY:
         GAMES[where] = names[at:at + n]
         at += n
     BARE = set()
+# covers of other shapes than a poster's: a whole Game Boy Advance front in the shape many scans are kept in, wider than the box by an
+# eighth (its moon is round on the box), and art as wide without a strip
+WIDE = {"Moss Kingdom": True, "Rally Pocket": False}
 SKIES = [((78, 74, 112), (228, 120, 90)), ((9, 52, 72), (30, 122, 128)), ((120, 190, 220), (214, 236, 214)), ((44, 28, 70), (190, 60, 90)),
          ((236, 178, 92), (250, 226, 170)), ((20, 40, 90), (90, 130, 200)), ((30, 80, 60), (150, 200, 130)), ((90, 20, 30), (240, 130, 60))]
 
@@ -92,6 +95,33 @@ def cover(name, path):
     im.save(path, quality=88)
 
 
+def wide_cover(name, path, strip):
+    rnd = random.Random(name)
+    w, h = 1118, 1000
+    im = Image.new("RGB", (w, h), (14, 14, 22))
+    d = ImageDraw.Draw(im)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 96)
+    # space, in black, grey and navy: as grey as the strip
+    for _ in range(26):
+        x, y, r = rnd.randint(0, w), rnd.randint(0, h), rnd.randint(40, 170)
+        c = rnd.choice([(40, 40, 60), (72, 72, 120), (150, 150, 170), (24, 24, 34)])
+        d.ellipse((x - r * 1.118, y - r, x + r * 1.118, y + r), fill=c)
+    d.ellipse((700 - 190 * 1.118, 610 - 190, 700 + 190 * 1.118, 610 + 190), fill=(236, 190, 70))
+    d.ellipse((760 - 60 * 1.118, 560 - 60, 760 + 60 * 1.118, 560 + 60), fill=(200, 150, 50))
+    for i, word in enumerate(name.split()):
+        d.text((290, 90 + i * 110), word, font=font, fill=(255, 250, 240))
+    if strip:
+        side = Image.new("RGB", (h, 236))
+        s = ImageDraw.Draw(side)
+        for x in range(h):
+            g = 110 + int(130 * x / h)
+            s.line((x, 0, x, 236), fill=(g, g, g + 4))
+        s.text((90, 62), "PRINTED STRIP", font=font, fill=(24, 24, 60))
+        s.rectangle((0, 228, h, 236), fill=(20, 20, 26))   # the shade where it ends
+        im.paste(side.rotate(90, expand=True), (0, 0))
+    im.save(path, quality=90)
+
+
 out = sys.argv[1]
 os.makedirs(f"{out}/covers", exist_ok=True)
 drawn = 0
@@ -106,6 +136,9 @@ for where, names in GAMES.items():
             drawn += 1
             continue
         if name not in BARE:
-            cover(name, f"{out}/covers/{name}.jpg")
+            if name in WIDE and not MANY and len(sys.argv) > 2:
+                wide_cover(name, f"{out}/covers/{name}.jpg", WIDE[name])
+            else:
+                cover(name, f"{out}/covers/{name}.jpg")
             drawn += 1
 print(sum(len(v) for v in GAMES.values()), "made-up games")
