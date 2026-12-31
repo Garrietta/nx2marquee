@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import com.nx.android.BuildConfig
 import com.nx.android.core.common.sha1Hex
 import com.nx.android.core.di.ApplicationCoroutineScope
+import com.nx.android.core.image.Pictures
 import com.nx.android.core.storage.AppPaths
 import com.nx.android.core.store.Cells
 import com.nx.android.core.store.Settling
@@ -22,6 +23,7 @@ import com.nx.android.data.discover.DiscoverSources
 import com.nx.android.domain.catalog.ArtAnswer
 import com.nx.android.domain.catalog.GameInfo
 import com.nx.android.domain.catalog.GameSystem
+import com.nx.android.domain.catalog.IconPicture
 import com.nx.android.domain.catalog.LibretroThumbnails
 import com.nx.android.domain.catalog.PosterHit
 import com.nx.android.domain.catalog.PosterNames
@@ -32,6 +34,8 @@ import com.nx.android.domain.catalog.SteamGridPosters
 import com.nx.android.domain.catalog.SteamStore
 import com.nx.android.domain.catalog.TheGamesDb
 import com.nx.android.domain.catalog.WebImages
+import com.nx.android.domain.discover.EshopArt
+import com.nx.android.domain.look.IconFrame
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -63,7 +67,14 @@ data class ArtRequest(
     val android: Boolean = false,
     /** A ROM (a console game by its file): the Steam store is not asked about it. */
     val rom: Boolean = false,
-)
+) {
+    /** A Switch game's title ID, where its key or its file's name says it. */
+    val titleId: String? get() = TITLE_ID.find(if (key.startsWith("switch:")) key else if (system?.id == "switch") fileName else "")?.value?.uppercase()
+
+    private companion object {
+        val TITLE_ID = Regex("(?<![0-9A-Fa-f])0100[0-9A-Fa-f]{12}(?![0-9A-Fa-f])")
+    }
+}
 
 /** A poster search's answer for the picker; [thumbs] are the hits' small images, on the phone. */
 data class PosterSearch(val hits: List<PosterHit>, val thumbs: Map<PosterHit, String>, val steamGridReady: Boolean, val reached: Boolean)
@@ -101,7 +112,13 @@ class GameArt @Inject constructor(
 ) {
     companion object {
         /** After a poster file's name: the same picture, uncut. */
-        const val WHOLE = ".whole"
+        const val WHOLE = GameInfo.WHOLE
+
+        /** Before an icon's file name: no older version takes one for a game's cover. */
+        private const val ICON = "icon-"
+
+        /** The long side an icon's picture is kept at: the largest place it fills is the unfolded screen's stage. */
+        private const val ICON_PX = 1600
 
         private const val WEEK = 7L * 24 * 60 * 60 * 1000
         private const val UA = "nx2marquee"
@@ -113,6 +130,8 @@ class GameArt @Inject constructor(
     private val folder = File(paths.files, "catalog")
     private val artFolder = File(folder, "art")
     private val thumbFolder = File(folder, "poster-thumbs")
+    private val iconThumbFolder = File(folder, "icon-thumbs")
+    private val pickFolder = File(folder, "icon-pick")
     private val infoFile = File(folder, "info.json")
     /** The last info file that was written whole: read when the info file itself cannot be. */
     private val backupFile = File(folder, "info.json.bak")
@@ -259,17 +278,21 @@ class GameArt @Inject constructor(
     private fun keep(key: String, got: GameInfo?) {
         val old = known.peek(key)
         when {
-            got?.art != null -> put(key, got)
+            got?.art != null -> put(key, got.copy(whole = uncut(got.art), icon = old?.icon, iconMissAt = old?.iconMissAt ?: 0L))
             old?.art != null -> Unit
             // the text alone is kept too, and the game waits its week like any other miss
             else -> put(
                 key,
                 (got ?: old ?: GameInfo()).copy(
                     missAt = if (old?.missAt == Long.MAX_VALUE) Long.MAX_VALUE else System.currentTimeMillis(),
+                    icon = old?.icon, iconMissAt = old?.iconMissAt ?: 0L,
                 ),
             )
         }
     }
+
+    /** A picture was kept as it was found beside the one cut from it. */
+    private fun uncut(path: String?): Boolean = path != null && File(path + WHOLE).isFile
 
     /** The phone's network reaches the internet (not only a router, or a sign-in page). */
     private fun online(): Boolean = runCatching {
@@ -350,13 +373,21 @@ class GameArt @Inject constructor(
             ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".download") && !it.name.endsWith(WHOLE) }
             .orEmpty()
         if (files.isEmpty()) return 0
-        val newest = files.groupBy { it.name.take(40) }.mapValues { (_, same) -> same.maxBy { it.lastModified() } }
+        fun byGame(of: List<File>, name: (File) -> String) = of.groupBy(name).mapValues { (_, same) -> same.maxBy { it.lastModified() } }
+        val (icons, covers) = files.partition { it.name.startsWith(ICON) }
+        val newest = byGame(covers) { it.name.take(40) }
+        val newestIcon = byGame(icons) { it.name.removePrefix(ICON).take(40) }
         var back = 0
         for (r in requests) {
+            val name = sha1(r.key)
+            if (known.peek(r.key)?.icon == null) newestIcon[name]?.let { file ->
+                put(r.key, (known.peek(r.key) ?: GameInfo()).copy(icon = IconPicture(file.path, Pictures.shape(file.path) ?: 0f, picked = true)))
+                back++
+            }
             val known = known.peek(r.key)
             if (known?.art != null || known?.missAt == Long.MAX_VALUE) continue // has art, or the player said no poster
-            val file = newest[sha1(r.key)] ?: continue
-            put(r.key, (known ?: GameInfo()).copy(art = file.path, missAt = 0L))
+            val file = newest[name] ?: continue
+            put(r.key, (known ?: GameInfo()).copy(art = file.path, whole = uncut(file.path), missAt = 0L))
             back++
         }
         if (back > 0) {
@@ -454,8 +485,10 @@ class GameArt @Inject constructor(
     private fun steamGridGames(term: String, key: String): List<SteamGridPosters.Game> =
         getText(SteamGridDb.searchUrl(term), mapOf("Authorization" to "Bearer $key"))?.let(SteamGridPosters::parseGames).orEmpty()
 
-    private fun steamGridGrids(gameId: Int, key: String): List<SteamGridPosters.Grid> =
-        getText(SteamGridPosters.gridsUrl(gameId), mapOf("Authorization" to "Bearer $key"))?.let(SteamGridPosters::parseGrids).orEmpty()
+    private fun steamGridGrids(gameId: Int, key: String): List<SteamGridPosters.Grid> = steamGrids(SteamGridPosters.gridsUrl(gameId), key)
+
+    private fun steamGrids(url: String, key: String): List<SteamGridPosters.Grid> =
+        getText(url, mapOf("Authorization" to "Bearer $key"))?.let(SteamGridPosters::parseGrids).orEmpty()
 
     /**
      * The posters the services have for [term], for the picker: Steam's games by that name and
@@ -467,8 +500,6 @@ class GameArt @Inject constructor(
         val name = term.trim()
         val key = steamGridKey()
         if (name.isEmpty()) return@withContext PosterSearch(emptyList(), emptyMap(), key.isNotBlank(), reached = true)
-        thumbFolder.listFiles()?.forEach { it.delete() }
-        thumbFolder.mkdirs()
         var reached = false
         val steam = if (rom) emptyList() else {
             val body = getText(SteamStore.searchUrl(name))
@@ -496,18 +527,25 @@ class GameArt @Inject constructor(
         if (web.isNotEmpty()) reached = true
         // one picture found twice would be the same key twice in the picker's grid, which closes the app
         val hits = ((if (rom) grid + steam else steam + grid) + web).distinctBy { it.source + it.url }
+        val thumbs = thumbsOf(hits, thumbFolder)
+        PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached)
+    }
+
+    /** The small images of a search's [hits], on the phone in [folder]; a hit without one is left out. The last search's go. */
+    private suspend fun thumbsOf(hits: List<PosterHit>, folder: File): Map<PosterHit, String> {
+        folder.listFiles()?.forEach { it.delete() }
+        folder.mkdirs()
         val gate = Semaphore(6)
-        val thumbs = coroutineScope {
+        return coroutineScope {
             hits.map { hit ->
                 async {
                     gate.withPermit {
-                        val out = File(thumbFolder, sha1(hit.thumb) + ".img")
+                        val out = File(folder, sha1(hit.thumb) + ".img")
                         if (fetchTo(hit.thumb, out)) hit to out.path else null
                     }
                 }
             }.awaitAll().filterNotNull().toMap()
         }
-        PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached)
     }
 
     /**
@@ -543,14 +581,14 @@ class GameArt @Inject constructor(
      * poster service's small copy stands in when its full one cannot be fetched; a web picture must be
      * fetched whole and at least about a card's height, or it is refused (a thumbnail would be blurred).
      */
-    suspend fun usePoster(key: String, hit: PosterHit, whole: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+    suspend fun usePoster(key: String, hit: PosterHit): Boolean = withContext(Dispatchers.IO) {
         loaded.await()
         val web = hit.source == WebImages.SOURCE
-        val file = savePoster(hit.url, key, minHeight = if (web) WEB_MIN_HEIGHT else 0, whole = whole)
+        val file = savePoster(hit.url, key, minHeight = if (web) WEB_MIN_HEIGHT else 0)
             // the host keeps its picture to its own pages: the small copy the search has of it
-            ?: (if (web || hit.thumb.isEmpty()) null else savePoster(hit.thumb, key, whole = whole))
+            ?: (if (web || hit.thumb.isEmpty()) null else savePoster(hit.thumb, key))
             ?: return@withContext false
-        put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = hit.source, missAt = 0L, picked = true))
+        put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, whole = uncut(file.path), source = hit.source, missAt = 0L, picked = true))
         saving.now()
         true
     }
@@ -568,7 +606,7 @@ class GameArt @Inject constructor(
             try {
                 if (!fetchTo(url, raw, headers)) return@withContext false
                 val file = keepPoster(raw, key, 0) ?: return@withContext false
-                put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = source, missAt = 0L, picked = false))
+                put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, whole = uncut(file.path), source = source, missAt = 0L, picked = false))
                 saving.now()
                 true
             } finally {
@@ -587,7 +625,7 @@ class GameArt @Inject constructor(
             }.getOrDefault(false)
             val file = if (copied) keepPoster(raw, key, 0) else null
             if (file == null) return@withContext false
-            put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, source = "Photos", missAt = 0L, picked = true))
+            put(key, (known.peek(key) ?: GameInfo()).copy(art = file.path, whole = uncut(file.path), source = "Photos", missAt = 0L, picked = true))
             saving.now()
             true
         } finally {
@@ -602,32 +640,216 @@ class GameArt @Inject constructor(
     fun clearPoster(key: String) {
         val old = known.peek(key)
         old?.art?.let(::drop)
-        put(key, (old ?: GameInfo()).copy(art = null, source = null, missAt = Long.MAX_VALUE, picked = false))
+        put(key, (old ?: GameInfo()).copy(art = null, whole = false, source = null, missAt = Long.MAX_VALUE, picked = false))
         scope.launch(Dispatchers.IO) { saving.now() }
     }
+
+    // ---- icons: the picture of the looks that show no boxes (Spotlight, Switch 2) ---------------------------
+
+    /**
+     * The pictures there are for a game's icon, for the picker: SteamGridDB's squares and its art without names, the Steam store's, a
+     * Switch game's own square from Nintendo's store ([titleId]), then the web's: square ones first, art of any shape after them, and a
+     * [rom]'s fan-made box art last (a ROM hack often has nothing else).
+     */
+    suspend fun searchIcons(term: String, rom: Boolean, titleId: String?): PosterSearch = withContext(Dispatchers.IO) {
+        val name = term.trim()
+        val key = steamGridKey()
+        if (name.isEmpty()) return@withContext PosterSearch(emptyList(), emptyMap(), key.isNotBlank(), reached = true)
+        coroutineScope {
+            val store = async { titleId?.let(::squares).orEmpty().take(1).map { PosterHit(it, it.replace("_image1280w.", "_image500w."), name, "Nintendo") } }
+            val grid = async {
+                val games = if (key.isBlank()) emptyList() else steamGridGames(name, key).take(3)
+                games.map { game ->
+                    async {
+                        steamGrids(SteamGridPosters.squaresUrl(game.id), key).take(10).map { PosterHit(it.url, it.thumb, game.name, "SteamGridDB") } +
+                            steamGrids(SteamGridPosters.heroesUrl(game.id), key).take(3).map { PosterHit(it.url, it.thumb, game.name, "SteamGridDB") }
+                    }
+                }.awaitAll().flatten()
+            }
+            val steam = async {
+                val apps = if (rom) emptyList() else steamApps(name).take(4)
+                apps.take(1).map { PosterHit(SteamStore.heroUrl(it.id), SteamStore.heroUrl(it.id), it.name, "Steam") } +
+                    apps.map { PosterHit(SteamStore.posterUrls(it.id).first(), SteamStore.thumbUrl(it.id), it.name, "Steam") }
+            }
+            val web = async { webIcons(name, rom).map { PosterHit(it.url, it.thumb, it.title.ifBlank { name }, WebImages.SOURCE, it.width, it.height) } }
+            val hits = (store.await() + grid.await() + steam.await() + web.await()).distinctBy { it.source + it.url }
+            val thumbs = thumbsOf(hits, iconThumbFolder)
+            PosterSearch(hits.filter { it in thumbs }, thumbs, key.isNotBlank(), reached = hits.isNotEmpty() || online())
+        }
+    }
+
+    /** The web's pictures for an icon of the game called [term]. */
+    private fun webIcons(term: String, rom: Boolean): List<WebImages.Image> {
+        val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
+        val found = ArrayList<WebImages.Image>()
+        fun add(list: List<WebImages.Image>, most: Int) {
+            found += WebImages.rankIcons(list.filter(WebImages::keepIcon), term).filter { im -> found.none { it.url == im.url } }.take(most)
+        }
+        add(getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        if (found.size < 6) {
+            val duck = browser + ("Referer" to "https://duckduckgo.com/")
+            getText(WebImages.duckIconTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
+                add(getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty(), 12)
+            }
+        }
+        add(getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        if (rom) add(getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 6)
+        return found
+    }
+
+    /** The addresses of a Switch game's own square picture in Nintendo's store, the larger first; empty when it has none. */
+    private fun squares(titleId: String): List<String> =
+        getText(EshopArt.squareUrl(titleId))?.let { EshopArt.parseSquare(it, titleId) }?.let(EshopArt::sizes).orEmpty()
+
+    /**
+     * A picture the player may make an icon of, on the phone and as it is, to be framed; null when it cannot be had. [small]: the
+     * search's small copy will do when its page keeps the picture to itself (a picture the player pointed at).
+     */
+    suspend fun pull(hit: PosterHit, small: Boolean): File? = pulled { out ->
+        fetchTo(hit.url, out) && usable(out) || small && hit.thumb.isNotEmpty() && fetchTo(hit.thumb, out) && usable(out)
+    }
+
+    /** The same from the phone's photos, or from what was copied. */
+    suspend fun pullFrom(uri: Uri): File? = pulled { out ->
+        runCatching { ctx.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } != null }.getOrDefault(false) && usable(out)
+    }
+
+    private suspend fun pulled(fetch: (File) -> Boolean): File? = withContext(Dispatchers.IO) {
+        // the one before it was used, or was not wanted
+        pickFolder.listFiles()?.forEach { it.delete() }
+        pickFolder.mkdirs()
+        // a new name each time: the pictures on screen are known by their file's
+        val out = File(pickFolder, "${System.currentTimeMillis()}.img")
+        if (fetch(out)) out else null.also { out.delete() }
+    }
+
+    private fun usable(file: File): Boolean = (Pictures.shape(file.path) ?: 0f) in 0.2f..5f
+
+    /**
+     * The player's icon for a game: the [picture] kept as its own, with [frame], the part of it that shows. The box art stays as it is. A
+     * picture that is the game's icon already is only framed anew.
+     */
+    suspend fun useIcon(key: String, picture: File, frame: IconFrame, source: String?): Boolean = withContext(Dispatchers.IO) {
+        loaded.await()
+        val old = known.peek(key) ?: GameInfo()
+        val now = old.icon
+        val icon = if (now != null && now.path == picture.path) now.copy(frame = frame, picked = true)
+        else keepIcon(picture, key)?.let { IconPicture(it.path, Pictures.shape(it.path) ?: 1f, frame, source, picked = true) }
+        if (icon == null) return@withContext false
+        put(key, (known.peek(key) ?: old).copy(icon = icon, iconMissAt = 0L))
+        if (now != null && now.path != icon.path) drop(now.path)
+        saving.now()
+        true
+    }
+
+    /** Back to the icon the game has by itself. */
+    fun clearIcon(key: String) {
+        val old = known.peek(key) ?: return
+        put(key, old.copy(icon = null, iconMissAt = 0L))
+        scope.launch(Dispatchers.IO) {
+            old.icon?.path?.let(::drop)
+            saving.now()
+        }
+    }
+
+    private var iconJob: Job? = null
+
+    /**
+     * Square art for the icons of [requests]' games, in the background, one game at a time: Nintendo's own for a Switch game,
+     * SteamGridDB's for one of the same name (with a key). Until there is any, and where there is none, an icon is made from the cover; a
+     * game the player picked a cover for keeps that one's.
+     */
+    fun fetchIcons(requests: List<ArtRequest>) {
+        if (iconJob?.isActive == true) return
+        iconJob = scope.launch(Dispatchers.IO) {
+            loaded.await()
+            recover(requests)
+            val key = steamGridKey()
+            for (r in requests.distinctBy { it.key }) {
+                while (job?.isActive == true) delay(2_000)
+                if (metered()) return@launch
+                val now = System.currentTimeMillis()
+                val info = known.peek(r.key)
+                if (info?.icon != null || info?.picked == true || info != null && now - info.iconMissAt < WEEK) continue
+                val titleId = r.titleId
+                // nothing to ask: not a miss, a key may come later
+                if (titleId == null && key.isBlank()) continue
+                val found = runCatching { autoIcon(r, titleId, key) }.getOrNull()
+                if (found == null && !online()) return@launch
+                val at = known.peek(r.key) ?: GameInfo()
+                if (at.icon != null) continue   // the player was quicker
+                put(r.key, if (found != null) at.copy(icon = found, iconMissAt = 0L) else at.copy(iconMissAt = now))
+                saving.soon()
+            }
+        }
+    }
+
+    private fun autoIcon(r: ArtRequest, titleId: String?, key: String): IconPicture? {
+        fun kept(url: String, source: String): IconPicture? {
+            val raw = File(artFolder, "$ICON${sha1(r.key)}.download")
+            artFolder.mkdirs()
+            try {
+                if (!fetchTo(url, raw)) return null
+                val file = keepIcon(raw, r.key) ?: return null
+                return IconPicture(file.path, Pictures.shape(file.path) ?: 1f, source = source)
+            } finally {
+                raw.delete()
+            }
+        }
+        for (url in titleId?.let(::squares).orEmpty()) kept(url, "Nintendo")?.let { return it }
+        val term = r.title.trim()
+        if (key.isBlank() || term.isEmpty()) return null
+        val game = steamGridGames(term, key).firstOrNull { PosterNames.matches(term, it.name) } ?: return null
+        for (grid in steamGrids(SteamGridPosters.squaresUrl(game.id), key).take(3)) kept(grid.url, "SteamGridDB")?.let { return it }
+        return null
+    }
+
+    /** [src] as the game's icon picture: uncut, no larger than the largest place it fills, on white where it is clear. */
+    private fun keepIcon(src: File, key: String): File? = runCatching {
+        artFolder.mkdirs()
+        val out = File(artFolder, "$ICON${sha1(key)}-${System.currentTimeMillis()}.jpg")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(src.path, bounds)
+        val long = maxOf(bounds.outWidth, bounds.outHeight)
+        if (long <= 0) return@runCatching null
+        var sample = 1
+        while (long / (sample * 2) >= ICON_PX) sample *= 2
+        val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        val by = minOf(1f, ICON_PX.toFloat() / maxOf(image.width, image.height))
+        val flat = Bitmap.createBitmap((image.width * by + 0.5f).toInt().coerceAtLeast(1), (image.height * by + 0.5f).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(image, null, Rect(0, 0, flat.width, flat.height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        image.recycle()
+        val part = File(out.path + ".part")
+        val ok = part.outputStream().use { flat.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        flat.recycle()
+        if (ok && part.length() > 0 && part.renameTo(out)) out else null.also { part.delete() }
+    }.getOrNull()
 
     /**
      * A poster from [url], cropped at its centre to the card's art window and kept at most
      * [PosterShape.HEIGHT] tall, as a new file (so every screen's cache sees a new picture); the
      * game's earlier file goes. Null when the address has no image.
      */
-    private fun savePoster(url: String, key: String, minHeight: Int = 0, whole: Boolean = false): File? {
+    private fun savePoster(url: String, key: String, minHeight: Int = 0): File? {
         val raw = File(artFolder, "${sha1(key)}.download")
         artFolder.mkdirs()
         try {
             if (!fetchTo(url, raw)) return null
-            return keepPoster(raw, key, minHeight, whole)
+            return keepPoster(raw, key, minHeight)
         } finally {
             raw.delete()
         }
     }
 
     /** A downloaded picture, fitted into the game's new poster file; the game's earlier file goes. */
-    private fun keepPoster(raw: File, key: String, minHeight: Int, whole: Boolean = false): File? {
+    private fun keepPoster(raw: File, key: String, minHeight: Int): File? {
         val out = File(artFolder, "${sha1(key)}-${System.currentTimeMillis()}.jpg")
-        if (!(if (whole) wholePoster(raw, out) else fitPoster(raw, out, minHeight))) return null
+        if (!fitPoster(raw, out, minHeight)) return null
         known.peek(key)?.art?.takeIf { it != out.path }?.let(::drop)
-        // the picture as it was, beside it: the Shelf look's boxes are not all the card's shape
+        // the picture as it was, beside it: a game's box is not the card's shape, nor is its icon
         runCatching { keepWhole(raw, File(out.path + WHOLE)) }
         return out
     }
@@ -652,40 +874,6 @@ class GameArt @Inject constructor(
         flat.recycle()
         if (!ok || !part.renameTo(out)) part.delete()
     }
-
-    /**
-     * [src] whole on the card, as wide or as tall as it goes, on a soft copy of itself (a DS or Game Boy box is nearly
-     * square: cropped to the card it would lose its sides).
-     */
-    private fun wholePoster(src: File, out: File): Boolean = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(src.path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
-        val h = PosterShape.HEIGHT
-        val w = (h * PosterShape.RATIO).toInt()
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h / 2) sample *= 2
-        val image = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching false
-        val poster = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        // shrunk to a few pixels and drawn large: a blur
-        val tiny = Bitmap.createScaledBitmap(image, 6, 8, true)
-        val soft = Bitmap.createScaledBitmap(tiny, 60, 80, true)
-        val scale = minOf(w.toFloat() / image.width, h.toFloat() / image.height)
-        val iw = image.width * scale
-        val ih = image.height * scale
-        val at = android.graphics.RectF((w - iw) / 2, (h - ih) / 2, (w + iw) / 2, (h + ih) / 2)
-        Canvas(poster).apply {
-            drawColor(android.graphics.Color.WHITE)
-            drawBitmap(soft, null, Rect(0, 0, w, h), paint)
-            drawColor(0x33000000)
-            drawBitmap(image, null, at, paint)
-        }
-        val tmp = File(out.path + ".part")
-        val ok = tmp.outputStream().use { poster.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        poster.recycle()
-        ok && tmp.length() > 0 && tmp.renameTo(out)
-    }.getOrDefault(false)
 
     /**
      * [src] cropped to the card's ratio and scaled into [out] (a JPEG on white: a PNG may be clear);
@@ -808,9 +996,16 @@ class GameArt @Inject constructor(
         for (k in o.keys()) {
             val g: JSONObject = o.optJSONObject(k) ?: continue
             val s = { n: String -> g.optString(n).takeIf { it.isNotEmpty() } }
-            map[k] = GameInfo(s("a")?.takeIf { File(it).isFile }, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m"),
+            val art = s("a")?.takeIf { File(it).isFile }
+            val icon = g.optJSONObject("i")?.let { i ->
+                i.optString("a").takeIf { it.isNotEmpty() && File(it).isFile }?.let { path ->
+                    IconPicture(path, i.optDouble("r", 0.0).toFloat(), IconFrame.parse(i.optString("f")), i.optString("s").ifEmpty { null }, i.optBoolean("u"))
+                }
+            }
+            map[k] = GameInfo(art, s("t"), s("y"), s("g"), s("p"), s("s"), g.optLong("m"),
                 // (lists from before the mark was kept: these sources are only ever a pick)
-                picked = g.optBoolean("u") || s("s") in setOf(WebImages.SOURCE, "Photos", "Link"))
+                picked = g.optBoolean("u") || s("s") in setOf(WebImages.SOURCE, "Photos", "Link"),
+                icon = icon, iconMissAt = g.optLong("im"), whole = uncut(art))
         }
         return map
     }
@@ -825,7 +1020,9 @@ class GameArt @Inject constructor(
                     k,
                     JSONObject().putOpt("a", g.art).putOpt("t", g.synopsis).putOpt("y", g.year).putOpt("g", g.genre)
                         .putOpt("p", g.publisher).putOpt("s", g.source).put("m", g.missAt)
-                        .put("u", g.picked),
+                        .put("u", g.picked).putOpt("i", g.icon?.let { i ->
+                            JSONObject().put("a", i.path).put("r", i.shape.toDouble()).putOpt("f", i.frame?.toString()).putOpt("s", i.source).put("u", i.picked)
+                        }).putOpt("im", g.iconMissAt.takeIf { it > 0L }),
                 )
             }
             o.toString()

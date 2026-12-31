@@ -154,4 +154,36 @@ class PostersTest {
         assertEquals("https://i.redd.it/x.png", WebImages.linkFrom(" https://i.redd.it/x.png "))
         assertNull(WebImages.linkFrom("Boundless Black 2"))
     }
+
+    @Test
+    fun `an icon is looked for as art, and square`() {
+        assertTrue(SteamGridPosters.squaresUrl(7).contains("/grids/game/7?dimensions=1024x1024,512x512&"))
+        val url = WebImages.bingIconUrl("Pok\u00e9mon Comet")
+        assertTrue(url, url.contains("q=Pokemon%20Comet%20game%20icon&") && url.contains("aspect-square"))
+        // the player's own words for it are left alone
+        assertTrue(WebImages.bingIconUrl("comet fanart").contains("q=comet%20fanart&"))
+        assertTrue(WebImages.googleIconUrl("Comet", square = true).endsWith("q=Comet%20game%20art&tbs=iar:s"))
+        assertTrue(WebImages.googleIconUrl("Comet", square = false).endsWith("q=Comet%20game%20art"))
+        assertTrue(WebImages.goodIcon(512, 512) && WebImages.goodIcon(1920, 1080))
+        assertFalse(WebImages.goodIcon(300, 300) || WebImages.goodIcon(3000, 600))
+    }
+
+    @Test
+    fun `pictures of a box come after the others for an icon`() {
+        fun im(title: String) = WebImages.Image("https://x/$title", "https://x/t", title, 600, 600)
+        val found = listOf(im("Comet Courier box art"), im("Comet Courier cover"), im("Comet Courier icon"), im("Something else"))
+        assertEquals(
+            listOf("Comet Courier icon", "Something else", "Comet Courier box art", "Comet Courier cover"),
+            WebImages.rankIcons(found, "Comet Courier").map { it.title },
+        )
+    }
+
+    @Test
+    fun `an icon shows its own picture, else the cover as it was found`() {
+        assertNull(GameInfo().shown)
+        assertEquals(IconPicture("/a.jpg"), GameInfo(art = "/a.jpg").shown)
+        assertEquals(IconPicture("/a.jpg.whole"), GameInfo(art = "/a.jpg", whole = true).shown)
+        val own = IconPicture("/i.jpg", 1f, picked = true)
+        assertEquals(own, GameInfo(art = "/a.jpg", whole = true, icon = own).shown)
+    }
 }

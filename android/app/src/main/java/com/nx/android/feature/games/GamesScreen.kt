@@ -90,17 +90,19 @@ import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.AppLook
 import com.nx.android.domain.look.ShelfSort
+import com.nx.android.feature.look.GameTile
 import com.nx.android.feature.look.Maple
 import com.nx.android.feature.look.ShelfHome
 import com.nx.android.feature.look.ShelfNav
 import com.nx.android.feature.look.SpotlightHome
+import com.nx.android.feature.look.TILE_CORNER
 import com.nx.android.feature.look.mapleChip
+import com.nx.android.feature.switch2.ArtPicker
 import com.nx.android.feature.switch2.LocalShellInsets
 import com.nx.android.feature.switch2.RecentPlays
 import com.nx.android.feature.switch2.SwitchLaunchSplash
 import com.nx.android.feature.switch2.rememberLatest
 import com.nx.android.feature.switch2.switchLaunch
-import com.nx.android.feature.switch2.PosterPicker
 import com.nx.android.feature.switch2.RenameDialog
 import com.nx.android.feature.switch2.RommPage
 import com.nx.android.feature.switch2.SwitchOptionsPopup
@@ -235,7 +237,7 @@ fun GamesOverlays(
         onDismiss = { viewModel.optionsKey = null },
         onPlay = { item -> viewModel.optionsKey = null; launch(item) },
         onDetails = { item -> viewModel.optionsKey = null; viewModel.selectedKey = item.key },
-        onPoster = { item -> viewModel.optionsKey = null; viewModel.posterKey = item.key },
+        onArt = { item -> viewModel.optionsKey = null; viewModel.pickArt(item) },
         onRename = { item -> viewModel.optionsKey = null; viewModel.renameKey = item.key },
         onOpenOnDiscover = { item ->
             viewModel.optionsKey = null
@@ -248,10 +250,10 @@ fun GamesOverlays(
         },
     )
 
-    PosterPicker(
+    ArtPicker(
         viewModel = viewModel,
         item = viewModel.posterKey?.let { key -> viewModel.items.firstOrNull { it.key == key } },
-        onDismiss = { viewModel.posterKey = null },
+        onDismiss = viewModel::closeArtPicker,
     )
 
     RenameDialog(
@@ -437,9 +439,9 @@ private fun GameSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Box(Modifier.width(120.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(NxPalette.Surface)) {
+                    if (NxLook.shelf) Box(Modifier.width(120.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(NxPalette.Surface)) {
                         CoverImage(info?.art, Modifier.fillMaxSize()) { Placeholder(viewModel, item) }
-                    }
+                    } else Box(Modifier.size(136.dp).clip(RoundedCornerShape(136.dp * TILE_CORNER)).background(NxPalette.Surface)) { GameTile(viewModel, item, 136.dp) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -476,12 +478,12 @@ private fun GameSheet(
                 }
                 info?.synopsis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    QuietButton(stringResource(R.string.poster_change), { viewModel.posterKey = item.key })
+                    QuietButton(stringResource(if (NxLook.shelf) R.string.art_change_box else R.string.art_change_icon), { viewModel.pickArt(item) })
                     QuietButton(stringResource(R.string.games_rename), { viewModel.renameKey = item.key })
                     QuietButton(stringResource(R.string.games_fetch_again), { viewModel.fetchAgain(item) })
                     if (item is GameItem.App) QuietButton(stringResource(R.string.games_remove_app), { viewModel.apps.remove(item.game.packageName); onClose() })
                 }
-                info?.source?.let { Hint(stringResource(R.string.games_art_from, it), size = 12.sp) }
+                (if (NxLook.shelf) info?.source else info?.icon?.source ?: info?.source)?.let { Hint(stringResource(R.string.games_art_from, it), size = 12.sp) }
             }
             // the strip of wood the shelf's sheets hang from
             if (low && NxLook.shelf) Box(Modifier.fillMaxWidth().height(7.dp).mapleChip(Maple.board()) { 1f })

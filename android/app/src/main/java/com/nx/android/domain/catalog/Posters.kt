@@ -113,6 +113,9 @@ object SteamStore {
     /** The small poster, for the picker. */
     fun thumbUrl(id: Int): String = "$CDN/$id/library_600x900.jpg"
 
+    /** The game's wide art, which has no name on it. */
+    fun heroUrl(id: Int): String = "$CDN/$id/library_hero.jpg"
+
     private const val CDN = "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps"
 }
 
@@ -121,9 +124,16 @@ object SteamGridPosters {
     data class Game(val id: Int, val name: String)
     data class Grid(val url: String, val thumb: String)
 
+    private const val PLAIN = "types=static&nsfw=false&humor=false&epilepsy=false"
+
     /** Portrait grids only, at the 2:3 poster size, without the joke, adult and flashing ones. */
-    fun gridsUrl(gameId: Int): String =
-        "https://www.steamgriddb.com/api/v2/grids/game/$gameId?dimensions=600x900&types=static&nsfw=false&humor=false&epilepsy=false"
+    fun gridsUrl(gameId: Int): String = "https://www.steamgriddb.com/api/v2/grids/game/$gameId?dimensions=600x900&$PLAIN"
+
+    /** The square ones: made for icons. */
+    fun squaresUrl(gameId: Int): String = "https://www.steamgriddb.com/api/v2/grids/game/$gameId?dimensions=1024x1024,512x512&$PLAIN"
+
+    /** Wide art without the game's name. */
+    fun heroesUrl(gameId: Int): String = "https://www.steamgriddb.com/api/v2/heroes/game/$gameId?$PLAIN"
 
     fun parseGames(body: String): List<Game> = runCatching {
         JSONObject(body).optJSONArray("data").objects().mapNotNull { o ->
@@ -202,6 +212,44 @@ object WebImages {
 
     /** Google Images for a game's box art (the picker shows the page itself: feature/switch2/GoogleImages.kt). */
     fun googleUrl(term: String): String = "https://www.google.com/search?tbm=isch&q=${pathEncode("${plain(term)} box art")}"
+
+    // ---- a game's icon: its art, and no box ----
+
+    /** Words that already say what kind of picture is looked for. */
+    private val KIND = Regex("""\b(icon|icons|logo|art|artwork|fanart|wallpaper|render|background|screenshot|cover|poster)\b""", RegexOption.IGNORE_CASE)
+
+    private fun asked(term: String, kind: String): String = plain(term).let { if (KIND.containsMatchIn(it)) it else "$it $kind" }
+
+    /** Bing asked for a game's icon (square ones), and for its art in any shape. */
+    fun bingIconUrl(term: String): String =
+        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "game icon"))}&first=0&count=50&mmasync=1&adlt=strict" +
+            "&qft=+filterui:aspect-square+filterui:imagesize-custom_${ICON_MIN}_$ICON_MIN"
+
+    fun bingArtUrl(term: String): String =
+        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "artwork"))}&first=0&count=50&mmasync=1&adlt=strict" +
+            "&qft=+filterui:imagesize-large"
+
+    fun duckIconTokenUrl(term: String): String = "https://duckduckgo.com/?q=${pathEncode(asked(term, "game icon"))}&iax=images&ia=images"
+
+    fun duckIconUrl(term: String, token: String): String =
+        "https://duckduckgo.com/i.js?l=us-en&o=json&p=1&f=,size:Large,,layout:Square,,&q=${pathEncode(asked(term, "game icon"))}&vqd=$token"
+
+    /** Google Images for a game's art; [square]: the square pictures only. */
+    fun googleIconUrl(term: String, square: Boolean): String =
+        "https://www.google.com/search?tbm=isch&q=${pathEncode(asked(term, "game art"))}" + if (square) "&tbs=iar:s" else ""
+
+    /** The least an icon's picture is, on its short side. */
+    const val ICON_MIN = 360
+
+    /** A picture an icon can be cut from: large enough, and not a banner. */
+    fun goodIcon(width: Int, height: Int): Boolean = minOf(width, height) >= ICON_MIN && width.toFloat() / height in 0.5f..2.4f
+
+    fun keepIcon(image: Image): Boolean = image.width <= 0 || image.height <= 0 || goodIcon(image.width, image.height)
+
+    private val BOXED = Regex("""\b(box|boxart|cover|case|cartridge|cart|label|sealed|ebay|manual)\b""", RegexOption.IGNORE_CASE)
+
+    /** [rank], with the pictures that say they are of a box after the others: an icon has a header of its own. */
+    fun rankIcons(images: List<Image>, term: String): List<Image> = rank(images, term).sortedBy { BOXED.containsMatchIn(it.title) }
 
     /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */
     fun goodBox(width: Int, height: Int): Boolean {

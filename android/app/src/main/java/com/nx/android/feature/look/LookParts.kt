@@ -54,7 +54,6 @@ import com.nx.android.core.image.Pictures
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.look.BoxFit
 import com.nx.android.domain.look.BoxSource
-import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.ShelfMedia
 import com.nx.android.domain.look.ShelfMedias
 import com.nx.android.domain.catalog.GameItem
@@ -81,12 +80,6 @@ internal fun systemNameOf(item: GameItem): String = when (item) {
 }
 
 internal fun mediaOf(item: GameItem): ShelfMedia = ShelfMedias.tinted(ShelfMedias.of(systemIdOf(item), systemNameOf(item)), item.title)
-
-/** A system's own colour, for white words: its boxes' where they are dark enough, a slate for the systems with white ones. */
-internal fun systemColor(item: GameItem): Color {
-    val media = ShelfMedias.of(systemIdOf(item), systemNameOf(item))
-    return if (media.ink == LookColors.WHITE) Color(media.color) else Color(0xFF5B6470)
-}
 
 /** When a game was last played ("Played 2 hours ago"); null for one that was not. */
 @Composable

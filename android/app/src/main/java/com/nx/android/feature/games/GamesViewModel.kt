@@ -35,8 +35,13 @@ import com.nx.android.domain.catalog.GameItem
 import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.domain.catalog.PosterHit
 import com.nx.android.domain.catalog.renamed
+import com.nx.android.domain.look.AppLook
+import com.nx.android.domain.look.IconFrame
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+
+/** A game's two pictures: the one on its icon (Spotlight, Switch 2), and the one on its box (the Shelf). */
+enum class ArtKind { ICON, BOX }
 
 /** A chip of the tab: what it shows and how many games it holds. */
 data class GroupChip(val id: String, val name: String, val count: Int)
@@ -66,6 +71,8 @@ class GamesViewModel @Inject constructor(
     val fulldex: com.nx.android.data.recomp.FulldexPlayer,
     private val scans: com.nx.android.data.catalog.BoxScans,
     val looks: com.nx.android.data.look.BoxLooks,
+    /** How each picture goes on its game's icon. */
+    val icons: com.nx.android.data.look.IconLooks,
     private val prefs: PrefsStore,
     @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
@@ -86,14 +93,26 @@ class GamesViewModel @Inject constructor(
     var selectedKey by mutableStateOf<String?>(null)
     /** The game whose long-press options are open on the Switch home (null when none are). */
     var optionsKey by mutableStateOf<String?>(null)
-    /** The game whose poster picker is open (null when none is). */
+    /** The game whose art picker is open (null when none is), and which of its two pictures it is for. */
     var posterKey by mutableStateOf<String?>(null)
+        private set
+    var artKind by mutableStateOf(ArtKind.ICON)
+
+    /** Opens the picker for the picture the look that is on shows: a game's icon, or its box art on the Shelf. */
+    fun pickArt(item: GameItem) {
+        artKind = if (showsIcons) ArtKind.ICON else ArtKind.BOX
+        posterKey = item.key
+    }
+
+    fun closeArtPicker() {
+        posterKey = null
+    }
     /** The RomM library page is open. */
     var rommOpen by mutableStateOf(false)
     /** The game whose rename dialog is open (null when none is). */
     var renameKey by mutableStateOf<String?>(null)
 
-    /** The home shows its games as squircle icons rather than upright game boxes (Settings > About). */
+    /** The Switch 2 home's icons are square rather than upright (Settings > Look). */
     val iconTiles: Boolean get() = prefs.tileStyle == "icon"
     /** The focus ring: the Switch 2's colour sweep, unless the player chose the red halo. */
     val sweepFocus: Boolean get() = prefs.focusStyle != "red"
@@ -179,10 +198,22 @@ class GamesViewModel @Inject constructor(
      */
     fun fetchMissingArtQuietly() {
         // the art still on the phone comes back on any network; the services are asked on Wi-Fi only
-        if (art.metered()) art.restore(items.map(::artRequest)) else fetchMissingArt()
+        val games = items.map(::artRequest)
+        if (art.metered()) art.restore(games) else {
+            art.fetch(games)
+            fetchIcons()
+        }
     }
 
-    /** The poster picker's search: [term] is the name the player typed (the game's own at first). */
+    /** The look that is on shows games as icons, not as boxes. */
+    val showsIcons: Boolean get() = prefs.look != AppLook.SHELF
+
+    /** Square art for the icons, in the looks that show them. */
+    private fun fetchIcons() {
+        if (showsIcons) art.fetchIcons(items.map(::artRequest))
+    }
+
+    /** The box art there is by the name the player typed ([term]; the game's own at first). */
     suspend fun searchPosters(item: GameItem, term: String): PosterSearch = art.searchPosters(term, rom = item is GameItem.Rom)
 
     /** The player's poster for [item]; false when it could not be fetched. */
@@ -205,13 +236,30 @@ class GamesViewModel @Inject constructor(
 
     fun wantBoxScan(url: String) = scans.want(url)
 
-    suspend fun usePoster(item: GameItem, hit: PosterHit, whole: Boolean = false): Boolean = art.usePoster(item.artKey, hit, whole)
+    suspend fun usePoster(item: GameItem, hit: PosterHit): Boolean = art.usePoster(item.artKey, hit)
 
     /** A picture from the phone's photos as [item]'s poster; false when it could not be read. */
     suspend fun usePosterFrom(item: GameItem, uri: android.net.Uri): Boolean = art.usePosterFrom(item.artKey, uri)
 
     /** No poster for [item]: its card shows the cover the app makes. */
     fun clearPoster(item: GameItem) = art.clearPoster(item.artKey)
+
+    /** The pictures there are for [item]'s icon, by the name the player typed (the game's own at first). */
+    suspend fun searchIcons(item: GameItem, term: String): PosterSearch = art.searchIcons(term, rom = item is GameItem.Rom, titleId = artRequest(item).titleId)
+
+    /** A picture on the phone, to be framed as an icon; null when it cannot be had. */
+    suspend fun pull(hit: PosterHit, small: Boolean = false): java.io.File? = art.pull(hit, small)
+
+    suspend fun pullFrom(uri: android.net.Uri): java.io.File? = art.pullFrom(uri)
+
+    /** The player's icon for [item]: [frame] of the [picture]. */
+    suspend fun useIcon(item: GameItem, picture: java.io.File, frame: IconFrame, source: String?): Boolean = art.useIcon(item.artKey, picture, frame, source)
+
+    /** Back to the icon [item] has by itself; asked for again where a service may have one. */
+    fun clearIcon(item: GameItem) {
+        art.clearIcon(item.artKey)
+        if (!art.metered()) fetchIcons()
+    }
 
     /** One game's cover and info, asked again. */
     fun fetchAgain(item: GameItem) = art.fetchNow(artRequest(item))
@@ -272,7 +320,7 @@ class GamesViewModel @Inject constructor(
         // the first cards' covers decoded ahead, once the kept art and the games are in: the home draws them at once
         viewModelScope.launch {
             snapshotFlow { art.ready && items.isNotEmpty() }.first { it }
-            for (item in history.arrange(items).take(8)) art.infoOf(item.artKey)?.art?.let { loadCover(it, COVER_PX) }
+            if (!showsIcons) for (item in history.arrange(items).take(8)) art.infoOf(item.artKey)?.art?.let { loadCover(it, COVER_PX) }
         }
     }
 }

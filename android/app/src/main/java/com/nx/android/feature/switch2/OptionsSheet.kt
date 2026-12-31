@@ -73,7 +73,9 @@ import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.look.CoverFace
+import com.nx.android.feature.look.GameTile
 import com.nx.android.feature.look.Maple
+import com.nx.android.feature.look.TILE_CORNER
 import com.nx.android.feature.look.gameLine
 import com.nx.android.feature.look.mapleChip
 import com.nx.android.feature.look.mediaOf
@@ -90,7 +92,7 @@ private fun sheetInk(): SheetInk =
 private class Option(val icon: ImageVector, val label: String, val act: () -> Unit)
 
 /**
- * A game's options, in every look: Play, Details, Change poster, Rename, On Discover (a port), Remove from Home. Removing
+ * A game's options, in every look: Play, Details, Change icon (Change box art on the Shelf), Rename, On Discover (a port), Remove from Home. Removing
  * takes the game off the home only: it stays in the library.
  *
  * The sheet comes up from the window's foot, with the game's cover, name and line at its top, and goes the same way. A
@@ -104,7 +106,7 @@ fun SwitchOptionsPopup(
     onDismiss: () -> Unit,
     onPlay: (GameItem) -> Unit,
     onDetails: (GameItem) -> Unit,
-    onPoster: (GameItem) -> Unit,
+    onArt: (GameItem) -> Unit,
     onRename: (GameItem) -> Unit,
     onOpenOnDiscover: (GameItem) -> Unit,
     onRemoveFromHome: (GameItem) -> Unit,
@@ -117,7 +119,7 @@ fun SwitchOptionsPopup(
         val options = listOfNotNull(
             if (game is GameItem.Built) null else Option(Icons.Filled.PlayArrow, stringResource(R.string.games_play)) { onPlay(game) },
             Option(Icons.Filled.Info, stringResource(R.string.ui_nav_details)) { onDetails(game) },
-            Option(Icons.Filled.Wallpaper, stringResource(R.string.poster_change)) { onPoster(game) },
+            Option(Icons.Filled.Wallpaper, stringResource(if (NxLook.shelf) R.string.art_change_box else R.string.art_change_icon)) { onArt(game) },
             Option(Icons.Filled.Edit, stringResource(R.string.games_rename)) { onRename(game) },
             if (game is GameItem.Ported) Option(Icons.Filled.TravelExplore, stringResource(R.string.games_on_discover)) { onOpenOnDiscover(game) } else null,
             Option(Icons.Filled.RemoveCircleOutline, stringResource(R.string.home_remove_from_home)) { onRemoveFromHome(game) },
@@ -160,9 +162,15 @@ fun SwitchOptionsPopup(
                         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val tall = 76.dp
-                        val wide = tall * mediaOf(game).box.let { (it.width / it.height).coerceIn(0.6f, 1.45f) }
-                        Box(Modifier.size(wide, tall).clip(RoundedCornerShape(6.dp)).background(tone.ink.copy(alpha = 0.1f))) { CoverFace(viewModel, game, wide, tall) }
+                        // the game as this look shows it: its box's front, or its icon
+                        if (NxLook.shelf) {
+                            val tall = 76.dp
+                            val wide = tall * mediaOf(game).box.let { (it.width / it.height).coerceIn(0.6f, 1.45f) }
+                            Box(Modifier.size(wide, tall).clip(RoundedCornerShape(6.dp)).background(tone.ink.copy(alpha = 0.1f))) { CoverFace(viewModel, game, wide, tall) }
+                        } else {
+                            val side = 88.dp
+                            Box(Modifier.size(side).clip(RoundedCornerShape(side * TILE_CORNER)).background(tone.ink.copy(alpha = 0.1f))) { GameTile(viewModel, game, side) }
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(game.title, color = tone.ink, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(gameLine(game), color = tone.soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))

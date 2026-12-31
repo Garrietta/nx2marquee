@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Made-up games for the looks' screenshots: small files that stand for ROMs (no game is in them) and a drawn cover for
-each, so the shelves and the backdrops have something to show. Usage: looks_games.py <out folder>"""
+each, so the shelves and the backdrops have something to show. Usage: looks_games.py <out folder> [real | many | systems]"""
 import math
 import os
 import random
@@ -41,6 +41,17 @@ if MANY:
         GAMES[where] = names[at:at + n]
         at += n
     BARE = set()
+# one game for each system the app knows: every header there is
+SYSTEMS = len(sys.argv) > 2 and sys.argv[2] == "systems"
+if SYSTEMS:
+    KINDS = ("gba/gba 3ds/3ds nds/nds switch2/nup switch/nsp gbc/gbc gb/gb snes/sfc n64/z64 gc/rvz wii/wbfs wiiu/wua nes/nes fds/fds vb/vboy "
+             "pokemini/min psx/chd ps2/iso psp/cso vita/vpk md/gen sms/sms gg/gg sg1000/sg segacd/chd 32x/32x saturn/chd dc/gdi pce/pce pcecd/chd "
+             "ngp/ngp ngpc/ngc ws/ws wsc/wsc a2600/a26 a7800/a78 lynx/lnx jaguar/j64 3do/chd arcade/zip neogeo/zip msx/mx1 coleco/col intv/int dos/zip").split()
+    A = ["Amber", "Broken", "Copper", "Distant", "Falling", "Glass", "Hidden", "Iron", "Jade"]
+    B = ["Harbor", "Kingdom", "Orchard", "Signal", "Lantern"]
+    names = [f"{a} {b}" for b in B for a in A]
+    GAMES = dict(zip(KINDS, ([n] for n in names), strict=True))
+    BARE = {"Glass Lantern", "Iron Orchard"}
 # covers of other shapes than a poster's: a whole Game Boy Advance front in the shape many scans are kept in, wider than the box by an
 # eighth (its moon is round on the box), and art as wide without a strip
 WIDE = {"Moss Kingdom": True, "Rally Pocket": False}
@@ -95,6 +106,29 @@ def cover(name, path):
     im.save(path, quality=88)
 
 
+def clean_art(name, path, w, h):
+    """The kind of picture an icon is best made of: a scene, and nothing written on it."""
+    rnd = random.Random(name + " art")
+    top, low = rnd.choice(SKIES)
+    im = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(im)
+    for y in range(h):
+        d.line((0, y, w, y), fill=tuple(int(a + (b - a) * y / h) for a, b in zip(top, low)))
+    x, y, r = int(w * 0.68), int(h * 0.42), int(h * 0.20)
+    d.ellipse((x - r, y - r, x + r, y + r), fill=tuple(min(255, c + 70) for c in low))
+    for k in range(4):
+        base, a, b, p = h * (0.56 + 0.11 * k), rnd.uniform(0.03, 0.07) * h, rnd.uniform(0.004, 0.010), rnd.uniform(0, 6)
+        pts = [(i, base + a * math.sin(i * b + p) + a * 0.3 * math.sin(i * b * 3.1)) for i in range(0, w + 8, 8)]
+        d.polygon(pts + [(w, h), (0, h)], fill=tuple(int(c * (0.66 - 0.13 * k)) for c in low))
+    # a lighthouse where the sun is, off the middle of a wide picture
+    cx, foot = int(w * 0.66), int(h * 0.80)
+    d.polygon([(cx - h * 0.05, foot), (cx + h * 0.05, foot), (cx + h * 0.03, h * 0.28), (cx - h * 0.03, h * 0.28)], fill=(246, 240, 230))
+    for k in range(3):
+        d.rectangle((cx - h * 0.045, h * (0.36 + k * 0.13), cx + h * 0.045, h * (0.42 + k * 0.13)), fill=(214, 60, 48))
+    d.polygon([(cx - h * 0.05, h * 0.28), (cx + h * 0.05, h * 0.28), (cx, h * 0.19)], fill=(60, 60, 74))
+    im.save(path, quality=90)
+
+
 def wide_cover(name, path, strip):
     rnd = random.Random(name)
     w, h = 1118, 1000
@@ -141,4 +175,9 @@ for where, names in GAMES.items():
             else:
                 cover(name, f"{out}/covers/{name}.jpg")
             drawn += 1
+# pictures of their own for some icons, one of them wide and one square
+if SYSTEMS:
+    os.makedirs(f"{out}/icons", exist_ok=True)
+    for name, size in (("Amber Harbor", (1600, 900)), ("Broken Harbor", (1024, 1024)), ("Falling Harbor", (900, 1400))):
+        clean_art(name, f"{out}/icons/{name}.jpg", *size)
 print(sum(len(v) for v in GAMES.values()), "made-up games")

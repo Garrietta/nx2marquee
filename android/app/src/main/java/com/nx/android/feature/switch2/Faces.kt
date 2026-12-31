@@ -1,103 +1,45 @@
 package com.nx.android.feature.switch2
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nx.android.core.image.Pictures
 import com.nx.android.core.ui.components.loadCover
-import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.catalog.GameItem
-import com.nx.android.domain.catalog.GameSystems
 import com.nx.android.feature.games.GamesViewModel
-import com.nx.android.feature.look.systemColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
- * What a game's card shows, in every look: its cover, its app's icon, or its name. The covers are decoded away from the
- * main thread and kept by [Pictures]; a card that scrolls back in draws at once.
+ * What the front of a game's box shows (the Shelf, and small pictures of a box): its cover, its app's icon, or its name. The covers are
+ * decoded away from the main thread and kept by [Pictures]; a card that scrolls back in draws at once. The icons of the other two looks
+ * are drawn by feature/look/GameTile.kt.
  */
-
-/** The case's banner, as a share of the upright case's height: a thin band in its system's colour. */
-internal const val BANNER_SHARE = 0.045f
 
 /** The long side a cover is decoded at, and the size an app icon is drawn at. */
 private const val ART_PX = 720
 private const val ICON_PX = 288
 
-/** What a game's card shows: its cover, its app's icon, or its name. */
+/** What a game's front shows: its cover, its app's icon, or its name. */
 internal sealed interface Face {
     /** Still loading: the bare case. */
     data object Blank : Face
+    data class Art(val image: ImageBitmap) : Face
 
-    /** A cover; [ownBanner] when the cover carries the red case banner itself (a scan of the box). */
-    data class Art(val image: ImageBitmap, val ownBanner: Boolean) : Face
-
-    /**
-     * An Android game or a port with no cover yet: a cover made for it — its launcher icon and its
-     * name, on a ground tinted with the icon's own colour ([tone]; null for a black-and-white icon).
-     */
+    /** An Android game or a port with no cover yet: its launcher icon, and that one's own colour ([tone]; null for a black-and-white one). */
     data class AppIcon(val image: ImageBitmap, val tone: Color?) : Face
 
-    /** Nothing to draw: the same made-up cover, without an icon. */
+    /** Nothing to draw: its name. */
     data object Words : Face
 }
-
-/** Whether a cover carries the case's banner itself, by its file: read once from a small copy (the pictures are [Pictures]'s). */
-private val banners = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
 /** An icon's own colour, by its app: worked out once. */
 private val tones = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Color>>()
 
 /** The face a game had last, while its picture is still decoded: a card that scrolls back in draws at once. */
-private fun keptFace(art: String?, px: Int = 0): Face? {
-    val image = art?.let { com.nx.android.core.image.Pictures.cached(it, px) } ?: return null
-    return banners[art]?.let { Face.Art(image, it) }
-}
-
-/** A game's face on its upright case, with the band along the case's top. */
-@Composable
-internal fun BoxScope.CaseFace(viewModel: GamesViewModel, item: GameItem, cardW: Dp, cardH: Dp) {
-    val face = rememberFace(viewModel, item)
-    val banner = cardH * BANNER_SHARE
-    val ownBanner = (face as? Face.Art)?.ownBanner == true
-    when (val f = face) {
-        is Face.Art -> Image(
-            f.image, null, Modifier.matchParentSize().padding(top = if (f.ownBanner) 0.dp else banner),
-            contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
-        )
-        is Face.AppIcon -> MadeCover(item, f.image, f.tone, cardW, cardH, banner)
-        Face.Words -> MadeCover(item, null, null, cardW, cardH, banner)
-        Face.Blank -> {}
-    }
-    if (!ownBanner) Box(Modifier.align(Alignment.TopCenter).height(banner).fillMaxWidth().background(systemColor(item)))
-}
+private fun keptFace(art: String?, px: Int = 0): Face? = art?.let { Pictures.cached(it, px) }?.let(Face::Art)
 
 /** A game's face: its cover, else its app's icon, else its name — from the session's cache when it is there. */
 @Composable
@@ -122,12 +64,7 @@ internal fun rememberFace(viewModel: GamesViewModel, item: GameItem, px: Int = A
 private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: String?, px: Int = ART_PX): Face {
     if (art != null) {
         val image = loadCover(art, px)
-        if (image != null) {
-            val own = banners[art] ?: withContext(Dispatchers.Default) {
-                Pictures.small(art, 96)?.let { hasOwnBanner(it.asImageBitmap()) } ?: false
-            }.also { banners[art] = it }
-            return Face.Art(image, own)
-        }
+        if (image != null) return Face.Art(image)
     }
     if (pkg != null) {
         val icon = viewModel.apps.icon(pkg, ICON_PX)
@@ -137,85 +74,6 @@ private suspend fun loadFace(viewModel: GamesViewModel, art: String?, pkg: Strin
         }
     }
     return Face.Words
-}
-
-/**
- * The cover the app makes for a game that has none (an Android game, a port without art yet, a ROM
- * not scraped): flat, like the Switch's own art — a ground tinted with the icon's colour (plain when
- * the icon has none), the icon, the game's name set large, and its system in small capitals at the
- * foot. Every card can be told apart at a glance, focused or not, and the text is always upright.
- */
-@Composable
-private fun BoxScope.MadeCover(
-    item: GameItem,
-    icon: ImageBitmap?,
-    tone: Color?,
-    cardW: Dp,
-    cardH: Dp,
-    banner: Dp,
-) {
-    val dark = NxPalette.Background.luminance() < 0.5f
-    val ground = tone?.let { lerp(it, NxPalette.Surface, if (dark) 0.72f else 0.8f) } ?: NxPalette.Surface
-    val ink = if (dark) Color(0xFFF5F5F7) else Color(0xFF111111)
-    val system = railGroupName(item).uppercase()
-    Box(Modifier.matchParentSize().background(ground))
-    val titleSize = (cardW.value / 12f).coerceIn(12f, 20f)
-    Column(
-        Modifier
-            .matchParentSize()
-            .padding(top = banner)
-            .padding(horizontal = cardW * 0.08f, vertical = cardH * 0.05f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.weight(1f))
-        if (icon != null) {
-            Image(icon, null, Modifier.size(cardW * 0.46f), filterQuality = FilterQuality.High)
-            Spacer(Modifier.height(cardH * 0.045f))
-        }
-        Text(
-            item.title, color = ink, fontSize = titleSize.sp, fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            lineHeight = (titleSize * 1.2f).sp,
-        )
-        Spacer(Modifier.weight(1.3f))
-        Text(
-            system, color = ink.copy(alpha = 0.55f), fontSize = (titleSize * 0.58f).coerceAtLeast(10f).sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
- * Does the cover carry the case's red banner itself (a scan of the box front)? Then the card draws
- * no second one. A few rows near the top are sampled: mostly Nintendo red means a banner.
- */
-private fun hasOwnBanner(image: ImageBitmap): Boolean {
-    val w = image.width
-    val h = image.height
-    if (w < 8 || h < 8) return false
-    return runCatching { redTop(image, w, h) }.getOrDefault(false)
-}
-
-private fun redTop(image: ImageBitmap, w: Int, h: Int): Boolean {
-    val row = IntArray(w)
-    val stride = (w / 40).coerceAtLeast(1)
-    var red = 0
-    var seen = 0
-    for (share in floatArrayOf(0.012f, 0.03f, 0.05f)) {
-        val y = (h * share).toInt().coerceIn(0, h - 1)
-        image.readPixels(row, 0, y, w, 1)
-        var x = 0
-        while (x < w) {
-            val c = row[x]
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val b = c and 0xFF
-            seen++
-            if (r > 150 && r - g > 80 && r - b > 70) red++
-            x += stride
-        }
-    }
-    return red >= seen * 0.6f
 }
 
 /**
@@ -249,12 +107,3 @@ private fun toneOf(image: ImageBitmap): Color? = runCatching {
     if (opaque == 0L || vivid < opaque / 12) null
     else Color((r / vivid).toInt(), (g / vivid).toInt(), (b / vivid).toInt())
 }.getOrNull()
-
-/** A game's short platform name for its card and its options. */
-internal fun railGroupName(item: GameItem): String = when (item) {
-    is GameItem.Built -> "nx2arm"
-    is GameItem.Rom -> GameSystems.byId(item.rom.systemId)?.name ?: item.rom.systemId
-    is GameItem.App -> "Android"
-    is GameItem.Ported -> item.game.platform
-    is GameItem.Peanuts -> "Switch"
-}

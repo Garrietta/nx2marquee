@@ -50,7 +50,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GridView
@@ -116,21 +115,20 @@ import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
-import com.nx.android.feature.look.CoverFace
+import com.nx.android.feature.look.FirstFit
+import com.nx.android.feature.look.GameTile
+import com.nx.android.feature.look.TILE_CORNER
 import com.nx.android.feature.look.gameLine
-import com.nx.android.feature.look.playedLine
-import com.nx.android.feature.look.systemColor
-import com.nx.android.feature.look.systemNameOf
+import com.nx.android.feature.look.gameLines
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
 import kotlin.math.min
 
-/** The Switch 2 case's footprint, 104 x 170 mm: the tiles' shape for a player who has them as game boxes. */
+/** The Switch 2 case's footprint, 104 x 170 mm: the tiles' shape for a player who has them upright. */
 private const val CASE_RATIO = 170f / 104f
 
-/** The corners, as a share of the short side: a console icon's, and a game case's. */
-private const val ICON_CORNER = 0.103f
+/** A game case's corners, as a share of its short side. */
 private const val CASE_CORNER = 0.045f
 
 /** The focus ring: [RingGap] off the tile's outline, [RingWidth] wide, in a soft glow [Glow] wide. */
@@ -169,7 +167,7 @@ private class TileShape(private val corner: Float) : Shape {
     }
 }
 
-private val IconShape: Shape = TileShape(ICON_CORNER)
+private val IconShape: Shape = TileShape(TILE_CORNER)
 private val CaseShape: Shape = TileShape(CASE_CORNER)
 
 /** What the home does with its games. */
@@ -186,7 +184,7 @@ private class RailHands(
     }
 }
 
-/** How the player has the tiles (Settings > Look): square icons or upright cases, and the ring's colours. */
+/** How the player has the tiles (Settings > Look): square icons or upright ones, and the ring's colours. */
 private class TileStyle(val icons: Boolean, val sweep: Boolean) {
     val ratio: Float get() = if (icons) 1f else CASE_RATIO
     val shape: Shape get() = if (icons) IconShape else CaseShape
@@ -195,7 +193,7 @@ private class TileStyle(val icons: Boolean, val sweep: Boolean) {
 /**
  * The Switch 2 home: the player's games, most recent first, the way to every port last.
  *
- * On the folded phone they are a list ([vertical]): a tile, the system, the name and the last play in every row. The row at
+ * On the folded phone they are a list ([vertical]): a tile, the name, the system and the last play in every row. The row at
  * the top is the picked one: it is larger, in the console's ring, with Play and Options beside it. On a wider window they
  * are a row of large tiles, the picked one's name over it and its buttons under it.
  *
@@ -341,12 +339,12 @@ private fun ListRow(
                 .graphicsLayer { alpha = (1f - near() * 2.4f).coerceIn(0f, 1f) },
             verticalArrangement = Arrangement.Center,
         ) {
-            if (item != null) SystemBadge(item)
             Text(
                 title, color = MaterialTheme.colorScheme.onBackground, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Note(item, Modifier.padding(top = 4.dp), lines = if (item == null) 2 else 1)
+            if (item == null) Note(stringResource(R.string.home_all_ports_note), Modifier.padding(top = 4.dp), lines = 2)
+            else FirstFit(gameLines(item).map<String, @Composable () -> Unit> { { Note(it, Modifier, lines = 1) } }, Modifier.padding(top = 4.dp))
         }
         // the picked one's, with its buttons: they come as it grows
         if (abs(index - focusIdx) <= 1) Column(
@@ -382,15 +380,14 @@ private fun ListRow(
     }
 }
 
-/** The picked game's system, name and last play, and its two buttons level with the tile's foot. */
+/** The picked game's name, system and last play, and its two buttons level with the tile's foot. */
 @Composable
 private fun ColumnScope.PickedWords(item: GameItem?, title: String, enabled: Boolean, hands: RailHands, entry: RecentPlays.RailEntry) {
-    if (item != null) SystemBadge(item)
     Text(
         title, color = PickedInk, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold,
         maxLines = 3, overflow = TextOverflow.Ellipsis,
     )
-    Note(item, Modifier.padding(top = 5.dp), lines = 2)
+    Note(item?.let { gameLine(it) } ?: stringResource(R.string.home_all_ports_note), Modifier.padding(top = 5.dp), lines = 2)
     Spacer(Modifier.weight(1f))
     val opens = item == null || item is GameItem.Built
     PlayPill(if (opens) Icons.Filled.GridView else Icons.Filled.PlayArrow, stringResource(if (opens) R.string.home_open else R.string.games_play), Modifier.fillMaxWidth()) {
@@ -402,19 +399,9 @@ private fun ColumnScope.PickedWords(item: GameItem?, title: String, enabled: Boo
     }
 }
 
-/** The system a game is for, on its own colour. */
+/** The line under a game's name: its system, and when it was last played; under the last tile, what it leads to. */
 @Composable
-private fun SystemBadge(item: GameItem) {
-    Text(
-        systemNameOf(item), color = Color.White, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(5.dp)).background(systemColor(item)).padding(horizontal = 7.dp, vertical = 2.5.dp),
-    )
-}
-
-/** When a game was last played; what the last tile leads to. */
-@Composable
-private fun Note(item: GameItem?, modifier: Modifier, lines: Int) {
-    val text = if (item != null) playedLine(item) ?: stringResource(R.string.look_not_played) else stringResource(R.string.home_all_ports_note)
+private fun Note(text: String, modifier: Modifier, lines: Int) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 17.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
@@ -595,8 +582,7 @@ private fun Tile(
             .semantics { contentDescription = title },
     ) {
         if (item == null) AllPortsFace(wide)
-        else if (style.icons) CoverFace(viewModel, item, wide, tall)
-        else CaseFace(viewModel, item, wide, tall)
+        else GameTile(viewModel, item, wide, tall)
     }
 }
 

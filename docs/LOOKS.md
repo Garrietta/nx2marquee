@@ -7,19 +7,18 @@ screens read.
 
 | Look | Home | Ports | Colours | Type |
 |---|---|---|---|---|
-| **Spotlight** (the default) | `SpotlightHome`: the focused game on a lit stage, every game in one strip of covers | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
+| **Spotlight** (the default) | `SpotlightHome`: the focused game on a lit stage, every game in one strip of icons | `LookPorts`: the first game's key art across the top, cards of key art | the game's own: `LookColors` takes the art's strongest hue and makes it deep enough for white text | Figtree |
 | **Shelf** | `ShelfHome`: a bookcase with its lamps on, the games in it as their boxes at their real sizes | the shop: every game's box on a lit shelf with a paper tag | fixed (`ShelfRoom`) | Rubik |
-| **Switch 2** | `SwitchRail`: a list of tiles folded, a row of squares unfolded, the picked one in the console's ring | the store ([DISCOVER.md](DISCOVER.md)) | Basic White or Basic Black | the phone's |
+| **Switch 2** | `SwitchRail`: a list of icons folded, a row of them unfolded, the picked one in the console's ring | the store ([DISCOVER.md](DISCOVER.md)) | Basic White or Basic Black | the phone's |
 
 - **Navigation** (`LookShell`): the four places are at the foot, under the thumb, folded and unfolded; only a window under
   480 dp tall has them in its header. Spotlight: Home, Ports, Library (`GamesPage`: every game, with a search), Builds;
   Shelf: Shelf, Shop, Workshop, Settings; Switch 2 has its dock. The search in every look's header opens `GamesPage`.
   Community, RomM and the FAQ are in the menu.
-- **Spotlight's stage** (`Stage`): folded, a cover stands whole across the width, its edges melting into a wash of its own
-  colours; unfolded, the game's own box (the Shelf's `ItemBox`, one scale for all) stands in a beam of light, beside the
-  words or over them; key art, which has no name or frame of its own, fills the stage in both. Nothing dims the art above
-  the words. The strip's covers are as tall as each other and as wide as their boxes: no name is cut. A swipe over the art
-  goes to the next game.
+- **Spotlight's stage** (`Stage`): folded, the game's art stands across the width without what is only a box's, its edges melting
+  into a wash of its own colours; unfolded, the game's icon stands large in a beam of light, beside the words or over them; key
+  art, which has no name or frame of its own, fills the stage in both, unless the player picked an icon: then that is the art.
+  Nothing dims the art above the words. A swipe over the art goes to the next game.
 - **Shelf's plan** (`domain/look/ShelfPlan.kt`): a console stands together, the last game played with its front out and the
   others spine out; the room left over on a shelf turns more of its games to their fronts; small consoles share a shelf, a
   long one runs on to the next. By console, by last play or by name: one menu in the header. On the folded phone the first
@@ -44,6 +43,37 @@ screens read.
 - **Checked** by `.github/workflows/fork-next.yml` (`themes_walk.sh`): the three looks walked through on an emulator, folded,
   unfolded both ways up and on their side, with made-up games, before and after a change. The fonts are under the SIL Open
   Font License (`assets/licenses/`).
+
+## The icons
+
+Spotlight and Switch 2 show a game as a console does: a square (or, in Settings, an upright one), its art edge to edge under a header in the
+system's colours (`feature/look/GameTile.kt`). The Shelf shows boxes. A game has a picture for each, and they are picked apart: "Change icon" in
+the two looks, "Change box art" on the Shelf, and a switch at the picker's top that goes from one to the other.
+
+**The header** (`domain/look/SystemHead.kt`, drawn by `feature/look/IconHead.kt`) takes 15.5 % of the icon's width. It has the system's colours, its
+name in one of seven letterings, and a small drawing of something of the machine: the two lines round a Game Boy's screen, the two screens of a
+DS, the four buttons of a Super Nintendo pad, the vents of an Xbox. The drawings are plain shapes made for this app, and none is a maker's logo.
+Small icons have the short name ("GBA"). A system nothing is known of gets its name on its box's colour. The letterings are cuts of free fonts
+(`devtools/head_fonts.py`, `assets/licenses/heads-OFL.txt`).
+
+**The art**, first one found:
+
+1. the player's own icon (`IconPicture`, kept in `catalog/art` as `icon-*.jpg`, uncut) and the part of it they framed: one finger moves it, two
+   fingers or a slider zoom it, and it always fills the icon;
+2. square art fetched on Wi-Fi: Nintendo's own square picture for a Switch game (by its title ID), SteamGridDB's for a game of the same name
+   (with a key). A game the player picked a cover for keeps that one instead;
+3. the game's cover as it was found, before it was cut to a poster;
+4. an app's icon, its layers without the shape the phone cuts them to; then the name on the system's colours.
+
+**A cover frames itself** (`domain/look/IconArt.kt`): the system's strip is cut off where it ends (found row by row, for some bow), and so are a
+scan's plain frame, the black frame of a Super Nintendo box and the red tab of a Switch case. An icon's art is wider than what is left of most
+boxes, so the window goes where most of the picture is: how much each row differs from its neighbours, less at the foot, where the age rating
+and the makers' names stand, and no edge through a busy row, which would cut the name in half. It was tuned on some five hundred scans of fifteen
+systems, looked through by eye: the handhelds' names are whole on nearly all of them, a tall case's (GameCube, Wii) or a wide box's (Super
+Nintendo) are now and then cut. The Game Boys' strips are found on all 231 square fronts tried, and on one of the same 231 with their strips cut off.
+The result is kept in `catalog/icon-looks.txt`.
+
+Icons are drawn from pictures of the very size they are shown at (`Pictures.part`): sharp, and a tenth of the memory of the whole cover.
 
 ## The Shelf's boxes
 

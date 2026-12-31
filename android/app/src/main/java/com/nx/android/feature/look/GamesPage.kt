@@ -161,9 +161,9 @@ fun GamesPage(viewModel: GamesViewModel, active: Boolean, typing: Boolean, onTyp
                 ) {
                     itemsIndexed(shown, key = { _, item -> item.key }) { i, item ->
                         Column(Modifier.game(viewModel, item)) {
-                            val shape = RoundedCornerShape(cell * 0.09f)
+                            val shape = RoundedCornerShape(cell * TILE_CORNER)
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(NxPalette.Surface)) {
-                                CoverFace(viewModel, item, cell, cell)
+                                GameTile(viewModel, item, cell)
                                 if (UiInput.byPad && i == at) Box(Modifier.matchParentSize().border(4.dp, NxPalette.Accent, shape))
                             }
                             Text(

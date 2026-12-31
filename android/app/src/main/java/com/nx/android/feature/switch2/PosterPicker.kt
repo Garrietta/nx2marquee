@@ -1,5 +1,8 @@
 package com.nx.android.feature.switch2
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +17,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -69,9 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -92,26 +94,25 @@ import com.nx.android.core.ui.theme.GlassSheet
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.data.catalog.PosterSearch
 import com.nx.android.domain.catalog.PosterHit
-import com.nx.android.domain.catalog.PosterShape
 import com.nx.android.domain.catalog.WebImages
 import com.nx.android.domain.catalog.GameItem
+import com.nx.android.feature.games.ArtKind
 import com.nx.android.feature.games.GamesViewModel
+import com.nx.android.feature.look.WholePicture
+import com.nx.android.feature.look.mediaOf
 import kotlinx.coroutines.launch
 
 /**
- * A game's poster, picked by the player: a search field holding the game's name (any name can be typed
- * — an app's label is not always the game's), and the posters the Steam store and SteamGridDB have
- * for it, then the web's (portrait pictures of a poster's size, their size on the tile), each shown in
- * the card's own art window so what is picked is what the card will show. A tap fetches the poster,
- * fits it to the card and closes the picker; "Google Images" opens Google's results in the picker, where a tap picks a
- * picture ([GoogleImages]); "From photos" takes a picture from the phone the same way,
- * and "No poster" goes back to the cover the app makes.
+ * A game's art, picked by the player: the picture on its icon (Spotlight and Switch 2), or the one on its box (the Shelf). They are kept
+ * apart; the look that is on says which one the picker opens for, and the switch at its top goes to the other. Either is searched for by the
+ * game's name (any name can be typed: an app's label is not always the game's), found in Google Images inside the picker, pasted, or taken
+ * from the phone's photos ([IconBody], [PosterBody]).
  *
  * It springs up from the bottom over the dimmed home (a centred panel on the unfolded screen) and goes
  * the same way out. [item] is the game whose picker is open, null when none is.
  */
 @Composable
-fun PosterPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit) {
+fun ArtPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit) {
     val shown = rememberLatest(item)
     BackHandler(enabled = item != null, onBack = onDismiss)
     AnimatedVisibility(visible = item != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
@@ -141,14 +142,111 @@ fun PosterPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Un
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 alpha = 1f,
             ) {
-                PickerBody(viewModel, game, narrow, onDismiss)
+                Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
+                    PickerHead(game, viewModel.artKind, { viewModel.artKind = it }, onDismiss)
+                    Spacer(Modifier.height(12.dp))
+                    when (viewModel.artKind) {
+                        ArtKind.ICON -> IconBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
+                        ArtKind.BOX -> PosterBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
             }
         }
     }
 }
 
+/** Which of the game's two pictures is picked, whose they are and where the one is shown, and the way out. */
 @Composable
-private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, onDismiss: () -> Unit) {
+private fun PickerHead(game: GameItem, kind: ArtKind, onKind: (ArtKind) -> Unit, onDismiss: () -> Unit) {
+    val view = LocalView.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)).padding(3.dp)) {
+            for ((which, name) in listOf(ArtKind.ICON to R.string.art_icon, ArtKind.BOX to R.string.art_box)) {
+                val on = which == kind
+                Text(
+                    stringResource(name), fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .selectable(selected = on, role = Role.Tab) { if (!on) { view.switchTap(); onKind(which) } }
+                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val closeLabel = stringResource(R.string.common_close)
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+                .clickable(role = Role.Button, onClickLabel = closeLabel) { view.switchTap(); onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Close, closeLabel, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(game.title, color = NxPalette.Brand, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        stringResource(if (kind == ArtKind.ICON) R.string.art_icon_where else R.string.art_box_where), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** The name the pictures are searched by, and the search. */
+@Composable
+internal fun NameField(term: String, onTerm: (String) -> Unit, onSearch: () -> Unit) {
+    val view = LocalView.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = term,
+            onValueChange = onTerm,
+            label = { Text(stringResource(R.string.poster_search_hint)) },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = if (term.isNotEmpty()) {
+                {
+                    Icon(
+                        Icons.Filled.Close, stringResource(R.string.poster_clear_name),
+                        Modifier.clip(CircleShape).clickable { onTerm("") }.padding(6.dp),
+                    )
+                }
+            } else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        CapsuleButton(stringResource(R.string.poster_search), { view.switchTap(); onSearch() })
+    }
+}
+
+/** A way to a picture at the picker's foot: an icon and its word. */
+@Composable
+internal fun PickerWay(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val view = LocalView.current
+    TextButton(onClick = { view.switchTap(); onClick() }, enabled = enabled) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1)
+    }
+}
+
+/** What was copied last, as the picker takes it: a picture, or its address. */
+internal fun copied(ctx: Context): Pair<Uri?, String?> {
+    val clip = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+    val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+    return item?.uri to item?.text?.toString()?.let(WebImages::linkFrom)
+}
+
+/**
+ * The picture on a game's box: the posters the Steam store and SteamGridDB have for the name, then the web's, each in the shape of the
+ * game's own box. A tap fetches one and closes the picker; "No box art" goes back to the box the app makes.
+ */
+@Composable
+private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val focus = LocalFocusManager.current
@@ -175,76 +273,34 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
         if (uri != null) scope.launch { done(viewModel.usePosterFrom(game, uri)) }
     }
 
-    Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.poster_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    game.title, color = NxPalette.Brand, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val closeLabel = stringResource(R.string.common_close)
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
-                    .clickable(role = Role.Button, onClickLabel = closeLabel) { view.switchTap(); onDismiss() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Close, closeLabel, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = term,
-                onValueChange = { term = it },
-                label = { Text(stringResource(R.string.poster_search_hint)) },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = if (term.isNotEmpty()) {
-                    {
-                        Icon(
-                            Icons.Filled.Close, stringResource(R.string.poster_clear_name),
-                            Modifier.clip(CircleShape).clickable { term = "" }.padding(6.dp),
-                        )
-                    }
-                } else null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { search() }),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(10.dp))
-            CapsuleButton(stringResource(R.string.poster_search), { view.switchTap(); search() })
-        }
+    val box = mediaOf(game).box.let { it.width / it.height }
+    Column(modifier) {
+        NameField(term, { term = it }, ::search)
         Spacer(Modifier.height(12.dp))
         if (google) {
+            var picked by remember(query) { mutableStateOf<PosterHit?>(null) }
             GoogleImages(
-                query = query,
-                saving = saving != null,
-                onUse = { hit, whole ->
-                    if (saving == null) {
-                        view.switchTap()
-                        saving = hit
-                        scope.launch {
-                            val ok = viewModel.usePoster(game, hit, whole)
-                            saving = null
-                            done(ok)
-                        }
-                    }
-                },
-                onBack = { google = false },
+                address = WebImages.googleUrl(query),
+                onPick = { picked = it },
+                onBack = { if (picked != null) picked = null else google = false },
+                closes = picked != null,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { view.switchTap(); google = false }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.poster_google_back))
+            Spacer(Modifier.height(10.dp))
+            val hit = picked
+            if (hit == null) GoogleHint(stringResource(R.string.poster_google_hint))
+            else PickedBar(hit, box, saving != null) {
+                if (saving == null) {
+                    view.switchTap()
+                    saving = hit
+                    scope.launch {
+                        val ok = viewModel.usePoster(game, hit)
+                        saving = null
+                        done(ok)
+                    }
                 }
             }
+            PickerWay(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.poster_google_back)) { google = false }
             return@Column
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -271,6 +327,7 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                         PosterTile(
                             hit = hit,
                             thumb = r.thumbs[hit],
+                            shape = box,
                             saving = saving == hit,
                             enabled = saving == null,
                         ) {
@@ -295,69 +352,51 @@ private fun PickerBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
         }
         // Google Images, in the picker itself; a picture copied anywhere else can be pasted
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { view.switchTap(); focus.clearFocus(); google = true }) {
-                Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.poster_google))
-            }
+            PickerWay(Icons.Filled.Search, stringResource(R.string.poster_google)) { focus.clearFocus(); google = true }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                view.switchTap()
-                val clip = (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.primaryClip
-                val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-                val uri = item?.uri
-                val link = item?.text?.toString()?.let(com.nx.android.domain.catalog.WebImages::linkFrom)
+            PickerWay(Icons.Filled.ContentPaste, stringResource(R.string.poster_paste)) {
+                val (uri, link) = copied(ctx)
                 when {
                     uri != null -> scope.launch { done(viewModel.usePosterFrom(game, uri)) }
                     link != null -> scope.launch { done(viewModel.usePoster(game, PosterHit(link, link, game.title, "Link"))) }
                     else -> Toast.makeText(ctx, ctx.getString(R.string.poster_paste_empty), Toast.LENGTH_LONG).show()
                 }
-            }) {
-                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.poster_paste))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = {
-                view.switchTap()
+            PickerWay(Icons.Filled.PhotoLibrary, stringResource(R.string.poster_from_photos)) {
                 photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) {
-                Icon(Icons.Filled.PhotoLibrary, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.poster_from_photos))
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                view.switchTap()
+            PickerWay(Icons.Filled.HideImage, stringResource(R.string.poster_use_none)) {
                 viewModel.clearPoster(game)
                 Toast.makeText(ctx, ctx.getString(R.string.poster_cleared), Toast.LENGTH_SHORT).show()
                 onDismiss()
-            }) {
-                Icon(Icons.Filled.HideImage, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.poster_use_none))
             }
         }
     }
 }
 
-/** One poster: its picture in the card's art window, the service on it, the game's name under it. */
+/** The line under Google's page. */
 @Composable
-private fun PosterTile(hit: PosterHit, thumb: String?, saving: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun GoogleHint(text: String) {
+    Text(text, fontSize = 13.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+}
+
+/** One poster in the shape of the game's box, the service on it, the game's name under it. */
+@Composable
+private fun PosterTile(hit: PosterHit, thumb: String?, shape: Float, saving: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val image by produceState<ImageBitmap?>(null, thumb) { value = thumb?.let { loadCover(it, 360) } }
     Column {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(PosterShape.RATIO)
+                .aspectRatio(shape)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         ) {
-            image?.let {
-                Image(it, hit.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-            }
+            image?.let { WholePicture(it, shape) }
             val source = if (hit.source == WebImages.SOURCE) stringResource(R.string.poster_source_web) else hit.source
             Text(
                 if (hit.width > 0 && hit.height > 0) "$source · ${hit.width}×${hit.height}" else source,

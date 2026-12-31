@@ -84,8 +84,8 @@ jobs:
       fail-fast: false
       matrix:
         # the three looks as this branch draws them; when the commit's message asks: as build 55 drew them ([before]), and the
-        # numbers, which take half an hour ([bench])
-        what: ${{ fromJSON(contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
+        # numbers, which take half an hour ([bench]); only the game icons, for a change to them ([icons])
+        what: ${{ fromJSON(contains(github.event.head_commit.message, '[icons]') && '["icons"]' || contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -111,4 +111,4 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: ${{ matrix.what != 'bench' }}
-          script: ${{ matrix.what == 'bench' && 'bash .github/scripts/next_bench.sh' || matrix.what == 'before' && 'bash .github/scripts/themes_walk.sh base.apk before' || 'bash .github/scripts/themes_walk.sh next.apk after' }}
+          script: ${{ matrix.what == 'bench' && 'bash .github/scripts/next_bench.sh' || matrix.what == 'icons' && 'bash .github/scripts/icons_walk.sh next.apk' || matrix.what == 'before' && 'bash .github/scripts/themes_walk.sh base.apk before' || 'bash .github/scripts/themes_walk.sh next.apk after' }}

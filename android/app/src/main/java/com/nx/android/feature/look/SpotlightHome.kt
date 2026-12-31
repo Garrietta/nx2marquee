@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -67,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -107,6 +109,8 @@ import com.nx.android.core.ui.nav.NavKey
 import com.nx.android.core.ui.nav.OnNavKey
 import com.nx.android.core.ui.theme.NxLook
 import com.nx.android.domain.catalog.GameItem
+import com.nx.android.domain.look.IconArt
+import com.nx.android.domain.look.IconLook
 import com.nx.android.domain.look.LookColors
 import com.nx.android.domain.look.LookTint
 import com.nx.android.feature.games.GamesViewModel
@@ -124,6 +128,9 @@ import kotlin.math.abs
 /** The long side the backdrop's picture is decoded at. */
 private const val BACKDROP_PX = 1600
 
+/** The widest a game's art stands across the folded phone, its width over its height: a wider one would be a strip. */
+private const val WIDEST_STAGE = 1.2f
+
 /** The light of the lamp over the stage. */
 private val Beam = Color(0xFFFFF7E0)
 
@@ -132,8 +139,8 @@ private sealed interface Scene {
     /** Not known yet: the plain ground. */
     data object Empty : Scene
 
-    /** The game's cover: whole across the folded phone; elsewhere its box stands in the light, over [wash]. */
-    data class Cover(val image: ImageBitmap, val wash: ImageBitmap?) : Scene
+    /** The game's own art, of which [look] says what is only a box's: whole across the folded phone; elsewhere its icon stands in the light, over [wash]. */
+    data class Cover(val image: ImageBitmap, val wash: ImageBitmap?, val look: IconLook) : Scene
 
     /** Key art, which has no name or frame of its own: it fills the stage. */
     data class Wide(val image: ImageBitmap) : Scene
@@ -148,16 +155,17 @@ private enum class Stage {
     /** The folded phone: the art across the whole width, the words under it. */
     FULL,
 
-    /** The unfolded phone held upright: the box in the light above the words. */
+    /** The unfolded phone held upright: the icon in the light above the words. */
     ABOVE,
 
-    /** Wider than tall: the words on the left, the box in the light on the right. */
+    /** Wider than tall: the words on the left, the icon in the light on the right. */
     BESIDE,
 }
 
 /**
  * The Spotlight home: the focused game on a lit stage. Its art is shown whole and bright, the page takes its colours, and
- * under it stand its name, Play as wide as a thumb needs, its options, and every game in one strip of covers.
+ * under it stand its name, Play as wide as a thumb needs, its options, and every game in one strip of icons, each under its
+ * system's header ([GameTile]). The art is the icon's own, which the player picks apart from the Shelf's box art.
  *
  * The strip moves a cover at a time: the one at its leading edge is the focused one, lit and a little larger. A swipe over
  * the art (up and down, or sideways) goes to the next game or the one before; a tap on the focused cover plays it, on
@@ -324,16 +332,7 @@ private fun Words(viewModel: GamesViewModel, entry: RecentPlays.RailEntry?, stag
 
 // ---- the strip ----------------------------------------------------------------------------------------------
 
-/** The shape a game's cover has in the strip: its box's front, square for an app that has only its icon. */
-private fun coverShape(viewModel: GamesViewModel, item: GameItem?): Float = when {
-    item == null -> 1f
-    item is GameItem.App || item is GameItem.Ported -> if (viewModel.infoOf(item)?.art == null) 1f else frontShape(item)
-    else -> frontShape(item)
-}
-
-private fun frontShape(item: GameItem): Float = mediaOf(item).box.let { (it.width / it.height).coerceIn(0.6f, 1.45f) }
-
-/** Every game as its cover, all as tall; the one at the leading edge is the focused one. */
+/** Every game as its icon; the one at the leading edge is the focused one. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Strip(
@@ -383,11 +382,10 @@ private fun Strip(
                 val on by animateFloatAsState(if (focused) 1f else 0f, tween(200, easing = FastOutSlowInEasing), label = "cover")
                 val item = (entry as? RecentPlays.RailEntry.Game)?.item
                 val name = item?.title ?: stringResource(R.string.home_all_ports)
-                val width = cover * coverShape(viewModel, item)
-                val corner = 6.dp
+                val corner = cover * TILE_CORNER
                 Box(
                     Modifier
-                        .size(width, cover)
+                        .size(cover)
                         .graphicsLayer {
                             val s = 1f + (GROWTH - 1f) * on
                             scaleX = s
@@ -422,7 +420,7 @@ private fun Strip(
                         )
                         .semantics { contentDescription = name },
                 ) {
-                    if (item != null) CoverFace(viewModel, item, width, cover)
+                    if (item != null) GameTile(viewModel, item, cover)
                     else Icon(Icons.Filled.GridView, null, Modifier.align(Alignment.Center).size(cover * 0.4f), tint = Color.White)
                     // the others stand back, out of the light
                     Box(Modifier.fillMaxSize().drawBehind { if (on < 1f) drawRect(Color.Black.copy(alpha = 0.34f * (1f - on))) })
@@ -449,7 +447,7 @@ private class WatchedFling(private val of: FlingBehavior, private val landed: ()
     }
 }
 
-/** The cover closest to the strip's leading edge (they are not all as wide). */
+/** The icon closest to the strip's leading edge. */
 private fun LazyListState.leading(): Int = layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset) }?.index ?: firstVisibleItemIndex
 
 /** Brings the cover at [index] to the leading edge: in one move when it is in sight, by the list's own way when it is not. */
@@ -464,16 +462,13 @@ private suspend fun LazyListState.leadTo(index: Int) {
 
 // ---- the stage ----------------------------------------------------------------------------------------------
 
-/** The picture a game's stage is set with, and whether it is key art. */
-private fun stageArt(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?): Pair<String?, Boolean> {
-    if (item == null) return null to false
-    val wide = wideArt(item)
-    return if (wide != null) wide to true else viewModel.infoOf(item)?.art to false
-}
+/** The key art a game's stage is set with; null for a game that has none, and for one the player picked an icon for: that is its art then. */
+private fun keyArt(viewModel: GamesViewModel, item: GameItem, wideArt: (GameItem) -> String?): String? =
+    if (viewModel.infoOf(item)?.icon?.picked == true) null else wideArt(item)
 
 /**
- * What is behind everything: key art over the whole stage; on the folded phone a cover whole across the width, its edges
- * melting into a wash of its own colours; elsewhere that wash, for the box that stands on it. The lamp's light is over
+ * What is behind everything: key art over the whole stage; on the folded phone the game's art across the width, its edges
+ * melting into a wash of its own colours; elsewhere that wash, for the icon that stands on it. The lamp's light is over
  * it, and the page's ground rises from the foot to where the words are.
  *
  * @param clear how far down the art is bright: the words begin there
@@ -482,18 +477,23 @@ private fun stageArt(viewModel: GamesViewModel, item: GameItem?, wideArt: (GameI
 private fun Backdrop(
     viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, stage: Stage, clear: Dp, tinting: Boolean, ground: () -> Color,
 ) {
-    val (path, isWide) = stageArt(viewModel, item, wideArt)
+    val wide = item?.let { keyArt(viewModel, it, wideArt) }
+    val icon = item?.takeIf { wide == null }?.let { viewModel.infoOf(it)?.shown }
+    val look = item?.let { rememberIconLook(viewModel.icons, icon, it) }
+    val path = wide ?: icon?.path
     val pkg = item?.packageName?.takeIf { item is GameItem.App || item is GameItem.Ported }
     val known = viewModel.artReady
-    val key = Triple(item?.key, path, known)
+    val key = listOf(item?.key, path, look, known)
     var own by remember { mutableStateOf<LookTint?>(null) }
     // again when the player comes back from the Ports page, which had the app in its own game's colours
     LaunchedEffect(own, tinting) { if (tinting) own?.let(NxLook::tintFrom) }
     val scene by produceState<Pair<Any, Scene>>(key to Scene.Empty, key) {
+        // (how the picture goes on an icon is still being worked out: the one before stays until then)
+        if (icon != null && look == null) return@produceState
         val image = path?.let { cachedCover(it)?.takeIf { c -> maxOf(c.width, c.height) >= 900 } ?: loadCover(it, BACKDROP_PX) }
         val next: Scene = when {
-            image != null && isWide -> Scene.Wide(image)
-            image != null -> Scene.Cover(image, withContext(Dispatchers.Default) { washOf(image) })
+            image != null && wide != null -> Scene.Wide(image)
+            image != null && look != null -> Scene.Cover(image, withContext(Dispatchers.Default) { washOf(image) }, look)
             pkg != null -> viewModel.apps.icon(pkg, 432)?.let { icon -> Scene.AppIcon(icon, withContext(Dispatchers.Default) { washOf(icon) }) } ?: Scene.Plain
             !known && item != null -> Scene.Empty
             else -> Scene.Plain
@@ -527,13 +527,23 @@ private fun Backdrop(
                 is Scene.Cover -> {
                     Wash(shown.wash)
                     if (stage == Stage.FULL) {
-                        // whole across the width from under the header; one taller than the stage runs on under the words
-                        val im = shown.image
+                        // across the width from under the header, without what is only a box's: whole, unless it is much wider than tall
+                        // or taller than the stage. Then it is the part about the middle of its icon
+                        val look = shown.look
                         val top = (header - 14.dp).coerceAtLeast(0.dp)
-                        val tall = minOf(maxWidth * im.height / im.width, maxHeight * 0.68f)
-                        Image(
-                            im, null, Modifier.padding(top = top).fillMaxWidth().height(tall).softEnds(top = 30.dp, bottom = 90.dp),
-                            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, filterQuality = FilterQuality.High,
+                        val own = look.shape * look.art.wide / look.art.tall
+                        val over = maxOf(own.coerceAtMost(WIDEST_STAGE), maxWidth / (maxHeight * 0.68f))
+                        val cut = IconArt.window(look.frame.copy(wide = 1f), look.shape, over, look.art)
+                        Spacer(
+                            Modifier.padding(top = top).fillMaxWidth().height(maxWidth / over).softEnds(top = 30.dp, bottom = 90.dp).drawBehind {
+                                val im = shown.image
+                                drawImage(
+                                    im,
+                                    srcOffset = IntOffset((cut.left * im.width).toInt(), (cut.top * im.height).toInt()),
+                                    srcSize = IntSize((cut.wide * im.width).toInt().coerceAtLeast(1), (cut.tall * im.height).toInt().coerceAtLeast(1)),
+                                    dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High,
+                                )
+                            },
                         )
                     }
                 }
@@ -622,13 +632,13 @@ private fun Modifier.stageLight(stage: Stage, clear: Dp, ground: () -> Color): M
     }
 }
 
-/** The game's own box in the light, at one scale for every game: a Super Nintendo box is wider than a Switch case here too. */
+/** The game's icon in the light, as large as there is room for. */
 @Composable
 private fun OnStage(
     viewModel: GamesViewModel, item: GameItem?, wideArt: (GameItem) -> String?, onLaunch: (GameItem) -> Unit, modifier: Modifier, tall: Dp,
 ) {
     // key art is the stage itself
-    val shown = item?.takeIf { wideArt(it) == null }
+    val shown = item?.takeIf { keyArt(viewModel, it, wideArt) == null }
     AnimatedContent(
         targetState = shown,
         contentKey = { it?.key },
@@ -640,10 +650,9 @@ private fun OnStage(
     ) { game ->
         BoxWithConstraints(Modifier.fillMaxWidth().height(tall.coerceAtLeast(90.dp)), contentAlignment = Alignment.BottomCenter) {
             if (game == null) return@BoxWithConstraints
-            val box = mediaOf(game).box
-            val scale = minOf(1.95f, (maxHeight - 14.dp).value / box.height, maxWidth.value * 0.94f / box.width)
-            ItemBox(
-                viewModel, game, scale,
+            val side = minOf(maxHeight - 14.dp, maxWidth * 0.94f, 360.dp)
+            val shape = RoundedCornerShape(side * TILE_CORNER)
+            Box(
                 Modifier
                     .padding(bottom = 14.dp)
                     // the light on the floor round its foot
@@ -653,9 +662,12 @@ private fun OnStage(
                         val pool = softLight(size.width / 2, size.height, rx, ry, 0f to Beam.copy(alpha = 0.36f), 0.6f to Beam.copy(alpha = 0.12f), 1f to Beam.copy(alpha = 0f))
                         drawRect(pool, Offset(size.width / 2 - rx, size.height - ry), Size(rx * 2, ry * 2))
                     }
+                    .size(side)
+                    .shadow(16.dp, shape)
+                    .clip(shape)
+                    .background(Color(NxLook.tint.raised))
                     .onShelf(game.title, onClick = { onLaunch(game) }, onLongClick = { viewModel.optionsKey = game.key }),
-                px = 1100, onWall = false,
-            )
+            ) { GameTile(viewModel, game, side) }
         }
     }
 }

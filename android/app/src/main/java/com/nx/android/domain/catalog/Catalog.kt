@@ -1,5 +1,6 @@
 package com.nx.android.domain.catalog
 
+import com.nx.android.domain.look.IconFrame
 import java.io.File
 
 /** A ROM found on the phone, and the system it is for. */
@@ -30,6 +31,30 @@ data class GameInfo(
     val source: String? = null,
     val missAt: Long = 0L,
     val picked: Boolean = false,
+    /** The picture of the game's icon, when it has one of its own; [iconMissAt]: when none was found for it. */
+    val icon: IconPicture? = null,
+    val iconMissAt: Long = 0L,
+    /** [art] is kept as it was found as well, uncut, in a file of its name and [WHOLE]. */
+    val whole: Boolean = false,
+) {
+    /** What the game's icon shows: its own picture, else the cover as it was found. */
+    val shown: IconPicture? get() = icon ?: art?.let { IconPicture(if (whole) it + WHOLE else it) }
+
+    companion object {
+        /** After a poster file's name: the same picture, uncut. */
+        const val WHOLE = ".whole"
+    }
+}
+
+/**
+ * The picture on a game's icon, in the looks that show icons and not boxes (Spotlight, Switch 2).
+ *
+ * @property shape its width over its height (0: not known)
+ * @property frame the part of it that shows, as the player set it; null: the part the app finds by itself
+ * @property picked it is the player's own choice, not one a service was asked for
+ */
+data class IconPicture(
+    val path: String, val shape: Float = 0f, val frame: IconFrame? = null, val source: String? = null, val picked: Boolean = false,
 )
 
 /**

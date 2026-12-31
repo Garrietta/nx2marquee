@@ -171,7 +171,7 @@ private fun LibraryEvents(games: GamesViewModel, shop: DiscoverViewModel) {
         shop.open()
     }
     LaunchedEffect(games.noticeSeq) { games.notice?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() } }
-    LaunchedEffect(games.items) {
+    LaunchedEffect(games.items, games.showsIcons) {
         delay(2_000)
         games.fetchMissingArtQuietly()
     }

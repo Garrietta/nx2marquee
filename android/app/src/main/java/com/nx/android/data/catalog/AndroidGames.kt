@@ -3,15 +3,23 @@ package com.nx.android.data.catalog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.nx.android.core.di.ApplicationCoroutineScope
+import com.nx.android.core.image.washOf
 import com.nx.android.data.PrefsStore
 import com.nx.android.domain.catalog.AndroidGame
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,6 +46,8 @@ class AndroidGames @Inject constructor(
 ) {
     private companion object {
         const val CHOSEN = "catalog.android"
+        /** The size an icon is drawn at for its colours. */
+        const val ICON_SIDE = 192
     }
 
     /** The picked apps that are still installed, by name. */
@@ -106,6 +116,37 @@ class AndroidGames @Inject constructor(
         return withContext(Dispatchers.IO) {
             runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(sizePx, sizePx).asImageBitmap() }.getOrNull()
                 ?.also { icons.put(key, it) }
+        }
+    }
+
+    /**
+     * An app's icon as a picture [w] by [h], for a game's icon: its layers without the shape the phone cuts them to, so that they fill the
+     * place. An icon that has none stands whole on a wash of its own colours.
+     */
+    suspend fun iconArt(pkg: String, w: Int, h: Int): ImageBitmap? {
+        val key = "$pkg@${w}x$h"
+        icons.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val icon = ctx.packageManager.getApplicationIcon(pkg)
+                val made = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(made)
+                fun Drawable.over(side: Int) {
+                    setBounds((w - side) / 2, (h - side) / 2, (w - side) / 2 + side, (h - side) / 2 + side)
+                    draw(canvas)
+                }
+                if (icon is AdaptiveIconDrawable) {
+                    // the phone shows the middle two thirds of the layers
+                    val side = maxOf(w, h * 3 / 2)
+                    icon.background?.over(side)
+                    icon.foreground?.over(side)
+                } else {
+                    washOf(icon.toBitmap(ICON_SIDE, ICON_SIDE))?.let { canvas.drawBitmap(it.asAndroidBitmap(), null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG)) }
+                    canvas.drawColor(0x33000000)
+                    icon.over(h * 3 / 4)
+                }
+                made.asImageBitmap()
+            }.getOrNull()?.also { icons.put(key, it) }
         }
     }
 }

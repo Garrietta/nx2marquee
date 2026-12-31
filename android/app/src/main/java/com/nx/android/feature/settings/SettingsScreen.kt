@@ -438,7 +438,7 @@ private fun LookSection(
         onNext = { onThemeMode(step(themeModes, themeMode, +1)) },
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    // nx2marquee: the home's game tiles, upright game boxes or squircle icons
+    // nx2marquee: the shape of the home's icons
     val tileStyles = listOf("box", "icon")
     ChoiceRow(
         title = stringResource(R.string.set_tiles_title),

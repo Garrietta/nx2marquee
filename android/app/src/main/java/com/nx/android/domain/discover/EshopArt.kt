@@ -33,6 +33,20 @@ object EshopArt {
         out
     }.getOrNull()
 
+    /** The question for one game's square picture: the one its icon on the console is. */
+    fun squareUrl(titleId: String): String =
+        "$SEARCH?q=*:*&fq=type:GAME&fq=application_id_s:(${titleId.lowercase()})&rows=3&start=0&wt=json&fl=title,image_url_sq_s,application_id_s"
+
+    /** That picture's address; null when the answer has none for [titleId]. */
+    fun parseSquare(body: String, titleId: String): String? = runCatching {
+        val docs = JSONObject(body).getJSONObject("response").getJSONArray("docs")
+        (0 until docs.length()).mapNotNull { docs.optJSONObject(it) }
+            .filter { it.optString("application_id_s").equals(titleId, ignoreCase = true) }
+            .firstNotNullOfOrNull { o ->
+                o.optString("image_url_sq_s").let { if (it.startsWith("//")) "https:$it" else it }.takeIf { it.startsWith("https://") }
+            }
+    }.getOrNull()
+
     /** The addresses to try for a picture, the larger copy first (the search gives the 500 pixel one). */
     fun sizes(url: String): List<String> = listOf(url.replace("_image500w.", "_image1280w."), url).distinct()
 }

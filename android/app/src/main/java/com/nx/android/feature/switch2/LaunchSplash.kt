@@ -43,11 +43,12 @@ import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.core.ui.theme.ShelfRoom
 import com.nx.android.domain.catalog.GameItem
 import com.nx.android.feature.games.GamesViewModel
-import com.nx.android.feature.look.CoverFace
+import com.nx.android.feature.look.GameTile
 import com.nx.android.feature.look.ItemBox
 import com.nx.android.feature.look.Plank
 import com.nx.android.feature.look.StandIn
 import com.nx.android.feature.look.Maple
+import com.nx.android.feature.look.TILE_CORNER
 import com.nx.android.feature.look.mediaOf
 import com.nx.android.feature.look.plank
 import com.nx.android.feature.look.shelfWall
@@ -94,14 +95,12 @@ fun SwitchLaunchSplash(viewModel: GamesViewModel, item: GameItem, onDone: () -> 
                     },
                 ) { ItemBox(viewModel, item, scale, px = 1100) }
             } else {
-                val shape = if (NxLook.spotlight) (box.width / box.height).coerceIn(0.6f, 1.45f) else 1f
-                val h = if (NxLook.spotlight) minOf(tall, room * 0.72f / shape) else 168.dp
-                val w = h * shape
+                val side = if (NxLook.spotlight) minOf(tall, room * 0.62f, 300.dp) else 184.dp
                 Box(
                     Modifier
                         .graphicsLayer { val s = 0.9f + 0.1f * arrived.value; scaleX = s; scaleY = s; alpha = (arrived.value * 2f).coerceAtMost(1f) }
-                        .size(w, h).clip(RoundedCornerShape(if (NxLook.spotlight) 8.dp else 18.dp)).background(NxPalette.Surface),
-                ) { CoverFace(viewModel, item, w, h) }
+                        .size(side).clip(RoundedCornerShape(side * TILE_CORNER)).background(NxPalette.Surface),
+                ) { GameTile(viewModel, item, side) }
             }
             Text(
                 item.title, color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,

@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * The ROM library's test entry for the shell (the Android app workflow's smoke job): `--es do scan` scans the
  * phone, `--es do refresh` reads the folders again, `--es do onboarded` marks the first-run setup as done (so a
  * screenshot shows the pages, not the setup), `--es do look` picks a look, `--es do art` gives the games covers from a
- * folder. The manifest guards it with DUMP, which only the shell and the
+ * folder and `--es do icons` pictures for their icons. The manifest guards it with DUMP, which only the shell and the
  * system hold, so no app can send it.
  */
 class LibraryTestReceiver : BroadcastReceiver() {
@@ -28,6 +28,7 @@ class LibraryTestReceiver : BroadcastReceiver() {
         fun roms(): RomLibrary
         fun prefs(): com.nx.android.data.PrefsStore
         fun art(): GameArt
+        fun icons(): com.nx.android.data.look.IconLooks
         fun recomp(): com.nx.android.data.recomp.RecompBuilds
         fun pocket(): com.nx.android.data.recomp.PocketBuilds
         fun fulldex(): com.nx.android.data.recomp.FulldexPlayer
@@ -39,6 +40,8 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "scan" -> entry.roms().scanPhone()
             // `--es look shelf`: the look, as Settings > Look sets it
             "look" -> entry.prefs().writeLook(com.nx.android.domain.look.AppLook.fromString(intent.getStringExtra("look")))
+            // `--es tiles box`: the Switch 2 home's icons upright ("icon": square)
+            "tiles" -> entry.prefs().writeTileStyle(intent.getStringExtra("tiles") ?: "icon")
             "light" -> entry.prefs().writeThemeMode(if (intent.getStringExtra("light") == "night") "black" else "white")
             // `--es dir <folder>`: each game's cover from the folder's "<title>.jpg", and the first few marked as played
             "art" -> {
@@ -52,6 +55,15 @@ class LibraryTestReceiver : BroadcastReceiver() {
                         val file = java.io.File(dir, "${rom.title}.jpg")
                         if (file.isFile) entry.art().usePosterFrom(rom.artKey, android.net.Uri.fromFile(file))
                     }
+                }
+            }
+            // `--es dir <folder>`: a picture of its own for the icon of each game that has a "<title>.jpg" there, framed by itself
+            "icons" -> CoroutineScope(Dispatchers.Default).launch {
+                val dir = java.io.File(intent.getStringExtra("dir").orEmpty())
+                for (rom in entry.roms().roms) {
+                    val file = java.io.File(dir, "${rom.title}.jpg").takeIf { it.isFile } ?: continue
+                    val look = entry.icons().worked(file.path, rom.systemId, "") ?: continue
+                    entry.art().useIcon(rom.artKey, file, look.frame, "Test")
                 }
             }
             // `--es path <file>`: prod.keys, as Settings sets it

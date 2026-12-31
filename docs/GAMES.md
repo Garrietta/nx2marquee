@@ -28,20 +28,22 @@ square icons, a cover whole on a wash of its own colours; Settings → Look has 
   picked one. Each change gives a haptic tick and the system's navigation sound (which follows the phone's
   touch-sound setting). A tap on the picked tile launches it, a tap on another picks it, a long press opens
   its options. The gamepad: the arrows, A to launch, Start for the options, X for the search.
-- **Covers**: a game's poster or scraped cover is on its tile; an app without one shows its icon, any
-  other game its name on its system's colour. **Change poster**
-  (the options, or the game's details) opens the poster picker (`PosterPicker`): a search field that
-  starts with the game's name and takes any other, and the Steam store's and SteamGridDB's posters
-  for it, then the web's (`WebImages`: Bing's image results, DuckDuckGo's as a second source, kept
-  only when portrait, between 0.58 and 0.78 wide to tall and at least 560 × 840; a web picture must
-  also download whole and at least 800 px tall), each shown in the card's own art window. *From photos*
-  takes a picture from the phone; *No poster* goes back to the made cover. *Google Images* shows
-  Google's own results in the picker (`GoogleImages.kt`, a web view): a tap on a picture picks it — its
-  own address found in the page, not Google's small copy — and it shows in the shape of the case,
-  filling it or whole on a soft copy of itself, until *Use this* sets it. When the page does not say
-  where a picture is, the tap opens it larger in Google and a tap there picks it; a long press picks any
-  picture on any page. The automatic fetch never
-  takes a web picture: a name alone does not make one trustworthy ("Moonlight" finds the film).
+- **Art**: a tile is the game's icon, its art under its system's header ([LOOKS.md](LOOKS.md), "The icons"); the Shelf look has the
+  game's box instead. Each has a picture of its own, picked apart in one picker (`ArtPicker`, feature/switch2/PosterPicker.kt), which the
+  options and the game's details open: **Change icon** in Spotlight and Switch 2, **Change box art** on the Shelf, and a switch at its top
+  from one to the other. A search field starts with the game's name and takes any other.
+  - *Icon* (`IconBody`, IconPicker.kt): square art from SteamGridDB (with a key) and its art without names, the Steam store's, a Switch game's own
+    square from Nintendo's store, then the web's (`WebImages`: Bing's square pictures, DuckDuckGo's as a second source, art of any shape, and for a
+    ROM the box art last, for a hack often has nothing else). Each is shown as the icon it would make. A tap brings one up large to be moved and
+    zoomed, and *Use this icon* sets it, uncut, with the part that was framed; the first tile is the icon as it is, to be framed anew. *Automatic
+    icon* goes back to the one the game has by itself.
+  - *Box art* (`PosterBody`): the Steam store's and SteamGridDB's posters, then the web's, kept only when portrait, between 0.58 and 0.78 wide
+    to tall and at least 560 × 840, or a ROM's box art in the shape a box has; each in the shape of the system's box. A web picture must also
+    download whole and at least 800 px tall. *No box art* goes back to the box the app makes.
+  - *From photos* takes a picture from the phone, *Paste* one that was copied, or its address. *Google Images* shows Google's own results in the
+    picker (`GoogleImages.kt`, a web view): a tap on a picture picks it — its own address found in the page, not Google's small copy. When the page
+    does not say where a picture is, the tap opens it larger in Google and a tap there picks it; a long press picks any picture on any page.
+  - The automatic fetch never takes a web picture: a name alone does not make one trustworthy ("Moonlight" finds the film).
 - **The way home**: the Home pill on a sheet's grip, a drag of the grip down, a tap on the dimmed
   home above it, the lit dock circle, or Back.
 
@@ -179,7 +181,7 @@ GBA Pokémon games play on one wide screen, all inside the app: see [ENGINES.md]
 
 Any game can be renamed (the long-press options, or its details: **Rename**). The name is kept by the
 game's key (`catalog.names`) and shows on the home, in the library and on the launch; the art services
-and the poster picker search by it, and a game with no cover yet is asked about again under it. *Its own
+and the art picker search by it, and a game with no cover yet is asked about again under it. *Its own
 name* in the dialog goes back to the file's or the app's.
 
 ## NX Redux

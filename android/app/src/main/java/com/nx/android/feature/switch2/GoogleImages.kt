@@ -7,41 +7,32 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,113 +42,65 @@ import com.nx.android.core.ui.components.CapsuleButton
 import com.nx.android.core.ui.theme.NxPalette
 import com.nx.android.domain.catalog.ImageData
 import com.nx.android.domain.catalog.PosterHit
-import com.nx.android.domain.catalog.PosterShape
 import com.nx.android.domain.catalog.WebImages
+import com.nx.android.feature.look.WholePicture
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Google Images inside the poster picker: Google's own results page for the game's box art, where a tap on a picture
- * picks it instead of leaving. The picture picked shows in the shape of the game's case at the foot of the page, filling
- * it or whole ([onUse]'s second argument), and Use sets it.
+ * Google Images inside the art picker: Google's own results page ([address]), where a tap on a picture picks it ([onPick]) instead of
+ * leaving. What becomes of it is the picker's: it is shown on the box or the icon it is for, and nothing is set before the player says so.
  *
  * A result's own picture (not Google's small copy) is found from the page itself; when the page does not say where it
  * is, the tap does what it does in a browser - Google opens the picture larger - and a tap on that one picks it. A long
  * press picks whatever picture is under the finger. Links can be followed: a picture on any page is picked the same way.
+ *
+ * @param closes the phone's Back is the picker's at once (a picture is picked); else it goes back through the pages first
  */
 @Composable
-internal fun GoogleImages(
-    query: String,
-    saving: Boolean,
-    onUse: (PosterHit, Boolean) -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var picked by remember { mutableStateOf<PosterHit?>(null) }
-    LaunchedEffect(query) { picked = null }
-    var whole by remember { mutableStateOf(false) }
+internal fun GoogleImages(address: String, onPick: (PosterHit) -> Unit, onBack: () -> Unit, closes: Boolean, modifier: Modifier = Modifier) {
     var loading by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    val pick by rememberUpdatedState(onPick)
     BackHandler {
         val w = web
-        when {
-            picked != null -> picked = null
-            w != null && w.canGoBack() -> w.goBack()
-            else -> onBack()
-        }
+        if (!closes && w != null && w.canGoBack()) w.goBack() else onBack()
     }
-    Column(modifier) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            AndroidView(
-                factory = { ctx -> imagesView(ctx, onLoading = { loading = it }, onPick = { picked = it }).also { web = it } },
-                update = { view ->
-                    if (view.tag != query) {
-                        view.tag = query
-                        view.loadUrl(WebImages.googleUrl(query))
-                    }
-                },
-                onRelease = { it.stopLoading(); it.destroy() },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = NxPalette.Accent)
-        }
-        Spacer(Modifier.height(10.dp))
-        val hit = picked
-        if (hit == null) {
-            Text(
-                stringResource(R.string.poster_google_hint),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-            )
-        } else {
-            PickedBar(hit, whole, saving, onWhole = { whole = it }, onUse = { onUse(hit, whole) })
-        }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        AndroidView(
+            factory = { ctx -> imagesView(ctx, onLoading = { loading = it }, onPick = { pick(it) }).also { web = it } },
+            update = { view ->
+                if (view.tag != address) {
+                    view.tag = address
+                    view.loadUrl(address)
+                }
+            },
+            onRelease = { it.stopLoading(); it.destroy() },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = NxPalette.Accent)
     }
 }
 
-/** The picture picked, as the game's case will show it, and the button that sets it. */
+/** The picture picked, on the front of the game's box ([shape]), and the button that sets it. */
 @Composable
-private fun PickedBar(hit: PosterHit, whole: Boolean, saving: Boolean, onWhole: (Boolean) -> Unit, onUse: () -> Unit) {
+internal fun PickedBar(hit: PosterHit, shape: Float, saving: Boolean, onUse: () -> Unit) {
     val preview by produceState<ImageBitmap?>(null, hit) { value = previewOf(hit) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
-            Modifier.height(92.dp).aspectRatio(PosterShape.RATIO).clip(RoundedCornerShape(5.dp))
+            Modifier.height(92.dp).aspectRatio(shape).clip(RoundedCornerShape(5.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(5.dp)),
-        ) {
-            preview?.let { Image(it, hit.name, Modifier.fillMaxSize(), contentScale = if (whole) ContentScale.Fit else ContentScale.Crop) }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (hit.width > 0 && hit.height > 0) "${hit.width} × ${hit.height}" else stringResource(R.string.poster_google_size_unknown),
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.07f))) {
-                Choice(stringResource(R.string.poster_fill), !whole) { onWhole(false) }
-                Choice(stringResource(R.string.poster_whole), whole) { onWhole(true) }
-            }
-        }
+        ) { preview?.let { WholePicture(it, shape) } }
+        Text(
+            if (hit.width > 0 && hit.height > 0) "${hit.width} × ${hit.height}" else stringResource(R.string.poster_google_size_unknown),
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         CapsuleButton(stringResource(if (saving) R.string.poster_google_saving else R.string.poster_google_use), onUse, enabled = !saving)
     }
-}
-
-@Composable
-private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = 12.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onBackground,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) MaterialTheme.colorScheme.onBackground else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
 }
 
 /** The small copy the page already has (in the address itself, or at Google's), else the picture. */

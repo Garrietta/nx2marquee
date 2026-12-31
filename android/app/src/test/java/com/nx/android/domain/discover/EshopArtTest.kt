@@ -39,4 +39,18 @@ class EshopArtTest {
         assertTrue(url.contains("application_id_s:(01002b30028f6000%20OR%200100000000010000)"))
         assertTrue(url.contains("fl=title,image_url_h2x1_s,application_id_s"))
     }
+
+    @Test
+    fun `a game's square picture is its own`() {
+        val body = """
+            {"response":{"docs":[
+              {"title":"Another","application_id_s":"0100000000010000","image_url_sq_s":"//cdn.x/other_image500w.jpg"},
+              {"title":"A pack","application_id_s":"01002b30028f6000"},
+              {"title":"The game","application_id_s":"01002b30028f6000","image_url_sq_s":"//cdn.x/sq_image500w.jpg"}]}}
+        """.trimIndent()
+        assertEquals("https://cdn.x/sq_image500w.jpg", EshopArt.parseSquare(body, "01002B30028F6000"))
+        assertNull(EshopArt.parseSquare(body, "0100000000000001"))
+        assertNull(EshopArt.parseSquare("<html>", "01002B30028F6000"))
+        assertTrue(EshopArt.squareUrl("01002B30028F6000").contains("application_id_s:(01002b30028f6000)"))
+    }
 }
