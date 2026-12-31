@@ -69,6 +69,9 @@ $recv tiles --es tiles box > /dev/null; sleep 4; shot ic13-upright-tiles; $recv 
 echo "== the picker"
 tap Options; sleep 3; shot ic14-options
 tap "Change icon"; sleep 20; shot ic15-picker
+# Google's page, and its own search field: the page gets the room there is over the keyboard
+tap Google; sleep 14; shot ic15-google; finger "Hidden Orchard game art" 30 50 30 50; sleep 5; shot ic15-google-typing
+adb shell input text "%sicon"; adb shell input keyevent ENTER; sleep 9; shot ic15-google-typed; tap "All pictures"; sleep 3
 tap "Now · adjust"; sleep 4; shot ic16-frame
 # the slider zooms it, a finger moves it
 finger Zoom 2 50 32 50 500; sleep 1; tap "Zoom in"; sleep 1; finger "Move and zoom" 55 55 30 45 600; sleep 2; shot ic17-framed

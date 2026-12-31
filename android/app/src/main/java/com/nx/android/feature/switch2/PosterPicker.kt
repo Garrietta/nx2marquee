@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -62,6 +63,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -72,10 +77,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -101,6 +108,7 @@ import com.nx.android.feature.games.ArtKind
 import com.nx.android.feature.games.GamesViewModel
 import com.nx.android.feature.look.WholePicture
 import com.nx.android.feature.look.mediaOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -120,6 +128,15 @@ fun ArtPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit)
         val game = shown ?: return@AnimatedVisibility
         val layout = LocalWindowLayout.current
         val narrow = layout.fullWidthSheets
+        val density = LocalDensity.current
+        val ime = WindowInsets.ime
+        val keyboard by remember(density, ime) { derivedStateOf { ime.getBottom(density) > 0 } }
+        val typing = remember(game.key) { Typing() }
+        LaunchedEffect(keyboard, typing.naming, typing.page) {
+            // (after a search in the picker's own field the keyboard is only on its way down)
+            if (keyboard && typing.page && !typing.naming) delay(350)
+            typing.bare = keyboard && typing.page && !typing.naming
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -138,17 +155,19 @@ fun ArtPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit)
                         exit = slideOutVertically(tween(180, easing = FastOutLinearInEasing)) { it / 3 },
                     )
                     .then(if (narrow) Modifier.fillMaxWidth() else Modifier.widthIn(max = 680.dp).fillMaxWidth(0.86f))
-                    .fillMaxHeight(if (narrow) 0.9f else 0.88f)
+                    .fillMaxHeight(if (typing.bare) 1f else if (narrow) 0.9f else 0.88f)
                     .padding(horizontal = if (narrow) 8.dp else 0.dp, vertical = 8.dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 alpha = 1f,
             ) {
                 Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
-                    PickerHead(game, viewModel.artKind, { viewModel.artKind = it }, onDismiss)
-                    Spacer(Modifier.height(8.dp))
+                    if (!typing.bare) {
+                        PickerHead(game, viewModel.artKind, { viewModel.artKind = it }, onDismiss)
+                        Spacer(Modifier.height(8.dp))
+                    }
                     when (viewModel.artKind) {
-                        ArtKind.ICON -> IconBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
-                        ArtKind.BOX -> PosterBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
+                        ArtKind.ICON -> IconBody(viewModel, game, narrow, typing, onDismiss, Modifier.fillMaxWidth().weight(1f))
+                        ArtKind.BOX -> PosterBody(viewModel, game, narrow, typing, onDismiss, Modifier.fillMaxWidth().weight(1f))
                     }
                 }
             }
@@ -196,10 +215,24 @@ private fun PickerHead(game: GameItem, kind: ArtKind, onKind: (ArtKind) -> Unit,
     )
 }
 
+/** Who has the keyboard while the picker is open: over it there is little room, and most of that belongs to what is typed in. */
+@Stable
+internal class Typing {
+    /** The picker's own field has it. */
+    var naming by mutableStateOf(false)
+
+    /** Google's page is open, with a field of its own. */
+    var page by mutableStateOf(false)
+
+    /** That one is being typed in: the page has the picker to itself. */
+    var bare by mutableStateOf(false)
+}
+
 /** The name the pictures are searched by, and the search. */
 @Composable
-internal fun NameField(term: String, onTerm: (String) -> Unit, onSearch: () -> Unit) {
+internal fun NameField(term: String, onTerm: (String) -> Unit, onSearch: () -> Unit, typing: Typing) {
     val view = LocalView.current
+    DisposableEffect(typing) { onDispose { typing.naming = false } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = term,
@@ -217,7 +250,7 @@ internal fun NameField(term: String, onTerm: (String) -> Unit, onSearch: () -> U
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { typing.naming = it.isFocused },
         )
         Spacer(Modifier.width(10.dp))
         CapsuleButton(stringResource(R.string.poster_search), { view.switchTap(); onSearch() })
@@ -259,7 +292,7 @@ internal fun copied(ctx: Context): Pair<Uri?, String?> {
  * game's own box. A tap fetches one and closes the picker; "None" goes back to the box the app makes.
  */
 @Composable
-private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
+private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, typing: Typing, onDismiss: () -> Unit, modifier: Modifier) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val focus = LocalFocusManager.current
@@ -288,8 +321,10 @@ private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
 
     val box = mediaOf(game).box.let { it.width / it.height }
     Column(modifier) {
-        NameField(term, { term = it }, ::search)
-        Spacer(Modifier.height(12.dp))
+        if (!typing.bare) {
+            NameField(term, { term = it }, ::search, typing)
+            Spacer(Modifier.height(12.dp))
+        }
         if (google) {
             var picked by remember(query) { mutableStateOf<PosterHit?>(null) }
             GoogleImages(
@@ -297,8 +332,10 @@ private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                 onPick = { picked = it },
                 onBack = { if (picked != null) picked = null else google = false },
                 closes = picked != null,
+                typing = typing,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
+            if (typing.bare) return@Column
             Spacer(Modifier.height(10.dp))
             val hit = picked
             if (hit == null) GoogleHint(stringResource(R.string.poster_google_hint))

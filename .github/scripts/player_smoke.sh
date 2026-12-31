@@ -138,7 +138,7 @@ sleep 4
 tap "Google" 200 1640
 sleep 20
 shot picker-google
-adb shell input tap 300 1000
+adb shell input tap 300 1480   # (the first row of pictures; higher up is Google's own search field)
 sleep 10
 shot picker-google-framed
 tap "Use this icon" 760 1700

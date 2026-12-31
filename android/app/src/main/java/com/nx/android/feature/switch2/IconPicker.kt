@@ -124,7 +124,7 @@ private class Framing(val file: File, val shape: Float, val start: IconFrame, va
  * framed anew. Google Images, what was copied and the phone's photos go the same way.
  */
 @Composable
-internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
+internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, typing: Typing, onDismiss: () -> Unit, modifier: Modifier) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -168,17 +168,20 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
     Box(modifier) {
         // (under the picture being framed the page stays as it was, for the way back)
         Column(if (framing != null) Modifier.fillMaxSize().graphicsLayer { alpha = 0f }.clearAndSetSemantics { } else Modifier.fillMaxSize()) {
-            NameField(term, { term = it }, ::search)
-            Spacer(Modifier.height(10.dp))
+            if (!typing.bare) {
+                NameField(term, { term = it }, ::search, typing)
+                Spacer(Modifier.height(10.dp))
+            }
             if (google) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     GoogleImages(
                         address = WebImages.googleIconUrl(query, square),
                         onPick = { hit -> if (framing == null) bring(hit.url, hit.source) { viewModel.pull(hit, low, small = true) } },
-                        onBack = { google = false }, closes = false, modifier = Modifier.fillMaxSize(),
+                        onBack = { google = false }, closes = false, typing = typing, modifier = Modifier.fillMaxSize(),
                     )
                     if (coming != null) Waiting()
                 }
+                if (typing.bare) return@Column
                 Spacer(Modifier.height(6.dp))
                 GoogleHint(stringResource(R.string.icon_google_hint))
                 Row(verticalAlignment = Alignment.CenterVertically) {

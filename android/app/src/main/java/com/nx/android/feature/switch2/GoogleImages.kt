@@ -1,7 +1,10 @@
 package com.nx.android.feature.switch2
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ContextWrapper
 import android.graphics.BitmapFactory
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -21,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -32,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,10 +65,25 @@ import kotlinx.coroutines.withContext
  * @param closes the phone's Back is the picker's at once (a picture is picked); else it goes back through the pages first
  */
 @Composable
-internal fun GoogleImages(address: String, onPick: (PosterHit) -> Unit, onBack: () -> Unit, closes: Boolean, modifier: Modifier = Modifier) {
+internal fun GoogleImages(
+    address: String, onPick: (PosterHit) -> Unit, onBack: () -> Unit, closes: Boolean, typing: Typing, modifier: Modifier = Modifier,
+) {
     var loading by remember { mutableStateOf(true) }
     var web by remember { mutableStateOf<WebView?>(null) }
     val pick by rememberUpdatedState(onPick)
+    DisposableEffect(typing) {
+        typing.page = true
+        onDispose { typing.page = false }
+    }
+    val host = LocalView.current
+    DisposableEffect(host) {
+        // the picker makes room for the keyboard itself; left to its own ways the window moves up for the page's search field as well
+        val window = generateSequence(host.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
+        val before = window?.attributes?.softInputMode
+        @Suppress("DEPRECATION")
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { if (before != null) window.setSoftInputMode(before) }
+    }
     BackHandler {
         val w = web
         if (!closes && w != null && w.canGoBack()) w.goBack() else onBack()

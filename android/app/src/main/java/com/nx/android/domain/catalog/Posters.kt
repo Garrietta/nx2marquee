@@ -253,9 +253,10 @@ object WebImages {
     private val BOXED = Regex("""\b(box|boxart|cover|case|cartridge|cart|label|sealed|ebay|manual)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * The pictures of an icon's search that are of the game, by the words of its name in their titles: those with all of them when there are
-     * a few such, else those with half of them ("Pokemon" alone finds every game of the series, and an engine that finds nothing gives what
-     * it likes). In the order of [rank], those that say they are of a box after the others: an icon has a header of its own.
+     * The pictures of an icon's searches that are of the game, by the words of its name in their titles: first those with all of them, and
+     * where there are only a few such, those with half of them after them ("Pokemon" alone finds every game of the series, and an engine
+     * that finds nothing gives what it likes). Of either, those that say they are of a box come last, for an icon has a header of its own;
+     * square ones come before the others, and then it goes by [rank].
      */
     fun rankIcons(images: List<Image>, term: String): List<Image> {
         val words = WORD.findAll(KIND.replace(plain(term), " ").lowercase()).map { it.value }.filter { it.length > 1 && it !in COMMON }.toSet()
@@ -264,13 +265,14 @@ object WebImages {
             val title = WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet()
             return if (title.isEmpty()) (words.size + 1) / 2 else words.count { it in title }
         }
-        val whole = images.filter { named(it) == words.size }
-        val about = if (whole.size >= ENOUGH) whole else images.filter { named(it) * 2 >= words.size }
-        return rank(about, term).sortedBy { BOXED.containsMatchIn(it.title) }
+        val about = rank(images.distinctBy { it.url }, term).filter { named(it) * 2 >= words.size }
+        val whole = about.filter { named(it) == words.size }
+        return (if (whole.size >= ENOUGH) whole else about)
+            .sortedWith(compareBy({ named(it) < words.size }, { BOXED.containsMatchIn(it.title) }, { !square(it) }))
     }
 
     /** From so many pictures with the game's whole name on, those with a part of it are left out. */
-    private const val ENOUGH = 4
+    private const val ENOUGH = 6
 
     /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */
     fun goodBox(width: Int, height: Int): Boolean {

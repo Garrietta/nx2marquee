@@ -688,23 +688,22 @@ class GameArt @Inject constructor(
         val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
         val found = ArrayList<WebImages.Image>()
         val said = StringBuilder()
-        fun add(from: String, list: List<WebImages.Image>, most: Int) {
-            val good = WebImages.rankIcons(list.filter(WebImages::keepIcon), term).filter { im -> found.none { it.url == im.url } }.take(most)
-            said.append(", $from ${good.size} of ${list.size}")
-            found += good
+        fun add(from: String, list: List<WebImages.Image>) {
+            said.append(" ${list.size} from $from,")
+            found += list.filter(WebImages::keepIcon)
         }
-        val icons = getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty()
-        add("Bing's squares", icons.filter(WebImages::square), 12)
-        if (found.size < 6) {
+        add("Bing's icons", getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
+        add("its art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
+        if (WebImages.rankIcons(found, term).count(WebImages::square) < 6) {
             val duck = browser + ("Referer" to "https://duckduckgo.com/")
             getText(WebImages.duckIconTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
-                add("DuckDuckGo's", getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty(), 12)
+                add("DuckDuckGo", getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty())
             }
         }
-        add("Bing's art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty() + icons.filterNot(WebImages::square), 12)
-        if (rom) add("boxes", getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 6)
-        note("pictures for the icon of \"$term\"$said")
-        return found
+        if (rom) add("boxes", getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
+        val best = WebImages.rankIcons(found, term)
+        note("pictures for the icon of \"$term\":$said ${best.size} of the game, ${best.count(WebImages::square)} of them square")
+        return best.take(36)
     }
 
     /** The addresses of a Switch game's own square picture in Nintendo's store, the larger first; empty when it has none. */

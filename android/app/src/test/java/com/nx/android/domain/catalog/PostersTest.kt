@@ -172,20 +172,29 @@ class PostersTest {
     fun `pictures of a box come after the others for an icon`() {
         fun im(title: String) = WebImages.Image("https://x/$title", "https://x/t", title, 600, 600)
         val found = listOf(im("Comet Courier box art"), im("Comet Courier cover"), im("Comet Courier icon"), im(""), im("Something else"))
-        // what is of something else is left out; one that says nothing may be it
+        // what is of something else is left out; one that says nothing may be it, and comes last
         assertEquals(
-            listOf("Comet Courier icon", "", "Comet Courier box art", "Comet Courier cover"),
+            listOf("Comet Courier icon", "Comet Courier box art", "Comet Courier cover", ""),
             WebImages.rankIcons(found, "Comet Courier").map { it.title },
         )
         // half of a long name is enough: "Pokemon Sun" for "Pokemon Ultra Sun", and not a festival
         val sun = listOf(im("Ultra festival 2019"), im("Pok\u00e9mon Sun"))
         assertEquals(listOf("Pok\u00e9mon Sun"), WebImages.rankIcons(sun, "Pokemon Ultra Sun icon").map { it.title })
-        // but with a few that have the whole name the rest of the series is not wanted
-        val series = listOf(im("Every Pokemon there is"), im("Pokemon Platinum"), im("Platinum, a Pokemon game"), im("pokemon platinum icon"))
-        assertEquals(4, WebImages.rankIcons(series, "Pokemon - Platinum Version").size)
-        val more = WebImages.rankIcons(series + im("Pokemon Platinum Giratina"), "Pokemon - Platinum Version").map { it.title }
-        assertEquals(4, more.size)
-        assertFalse("Every Pokemon there is" in more)
+    }
+
+    @Test
+    fun `the game itself comes before the rest of its series, and a square picture before others of it`() {
+        fun im(title: String, w: Int = 600, h: Int = 600) = WebImages.Image("https://x/$title/$w", "https://x/t", title, w, h)
+        val name = "Pokemon - Platinum Version"
+        val few = listOf(im("Every Pokemon there is"), im("Pokemon Platinum wallpaper", 1920, 1080), im("Pokemon Platinum box art"), im("Pok\u00e9mon Platinum"))
+        assertEquals(
+            listOf("Pok\u00e9mon Platinum", "Pokemon Platinum wallpaper", "Pokemon Platinum box art", "Every Pokemon there is"),
+            WebImages.rankIcons(few, name).map { it.title },
+        )
+        // from a few with the whole name on the rest of the series is not wanted; and nothing comes twice
+        val many = few + (1..3).map { im("Pokemon Platinum $it") } + few
+        assertEquals(6, WebImages.rankIcons(many, name).size)
+        assertFalse("Every Pokemon there is" in WebImages.rankIcons(many, name).map { it.title })
     }
 
     @Test
