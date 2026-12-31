@@ -130,20 +130,24 @@ adb shell wm size 1248x1972; adb shell wm density 420
 adb shell am start -W -n $pkg/com.nx.android.MainActivity
 sleep 25
 shot home-cover
-# the icon picker's Google Images: a long press on the card, Change icon, Google, a tap on a result, and the frame it comes up in
+# the icon picker's Google Images: a long press on the card, Change icon, Google, a tap on a result, and the frame it comes up in. The page
+# is one of our own (picker_page.py): Google takes this phone for a robot now and then, and shows it no pictures
+page="adb shell am broadcast -n $pkg/com.nx.android.data.catalog.LibraryTestReceiver --es do page"
+$page --es page "'$(python3 .github/scripts/picker_page.py)'" > /dev/null
 adb shell input swipe 320 700 320 700 900
 sleep 3
 tap "Change icon" 600 1200
 sleep 4
 tap "Google" 200 1640
-sleep 20
+sleep 8
 shot picker-google
-adb shell input tap 300 1480   # (the first row of pictures; higher up is Google's own search field)
-sleep 10
+adb shell input tap 300 1200
+sleep 8
 shot picker-google-framed
 tap "Use this icon" 760 1700
 sleep 8
 shot home-cover-icon
+$page > /dev/null
 # the tab number 3 is the Ports page (Tab.DISCOVER in app/AppRoot.kt); the app is open already, as when a
 # notification is tapped
 adb shell am start -W -n $pkg/com.nx.android.MainActivity --ei tab 3

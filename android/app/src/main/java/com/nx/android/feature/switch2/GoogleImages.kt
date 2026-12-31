@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +100,8 @@ internal fun GoogleImages(
                 }
             },
             onRelease = { it.stopLoading(); it.destroy() },
-            modifier = Modifier.fillMaxSize(),
+            // never without any height, not even for the moment the keyboard comes up in: a view that has none loses the field typed in
+            modifier = Modifier.requiredHeightIn(min = 96.dp).fillMaxSize(),
         )
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = NxPalette.Accent)
     }

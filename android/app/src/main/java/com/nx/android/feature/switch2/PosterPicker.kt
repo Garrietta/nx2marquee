@@ -133,9 +133,14 @@ fun ArtPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit)
         val keyboard by remember(density, ime) { derivedStateOf { ime.getBottom(density) > 0 } }
         val typing = remember(game.key) { Typing() }
         LaunchedEffect(keyboard, typing.naming, typing.page) {
-            // (after a search in the picker's own field the keyboard is only on its way down)
-            if (keyboard && typing.page && !typing.naming) delay(350)
-            typing.bare = keyboard && typing.page && !typing.naming
+            if (!keyboard || typing.naming || !typing.page) {
+                typing.bare = false
+                typing.own = keyboard && (typing.naming || typing.own)
+            } else {
+                // (after a search in the picker's own field the keyboard is only on its way down)
+                if (typing.own) delay(400)
+                typing.bare = true
+            }
         }
         Box(
             Modifier
@@ -220,6 +225,9 @@ private fun PickerHead(game: GameItem, kind: ArtKind, onKind: (ArtKind) -> Unit,
 internal class Typing {
     /** The picker's own field has it. */
     var naming by mutableStateOf(false)
+
+    /** It came up for that one. */
+    var own = false
 
     /** Google's page is open, with a field of its own. */
     var page by mutableStateOf(false)
