@@ -693,14 +693,15 @@ class GameArt @Inject constructor(
             said.append(", $from ${good.size} of ${list.size}")
             found += good
         }
-        add("Bing's squares", getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        val icons = getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty()
+        add("Bing's squares", icons.filter(WebImages::square), 12)
         if (found.size < 6) {
             val duck = browser + ("Referer" to "https://duckduckgo.com/")
             getText(WebImages.duckIconTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
                 add("DuckDuckGo's", getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty(), 12)
             }
         }
-        add("Bing's art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        add("Bing's art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty() + icons.filterNot(WebImages::square), 12)
         if (rom) add("boxes", getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 6)
         note("pictures for the icon of \"$term\"$said")
         return found

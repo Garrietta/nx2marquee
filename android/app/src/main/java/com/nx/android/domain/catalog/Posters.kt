@@ -220,7 +220,7 @@ object WebImages {
 
     /** The player's words as they are when they say what they want, else the name (as one, in quotes, for the engines that take it so) and [kind]. */
     private fun asked(term: String, kind: String, whole: Boolean = true): String =
-        plain(term).let { if (KIND.containsMatchIn(it)) it else if (whole) "\"$it\" $kind" else "$it $kind" }
+        plain(term).replace(" - ", " ").let { if (KIND.containsMatchIn(it)) it else if (whole) "\"$it\" $kind" else "$it $kind" }
 
     /** Bing asked for a game's icon (square ones), and for its art in any shape. */
     fun bingIconUrl(term: String): String =
@@ -247,20 +247,30 @@ object WebImages {
 
     fun keepIcon(image: Image): Boolean = image.width <= 0 || image.height <= 0 || goodIcon(image.width, image.height)
 
+    /** As wide as it is tall, or nearly: most likely made for an icon. (The engine's own filter for them does not always hold.) */
+    fun square(image: Image): Boolean = image.width > 0 && image.height > 0 && image.width.toFloat() / image.height in 0.8f..1.25f
+
     private val BOXED = Regex("""\b(box|boxart|cover|case|cartridge|cart|label|sealed|ebay|manual)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * The pictures of an icon's search that are of the game - half of its name's words at least are in their titles: an engine that finds
-     * nothing gives what it likes - in the order of [rank], those that say they are of a box after the others: an icon has a header of its own.
+     * The pictures of an icon's search that are of the game, by the words of its name in their titles: those with all of them when there are
+     * a few such, else those with half of them ("Pokemon" alone finds every game of the series, and an engine that finds nothing gives what
+     * it likes). In the order of [rank], those that say they are of a box after the others: an icon has a header of its own.
      */
     fun rankIcons(images: List<Image>, term: String): List<Image> {
         val words = WORD.findAll(KIND.replace(plain(term), " ").lowercase()).map { it.value }.filter { it.length > 1 && it !in COMMON }.toSet()
-        val about = images.filter { im ->
+        // (one that says nothing may be it)
+        fun named(im: Image): Int {
             val title = WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet()
-            title.isEmpty() || words.count { it in title } * 2 >= words.size
+            return if (title.isEmpty()) (words.size + 1) / 2 else words.count { it in title }
         }
+        val whole = images.filter { named(it) == words.size }
+        val about = if (whole.size >= ENOUGH) whole else images.filter { named(it) * 2 >= words.size }
         return rank(about, term).sortedBy { BOXED.containsMatchIn(it.title) }
     }
+
+    /** From so many pictures with the game's whole name on, those with a part of it are left out. */
+    private const val ENOUGH = 4
 
     /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */
     fun goodBox(width: Int, height: Int): Boolean {

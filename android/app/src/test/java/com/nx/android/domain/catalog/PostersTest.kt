@@ -180,6 +180,20 @@ class PostersTest {
         // half of a long name is enough: "Pokemon Sun" for "Pokemon Ultra Sun", and not a festival
         val sun = listOf(im("Ultra festival 2019"), im("Pok\u00e9mon Sun"))
         assertEquals(listOf("Pok\u00e9mon Sun"), WebImages.rankIcons(sun, "Pokemon Ultra Sun icon").map { it.title })
+        // but with a few that have the whole name the rest of the series is not wanted
+        val series = listOf(im("Every Pokemon there is"), im("Pokemon Platinum"), im("Platinum, a Pokemon game"), im("pokemon platinum icon"))
+        assertEquals(4, WebImages.rankIcons(series, "Pokemon - Platinum Version").size)
+        val more = WebImages.rankIcons(series + im("Pokemon Platinum Giratina"), "Pokemon - Platinum Version").map { it.title }
+        assertEquals(4, more.size)
+        assertFalse("Every Pokemon there is" in more)
+    }
+
+    @Test
+    fun `a picture made for an icon is about as wide as it is tall`() {
+        fun im(w: Int, h: Int) = WebImages.Image("https://x/a", "https://x/t", "", w, h)
+        assertTrue(WebImages.square(im(512, 512)) && WebImages.square(im(1000, 900)))
+        assertFalse(WebImages.square(im(1366, 853)) || WebImages.square(im(600, 900)) || WebImages.square(im(0, 0)))
+        assertTrue(WebImages.bingIconUrl("Pokemon - Platinum Version").contains("q=%22Pokemon%20Platinum%20Version%22%20game%20icon&"))
     }
 
     @Test
