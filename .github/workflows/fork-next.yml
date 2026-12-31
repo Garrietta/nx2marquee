@@ -84,8 +84,9 @@ jobs:
       fail-fast: false
       matrix:
         # the three looks as this branch draws them; when the commit's message asks: as build 55 drew them ([before]), and the
-        # numbers, which take half an hour ([bench]); only the game icons, for a change to them ([icons])
-        what: ${{ fromJSON(contains(github.event.head_commit.message, '[icons]') && '["icons"]' || contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
+        # numbers, which take half an hour ([bench]); only the game icons, for a change to them ([icons]); or the looks, the icons and
+        # the numbers at once ([all])
+        what: ${{ fromJSON(contains(github.event.head_commit.message, '[all]') && '["after","icons","bench"]' || contains(github.event.head_commit.message, '[icons]') && '["icons"]' || contains(github.event.head_commit.message, '[before]') && (contains(github.event.head_commit.message, '[bench]') && '["after","before","bench"]' || '["after","before"]') || (contains(github.event.head_commit.message, '[bench]') && '["after","bench"]' || '["after"]')) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
