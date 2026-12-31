@@ -82,6 +82,9 @@ object IconArt {
     /** A strip that is on boxes of its system and not on the ones made up here (docs/LOOKS.md): the later Genesis boxes' red one. */
     private val ALSO = mapOf("md" to BoxWrap(StripSide.LEFT, 0.155f, 0xFFCC1C28.toInt(), -1, shell = 0))
 
+    /** A strip that scans have in another colour than the one the app prints it in. */
+    private val SCANNED = mapOf("wiiu" to 0xFF20A3CB.toInt())
+
     /** The black frame round the art of a Super Nintendo box, once its strip says that it is one: at the top, and at the foot. */
     private const val FRAME_TOP = 0.055f
     private const val FRAME_FOOT = 0.135f
@@ -148,24 +151,31 @@ object IconArt {
             val along = if (side == StripSide.TOP) w else h
             val end = across * (wrap.share + wrap.bow / 2)
             val deep = (across * wrap.share).toInt().coerceAtLeast(2)
-            // the Game Boys' strips run from white to dark grey: known by their one straight end as well
-            val metal = wrap.shell == null && side == StripSide.LEFT
+            // the Game Boys' strips run from white to dark grey, and a PSP's from black to grey: those are known by their one straight end as well
+            val gameBoy = wrap.shell == null && side == StripSide.LEFT
+            val metal = gameBoy || systemId == "psp"
+            val color = SCANNED[systemId] ?: wrap.color
             var like = 0
+            var grey = 0
             for (a in 0 until along) for (c in 0 until deep) {
                 val p = from(side, a, c)
-                if (if (metal) plain(p) else apart(p, wrap.color) <= 58) like++
+                if (apart(p, color) <= 58) like++
+                if (metal && plain(p)) grey++
             }
-            val part = like / (along * deep).toFloat()
+            val part = grey / (along * deep).toFloat()
             // a Nintendo 64 box has its strip in any colour, and a yellow corner over it
-            if (part < (if (metal) 0.35f else 0.42f) && !(systemId == "n64" && yellowCorner())) return 0f
+            val known = !gameBoy && (like >= along * deep * 0.42f || systemId == "n64" && yellowCorner())
+            if (!known && !(metal && part >= 0.35f)) return 0f
 
             fun edge(a: Int, c: Int) = apart(from(side, a, c - 1), from(side, a, c + 1)) > 40
             val reach = across * 0.055f
             val places = max(2, (end - reach).toInt())..min(across - 3, ceil(end + reach).toInt())
             fun rows(c: Int) = (0 until along).count { a -> (c - 1..c + 1).any { edge(a, it) } }
-            val best = places.maxByOrNull(::rows) ?: return 0f
+            // (under a strip that lies across the top the edge of a name may be as straight as its own end: of two the nearer)
+            val nearer = if (side == StripSide.TOP && !metal) 0.4f else 0f
+            val best = places.maxByOrNull { rows(it) * (1f - nearer * abs(it - end) / reach) } ?: return 0f
             // (all 231 of the square fronts tried have it; of the same ones with their strips cut off one is taken for a front)
-            if (metal) {
+            if (!known) {
                 val straight = rows(best) / along.toFloat()
                 if (!(part >= 0.5f && straight >= 0.9f || part >= 0.85f && straight >= 0.79f || straight >= 0.97f)) return 0f
             }
@@ -287,6 +297,18 @@ object IconArt {
                 val away = if (upDown) 0.10f * i / lines else 0.25f * abs(i - (lines - n) / 2f) / lines
                 val score = (sums[i + n] - sums[i]) / all - away - 0.05f * (from + (if (upDown) 0.5f else 1f) * to)
                 if (score > bestScore) { bestScore = score; best = i }
+            }
+            if (upDown && best > 0) {
+                // a name that the header would cut in two is shown whole: the window goes up to the quiet place above it, or to the art's end
+                val up = (max(0, best - (n * 0.22f).toInt())..best).minByOrNull { i -> (if (i == 0) 0f else soft[i] / mean) + (best - i) / (n * 0.22f) * 0.35f }
+                if (up != null && up < best && soft[best] > mean * 0.8f && (up == 0 || soft[up] < soft[best] * 0.6f)) {
+                    // (not at the price of one at the foot)
+                    if (sums[best + n] - sums[up + n] <= (best - up) * mean * 1.35f) best = up
+                }
+                // and one that would stand right under the header gets some of the room it has on the cover
+                val air = (n * 0.05f + 0.5f).toInt()
+                val first = (best until best + air).firstOrNull { busy[it] > mean * 0.8f }
+                if (first != null) best = max(0, first - air)
             }
             return if (upDown) IconFrame(art.left + art.wide / 2, art.top + art.tall * middle(best), most)
             else IconFrame(art.left + art.wide * middle(best), art.top + art.tall / 2, most)

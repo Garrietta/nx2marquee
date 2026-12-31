@@ -13,6 +13,27 @@ sideways() { adb shell wm density 320; adb shell wm size 1502x950; sleep "${1:-6
 back() { adb shell input keyevent BACK; sleep "${1:-2}"; }
 open() { adb shell am start -W -n $pkg/com.nx.android.MainActivity > /dev/null; }
 look() { open; $recv look --es look "$1" > /dev/null; sleep "${2:-6}"; }
+# a finger on what is described as $1 (or whose words begin with it), from one place in it to another, in hundredths of its size, in $6 ms;
+# the same place twice is a tap
+finger() {
+  rm -f "$out/ui.xml"; adb shell rm -f /sdcard/ui.xml
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1
+  at=$(python3 - "$out/ui.xml" "$1" "$2" "$3" "$4" "$5" <<'PY'
+import re, sys
+try: t = open(sys.argv[1], encoding="utf-8").read()
+except OSError: t = ""
+nodes = re.findall(r"<node [^>]*>", t)
+said = re.escape(sys.argv[2])
+hits = [n for n in nodes if re.search('content-desc="' + said + '"', n)] or [n for n in nodes if re.search('text="' + said, n)]
+if hits:
+    a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', hits[0]).groups())
+    x0, y0, x1, y1 = (int(v) for v in sys.argv[3:7])
+    print(a + (c - a) * x0 // 100, b + (d - b) * y0 // 100, a + (c - a) * x1 // 100, b + (d - b) * y1 // 100)
+PY
+)
+  echo "finger '$1': ${at:-not found}"
+  [ -n "$at" ] && adb shell input swipe $at "${6:-60}"
+}
 games() {   # <the set>
   python3 .github/scripts/looks_games.py "games-$1" "$1"
   adb shell am force-stop $pkg
@@ -49,11 +70,11 @@ echo "== the picker"
 tap Options; sleep 3; shot ic14-options
 tap "Change icon"; sleep 20; shot ic15-picker
 tap "Now · adjust"; sleep 4; shot ic16-frame
-# a finger moves it, the slider zooms it
-adb shell input swipe 470 700 330 640 600; sleep 1; adb shell input swipe 220 1226 420 1226 500; sleep 2; shot ic17-framed
+# the slider zooms it, a finger moves it
+finger Zoom 2 50 40 50 500; sleep 1; finger "Move and zoom" 55 55 30 45 600; sleep 2; shot ic17-framed
 tap "Use this icon"; sleep 5; shot ic18-set
 adb shell am force-stop $pkg; open; sleep 10; shot ic19-started-again
-tap Options; sleep 3; tap "Change icon"; sleep 6; tap "Automatic icon"; sleep 5; shot ic20-automatic
+tap Options; sleep 3; tap "Change icon"; sleep 6; shot ic20-again; tap Automatic; sleep 5; shot ic20-automatic
 tap Options; sleep 3; tap "Change icon"; sleep 5; tap "Box art"; sleep 14; shot ic21-box-art; back 3
 tap Options; sleep 3; tap Details; sleep 4; shot ic22-details; back 3
 tap Play; sleep 1; shot ic23-launch; sleep 6
@@ -71,6 +92,9 @@ look spotlight 10; shot ic32-real-spotlight
 adb shell input swipe 475 700 475 300 250; sleep 4; shot ic33-real-next
 tap Library; sleep 8; shot ic34-real-library
 unfolded; sleep 4; shot ic35-real-inner-library; tap Home; sleep 5; shot ic36-real-inner; folded
+# a picture from the web on a known game's icon: its place in the list, the frame, and the home with it
+tap Options; sleep 3; tap "Change icon"; sleep 25; shot ic37-real-picker
+finger "Web ·" 50 50 50 50; sleep 12; shot ic38-real-frame; tap "Use this icon"; sleep 6; shot ic39-real-set
 echo "-- what the library says:"; adb shell tail -30 /sdcard/Marquee/Logs/library.log
 echo "-- crashes:"; adb logcat -d -b crash | tail -120
 adb shell pidof $pkg || echo "the app is not running"

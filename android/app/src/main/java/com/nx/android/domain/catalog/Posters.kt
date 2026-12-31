@@ -218,15 +218,16 @@ object WebImages {
     /** Words that already say what kind of picture is looked for. */
     private val KIND = Regex("""\b(icon|icons|logo|art|artwork|fanart|wallpaper|render|background|screenshot|cover|poster)\b""", RegexOption.IGNORE_CASE)
 
-    private fun asked(term: String, kind: String): String = plain(term).let { if (KIND.containsMatchIn(it)) it else "$it $kind" }
+    /** The player's words as they are when they say what they want, else the name (as one, in quotes, for the engines that take it so) and [kind]. */
+    private fun asked(term: String, kind: String, whole: Boolean = true): String =
+        plain(term).let { if (KIND.containsMatchIn(it)) it else if (whole) "\"$it\" $kind" else "$it $kind" }
 
     /** Bing asked for a game's icon (square ones), and for its art in any shape. */
     fun bingIconUrl(term: String): String =
-        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "game icon"))}&first=0&count=50&mmasync=1&adlt=strict" +
-            "&qft=+filterui:aspect-square+filterui:imagesize-custom_${ICON_MIN}_$ICON_MIN"
+        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "game icon"))}&first=0&count=50&mmasync=1&adlt=strict&qft=+filterui:aspect-square"
 
     fun bingArtUrl(term: String): String =
-        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "artwork"))}&first=0&count=50&mmasync=1&adlt=strict" +
+        "https://www.bing.com/images/async?q=${pathEncode(asked(term, "game artwork"))}&first=0&count=50&mmasync=1&adlt=strict" +
             "&qft=+filterui:imagesize-large"
 
     fun duckIconTokenUrl(term: String): String = "https://duckduckgo.com/?q=${pathEncode(asked(term, "game icon"))}&iax=images&ia=images"
@@ -236,7 +237,7 @@ object WebImages {
 
     /** Google Images for a game's art; [square]: the square pictures only. */
     fun googleIconUrl(term: String, square: Boolean): String =
-        "https://www.google.com/search?tbm=isch&q=${pathEncode(asked(term, "game art"))}" + if (square) "&tbs=iar:s" else ""
+        "https://www.google.com/search?tbm=isch&q=${pathEncode(asked(term, "game art", whole = false))}" + if (square) "&tbs=iar:s" else ""
 
     /** The least an icon's picture is, on its short side. */
     const val ICON_MIN = 360
@@ -248,8 +249,18 @@ object WebImages {
 
     private val BOXED = Regex("""\b(box|boxart|cover|case|cartridge|cart|label|sealed|ebay|manual)\b""", RegexOption.IGNORE_CASE)
 
-    /** [rank], with the pictures that say they are of a box after the others: an icon has a header of its own. */
-    fun rankIcons(images: List<Image>, term: String): List<Image> = rank(images, term).sortedBy { BOXED.containsMatchIn(it.title) }
+    /**
+     * The pictures of an icon's search that are of the game - half of its name's words at least are in their titles: an engine that finds
+     * nothing gives what it likes - in the order of [rank], those that say they are of a box after the others: an icon has a header of its own.
+     */
+    fun rankIcons(images: List<Image>, term: String): List<Image> {
+        val words = WORD.findAll(KIND.replace(plain(term), " ").lowercase()).map { it.value }.filter { it.length > 1 && it !in COMMON }.toSet()
+        val about = images.filter { im ->
+            val title = WORD.findAll(plain(im.title).lowercase()).map { it.value }.toSet()
+            title.isEmpty() || words.count { it in title } * 2 >= words.size
+        }
+        return rank(about, term).sortedBy { BOXED.containsMatchIn(it.title) }
+    }
 
     /** A box's picture: from a near-square handheld box to a wide SNES one, big enough for a card. */
     fun goodBox(width: Int, height: Int): Boolean {

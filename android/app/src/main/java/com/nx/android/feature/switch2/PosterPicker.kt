@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
@@ -144,7 +145,7 @@ fun ArtPicker(viewModel: GamesViewModel, item: GameItem?, onDismiss: () -> Unit)
             ) {
                 Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)) {
                     PickerHead(game, viewModel.artKind, { viewModel.artKind = it }, onDismiss)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     when (viewModel.artKind) {
                         ArtKind.ICON -> IconBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
                         ArtKind.BOX -> PosterBody(viewModel, game, narrow, onDismiss, Modifier.fillMaxWidth().weight(1f))
@@ -187,7 +188,7 @@ private fun PickerHead(game: GameItem, kind: ArtKind, onKind: (ArtKind) -> Unit,
             Icon(Icons.Filled.Close, closeLabel, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground)
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     Text(game.title, color = NxPalette.Brand, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(
         stringResource(if (kind == ArtKind.ICON) R.string.art_icon_where else R.string.art_box_where), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -223,15 +224,27 @@ internal fun NameField(term: String, onTerm: (String) -> Unit, onSearch: () -> U
     }
 }
 
-/** A way to a picture at the picker's foot: an icon and its word. */
+/** A way to a picture at the picker's foot: an icon and its word. Four of them stand side by side on a folded phone. */
 @Composable
 internal fun PickerWay(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val view = LocalView.current
-    TextButton(onClick = { view.switchTap(); onClick() }, enabled = enabled) {
+    TextButton(onClick = { view.switchTap(); onClick() }, enabled = enabled, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, maxLines = 1)
+        Text(label, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
+}
+
+/** The ways to a picture that is not among those found. */
+@Composable
+internal fun PickerWays(ways: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { ways() }
+}
+
+/** The last line of the pictures found: there would be more with a key. */
+@Composable
+internal fun KeyHint(text: String) {
+    Text(text, fontSize = 12.5.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
 }
 
 /** What was copied last, as the picker takes it: a picture, or its address. */
@@ -243,7 +256,7 @@ internal fun copied(ctx: Context): Pair<Uri?, String?> {
 
 /**
  * The picture on a game's box: the posters the Steam store and SteamGridDB have for the name, then the web's, each in the shape of the
- * game's own box. A tap fetches one and closes the picker; "No box art" goes back to the box the app makes.
+ * game's own box. A tap fetches one and closes the picker; "None" goes back to the box the app makes.
  */
 @Composable
 private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
@@ -340,20 +353,16 @@ private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                             }
                         }
                     }
+                    if (!r.steamGridReady) item(span = { GridItemSpan(maxLineSpan) }) { KeyHint(stringResource(R.string.poster_steamgrid_hint)) }
                 }
             }
         }
-        if (result?.steamGridReady == false) {
-            Text(
-                stringResource(R.string.poster_steamgrid_hint), fontSize = 12.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
-        }
         // Google Images, in the picker itself; a picture copied anywhere else can be pasted
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PickerWay(Icons.Filled.Search, stringResource(R.string.poster_google)) { focus.clearFocus(); google = true }
-            Spacer(Modifier.weight(1f))
+        PickerWays {
+            PickerWay(Icons.Filled.Search, stringResource(R.string.picker_google)) { focus.clearFocus(); google = true }
+            PickerWay(Icons.Filled.PhotoLibrary, stringResource(R.string.picker_photos)) {
+                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
             PickerWay(Icons.Filled.ContentPaste, stringResource(R.string.poster_paste)) {
                 val (uri, link) = copied(ctx)
                 when {
@@ -362,13 +371,7 @@ private fun PosterBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolea
                     else -> Toast.makeText(ctx, ctx.getString(R.string.poster_paste_empty), Toast.LENGTH_LONG).show()
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PickerWay(Icons.Filled.PhotoLibrary, stringResource(R.string.poster_from_photos)) {
-                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            Spacer(Modifier.weight(1f))
-            PickerWay(Icons.Filled.HideImage, stringResource(R.string.poster_use_none)) {
+            PickerWay(Icons.Filled.HideImage, stringResource(R.string.picker_none)) {
                 viewModel.clearPoster(game)
                 Toast.makeText(ctx, ctx.getString(R.string.poster_cleared), Toast.LENGTH_SHORT).show()
                 onDismiss()

@@ -160,7 +160,7 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
         // (under the picture being framed the page stays as it was, for the way back)
         Column(if (framing != null) Modifier.fillMaxSize().graphicsLayer { alpha = 0f }.clearAndSetSemantics { } else Modifier.fillMaxSize()) {
             NameField(term, { term = it }, ::search)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             if (google) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     GoogleImages(
@@ -212,14 +212,13 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     )
                 }
+                if (r != null && !r.steamGridReady) item(key = "key", span = { GridItemSpan(maxLineSpan) }) { KeyHint(stringResource(R.string.icon_steamgrid_hint)) }
             }
-            if (result?.steamGridReady == false) Text(
-                stringResource(R.string.icon_steamgrid_hint), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PickerWay(Icons.Filled.Search, stringResource(R.string.poster_google)) { focus.clearFocus(); google = true }
-                Spacer(Modifier.weight(1f))
+            PickerWays {
+                PickerWay(Icons.Filled.Search, stringResource(R.string.picker_google)) { focus.clearFocus(); google = true }
+                PickerWay(Icons.Filled.PhotoLibrary, stringResource(R.string.picker_photos), enabled = coming == null) {
+                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 PickerWay(Icons.Filled.ContentPaste, stringResource(R.string.poster_paste), enabled = coming == null) {
                     val (uri, link) = copied(ctx)
                     when {
@@ -228,12 +227,6 @@ internal fun IconBody(viewModel: GamesViewModel, game: GameItem, narrow: Boolean
                         else -> Toast.makeText(ctx, ctx.getString(R.string.poster_paste_empty), Toast.LENGTH_LONG).show()
                     }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PickerWay(Icons.Filled.PhotoLibrary, stringResource(R.string.poster_from_photos), enabled = coming == null) {
-                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-                Spacer(Modifier.weight(1f))
                 if (viewModel.infoOf(game)?.icon?.picked == true) PickerWay(Icons.Filled.AutoAwesome, stringResource(R.string.icon_auto)) {
                     viewModel.clearIcon(game)
                     say(R.string.icon_auto_done)
@@ -271,13 +264,11 @@ private fun BoxScope.Waiting() {
 @Composable
 private fun HitTile(line: String, busy: Boolean, enabled: Boolean, strong: Boolean = false, onClick: () -> Unit, tile: @Composable BoxScope.(Dp) -> Unit) {
     val view = LocalView.current
-    Column {
+    // (the line belongs to the tile: a tap on it is one on the picture)
+    Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button) { view.switchTap(); onClick() }.padding(bottom = 3.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val side = maxWidth
-            Box(
-                Modifier.size(side).clip(RoundedCornerShape(side * TILE_CORNER)).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
-                    .clickable(enabled = enabled, onClickLabel = line, role = Role.Button) { view.switchTap(); onClick() },
-            ) {
+            Box(Modifier.size(side).clip(RoundedCornerShape(side * TILE_CORNER)).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))) {
                 tile(side)
                 if (busy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)

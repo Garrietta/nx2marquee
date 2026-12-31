@@ -130,12 +130,12 @@ adb shell wm size 1248x1972; adb shell wm density 420
 adb shell am start -W -n $pkg/com.nx.android.MainActivity
 sleep 25
 shot home-cover
-# the icon picker's Google Images: a long press on the card, Change icon, Google Images, a tap on a result, and the frame it comes up in
+# the icon picker's Google Images: a long press on the card, Change icon, Google, a tap on a result, and the frame it comes up in
 adb shell input swipe 320 700 320 700 900
 sleep 3
 tap "Change icon" 600 1200
 sleep 4
-tap "Google Images" 200 1640
+tap "Google" 200 1640
 sleep 20
 shot picker-google
 adb shell input tap 300 1000

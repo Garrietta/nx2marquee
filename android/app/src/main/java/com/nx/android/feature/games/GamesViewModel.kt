@@ -261,8 +261,14 @@ class GamesViewModel @Inject constructor(
         if (!art.metered()) fetchIcons()
     }
 
-    /** One game's cover and info, asked again. */
-    fun fetchAgain(item: GameItem) = art.fetchNow(artRequest(item))
+    /** One game's cover and info, asked again, and its icon's picture where the look shows icons. */
+    fun fetchAgain(item: GameItem) {
+        art.fetchNow(artRequest(item))
+        if (showsIcons) {
+            art.askIconAgain(item.artKey)
+            fetchIcons()
+        }
+    }
 
     /** The page of the library's game that a build in the queue is of. */
     fun showBuild(build: com.nx.android.domain.recomp.RecompBuild) {

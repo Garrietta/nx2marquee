@@ -120,6 +120,8 @@ import com.nx.android.feature.look.GameTile
 import com.nx.android.feature.look.TILE_CORNER
 import com.nx.android.feature.look.gameLine
 import com.nx.android.feature.look.gameLines
+import com.nx.android.feature.look.playedLine
+import com.nx.android.feature.look.systemLine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
@@ -387,7 +389,8 @@ private fun ColumnScope.PickedWords(item: GameItem?, title: String, enabled: Boo
         title, color = PickedInk, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold,
         maxLines = 3, overflow = TextOverflow.Ellipsis,
     )
-    Note(item?.let { gameLine(it) } ?: stringResource(R.string.home_all_ports_note), Modifier.padding(top = 5.dp), lines = 2)
+    Note(item?.let { systemLine(it) } ?: stringResource(R.string.home_all_ports_note), Modifier.padding(top = 5.dp), lines = 2)
+    item?.let { playedLine(it) }?.let { Note(it, Modifier.padding(top = 1.dp), lines = 1) }
     Spacer(Modifier.weight(1f))
     val opens = item == null || item is GameItem.Built
     PlayPill(if (opens) Icons.Filled.GridView else Icons.Filled.PlayArrow, stringResource(if (opens) R.string.home_open else R.string.games_play), Modifier.fillMaxWidth()) {

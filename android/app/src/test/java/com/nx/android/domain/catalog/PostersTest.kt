@@ -159,7 +159,7 @@ class PostersTest {
     fun `an icon is looked for as art, and square`() {
         assertTrue(SteamGridPosters.squaresUrl(7).contains("/grids/game/7?dimensions=1024x1024,512x512&"))
         val url = WebImages.bingIconUrl("Pok\u00e9mon Comet")
-        assertTrue(url, url.contains("q=Pokemon%20Comet%20game%20icon&") && url.contains("aspect-square"))
+        assertTrue(url, url.contains("q=%22Pokemon%20Comet%22%20game%20icon&") && url.contains("aspect-square"))
         // the player's own words for it are left alone
         assertTrue(WebImages.bingIconUrl("comet fanart").contains("q=comet%20fanart&"))
         assertTrue(WebImages.googleIconUrl("Comet", square = true).endsWith("q=Comet%20game%20art&tbs=iar:s"))
@@ -171,11 +171,15 @@ class PostersTest {
     @Test
     fun `pictures of a box come after the others for an icon`() {
         fun im(title: String) = WebImages.Image("https://x/$title", "https://x/t", title, 600, 600)
-        val found = listOf(im("Comet Courier box art"), im("Comet Courier cover"), im("Comet Courier icon"), im("Something else"))
+        val found = listOf(im("Comet Courier box art"), im("Comet Courier cover"), im("Comet Courier icon"), im(""), im("Something else"))
+        // what is of something else is left out; one that says nothing may be it
         assertEquals(
-            listOf("Comet Courier icon", "Something else", "Comet Courier box art", "Comet Courier cover"),
+            listOf("Comet Courier icon", "", "Comet Courier box art", "Comet Courier cover"),
             WebImages.rankIcons(found, "Comet Courier").map { it.title },
         )
+        // half of a long name is enough: "Pokemon Sun" for "Pokemon Ultra Sun", and not a festival
+        val sun = listOf(im("Ultra festival 2019"), im("Pok\u00e9mon Sun"))
+        assertEquals(listOf("Pok\u00e9mon Sun"), WebImages.rankIcons(sun, "Pokemon Ultra Sun icon").map { it.title })
     }
 
     @Test

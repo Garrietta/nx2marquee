@@ -93,13 +93,14 @@ internal fun playedLine(item: GameItem): String? {
     )
 }
 
+/** A game's system; a port of an Android build says that it is one: it is not the ROM. */
+@Composable
+internal fun systemLine(item: GameItem): String =
+    if (item is GameItem.Ported) systemNameOf(item) + " \u00b7 " + stringResource(R.string.look_android_port) else systemNameOf(item)
+
 /** The line under a game's name: its system, and when it was last played ("Nintendo DS · Played 2 hours ago"). */
 @Composable
-internal fun gameLine(item: GameItem): String {
-    // a port of an Android build says so: it is not the ROM
-    val port = if (item is GameItem.Ported) stringResource(R.string.look_android_port) else null
-    return listOfNotNull(systemNameOf(item), port, playedLine(item)).joinToString(" \u00b7 ")
-}
+internal fun gameLine(item: GameItem): String = listOfNotNull(systemLine(item), playedLine(item)).joinToString(" \u00b7 ")
 
 /** [gameLine], then shorter ways to say it: the system by its letters ("GBA"), and the last play alone. */
 @Composable

@@ -682,18 +682,22 @@ class GameArt @Inject constructor(
     private fun webIcons(term: String, rom: Boolean): List<WebImages.Image> {
         val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
         val found = ArrayList<WebImages.Image>()
-        fun add(list: List<WebImages.Image>, most: Int) {
-            found += WebImages.rankIcons(list.filter(WebImages::keepIcon), term).filter { im -> found.none { it.url == im.url } }.take(most)
+        val said = StringBuilder()
+        fun add(from: String, list: List<WebImages.Image>, most: Int) {
+            val good = WebImages.rankIcons(list.filter(WebImages::keepIcon), term).filter { im -> found.none { it.url == im.url } }.take(most)
+            said.append(", $from ${good.size} of ${list.size}")
+            found += good
         }
-        add(getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        add("Bing's squares", getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
         if (found.size < 6) {
             val duck = browser + ("Referer" to "https://duckduckgo.com/")
             getText(WebImages.duckIconTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
-                add(getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty(), 12)
+                add("DuckDuckGo's", getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty(), 12)
             }
         }
-        add(getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
-        if (rom) add(getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 6)
+        add("Bing's art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 12)
+        if (rom) add("boxes", getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty(), 6)
+        note("pictures for the icon of \"$term\"$said")
         return found
     }
 
@@ -750,6 +754,12 @@ class GameArt @Inject constructor(
             old.icon?.path?.let(::drop)
             saving.now()
         }
+    }
+
+    /** Whether there is a picture made for the icon is asked again, whatever was found (or not) before. */
+    fun askIconAgain(key: String) {
+        val old = known.peek(key) ?: return
+        if (old.iconMissAt > 0L) put(key, old.copy(iconMissAt = 0L))
     }
 
     private var iconJob: Job? = null

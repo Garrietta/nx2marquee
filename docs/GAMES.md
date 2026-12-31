@@ -35,12 +35,12 @@ square icons, a cover whole on a wash of its own colours; Settings → Look has 
   - *Icon* (`IconBody`, IconPicker.kt): square art from SteamGridDB (with a key) and its art without names, the Steam store's, a Switch game's own
     square from Nintendo's store, then the web's (`WebImages`: Bing's square pictures, DuckDuckGo's as a second source, art of any shape, and for a
     ROM the box art last, for a hack often has nothing else). Each is shown as the icon it would make. A tap brings one up large to be moved and
-    zoomed, and *Use this icon* sets it, uncut, with the part that was framed; the first tile is the icon as it is, to be framed anew. *Automatic
-    icon* goes back to the one the game has by itself.
+    zoomed, and *Use this icon* sets it, uncut, with the part that was framed; the first tile is the icon as it is, to be framed anew. *Automatic*
+    goes back to the one the game has by itself.
   - *Box art* (`PosterBody`): the Steam store's and SteamGridDB's posters, then the web's, kept only when portrait, between 0.58 and 0.78 wide
     to tall and at least 560 × 840, or a ROM's box art in the shape a box has; each in the shape of the system's box. A web picture must also
-    download whole and at least 800 px tall. *No box art* goes back to the box the app makes.
-  - *From photos* takes a picture from the phone, *Paste* one that was copied, or its address. *Google Images* shows Google's own results in the
+    download whole and at least 800 px tall. *None* goes back to the box the app makes.
+  - *Photos* takes a picture from the phone, *Paste* one that was copied, or its address. *Google* shows Google Images' own results in the
     picker (`GoogleImages.kt`, a web view): a tap on a picture picks it — its own address found in the page, not Google's small copy. When the page
     does not say where a picture is, the tap opens it larger in Google and a tap there picks it; a long press picks any picture on any page.
   - The automatic fetch never takes a web picture: a name alone does not make one trustworthy ("Moonlight" finds the film).
