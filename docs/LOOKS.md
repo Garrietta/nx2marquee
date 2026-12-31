@@ -70,9 +70,10 @@ Small icons have the short name ("GBA"). A system nothing is known of gets its n
 scan's plain frame, the black frame of a Super Nintendo box and the red tab of a Switch case. An icon's art is wider than what is left of most
 boxes, so the window goes where most of the picture is: how much each row differs from its neighbours, less at the foot, where the age rating
 and the makers' names stand, and no edge through a busy row, which would cut the name in half: where the header would, the window goes up to the
-quiet place above the name, unless one at the foot would pay for it. It was tuned on some eight hundred scans of fifteen systems, looked
-through by eye: the names are whole on nearly all of them; one that begins beside the wave of a Wii's strip, or that stands at the foot of a tall
-case under a large picture, may lose a line. The Game Boys' strips are found on all 231 square fronts tried, and on one of the same 231 with
+quiet place above the name, unless one at the foot would pay for it. Between two places as good the upper one is taken: most names stand at
+the top. It was tuned on some six hundred scans of fifteen systems, shrunk as the phone shrinks them and looked through by eye: the names are
+whole on nearly all of them; one that begins beside the wave of a Wii's strip, or that stands at the foot of a tall case under a large picture,
+may lose a line. The Game Boys' strips are found on all 231 square fronts tried, and on one of the same 231 with
 their strips cut off.
 The result is kept in `catalog/icon-looks.txt`.
 

@@ -345,7 +345,7 @@ object IconArt {
                 // an edge through a busy line cuts a name in half
                 val from = if (i > 0) max(0f, soft[i] / mean - 0.7f) else 0f
                 val to = if (i + n < lines) max(0f, soft[i + n - 1] / mean - 0.9f) else 0f
-                val away = if (upDown) 0.10f * i / lines else 0.25f * abs(i - (lines - n) / 2f) / lines
+                val away = if (upDown) 0.17f * i / lines else 0.25f * abs(i - (lines - n) / 2f) / lines
                 val score = (sums[i + n] - sums[i]) / all - away - 0.05f * (from + (if (upDown) 0.5f else 1f) * to)
                 if (score > bestScore) { bestScore = score; best = i }
             }
