@@ -42,6 +42,8 @@ class LibraryTestReceiver : BroadcastReceiver() {
             "look" -> entry.prefs().writeLook(com.nx.android.domain.look.AppLook.fromString(intent.getStringExtra("look")))
             // `--es tiles box`: the Switch 2 home's icons upright ("icon": square)
             "tiles" -> entry.prefs().writeTileStyle(intent.getStringExtra("tiles") ?: "icon")
+            // `--es page <address>`: the page the art picker shows in place of Google's (none: Google's again)
+            "page" -> com.nx.android.feature.switch2.PickerPage.instead = intent.getStringExtra("page")
             "light" -> entry.prefs().writeThemeMode(if (intent.getStringExtra("light") == "night") "black" else "white")
             // `--es dir <folder>`: each game's cover from the folder's "<title>.jpg", and the first few marked as played
             "art" -> {

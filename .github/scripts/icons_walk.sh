@@ -69,9 +69,12 @@ $recv tiles --es tiles box > /dev/null; sleep 4; shot ic13-upright-tiles; $recv 
 echo "== the picker"
 tap Options; sleep 3; shot ic14-options
 tap "Change icon"; sleep 20; shot ic15-picker
-# Google's page, and its own search field: the page gets the room there is over the keyboard
-tap Google; sleep 14; shot ic15-google; finger "Hidden Orchard game art" 30 50 30 50; sleep 5; shot ic15-google-typing
-adb shell input text "%sicon"; adb shell input keyevent ENTER; sleep 9; shot ic15-google-typed; tap "All pictures"; sleep 3
+# a page with a search field in place of Google's, which takes a test phone for a robot now and then: while that is typed in, the page has
+# the room there is over the keyboard
+page="data:text/html;base64,PCFkb2N0eXBlIGh0bWw+PG1ldGEgbmFtZT12aWV3cG9ydCBjb250ZW50PSJ3aWR0aD1kZXZpY2Utd2lkdGgiPjxib2R5IHN0eWxlPSJtYXJnaW46MDtmb250OjE3cHggc2Fucy1zZXJpZiI+PGlucHV0IHBsYWNlaG9sZGVyPSJTZWFyY2ggaGVyZSIgc3R5bGU9IndpZHRoOjgwJTttYXJnaW46MTJweDtmb250LXNpemU6MTlweDtwYWRkaW5nOjlweCI+PHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMSBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDIgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAzIG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgNCBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDUgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSA2IG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgNyBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDggb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSA5IG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMTAgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAxMSBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDEyIG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMTMgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAxNCBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDE1IG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMTYgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAxNyBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDE4IG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMTkgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAyMCBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDIxIG9mIHRoZSBwYWdlPHAgc3R5bGU9Im1hcmdpbjoxMHB4IDE0cHgiPkxpbmUgMjIgb2YgdGhlIHBhZ2U8cCBzdHlsZT0ibWFyZ2luOjEwcHggMTRweCI+TGluZSAyMyBvZiB0aGUgcGFnZTxwIHN0eWxlPSJtYXJnaW46MTBweCAxNHB4Ij5MaW5lIDI0IG9mIHRoZSBwYWdl"
+$recv page --es page "'$page'" > /dev/null; sleep 1; tap Google; sleep 5; shot ic15-page
+adb shell input tap 300 700; sleep 4; adb shell input text hello; sleep 2; shot ic15-page-typing
+back 3; shot ic15-page-after; $recv page > /dev/null; tap "All pictures"; sleep 3
 tap "Now · adjust"; sleep 4; shot ic16-frame
 # the slider zooms it, a finger moves it
 finger Zoom 2 50 32 50 500; sleep 1; tap "Zoom in"; sleep 1; finger "Move and zoom" 55 55 30 45 600; sleep 2; shot ic17-framed

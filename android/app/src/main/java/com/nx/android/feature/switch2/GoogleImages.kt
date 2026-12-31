@@ -92,9 +92,10 @@ internal fun GoogleImages(
         AndroidView(
             factory = { ctx -> imagesView(ctx, onLoading = { loading = it }, onPick = { pick(it) }).also { web = it } },
             update = { view ->
-                if (view.tag != address) {
-                    view.tag = address
-                    view.loadUrl(address)
+                val page = PickerPage.instead ?: address
+                if (view.tag != page) {
+                    view.tag = page
+                    view.loadUrl(page)
                 }
             },
             onRelease = { it.stopLoading(); it.destroy() },
@@ -102,6 +103,12 @@ internal fun GoogleImages(
         )
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = NxPalette.Accent)
     }
+}
+
+/** A page the picker shows in place of Google's, for the test phone, which Google takes for a robot now and then (LibraryTestReceiver). */
+internal object PickerPage {
+    @Volatile
+    var instead: String? = null
 }
 
 /** The picture picked, on the front of the game's box ([shape]), and the button that sets it. */

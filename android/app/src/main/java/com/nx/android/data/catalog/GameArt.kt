@@ -683,27 +683,29 @@ class GameArt @Inject constructor(
         }
     }
 
-    /** The web's pictures for an icon of the game called [term]. */
-    private fun webIcons(term: String, rom: Boolean): List<WebImages.Image> {
+    /**
+     * The web's pictures for an icon of the game called [term], of all the searches together ([WebImages.rankIcons]). Both engines are asked,
+     * and at once: neither finds every game, and either may give next to nothing to a phone it takes for a robot.
+     */
+    private suspend fun webIcons(term: String, rom: Boolean): List<WebImages.Image> = coroutineScope {
         val browser = mapOf("User-Agent" to WebImages.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8")
-        val found = ArrayList<WebImages.Image>()
-        val said = StringBuilder()
-        fun add(from: String, list: List<WebImages.Image>) {
-            said.append(" ${list.size} from $from,")
-            found += list.filter(WebImages::keepIcon)
+        fun bing(url: String) = async { getText(url, browser)?.let(WebImages::parseBing).orEmpty() }
+        val icons = bing(WebImages.bingIconUrl(term))
+        val art = bing(WebImages.bingArtUrl(term))
+        val boxes = if (rom) bing(WebImages.bingBoxUrl(term)) else null
+        val duck = async {
+            val asked = browser + ("Referer" to "https://duckduckgo.com/")
+            getText(WebImages.duckIconTokenUrl(term), asked)?.let(WebImages::parseDuckToken)
+                ?.let { token -> getText(WebImages.duckIconUrl(term, token), asked + ("Accept" to "application/json")) }
+                ?.let(WebImages::parseDuck).orEmpty()
         }
-        add("Bing's icons", getText(WebImages.bingIconUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
-        add("its art", getText(WebImages.bingArtUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
-        if (WebImages.rankIcons(found, term).count(WebImages::square) < 6) {
-            val duck = browser + ("Referer" to "https://duckduckgo.com/")
-            getText(WebImages.duckIconTokenUrl(term), duck)?.let(WebImages::parseDuckToken)?.let { token ->
-                add("DuckDuckGo", getText(WebImages.duckIconUrl(term, token), duck + ("Accept" to "application/json"))?.let(WebImages::parseDuck).orEmpty())
-            }
-        }
-        if (rom) add("boxes", getText(WebImages.bingBoxUrl(term), browser)?.let(WebImages::parseBing).orEmpty())
-        val best = WebImages.rankIcons(found, term)
-        note("pictures for the icon of \"$term\":$said ${best.size} of the game, ${best.count(WebImages::square)} of them square")
-        return best.take(36)
+        val from = listOf("DuckDuckGo" to duck.await(), "Bing" to icons.await(), "its art" to art.await(), "its boxes" to boxes?.await().orEmpty())
+        val best = WebImages.rankIcons(from.flatMap { it.second }.filter(WebImages::keepIcon), term)
+        note(
+            "pictures for the icon of \"$term\": " + from.joinToString { "${it.second.size} from ${it.first}" } + "; ${best.size} of the game, " +
+                "${best.count(WebImages::square)} of them square: " + best.take(8).joinToString(" | ") { it.title.take(48) },
+        )
+        best.take(36)
     }
 
     /** The addresses of a Switch game's own square picture in Nintendo's store, the larger first; empty when it has none. */
